@@ -14,6 +14,9 @@ import './clock-workshop.css';
 // numbers that put the sun on it. Last, because it is the geometry the two
 // theme files above are written against.
 import './horizon.css';
+// The poster, which is the display. Its own custom properties, read by
+// nothing else, so it can come last without disturbing the classic layout.
+import './poster.css';
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.SITE_URL || 'http://localhost:3000'),

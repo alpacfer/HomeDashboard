@@ -1,34 +1,35 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import RotatingPanel from '@/components/rotating-panel';
-import WeatherPanel from '@/components/weather-panel';
-import WeekStrip from '@/components/week-strip';
-import Clock from '@/components/clock';
+import dynamic from 'next/dynamic';
+import Poster from '@/components/poster';
 import KeepAwake from '@/components/keep-awake';
 import { onRefreshTriggers } from '@/components/refresh-triggers';
-import type { Conditions } from '@/lib/clock-conditions';
-import { debugFlags, pinnedNow } from '@/lib/debug-flags';
-import type { Rotation } from '@/lib/panel-rotation';
-import type { WorldSpotId } from '@/lib/clock-tenant';
-import { useSceneSky } from '@/components/use-scene-sky';
+import { debugFlags, pinnedNow, type Design } from '@/lib/debug-flags';
+
+// Fetched only when `?design=classic` asks for it, so the poster on the wall
+// never downloads the painted card, the Tenant or Leaflet's loader.
+const ClassicDashboard = dynamic(() => import('@/components/classic-dashboard'), { ssr: false });
 
 export default function Home() {
   const [now, setNow] = useState<Date | null>(null);
-  // The current hour's temperature and wetness, reported by the weather panel
-  // so the clock's Tenant can react to the sky without a second fetch.
-  const [conditions, setConditions] = useState<Conditions | null>(null);
-  const [activeScene, setActiveScene] = useState<Rotation['phase']>('transport');
-  const mapSky = useSceneSky(now, null, null);
-  const [petPreview] = useState<WorldSpotId | null>(() => typeof window === 'undefined' ? null : debugFlags(window.location.search).pet);
-  const [petTravel] = useState<WorldSpotId | null>(() => typeof window === 'undefined' ? null : debugFlags(window.location.search).petTravel);
+  const [wall, setWall] = useState<Date | null>(null);
+  const [design, setDesign] = useState<Design>('poster');
 
   useEffect(() => {
-    // Debug: `?time=HH:MM` pins the clock to a Copenhagen time. See lib/debug-flags.ts.
+    // Debug: `?time=HH:MM` pins the clock to a Copenhagen time, and
+    // `?design=classic` draws the old layout. See lib/debug-flags.ts.
     const flags = debugFlags(window.location.search);
     const pinned = flags.time;
-    const tick = () => setNow(pinnedNow(pinned, new Date()));
-    const start = window.setTimeout(tick, 0);
+    const tick = () => {
+      const real = new Date();
+      setWall(real);
+      setNow(pinnedNow(pinned, real));
+    };
+    // Off the effect body, because setting state synchronously in an effect
+    // cascades a render; and after the first paint, so the server's poster and
+    // the browser's agree until the flag is read.
+    const start = window.setTimeout(() => { setDesign(flags.design); tick(); }, 0);
     const clock = window.setInterval(tick, 1000);
     // A tab that was hidden or offline has a clock that may have stopped
     // ticking; catch it up the moment either comes back.
@@ -40,15 +41,9 @@ export default function Home() {
     };
   }, []);
 
-  return (
-    <main className="dashboard">
-      <KeepAwake />
-      <aside className="display-shell" aria-label="Clock and weather">
-        <Clock now={now} conditions={conditions} activeScene={activeScene} petPreview={petPreview} petTravel={petTravel} />
-        <WeatherPanel now={now} onConditions={setConditions} />
-        <WeekStrip now={now} />
-      </aside>
-      <RotatingPanel now={now} onSceneChange={setActiveScene} mapLight={mapSky?.light ?? null} />
-    </main>
-  );
+  if (design === 'classic') return <ClassicDashboard now={now} />;
+  return <main className="poster-page">
+    <KeepAwake />
+    <Poster now={now} wall={wall} />
+  </main>;
 }

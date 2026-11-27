@@ -1,0 +1,110 @@
+/* The poster (components/poster.tsx): every colour it draws, by day and by
+   night. Geometry lives in the components, because an SVG's coordinates are
+   its layout; everything here is fill, stroke and type.
+
+   Day is warm paper with black type; night is black with cream type, so the
+   wall is not a lit panel in a dark room. Red is kept for what you might act
+   on: NOW, a late bus, a cancellation, a stale forecast. */
+
+.poster-page { position:fixed; inset:0; background:var(--paper); }
+.poster-page, .poster { --paper:#f1ebdd; --ink:#151515; --sub:#6a6458; --alert:#e0563a;
+  --sun:#f2b632; --rain:#2b5aa6; --rain-heavy:#1b3d78; --snow-fill:#ffffff; --moon-fill:#f1ebdd;
+  --c1:#d8d2c4; --c2:#b9b3a6; --c3:#a59e90; --c4:#8a8478; --c5:#6f695e; --c6:#4f4a42;
+  --hour-night:#1d2540;
+  --l150:#2b5aa6; --l150-ring:#2b5aa6; --l150-label:#2b5aa6; --l150-badge:#f1ebdd;
+  --l184:#f2b632; --l184-ring:#e3a215; --l184-label:#8a6a10; --l184-badge:#151515;
+  --la:#1fa3e0; --la-ring:#1a90c8; --la-label:#13719e; --la-badge:#04121a;
+  --i-cloud:#a59e90; --i-cloud-dark:#6f695e; --i-rain:#2b5aa6; --i-snow:#4f86e0; --i-moon:#151515; }
+.poster-page.is-night, .poster.is-night { --paper:#151515; --ink:#f1ebdd; --sub:#9a9488;
+  --rain:#4f86e0; --rain-heavy:#4f86e0;
+  --c1:#6f7896; --c2:#5d6688; --c3:#4a5372; --c4:#4a5372; --c5:#3f4763; --c6:#3f4763;
+  --hour-night:#6f7cb0;
+  --l150:#4f7fd6; --l150-ring:#4f7fd6; --l150-label:#8fb0ee;
+  --l184-ring:#f2b632; --l184-label:#f2b632;
+  --la:#3fb4ec; --la-ring:#3fb4ec; --la-label:#7fcdf2;
+  --i-cloud:#d8d2c4; --i-cloud-dark:#8a8478; --i-rain:#4f86e0; --i-snow:#f1ebdd; --i-moon:#f1ebdd; }
+
+.poster { display:block; width:100vw; height:100vh; background:var(--paper); }
+.poster text { font-family:'Space Grotesk',Arial,Helvetica,sans-serif; font-weight:700; fill:var(--ink); font-variant-numeric:lining-nums tabular-nums; }
+.poster .paper { fill:var(--paper); }
+
+/* The disc and what the weather lays over it. */
+.hero-disc { fill:var(--c2); }
+.disc-sun .hero-disc { fill:var(--sun); }
+.disc-pale .hero-disc { fill:#d8d2c4; }
+.disc-cloud .hero-disc { fill:#a59e90; }
+.disc-grey .hero-disc { fill:#b9b3a6; }
+.disc-dark .hero-disc { fill:#8f897d; }
+.disc-snow .hero-disc { fill:#9fb3cf; }
+.disc-night .hero-disc { fill:#2b5aa6; }
+.disc-night-cloud .hero-disc { fill:#3a4258; }
+.disc-night-snow .hero-disc { fill:#2b3a5a; }
+.hero .c1 { fill:var(--c1); } .hero .c2 { fill:var(--c2); } .hero .c3 { fill:var(--c3); }
+.hero .c4 { fill:var(--c4); } .hero .c5 { fill:var(--c5); } .hero .c6 { fill:var(--c6); }
+.hero .rain { fill:var(--rain); } .hero .rain-heavy { fill:var(--rain-heavy); }
+.hero .snow { fill:var(--snow-fill); } .hero .moon { fill:var(--moon-fill); }
+.poster .hero-time { font-size:132px; letter-spacing:-5px; }
+.poster .hero-date { font-size:22px; letter-spacing:3px; }
+.poster .ink-cream .hero-time, .poster .ink-cream .hero-date { fill:#f1ebdd; }
+.poster .ink-ink .hero-time, .poster .ink-ink .hero-date { fill:#151515; }
+.poster .hero-temperature { font-size:150px; letter-spacing:-6px; }
+.poster .tag { fill:var(--ink); }
+.poster .tag-text { font-size:22px; letter-spacing:2px; fill:var(--paper); }
+.poster .alert { fill:var(--alert); }
+
+/* The routes. Each line's colours are three custom properties, so a new line
+   is one block here and one entry in ROUTES. */
+.line-150s { --line:var(--l150); --ring:var(--l150-ring); --label:var(--l150-label); --badge-ink:var(--l150-badge); }
+.line-184 { --line:var(--l184); --ring:var(--l184-ring); --label:var(--l184-label); --badge-ink:var(--l184-badge); }
+.line-a { --line:var(--la); --ring:var(--la-ring); --label:var(--la-label); --badge-ink:var(--la-badge); }
+.route .badge, .route .bar, .route .dot { fill:var(--line); }
+.poster .badge-text { fill:var(--badge-ink); text-anchor:middle; }
+.poster .badge-text.is-turned { font-size:44px; }
+.poster .badge-text.is-letter { font-size:34px; }
+.poster .destination { font-size:24px; letter-spacing:1px; text-anchor:end; fill:var(--label); }
+.route .ring { fill:var(--paper); stroke:var(--ring); stroke-width:5px; }
+.route .eye { fill:var(--paper); }
+.poster .stop-time { font-size:26px; text-anchor:middle; }
+.poster .is-next .stop-time { font-size:32px; }
+.poster .countdown { font-size:22px; text-anchor:middle; fill:var(--sub); }
+.poster .countdown.is-late { fill:var(--alert); }
+.route .is-late .dot { fill:var(--alert); }
+.poster .is-late .stop-time { fill:var(--alert); }
+.route .is-cancelled .ring, .route .ring.is-cancelled { stroke:var(--alert); }
+.poster .is-cancelled .stop-time { fill:var(--alert); }
+.route .strike { fill:var(--alert); }
+
+/* The hourly stations along the bottom. */
+.hour-line { stroke-width:6px; }
+.hour-line.hour-day { stroke:var(--sun); } .hour-line.hour-night { stroke:var(--hour-night); }
+.hour-stop { fill:var(--paper); stroke-width:5px; }
+.hour-stop.hour-day { stroke:var(--sun); } .hour-stop.hour-night { stroke:var(--hour-night); }
+.poster .hour-temperature { font-size:22px; text-anchor:middle; }
+.poster .hour-label { font-size:22px; text-anchor:middle; fill:var(--sub); }
+.poster .hour-label.is-now { fill:var(--alert); }
+.icon .i-sun { fill:var(--sun); } .icon .i-moon { fill:var(--i-moon); }
+.icon .i-cloud { fill:var(--i-cloud); } .icon .i-cloud-dark { fill:var(--i-cloud-dark); }
+.icon .i-rain { fill:var(--i-rain); } .icon .i-snow { fill:var(--i-snow); }
+
+/* The week's lollipops. */
+.day { --pop:var(--c2); --stick:#8a8478; }
+.day.kind-clear { --pop:var(--sun); --stick:#e3a215; }
+.day.kind-partly, .day.kind-cloudy, .day.kind-fog { --pop:#b9b3a6; --stick:#8a8478; }
+.day.kind-overcast { --pop:#6f695e; --stick:#6f695e; }
+.day.kind-drizzle { --pop:#6f9be0; --stick:#6f9be0; }
+.day.kind-rain { --pop:#2b5aa6; --stick:#2b5aa6; }
+.day.kind-heavy-rain { --pop:#1b3d78; --stick:#1b3d78; }
+.day.kind-sleet, .day.kind-snow { --pop:#9fb3cf; --stick:#9fb3cf; }
+.is-night .day.kind-rain, .is-night .day.kind-heavy-rain { --stick:#4f7fd6; }
+.day .stick { fill:var(--stick); }
+.day [class^='pop-'] { fill:var(--pop); }
+.day .pop-sun { fill:var(--sun); }
+.poster .day-high { font-size:22px; letter-spacing:-1px; text-anchor:middle; fill:#151515; }
+.poster .day-high.on-dark { fill:#f1ebdd; }
+.poster .day-low { font-size:22px; font-weight:400; fill:var(--sub); }
+.poster .day-label { font-size:22px; text-anchor:middle; fill:var(--sub); }
+
+/* The corner: how old the departures are when that matters, and the credit. */
+.poster .freshness { font-size:18px; letter-spacing:1px; text-anchor:end; fill:var(--sub); }
+.poster .freshness.sev-warning, .poster .freshness.sev-severe { fill:var(--alert); }
+.poster .credit { font-size:16px; letter-spacing:1px; text-anchor:end; fill:var(--sub); }

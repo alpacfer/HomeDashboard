@@ -25,9 +25,14 @@ npm run check:rules           the AGENTS.md rules a script can check
 /?weather=off&source=met      credit a named provider on the placeholder card
 /?pet=map                     hold the Tenant at a measured UI landmark
 /?pet=travel-map              replay its safe-spot journey to that landmark
+/?design=classic              the layout the poster replaced
 ```
 
 ## URL flags
+
+`?design=classic` draws the layout the poster replaced. `?scene`, `?fact`,
+`?pet`, `?pet-motion`, `?sky`, `?clock` and `?date` below only mean something
+there; the weather, transit and time flags work on both.
 
 Every flag defaults to normal behaviour when absent or misspelt, so a bad URL
 can never leave the wall display stuck. They combine:
@@ -35,6 +40,7 @@ can never leave the wall display stuck. They combine:
 
 | Flag | Effect | Parsed in |
 | --- | --- | --- |
+| `?design=classic` | Draws the classic layout — painted clock card, Tenant, weather card, week strip and the rotating transport, fact and map panel — instead of the poster. Anything else, or nothing, is the poster. `--design classic` on the browser tools. | `lib/debug-flags.ts`, `app/page.tsx` |
 | `?transit=demo` | Draws the departure boards from a synthetic answer holding a cancellation, a long delay, an early departure, a platform change and two service messages. No provider is asked. It is the only way to check how a delay or an incident is marked on purpose. | `lib/transit-demo.ts` |
 | `?transit=stale`, `?transit=expired`, `?transit=down` | The three unhealthy boards, which is what the freshness stamp in the panel's top corner exists to say. `stale` dates the synthetic answer four minutes back, past the amber threshold; `expired` dates it seven, past the red one, at which the boards blank; `down` makes the route answer 503, so the browser takes its real failure path and the stamp reads `no data`. Waiting for the network to fail on cue is not a method. `--transit <state>` on the shot, audit and motion tools. | `lib/debug-flags.ts`, `app/api/departures/route.ts` |
 | `?scene=transport`, `?scene=fact&fact=N`, `?scene=map` | Holds one scene on the right-hand panel and schedules nothing. A `Pinned` badge replaces the rotation ring. Pinning also overrides the skip below, which is the only way to see the map on a dry forecast. | `lib/panel-rotation.ts` |

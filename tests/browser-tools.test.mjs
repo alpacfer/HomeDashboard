@@ -24,6 +24,8 @@ test('the page URL ranks the weather flags: none over dry over demo over off', (
   assert.equal(url.searchParams.get('time'), '08:46');
   assert.equal(url.searchParams.get('sky'), 'night,clear');
   assert.equal(url.searchParams.get('transit'), 'stale');
+  assert.equal(new URL(pageUrl({ design: 'classic' })).searchParams.get('design'), 'classic');
+  assert.equal(new URL(pageUrl({})).searchParams.get('design'), null, 'the poster needs no flag');
 });
 
 test('a pose phase is a percentage of the cycle or a time', () => {

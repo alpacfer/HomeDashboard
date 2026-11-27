@@ -5,8 +5,10 @@ documentation lives in [README.md](README.md) and [docs/](docs/).
 
 ## What this is
 
-A Next.js wall display: a clock with a wardrobe and a small resident character,
-weather, a forecast map, daily facts, and local departures. It is deployed to a **Render free-plan web service** and shown
+A Next.js wall display drawn as one Bauhaus-style poster: the clock, the
+weather, the week and the next hour of local departures (docs/POSTER.md). The
+older layout — a clock with a wardrobe and a small resident character, a
+forecast map and daily facts — is kept behind `?design=classic`. It is deployed to a **Render free-plan web service** and shown
 in the **Silk browser on a Fire TV Stick HD**, running 24/7 without a reload.
 
 Both ends are resource-constrained, and that decides most design questions.
@@ -25,6 +27,7 @@ Where to read before changing something:
 | If you are changing | Read first |
 | --- | --- |
 | Anything on screen, a timer, a fetch, a dependency | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
+| The poster: its layout, shapes, colours or states | [docs/POSTER.md](docs/POSTER.md) |
 | Where a piece of code belongs, or the data flow | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | The clock, its sky, the painted shed or the Tenant | [docs/CLOCK.md](docs/CLOCK.md) |
 | The forecast map, the grid or the living-map sheets | [docs/FORECAST_MAP.md](docs/FORECAST_MAP.md) |
@@ -119,7 +122,7 @@ Dependencies point inward: `app/` → `components/` → `lib/`. Nothing points b
 
 | Directory | Holds |
 | --- | --- |
-| `app/` | Route entry points and stylesheets only: `layout.tsx`, `page.tsx`, the seven `*.css` files, and the two routes `app/api/departures/route.ts` and `app/api/weather/route.ts`. |
+| `app/` | Route entry points and stylesheets only: `layout.tsx`, `page.tsx`, the eight `*.css` files, and the two routes `app/api/departures/route.ts` and `app/api/weather/route.ts`. |
 | `components/` | React components that own browser effects: timers, fetches, storage, Leaflet, wake lock. |
 | `lib/` | Pure logic: parsing, validation, time conversion, selection, rotation timing. |
 | `tests/` | One `node:test` suite per `lib/` module. |
@@ -267,7 +270,8 @@ screenshot in the final response.
 Run `npm run audit` first: it is faster than a capture, it covers every scene
 at once, and a screenshot that looks right can still be clipping content or
 wrapping a marker onto its own line. Then take the picture with `npm run shot`
-(see Debugging tools above). Use the smallest
+(see Debugging tools above). The poster is what the page draws; the selectors and `--scene` below are the
+classic layout's, so pass `--design classic` with them. Use the smallest
 screenshot that demonstrates the change: `--clip .clock-widget` for a clock
 change, `--clip .weather-band` for the weather card, the relevant panel for a
 rotating-panel change. To reach a rotating scene without waiting for the

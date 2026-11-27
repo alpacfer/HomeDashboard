@@ -1,7 +1,9 @@
 # HomeDashboard
 
-A home display with a clock, local weather with the week ahead, an animated precipitation forecast map,
-daily facts, and local departures. It runs on a Render free-plan web service and
+A home display drawn as one Bauhaus-style poster: the clock on a sun that
+changes with the weather, the next hour of buses as lines on a transit map, the
+next eight hours and the week ahead. The earlier layout, with its painted
+clock, animated precipitation map and daily facts, is kept at `/?design=classic`. It runs on a Render free-plan web service and
 is shown continuously in the browser on a Fire TV Stick HD.
 
 ## Project map
@@ -13,6 +15,7 @@ The implementation and operational notes are split by responsibility:
 - [Transit integration](docs/TRANSPORT.md) — the two providers and why, credentials, stop and headsign matching, how delays and incidents are marked, caching and quota.
 - [Daily facts](docs/DAILY_FACTS.md) — what counts as a fact worth showing, how the calendar is selected, editorial overrides, attribution, and the regeneration workflow.
 - [Debugging](docs/DEBUGGING.md) — the screenshot and provider-probe tools, the URL flags, provider quotas, and why a card is muted.
+- [The poster](docs/POSTER.md) — the display's layout: what each shape means, the rules it keeps, and how to check it.
 - [The clock](docs/CLOCK.md) — the painted workshop, the sky the weather draws, the Tenant, and the tools that measure them.
 - [The forecast map](docs/FORECAST_MAP.md) — the precipitation grid, the living map sheets, and what would finish it.
 - [AGENTS.md](AGENTS.md) — the working contract for AI coding agents. `CLAUDE.md` imports it.

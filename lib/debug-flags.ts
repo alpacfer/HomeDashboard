@@ -82,6 +82,10 @@ export type PinnedTime = { hour: number; minute: number };
 export type Weather = 'live' | 'off' | 'demo' | 'dry' | 'none';
 export type Transit = 'live' | 'demo' | 'stale' | 'expired' | 'down';
 export type PetMotionPreview = 'hop' | 'balance' | 'peek';
+// Which layout the page draws. The poster is the display; `classic` keeps the
+// painted card, the rotating panel and the Tenant one flag away while the
+// poster proves itself on the wall.
+export type Design = 'poster' | 'classic';
 export type DebugFlags = {
   weather: Weather;
   transit: Transit;
@@ -90,6 +94,7 @@ export type DebugFlags = {
   pet: WorldSpotId | null;
   petTravel: WorldSpotId | null;
   petMotion: PetMotionPreview | null;
+  design: Design;
 };
 
 export function debugFlags(search: string): DebugFlags {
@@ -105,6 +110,7 @@ export function debugFlags(search: string): DebugFlags {
     pet: parsePet(pet),
     petTravel: pet?.startsWith('travel-') ? parsePet(pet.slice('travel-'.length)) : null,
     petMotion: motion === 'hop' || motion === 'balance' || motion === 'peek' ? motion : null,
+    design: params.get('design') === 'classic' ? 'classic' : 'poster',
   };
 }
 

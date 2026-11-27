@@ -82,3 +82,9 @@ test('motion previews accept only the three deliberate checks', () => {
   for (const motion of ['hop', 'balance', 'peek']) assert.equal(debugFlags('?pet-motion=' + motion).petMotion, motion);
   for (const search of ['', '?pet-motion=jump', '?pet-motion=PEEK']) assert.equal(debugFlags(search).petMotion, null);
 });
+
+test('the poster is the design unless classic is asked for by name', () => {
+  assert.equal(debugFlags('').design, 'poster');
+  assert.equal(debugFlags('?design=classic').design, 'classic');
+  for (const search of ['?design=CLASSIC', '?design=old', '?design=']) assert.equal(debugFlags(search).design, 'poster');
+});

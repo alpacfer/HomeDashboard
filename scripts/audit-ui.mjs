@@ -42,7 +42,7 @@
 //                          one rather than grep a column. Exit code is
 //                          unchanged: 1 when anything is an error.
 //   --url <url>            Page to audit. Default http://127.0.0.1:3000/
-//   --scene, --fact, --offline, --demo, --dry, --no-weather, --transit-demo, --transit, --time,
+//   --design, --scene, --fact, --offline, --demo, --dry, --no-weather, --transit-demo, --transit, --time,
 //   --pet
 //                          The usual debug flags, applied to a one-off audit
 //                          instead of the matrix. See scripts/lib/browser.mjs.
@@ -65,18 +65,25 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // The states worth checking, and why each one is here rather than another.
 // Every scene is checked at the Fire TV's fixed 1280 x 720 viewport.
 const MATRIX = [
-  { name: 'transport', why: 'the boards, with real departures', args: { scene: 'transport', offline: true } },
-  { name: 'transport-marked', why: 'every delay, cancellation and service message at once', args: { scene: 'transport', offline: true, transit: 'demo' } },
-  { name: 'fact', why: 'the daily fact, and the compact departure strip under it', args: { scene: 'fact', fact: 0, offline: true, transit: 'demo' } },
-  { name: 'map', why: 'the forecast map, on the synthetic run', args: { scene: 'map', demo: true } },
-  { name: 'map-dry', why: 'the map the rotation skips, and its caption over the basemap', args: { scene: 'map', dry: true } },
+  // The poster, which is the display. Its layout is fixed numbers in one
+  // viewBox, so what can go wrong is text: a long headline, a stale stamp
+  // over a destination, a label that should have been dropped.
+  { name: 'poster', why: 'the poster with every delay and cancellation the demo board has', args: { offline: true, transit: 'demo' } },
+  { name: 'poster-night', why: 'the poster after dark, on black', args: { offline: true, transit: 'demo', time: '22:10' } },
+  { name: 'poster-empty', why: 'no forecast and an expired board: the states an outage leaves', args: { noWeather: true, transit: 'expired' } },
+  // The classic layout, one flag away while the poster proves itself.
+  { name: 'transport', why: 'the boards, with real departures', args: { design: 'classic', scene: 'transport', offline: true } },
+  { name: 'transport-marked', why: 'every delay, cancellation and service message at once', args: { design: 'classic', scene: 'transport', offline: true, transit: 'demo' } },
+  { name: 'fact', why: 'the daily fact, and the compact departure strip under it', args: { design: 'classic', scene: 'fact', fact: 0, offline: true, transit: 'demo' } },
+  { name: 'map', why: 'the forecast map, on the synthetic run', args: { design: 'classic', scene: 'map', demo: true } },
+  { name: 'map-dry', why: 'the map the rotation skips, and its caption over the basemap', args: { design: 'classic', scene: 'map', dry: true } },
   // The clock's backdrop is drawn by the weather now, and the digits and the
   // date sit on it. Auditing one sky checks the one the forecast happens to be
   // showing, which is not the one that breaks. These are the two extremes the
   // ivory type has to stay legible against: snow lying on a lit midday canopy
   // is the brightest ground it ever crosses, and a clear night the darkest.
-  { name: 'clock-bright', why: "the clock's brightest sky — snow on a lit canopy", args: { scene: 'transport', offline: true, sky: 'day,snow,heavy' } },
-  { name: 'clock-dark', why: "the clock's darkest sky — a clear night", args: { scene: 'transport', offline: true, sky: 'night,clear' } },
+  { name: 'clock-bright', why: "the clock's brightest sky — snow on a lit canopy", args: { design: 'classic', scene: 'transport', offline: true, sky: 'day,snow,heavy' } },
+  { name: 'clock-dark', why: "the clock's darkest sky — a clear night", args: { design: 'classic', scene: 'transport', offline: true, sky: 'night,clear' } },
 ];
 
 // Things that must render on one line. A contract, not a guess: text is

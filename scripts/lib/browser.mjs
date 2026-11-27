@@ -309,7 +309,7 @@ export function splitGroups(argv, separator = '--then') {
 // measuring "the same" scene quietly differ. That drift is not hypothetical:
 // extracting this function dropped --transit-demo from the URL while both
 // scripts still advertised it. scripts/check-rules.mjs enforces the list.
-export const URL_FLAGS = ['--url', '--scene', '--fact', '--offline', '--demo', '--dry', '--no-weather', '--transit-demo', '--transit', '--time', '--pet', '--date', '--sky'];
+export const URL_FLAGS = ['--url', '--scene', '--fact', '--offline', '--demo', '--dry', '--no-weather', '--transit-demo', '--transit', '--time', '--pet', '--date', '--sky', '--design'];
 
 /**
  * Handle one of URL_FLAGS, or report that it is not one.
@@ -341,6 +341,7 @@ export function takeUrlFlag(flag, options, value, arg = flag) {
     case '--pet': options.pet = value(); return true;
     case '--date': options.date = value(); return true;
     case '--sky': options.sky = value(); return true;
+    case '--design': options.design = value(); return true;
     default: return false;
   }
 }
@@ -408,6 +409,9 @@ export function pageUrl(options) {
   // order (`dusk,snow,heavy`). Without it the card draws the real sky, which
   // is whatever the forecast says today and so cannot be captured to order.
   if (options.sky) url.searchParams.set('sky', options.sky);
+  // The poster is the display; `classic` draws the layout it replaced, which
+  // is where --scene, --pet, --sky and --date still mean something.
+  if (options.design) url.searchParams.set('design', options.design);
   return url.toString();
 }
 

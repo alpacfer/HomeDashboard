@@ -27,7 +27,7 @@ Dependencies point inward. `app/` may import from `components/` and `lib/`; `com
 
 | Directory | Holds | Rule |
 | --- | --- | --- |
-| `app/` | Route entry points and stylesheets only: `layout.tsx`, `page.tsx`, the seven `*.css` files, and the two routes `app/api/departures/route.ts` and `app/api/weather/route.ts`. | A file belongs here only if the App Router gives it a URL, or it is a stylesheet the layout imports. |
+| `app/` | Route entry points and stylesheets only: `layout.tsx`, `page.tsx`, the eight `*.css` files, and the two routes `app/api/departures/route.ts` and `app/api/weather/route.ts`. | A file belongs here only if the App Router gives it a URL, or it is a stylesheet the layout imports. |
 | `components/` | The React components that own browser effects: timers, fetches, storage, Leaflet, wake lock. | Anything with `'use client'`, a hook, or a side effect. |
 | `lib/` | Pure logic: parsing, validation, time conversion, selection, rotation timing. | No React, no DOM, no `fetch`, no Next.js. Enforced by `eslint.config.mjs`, not just by convention. |
 | `tests/` | `node:test` suites, one per `lib/` module. | Tests import `lib/` directly. Nothing in `tests/` needs a renderer or a network. |
@@ -39,8 +39,32 @@ That split is why `npm test` needs no renderer, no jsdom and no network: every r
 
 ## UI composition
 
+`app/page.tsx` owns the one-second clock tick and draws the poster, or the
+classic layout below when `?design=classic` asks for it. The classic layout is
+loaded with `next/dynamic` only then, so the poster never ships it. Both read
+the same data hooks — `useHourlyForecast` (`components/use-hourly-forecast.ts`),
+`useWeekForecast` and `useDepartures` — so the two are views of one fetch loop,
+not two loops spending one quota.
+
 ```text
 app/page.tsx (Home)
+├── KeepAwake                       components/keep-awake.tsx
+└── Poster                          components/poster.tsx      one SVG, 1280 x 720 viewBox
+    ├── Hero                        components/poster-weather.tsx  disc, clock, temperature, tag
+    │   └── heroSpec, tagLines,     lib/poster-weather.ts      composition per condition, headline lines
+    │       teardropPath, posterDate
+    ├── RouteLines, TrainLine       components/poster-transit.tsx  150S, 184 and line A
+    │   └── routeStops, rhythm      lib/poster-transit.ts      the next hour's stops, label clearance
+    ├── Hours                       components/poster-weather.tsx  the next eight hours as stations
+    │   └── stations                lib/poster-weather.ts
+    └── Week                        components/poster-weather.tsx  the week as lollipops
+        └── lollipops               lib/poster-weather.ts
+```
+
+The classic layout, `components/classic-dashboard.tsx`, as it was:
+
+```text
+ClassicDashboard
 ├── KeepAwake                       components/keep-awake.tsx
 ├── Clock                           components/clock.tsx
 │   ├── clockFrame, clockDate,     lib/clock-motion.ts   Copenhagen time, which digits roll
@@ -94,6 +118,8 @@ app/page.tsx (Home)
     └── daily fact scene
         └── validDailyFacts         lib/daily-facts.ts    date key and payload validation
 ```
+
+`app/poster.css` holds every colour the poster draws, by day and under `.is-night`; the poster's geometry is in its components, since an SVG's coordinates are its layout. It is imported last and touches nothing else. The rest of this paragraph is the classic layout.
 
 `app/globals.css` carries the display's shared visual system: the fixed 1280 x 720 layout, panel transitions, the condition palette (`.condition-*` classes set `--sky`, the colour the icon and degree sign take, and the tint behind the card, so sun reads amber, cloud slate, rain blue), and reduced-motion behavior. Six stylesheets sit beside it, each owning one thing: `tenant.css` (the resident character, which nothing else reads), the generated `clock-fonts.css`, `clock-theme.css` (what every clock theme shares), `clock-hillside.css` and `clock-workshop.css` (a scene each), and the generated `horizon.css` (the outline of the painted sky and the shed window, traced off the artwork by `npm run horizon`). `layout.tsx` imports them in that order and the order is load-bearing, since the later ones override the earlier ones' custom properties. A change to the workshop's bench or its lighting belongs in `clock-workshop.css`, not here. Keep component markup semantic and put layout changes in a stylesheet rather than adding one-off inline styles.
 
