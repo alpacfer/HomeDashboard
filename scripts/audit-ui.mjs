@@ -70,6 +70,7 @@ const MATRIX = [
   // over a destination, a label that should have been dropped.
   { name: 'poster', why: 'the poster with every delay and cancellation the demo board has', args: { offline: true, transit: 'demo' } },
   { name: 'poster-night', why: 'the poster after dark, on black', args: { offline: true, transit: 'demo', time: '22:10' } },
+  { name: 'poster-crowded', why: 'buses leaving now, bunched by a delay, cancelled beside a running one, an hour away: every overlap case', args: { offline: true, transit: 'crowded' } },
   { name: 'poster-empty', why: 'no forecast and an expired board: the states an outage leaves', args: { noWeather: true, transit: 'expired' } },
   // The classic layout, one flag away while the poster proves itself.
   { name: 'transport', why: 'the boards, with real departures', args: { design: 'classic', scene: 'transport', offline: true } },
@@ -248,6 +249,51 @@ const AUDIT = (singleLine, exempt, minFont, contrastFloor) => `(() => {
     const map = tag.closest('.forecast-map-canvas')?.getBoundingClientRect();
     if (map && (box.left < map.left || box.right > map.right || box.top < map.top || box.bottom > map.bottom)) {
       add('error', 'clipped', tag, 'Geographic tag extends outside the map viewport');
+    }
+  }
+
+  // The poster is fixed numbers in one viewBox, so nothing reflows out of the
+  // way: a bus leaving now writes its time over the line's badge, a countdown
+  // an hour out over the destination, and two bunched buses draw one ring over
+  // the other, which reads as one bus. No words on the poster may touch other
+  // words, a badge or the edge, and no two marks on one line may touch.
+  const poster = document.querySelector('svg.poster');
+  if (poster) {
+    const frame = poster.getBoundingClientRect();
+    const scale = frame.width / 1280;
+    // A text's box is its em box, taller than its ink; trim it to the band
+    // the letters really fill, so lines set close above one another are not
+    // counted as touching.
+    const ink = node => {
+      const box = boxes.get(node);
+      const trim = parseFloat(getComputedStyle(node).fontSize) * scale * 0.18;
+      return { left: box.left, right: box.right, top: box.top + trim, bottom: box.bottom - trim };
+    };
+    // Turned text is left out: its box is the upright box around the turned
+    // one, far larger than its ink, so the tilted tag's two lines would
+    // "overlap" each other. A line's name is printed on its own badge.
+    const words = all.filter(node => poster.contains(node) && node.tagName === 'text' && text(node)
+      && !node.matches('.badge-text') && !node.closest('[transform*="rotate"]'));
+    const badges = all.filter(node => poster.contains(node) && node.matches('.route .badge'));
+    for (let index = 0; index < words.length; index += 1) {
+      const box = ink(words[index]);
+      for (const other of words.slice(index + 1)) {
+        if (overlaps(box, ink(other))) add('error', 'overlap', words[index], '"' + text(words[index]) + '" overlaps "' + text(other) + '" (' + describe(other) + ')');
+      }
+      for (const badge of badges) {
+        if (overlaps(box, boxes.get(badge))) add('error', 'overlap', words[index], '"' + text(words[index]) + '" runs into the ' + (badge.closest('[aria-label]')?.getAttribute('aria-label') ?? '') + ' badge');
+      }
+      if (box.left < frame.left - 1 || box.right > frame.right + 1) add('error', 'clipped', words[index], '"' + text(words[index]) + '" runs off the poster');
+    }
+    for (const line of poster.querySelectorAll('.route .direction, .route.line-a')) {
+      const marks = [...line.querySelectorAll('circle.ring, circle.dot')].map(node => ({
+        node, x: Number(node.getAttribute('cx')), y: Number(node.getAttribute('cy')),
+        r: Number(node.getAttribute('r')) + (parseFloat(getComputedStyle(node).strokeWidth) || 0) / 2,
+      }));
+      for (let index = 0; index < marks.length; index += 1) for (const other of marks.slice(index + 1)) {
+        const apart = Math.hypot(marks[index].x - other.x, marks[index].y - other.y) - marks[index].r - other.r;
+        if (apart < 1) add('error', 'overlap', marks[index].node, 'two stops on one line touch (' + apart.toFixed(1) + ' apart at x ' + Math.round(marks[index].x) + ' and ' + Math.round(other.x) + '): bunched buses must stay two marks');
+      }
     }
   }
 

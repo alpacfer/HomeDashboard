@@ -162,7 +162,7 @@ export async function GET(request: Request) {
     const age = demo === 'expired' ? 420_000 : demo === 'stale' ? 240_000 : 0;
     // Translated like a real answer, so a capture shows the English the wall
     // would really print rather than the Danish the demo is written in.
-    return Response.json(await translate(demoTransitData(Date.now() - age)), { headers });
+    return Response.json(await translate(demoTransitData(Date.now() - age, demo === 'crowded' ? 'crowded' : 'demo')), { headers });
   }
   // Three stop boards every two minutes (~66,960 calls in a 31-day month;
   // past Rejseplanen's free tier, see docs/TRANSPORT.md).

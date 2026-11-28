@@ -44,3 +44,22 @@ test('the demo shows one of every mark the panel can draw', () => {
   assert.ok(every.some(departure => !departure.realtime));
   assert.equal(boardIncidents(data, now).length, 2, 'the summary line has something to show');
 });
+
+test('the crowded board is a real answer too, and is crowded where the poster is tight', () => {
+  const crowded = demoTransitData(now, 'crowded');
+  assert.equal(validTransitData(crowded), true);
+  const departures = Object.values(crowded.boards).flat();
+  for (const departure of departures) {
+    assert.equal(departure.expected - departure.scheduled, departure.delay * 60000);
+    assert.ok(Number.isInteger(departure.delay));
+  }
+  const minutes = key => crowded.boards[key].map(departure => (departure.expected - now) / 60000);
+  // Something leaving now, against the badge.
+  assert.ok(minutes('150S:south')[0] < 1);
+  // Two buses within a minute of each other, the first of them late.
+  const south = crowded.boards['150S:south'];
+  assert.ok(south.some((departure, index) => index > 0 && departure.expected - south[index - 1].expected < 60000 && south[index - 1].delay > 0));
+  // A next bus most of an hour away, under the destination.
+  assert.ok(crowded.boards['184:south'].find(departure => !departure.cancelled).expected - now > 45 * 60000);
+  assert.deepEqual(demoTransitData(now, 'demo'), data, 'the ordinary demo is unchanged');
+});

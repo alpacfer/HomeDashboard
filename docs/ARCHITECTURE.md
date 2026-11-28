@@ -54,7 +54,7 @@ app/page.tsx (Home)
     │   └── heroSpec, tagLines,     lib/poster-weather.ts      composition per condition, headline lines
     │       teardropPath, posterDate
     ├── RouteLines, TrainLine       components/poster-transit.tsx  150S, 184 and line A
-    │   └── routeStops, rhythm      lib/poster-transit.ts      the next hour's stops, label clearance
+    │   └── routeStops, rhythm      lib/poster-transit.ts      the next hour's stops, kept off each other
     ├── Hours                       components/poster-weather.tsx  the next eight hours as stations
     │   └── stations                lib/poster-weather.ts
     └── Week                        components/poster-weather.tsx  the week as lollipops
@@ -247,7 +247,7 @@ For a normal change:
 
 1. Update the smallest owning module and its corresponding test.
 2. Run `npm run check`: lint, typecheck, tests, docs, the project rules and the build, in that order.
-3. After any CSS or layout change, run `npm run audit` before reaching for a screenshot. It covers all seven scenes in about thirty seconds, reads as text, and catches the faults a PNG shows but nobody notices. It exits non-zero on an error-level finding.
+3. After any CSS or layout change, run `npm run audit` before reaching for a screenshot. It covers every scene in under a minute, reads as text, and catches the faults a PNG shows but nobody notices. It exits non-zero on an error-level finding.
 4. After any change that animates something, run `npm run motion -- --scene <name> --demo`. A screenshot cannot show whether an animation is smooth, and a flicker has shipped through a green check, a passing suite and three correct-looking screenshots before.
 5. For display changes, capture the result with `npm run shot` at the supported 1280 x 720 viewport. Add `--reduced-motion` when animations are touched, and `--offline` whenever the change is not about the weather. See [DEBUGGING.md](DEBUGGING.md).
 

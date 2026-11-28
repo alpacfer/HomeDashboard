@@ -62,7 +62,7 @@ index and the two rules that are not negotiable.
 
 | Tool | Reach for it when |
 | --- | --- |
-| `npm run audit` | **After any CSS or layout change**, before a screenshot. All seven scenes in ~30 s, as text; `node scripts/audit-ui.mjs --json` for the findings as data. `--save-baseline` before a change and `--baseline` after says which elements moved. Exits 1 on an error. |
+| `npm run audit` | **After any CSS or layout change**, before a screenshot. Every scene in ~40 s, as text; `node scripts/audit-ui.mjs --json` for the findings as data. `--save-baseline` before a change and `--baseline` after says which elements moved. Exits 1 on an error. |
 | `npm run motion` | **After any change that animates something.** A screenshot cannot show whether an animation is smooth, and it cannot show a shape scaled through nothing for part of a cycle; this reports both. Exits 1 on a fault. |
 | `npm run shot` | The picture, once the two above are clean. `--clip` for the smallest useful image; `--then` for several states in one browser (about 5 s each, not 35); `--pose "<sel>=<phase>"` to hold a moving element at a chosen moment. |
 | `npm run scene` | Before nudging a number that has to agree with the artwork: it measures a painted card's real edges, landmarks and light. |

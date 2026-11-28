@@ -34,6 +34,9 @@
 //                  this is the only way to check the marking on purpose. The
 //                  data is built in the route handler and never ships to the
 //                  browser (lib/transit-demo.ts).
+//   ?transit=crowded   A synthetic board built to make the poster's lines
+//                  collide: buses leaving now, buses bunched by a delay, a
+//                  next bus an hour away. The overlap cases, on demand.
 //   ?transit=stale     The same synthetic board, dated four minutes ago, which
 //                  is past the three-minute mark the freshness stamp turns
 //                  amber at.
@@ -80,7 +83,7 @@ import type { SourceName } from './forecast-sources';
 
 export type PinnedTime = { hour: number; minute: number };
 export type Weather = 'live' | 'off' | 'demo' | 'dry' | 'none';
-export type Transit = 'live' | 'demo' | 'stale' | 'expired' | 'down';
+export type Transit = 'live' | 'demo' | 'crowded' | 'stale' | 'expired' | 'down';
 export type PetMotionPreview = 'hop' | 'balance' | 'peek';
 // Which layout the page draws. The poster is the display; `classic` keeps the
 // painted card, the rotating panel and the Tenant one flag away while the
@@ -114,7 +117,7 @@ export function debugFlags(search: string): DebugFlags {
   };
 }
 
-const TRANSIT_STATES: readonly string[] = ['demo', 'stale', 'expired', 'down'];
+const TRANSIT_STATES: readonly string[] = ['demo', 'crowded', 'stale', 'expired', 'down'];
 
 function parseTransit(value: string | null): Transit {
   return TRANSIT_STATES.includes(value ?? '') ? value as Transit : 'live';

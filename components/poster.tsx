@@ -35,7 +35,12 @@ function transitView(data: TransitData | null, failed: boolean, at: number) {
   const board = (line: string, direction: string) => expired ? undefined : data?.boards[boardKey(line, direction)];
   const routes: Route[] = ROUTES.map(route => ({
     ...route,
-    directions: route.directions.map(direction => ({ ...direction, stops: routeStops(board(route.id, direction.key), at) })) as Route['directions'],
+    directions: route.directions.map(direction => {
+      // Upper case here, once, so the words measured for the countdown's
+      // clearance are the words drawn.
+      const destination = direction.destination.toUpperCase() + ' →';
+      return { key: direction.key, destination, ...routeStops(board(route.id, direction.key), at, destination) };
+    }) as Route['directions'],
   }));
   return {
     routes,

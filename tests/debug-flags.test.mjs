@@ -24,6 +24,7 @@ test('the departure boards can be pinned to a synthetic state, and only to one t
   // unhealthy states exist to be photographed, never to be arrived at.
   assert.equal(debugFlags('').transit, 'live');
   assert.equal(debugFlags('?transit=demo').transit, 'demo');
+  assert.equal(debugFlags('?transit=crowded').transit, 'crowded');
   assert.equal(debugFlags('?transit=stale').transit, 'stale');
   assert.equal(debugFlags('?transit=expired').transit, 'expired');
   assert.equal(debugFlags('?transit=down').transit, 'down');
