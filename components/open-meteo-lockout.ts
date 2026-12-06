@@ -1,8 +1,8 @@
 // The Open-Meteo lockout, shared by everything that asks Open-Meteo.
 //
 // The quota is counted per address, so a "daily limit exceeded" answer to the
-// week strip means the card and the map would get the same answer. Each
-// component checks here before it asks and records here when it is refused,
+// week means the hours would get the same answer. Each hook checks here
+// before it asks and records here when it is refused,
 // through device storage so a reload within the same day does not ask again
 // either. Storage may be disabled on the TV browser, so the last refusal is
 // also kept in memory; the two are reconciled by taking whichever lasts

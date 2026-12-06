@@ -19,10 +19,10 @@ test('the page URL ranks the weather flags: none over dry over demo over off', (
   assert.equal(new URL(pageUrl({ offline: true, demo: true })).searchParams.get('weather'), 'demo');
   assert.equal(new URL(pageUrl({ demo: true, dry: true })).searchParams.get('weather'), 'dry');
   assert.equal(new URL(pageUrl({ dry: true, noWeather: true })).searchParams.get('weather'), 'none');
-  const url = new URL(pageUrl({ scene: 'map', time: '08:46', sky: 'night,clear', transit: 'stale' }));
-  assert.equal(url.searchParams.get('scene'), 'map');
+  const url = new URL(pageUrl({ scene: 'leave', time: '08:46', sky: 'night', transit: 'stale' }));
+  assert.equal(url.searchParams.get('scene'), 'leave');
   assert.equal(url.searchParams.get('time'), '08:46');
-  assert.equal(url.searchParams.get('sky'), 'night,clear');
+  assert.equal(url.searchParams.get('sky'), 'night');
   assert.equal(url.searchParams.get('transit'), 'stale');
 });
 
@@ -39,8 +39,8 @@ test('a pose phase is a percentage of the cycle or a time', () => {
 test('--then splits one command line into capture groups', () => {
   assert.deepEqual(splitGroups(['--offline', '--time', '08:46']), [['--offline', '--time', '08:46']]);
   assert.deepEqual(
-    splitGroups(['--offline', '--then', '--sky', 'night,clear', '--then', '--sky', 'day,snow']),
-    [['--offline'], ['--sky', 'night,clear'], ['--sky', 'day,snow']],
+    splitGroups(['--offline', '--then', '--sky', 'night', '--then', '--sky', 'day']),
+    [['--offline'], ['--sky', 'night'], ['--sky', 'day']],
   );
   // A leading or doubled separator makes an empty group, which is a capture
   // of the base as it is, not an error.

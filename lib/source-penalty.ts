@@ -1,6 +1,6 @@
 // Which providers to ask this refresh, given who refused recently.
 //
-// The weather card asks its providers in preference order and skips one that
+// The hours ask their providers in preference order and skip one that
 // failed for a while, so a multi-day outage upstream does not cost a request
 // every refresh. Two rules, both of which used to live inside the component's
 // effect where nothing could test them: a penalty that has expired no longer

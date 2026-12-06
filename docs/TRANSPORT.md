@@ -41,8 +41,9 @@ Denmark is the official data: Rejseplanen's GTFS, plus that same Rejsekart &
 Rejseplan A/S SIRI feed, converted from the event queue. So the departures,
 delays and cancellations below originate first-party even though the endpoint
 does not. Realtime coverage is thinner than Rejseplanen's — roughly half of
-events carry a live time against nearly all of them — which is why the full
-board names Transitous on its freshness stamp while the fallback is answering.
+events carry a live time against nearly all of them. The route tags every
+answer with the `source` that produced it, and `npm run probe:transit` says
+which one is answering.
 
 Transitous asks for open-source, non-commercial use, an identifying
 `User-Agent`, and contact before heavy use. All three live in
@@ -109,7 +110,7 @@ calling that path tested.
 ## Delays and incidents
 
 Both providers feed the same `Departure` shape, and `departureIncidents` in
-`lib/transit.ts` turns one into the marks the panel draws, most severe first:
+`lib/transit.ts` turns one into the incidents it carries, most severe first:
 
 | Mark | Condition | Severity |
 | --- | --- | --- |
@@ -119,32 +120,18 @@ Both providers feed the same `Departure` shape, and `departureIncidents` in
 | `Track N (was M)` | realtime platform differs from the planned one | warning |
 | `-N min` | expected earlier than scheduled | info |
 
-A departure with nothing wrong is left unmarked. Saying "Live" under each of
-the eighteen ordinary times on screen spent a row of height to tell the reader
-nothing, so whether a time is being tracked is carried instead by a small green
-dot before it: **a dot means a live feed is reporting that journey**, and an
-unmarked time is the timetable's, which may already be running late without
-anyone knowing. It rides on the line the time already occupies, so it costs no
-height. There is no legend on a wall, so the meaning is in the `aria-label`.
+Home TV has room for the one number that matters on each board, so the ticker
+shows the next departure per board and Ramona says the rest:
 
-Expect fewer dots on the fallback: Transitous carries realtime on about half of
-events against nearly all of Rejseplanen's.
-
-**A cancelled departure shows no countdown.** Minutes until a bus that is not
-coming is the one number on the board that can send somebody to the stop for
-nothing, so the slot holds a cross, the scheduled time below it is struck
-through, and `Cancelled` says why. The cross is `aria-hidden`; the whole cell is
-announced as "The 09:02 is cancelled". An earlier version struck the countdown
-itself through, which sat low across the tabular digits and read as a rendering
-fault rather than as a cancellation.
-
-A cancellation outranks its own delay. A departure that is not on time colours
-its own countdown, because the number is the only part legible from across the
-room, and prints the time it should have left struck through beside the time it
-now will — the minutes alone do not say which of two printed times to trust.
-Cancellations and service messages also collect into a summary line above the
-boards, deduplicated, capped at two, and dropped as soon as the affected
-departure has gone.
+- **A cancelled departure is never the next one.** `nextCompactDeparture` skips
+  it, so the ticker counts down to the bus that is actually coming, and LEAVE
+  NOW never sends anybody to the stop for a bus that is not.
+- **Countdowns are the expected time, delays included**, so a late bus simply
+  shows its later minute; the ticker does not spell out the delay itself.
+- **Disruptions are announced.** The worst cancellation or service message
+  across every board (`boardIncidents`, deduplicated, capped at two, dropped as
+  soon as the affected departure has gone) is the last thing Ramona says in the
+  studio: "Heads up: Diverted via Ring 3."
 
 Alert text is external input: it is collapsed, trimmed and capped at 90
 characters in `lib/transit.ts` before it can reach React state, and at most two
@@ -239,19 +226,16 @@ granted, so the value cannot be checked against a live response, and a wrong
 HAFAS enum would fail the primary over to the fallback. Set it explicitly when
 verifying that path after a key arrives.
 
-Realtime departures override scheduled times. Cancellations, delays and
-platform changes stay visible. Entries older than five minutes are hidden after
-a connection failure. Each provider retains twelve upcoming matches per line
-and direction; the browser displays three in each direction column. Board keys
-combine the line and direction (for example `184:north`, `184:south`).
+Realtime departures override scheduled times. Each provider retains twelve
+upcoming matches per line and direction, and the ticker shows the first. Board
+keys combine the line and direction (for example `184:north`, `184:south`).
 
-**How old the board is is always on screen**, as a stamp in the top right of
-the full panel and in the compact strip's top rule: `2 min ago` in the dim
-credit colour, amber past three minutes — one missed refresh — and red past
-five, which is the same threshold at which the departures blank. It is
-`boardFreshness` in `lib/transit.ts`, and `.transport-age` positions it out of
-the flow on purpose. It used to be a line that appeared only when something
-was wrong, and appearing pushed every departure up the screen.
+**A board older than five minutes is not shown** (`BOARD_EXPIRED_MS` in
+`lib/transit.ts`): its slot on the ticker becomes a dash, and with no board at
+all the ticker reads `BUS TIMES ARE OFF THE AIR`. Five minutes is two missed
+refreshes; past that a countdown may be wrong, and a wrong countdown is worse
+than none. `?transit=stale`, `expired` and `down` reach each state on purpose
+([DEBUGGING.md](DEBUGGING.md)).
 
 `status: needs_key` is still handled by the browser, for a payload from an
 older deployment during a rolling restart, but the route no longer returns it:

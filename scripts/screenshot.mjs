@@ -6,49 +6,34 @@
 // built-in WebSocket talks to Chrome directly. Works on Ubuntu, macOS and the
 // GitHub runners, all of which have Chrome.
 //
-//   --url <url>            Page to capture. Default http://127.0.0.1:3000/
-//   --scene <name>         Pin the rotating panel: transport, fact or map.
-//   --fact <n>             Which daily fact, with --scene fact.
-//   --demo                 Add ?weather=demo: no provider request is made and
-//                          the forecast map draws a synthetic run, which is the
-//                          only way to photograph its animation without buying
-//                          a grid. Deterministic, so captures are comparable.
+//   --url <url>            Page to capture. Default http://127.0.0.1:3000/tv
+//   --scene <name>         Pin Home TV to studio, weather, week or leave.
+//                          LEAVE NOW is otherwise only on air in the minutes
+//                          before a watched bus.
 //   --offline              Add ?weather=off: no provider request is made, so
-//                          the capture costs no quota, and the card, ribbon and
-//                          week strip are filled from lib/weather-demo.ts so
-//                          the dashboard is still shown in context. Use it for
-//                          anything that is not about the weather (see
-//                          docs/DEBUGGING.md).
-//   --dry                  Add ?weather=dry: the same synthetic run with no
-//                          precipitation in it. That is the state the rotation
-//                          skips the forecast map for, so with --scene map it
-//                          is the only way to photograph the scene being
-//                          skipped. Outranks --demo.
+//                          the capture costs no quota, and the forecast is
+//                          filled from lib/weather-demo.ts so the scene is
+//                          still shown in context. Use it for anything that is
+//                          not about the weather (see docs/DEBUGGING.md).
+//   --demo                 Add ?weather=demo: the same placeholder, for a
+//                          capture that is about the weather.
+//   --dry                  Add ?weather=dry: the placeholder with no rain in
+//                          it, so the weather map shows the sun. Outranks --demo.
 //   --no-weather           Add ?weather=none: no request and no placeholder
-//                          either, which is how the genuinely unavailable card
+//                          either, which is how the snow on the studio monitor
 //                          is photographed. Outranks --offline, --demo and --dry.
-//   --time <HH:MM>         Add ?time=: pin the clock to a Copenhagen time, so
-//                          the face can be checked against the digits that stress it.
-//   --sky <state>          Add ?sky=: pin the clock's light, weather and rate,
-//                          in any order (night,snow,heavy).
-//   --pet <spot>           Add ?pet=: hold the Tenant at weather, week,
-//                          transport, fact or map. Prefix with travel- to
-//                          replay its safe-spot route before it holds.
-//   --date <MM-DD>         Add ?date=: show that calendar date's facts instead
-//                          of today's. The only way to see a fact that is not
-//                          today's.
-//   --transit-demo         Add ?transit=demo: the departure boards are drawn
-//                          from a synthetic answer holding a cancellation, a
-//                          long delay, an early departure, a platform change
-//                          and two service messages. No provider is asked. Use
-//                          it for any capture of how a delay or an incident is
-//                          marked: a live feed will not produce one to order.
+//   --time <HH:MM>         Add ?time=: pin the clock to a Copenhagen time. The
+//                          greeting, the window's light and the countdowns follow.
+//   --sky <light>          Add ?sky=: pin the studio window to night, dawn,
+//                          day or dusk.
+//   --transit-demo         Add ?transit=demo: the departures come from a
+//                          synthetic answer holding a cancellation, a long
+//                          delay and two service messages. No provider is
+//                          asked. A live feed will not produce one to order.
 //   --transit <state>      demo, or one of the three unhealthy boards:
-//                          stale (dated four minutes back, amber stamp),
-//                          expired (seven minutes, red stamp and blank
-//                          boards) or down (the route refuses, "no data").
-//                          The only way to photograph a board that is not
-//                          fresh.
+//                          stale (dated four minutes back), expired (seven
+//                          minutes: dashes on the ticker) or down (the route
+//                          refuses: the bus times are off the air).
 //   --width, --height      Viewport in CSS pixels. Default 1280 x 720.
 //   --scale <n>            Output pixels per CSS pixel. Default 1; 2 for detail.
 //   --clip <selector>      Crop to the first element matching the selector,
@@ -58,11 +43,10 @@
 //                          and names the nearest class names on the page.
 //   --pad <px>             Margin kept around the clipped element, in CSS
 //                          pixels. Default 4; more when parts overflow the
-//                          box, as the Tenant's ears and leaf do.
+//                          box.
 //   --class <sel>=<names>  Force the element's whole class list, re-applied
 //                          every 40 ms so React cannot undo it. Repeatable.
-//                          Include the element's own class, or its styles go:
-//                          --class ".tenant=tenant pose-perched on-round pa-slip"
+//                          Include the element's own class, or its styles go.
 //   --sequence <n>         Capture n frames from one page load instead of one,
 //                          spaced --every apart, written as <name>-1.png and so
 //                          on. One browser for the lot: a moving scene needs
@@ -70,18 +54,19 @@
 //   --every <ms>           Spacing between --sequence frames. Default 700.
 //   --freeze <ms>          Pause every CSS animation on the page at this point
 //                          of the document timeline. Transitions are left
-//                          alone: pausing one pins the state it was leaving,
-//                          which drew a sleeping Tenant with open eyes. One
-//                          time for the whole page: to place two animations of
-//                          different periods, use --pose.
+//                          alone: pausing one pins the state it was leaving.
+//                          One time for the whole page: to place two
+//                          animations of different periods, use --pose. Home
+//                          TV animates in its canvas, not in CSS, so neither
+//                          this nor --pose holds it still: pin --time and use
+//                          --reduced-motion instead.
 //   --pose <sel>=<phase>   Hold every animation on that element (and under it)
 //                          at a phase of its own cycle: 7% of the iteration,
 //                          or 350ms / 1.2s of active time. The animation's
 //                          delay is zeroed first, so a negative delay cannot
 //                          shift what the phase means. Repeatable, and applied
 //                          after --freeze, so a page can be frozen and one
-//                          element posed differently:
-//                          --pose ".bird-flight=9.8%" --pose ".bird-wings=7%"
+//                          element posed differently.
 //   --reduced-motion       Emulate prefers-reduced-motion: reduce.
 //   --wait <ms>            Settle time after load. Default 4000.
 //   --out <file>           Where to write. Default screenshots/<name>.png,
@@ -89,9 +74,9 @@
 //   --then                 Start another capture in the same browser. Flags
 //                          after it are read on top of the flags before the
 //                          first --then, so the base is written once:
-//                          --offline --time 08:46 --clip .clock-block
-//                            --then --sky night,clear
-//                            --then --sky day,snow,heavy --out screenshots/snow.png
+//                          --offline --time 08:46 --scene studio
+//                            --then --sky night
+//                            --then --sky day --out screenshots/day.png
 //                          Each group loads its own page; --out is per group
 //                          and a default name that collides gets -2, -3.
 //   --console              Print every console message the page logged.
@@ -155,10 +140,8 @@ function defaultName(options) {
   else if (options.offline && !options.demo) parts.push('offline');
   else if (options.demo) parts.push('demo');
   if (options.transit) parts.push('transit-' + options.transit);
-  if (options.pet) parts.push('pet-' + options.pet);
   if (options.sky) parts.push('sky-' + slug(options.sky));
   if (options.time) parts.push(slug(options.time));
-  if (options.date) parts.push(slug(options.date));
   return parts.join('-') + '.png';
 }
 

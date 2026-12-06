@@ -72,13 +72,11 @@ jobs:
   # run. The two checks above them can, and that is the point of this job:
   # `npm run audit` asks the page about itself and `npm run motion` measures
   # whether an animation is smooth, and both already exit non-zero on a real
-  # finding. AGENTS.md has called them mandatory since the day a flicker in the
-  # forecast map shipped through a green check, a passing suite and three
-  # correct-looking screenshots -- and until now neither ran anywhere
-  # automatically, so the tool built in answer to that incident was still only
-  # run by whoever remembered to.
+  # finding. AGENTS.md has called them mandatory since the day a flicker
+  # shipped through a green check, a passing suite and three correct-looking
+  # screenshots.
   #
-  # Every scene is ?weather=off or ?weather=demo, so a run never spends a
+  # Every scene is ?weather=off, demo, dry or none, so a run never spends a
   # provider's quota. --json is captured as an artifact so a failure can be
   # read without rerunning anything.
   display:
@@ -106,9 +104,9 @@ jobs:
           mkdir -p screenshots
           npm start > screenshots/server.log 2>&1 &
 
-      # Blocking. Exits 1 on an error-level finding: content clipped by an
-      # ancestor, a marker wrapped onto its own line, text under the
-      # legibility floor, contrast against the real backdrop.
+      # Blocking. Exits 1 on an error-level finding: the canvas scaled by a
+      # fraction or smoothed, pushed into the margin a TV crops, a pixel never
+      # painted, a colour off the palette, an error in the console.
       - name: Layout audit
         # pipefail, or the exit code would be tee's and a failing audit would
         # pass. GitHub's default shell is `bash -e`, which does not set it.
@@ -118,20 +116,24 @@ jobs:
           set -o pipefail
           node scripts/audit-ui.mjs --json | tee screenshots/audit.json
 
-      # Blocking. Exits 1 on a canvas that twitches rather than moves, which
-      # is the fault a screenshot cannot show.
+      # Blocking. Exits 1 on paints that bunch, or on movement for a viewer who
+      # asked for none: the faults a screenshot cannot show. LEAVE NOW is the
+      # busiest scene, so it is the one watched.
       - name: Animation
-        run: npm run motion -- --scene map --demo
+        run: |
+          npm run motion -- --scene leave --offline --transit-demo
+          npm run motion -- --scene studio --offline --transit-demo --reduced-motion
 
       # One browser for the four states: everything before the first --then
       # is the base, each group after it is the base plus its own flags.
       - name: Capture
         continue-on-error: true
         run: |
-          npm run shot -- --offline --scene transport --out screenshots/transport.png \
-            --then --scene map --demo --out screenshots/map.png \
-            --then --scene fact --out screenshots/fact.png \
-            --then --reduced-motion --clip .display-shell --out screenshots/clock-reduced-motion.png
+          npm run shot -- --offline --transit-demo --time 18:42 --scene studio --out screenshots/studio.png \
+            --then --scene weather --demo --out screenshots/weather.png \
+            --then --scene week --demo --out screenshots/week.png \
+            --then --scene leave --out screenshots/leave.png \
+            --then --scene studio --reduced-motion --out screenshots/studio-reduced-motion.png
 
       - uses: actions/upload-artifact@v4
         if: always()

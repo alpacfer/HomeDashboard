@@ -15,8 +15,8 @@ import { DAILY_SOURCES, type DailySourceName } from './daily-forecast';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object';
 
-// The weather card's last good answer. Its age decides whether the card is
-// drawn muted, so a record without one is useless.
+// The hours' last good answer. Its age decides whether the studio monitor
+// says it is old, so a record without one is useless.
 export type StoredForecast = { hours: WeatherHour[]; source: SourceName; updatedAt: number };
 
 export function validStoredForecast(value: unknown): value is StoredForecast {
@@ -24,7 +24,7 @@ export function validStoredForecast(value: unknown): value is StoredForecast {
     && SOURCES.some(entry => entry.name === value.source) && Number.isFinite(value.updatedAt);
 }
 
-// The week strip's last good answer: the raw body, because "today" is dropped
+// The week's last good answer: the raw body, because "today" is dropped
 // at parse time and moves at midnight, so the same body is re-read against the
 // clock; and the provider's name, because only its parser can read it.
 export type StoredWeek = { source: DailySourceName; payload: unknown; updatedAt: number };
@@ -41,19 +41,4 @@ export function validStoredWeek(value: unknown): value is StoredWeek {
 
 export function restorableWeek(stored: StoredWeek | null, now: number): StoredWeek | null {
   return stored && now - stored.updatedAt <= WEEK_RESTORE_MS ? stored : null;
-}
-
-// Where the daily-fact rotation had got to, so a reload mid-morning does not
-// start the day's five again from the first. Only good for the day it names.
-export type StoredFactCursor = { date: string; index: number };
-
-export function validStoredFactCursor(value: unknown): value is StoredFactCursor {
-  return isRecord(value) && typeof value.date === 'string' && /^\d{2}-\d{2}$/.test(value.date)
-    && Number.isInteger(value.index) && (value.index as number) >= 0;
-}
-
-// The index to resume at: the stored one when it is today's and in range, and
-// the first fact otherwise.
-export function resumeFactIndex(cursor: StoredFactCursor | null, date: string, count: number): number {
-  return cursor && cursor.date === date && cursor.index < count ? cursor.index : 0;
 }

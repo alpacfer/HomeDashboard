@@ -16,7 +16,7 @@ import { googleUpstreamUrl, isGoogleKind, type GoogleKind } from '@/lib/google-w
 import { FORECAST_LATITUDE, FORECAST_LONGITUDE } from '@/lib/weather';
 
 const TIMEOUT_MS = 8000;
-// The card refreshes every 15 minutes and the strip every hour, so neither is
+// The hours refresh every 15 minutes and the week every hour, so neither is
 // ever served something staler than its own cycle. WeatherNext 3 initialises
 // hourly in any case, so a few minutes is well inside the model's own step.
 const TTL_MS: Record<GoogleKind, number> = { hours: 10 * 60 * 1000, days: 30 * 60 * 1000 };

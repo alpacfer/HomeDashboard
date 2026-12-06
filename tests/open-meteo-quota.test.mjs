@@ -4,9 +4,8 @@ import {
   activeLockout, callWeight, describeLockout, expectedDailySpend, nextUtcMidnight, OPEN_METEO_LIMITS, refusalLockout,
   UNKNOWN_REFUSAL_MS, validLockout,
 } from '../lib/open-meteo-quota.ts';
-import { DEFAULT_GRID, MAX_GRID_POINTS } from '../lib/precipitation-grid.ts';
 
-test('a point forecast weighs one call, a grid one call per coordinate', () => {
+test('a point forecast weighs one call, and every coordinate in a request is one more', () => {
   assert.equal(callWeight({ locations: 1, days: 3, variables: 6 }), 1);
   assert.equal(callWeight({ locations: 1, days: 8, variables: 7 }), 1);
   assert.equal(callWeight({ locations: 400, days: 0.5, variables: 1 }), 400);
@@ -17,15 +16,12 @@ test('a point forecast weighs one call, a grid one call per coordinate', () => {
   assert.equal(callWeight({ locations: 0, days: 3, variables: 6 }), 0);
 });
 
-test('one grid request stays inside the per-minute limit and a day of the display well inside the daily one', () => {
-  const points = DEFAULT_GRID.columns * DEFAULT_GRID.rows;
-  assert.ok(MAX_GRID_POINTS < OPEN_METEO_LIMITS.minute);
-  assert.ok(callWeight({ locations: points, days: 0.5, variables: 1 }) < OPEN_METEO_LIMITS.minute);
-  const day = expectedDailySpend(points);
-  assert.equal(day.total, day.grid + day.hours + day.week);
-  // Under a quarter of the quota, so the rest of the household can load the
-  // map a few times without muting the display.
-  assert.ok(day.total < OPEN_METEO_LIMITS.day / 4, String(day.total));
+test('a day of the display, at its worst, is a sliver of the daily quota', () => {
+  const day = expectedDailySpend();
+  assert.equal(day.total, day.hours + day.week);
+  assert.equal(day.total, 120);
+  // Under a fiftieth, so development on the same connection has room.
+  assert.ok(day.total < OPEN_METEO_LIMITS.day / 50, String(day.total));
 });
 
 const NOW = Date.UTC(2026, 8, 3, 19, 14, 47);

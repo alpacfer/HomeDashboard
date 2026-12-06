@@ -29,7 +29,7 @@
 // The free tier is 10,000 calls a month against the Weather Usage SKU, and a
 // page is a call. `hours` caps pageSize at 24, so asking for the 72 hours the
 // other providers hand back in one response would cost three calls every
-// refresh — 8,760 a month — and leave nothing for the week. The card only ever
+// refresh — 8,760 a month — and leave nothing for the week. The display only ever
 // draws RIBBON_HOURS of them (18, lib/forecast-summary.ts), so one 24-hour
 // page is asked for instead and the display's spend is
 //

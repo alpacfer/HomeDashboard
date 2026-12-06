@@ -5,9 +5,10 @@ import nextTs from 'eslint-config-next/typescript';
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // assets/ is shelved work, not part of the build: kept as it was so it can
-  // be moved back, and checked again when it is. See assets/clock-behavior/.
-  globalIgnores(['.next/**', 'out/**', 'build/**', 'dist/**', 'next-env.d.ts', 'assets/**']),
+  // .claude/worktrees/ holds other checkouts of this repository, each with its
+  // own source and build output; they are linted from their own root, not
+  // from this one.
+  globalIgnores(['.next/**', 'out/**', 'build/**', 'dist/**', 'next-env.d.ts', '.claude/worktrees/**']),
   {
     // lib/ holds pure logic: parsing, validation, time conversion, selection.
     // Nothing in it may reach for React, the DOM, the network, or Next.js.
@@ -19,7 +20,7 @@ const eslintConfig = defineConfig([
         paths: [
           { name: 'react', message: 'lib/ must stay pure. Put React code in components/.' },
           { name: 'react-dom', message: 'lib/ must stay pure. Put React code in components/.' },
-          { name: 'leaflet', message: 'lib/ must stay pure. Put map code in components/forecast-map-panel.tsx.' },
+          { name: 'leaflet', message: 'lib/ must stay pure, and the display draws no map library at all (docs/DEPLOYMENT.md).' },
         ],
         patterns: [
           { group: ['next', 'next/*'], message: 'lib/ must stay framework-free. Put Next.js code in app/ or components/.' },

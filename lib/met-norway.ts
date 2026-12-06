@@ -7,9 +7,9 @@
 // decimals; and no request before the Expires header allows, which the
 // browser's HTTP cache enforces when the fetch is not marked no-store.
 //
-// One provider, one module. The hourly parser serves the weather card
+// One provider, one module. The hourly parser serves the hours
 // (lib/forecast-sources.ts) and the daily aggregation in lib/daily-forecast.ts
-// reads the same response for the week strip, so the two components share one
+// reads the same response for the week, so the two hooks share one
 // cached answer rather than paying for two. The URL, the validator and the
 // frozen-share rule were split across those two files before, and the test
 // named a module that did not exist.
@@ -75,7 +75,7 @@ export function parseLocationForecast(payload: unknown): WeatherHour[] | null {
     const temperature = details.air_temperature;
     const cloud = details.cloud_area_fraction;
     // Hourly amounts run about two and a half days ahead; the six-hourly tail
-    // after that is not hourly data and is left to the week strip.
+    // after that is not hourly data and is left to the week.
     if (!finite(amount) || !finite(temperature) || !finite(cloud)) return [];
     const fog = finite(details.fog_area_fraction) ? details.fog_area_fraction : 0;
     const snow = amount * frozenShare(temperature);

@@ -12,7 +12,7 @@ import { onRefreshTriggers } from './refresh-triggers';
 // Ask a list of forecast providers in preference order until one answers with
 // a body that parses, on a timer, with backoff, for weeks without a reload.
 //
-// The weather card and the week strip each had this loop written out in full,
+// The weather card and the week strip of the old dashboard each had this loop written out in full,
 // character for character apart from the constants and what they did with the
 // answer, and the two had already drifted: only one skipped a provider that
 // had just refused. The loop is subtle enough that one copy is the right
@@ -50,7 +50,7 @@ export type ProviderChainOptions<S extends ChainSource, A> = {
   retryBaseMs: number;
   retryMaxMs: number;
   // Skip a provider that failed for this long. Omit to ask every provider
-  // every time, as the hourly week strip does.
+  // every time, as the hourly week does.
   penaltyMs?: number;
   // Keys on the remote that ask for a refresh now.
   retryKeys?: readonly string[];

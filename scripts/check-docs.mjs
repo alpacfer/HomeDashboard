@@ -39,6 +39,10 @@ async function markdownFiles(dir) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     if (SKIP_DIRS.has(entry.name)) continue;
     const full = join(dir, entry.name);
+    // Another checkout inside this one -- a git worktree under .claude/worktrees/,
+    // say -- is a different version of the repository, and its documents
+    // describe its own files, not these. Its root has a .git file of its own.
+    if (entry.isDirectory() && existsSync(join(full, '.git'))) continue;
     if (entry.isDirectory()) found.push(...(await markdownFiles(full)));
     else if (entry.name.endsWith('.md')) found.push(full);
   }

@@ -11,7 +11,7 @@ export type RefreshTriggerOptions = {
   // link: the D-pad's OK on an attribution must open it, not refresh a card.
   keys?: readonly string[];
   // What coming back online does, when that differs from becoming visible.
-  // The forecast map clears its backoff first; everything else just refreshes.
+  // By default it is the same refresh.
   online?: () => void;
 };
 

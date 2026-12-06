@@ -16,38 +16,28 @@ loop, or anything that runs on the server.
    only because a credential must not reach the browser: `/api/departures`
    holds `REJSEPLANEN_ACCESS_ID` (and `DEEPL_API_KEY`), and `/api/weather`
    holds `GOOGLE_WEATHER_API_KEY`. Everything else is static or fetched by the
-   browser directly. Do not move the forecast map or daily facts to the server
-   to "clean things up": that trades a free CDN-cached asset for paid instance
-   memory. The keyless forecast providers stay in the browser because they send
+   browser directly. Do not move the forecast fetches to the server to "clean
+   things up": that trades free browser requests for paid instance memory. The keyless forecast providers stay in the browser because they send
    `Access-Control-Allow-Origin: *`. The older `dmigw.govcloud.dk` DMI host
    still works but requires a key; switching to it would force a proxy route
    and is not worth it.
 2. **Client JavaScript is the scarce resource, not server CPU.** The Fire TV
-   Stick decodes and executes every byte on a slow core. Leaflet is already the
-   heaviest thing shipped and is loaded only by `components/forecast-map-panel.tsx`,
-   when the forecast map scene first appears. Keep it that way. The only other
-   client dependency is `lucide-react`, for the condition icons in
-   `components/condition-icons.ts`; import icons by name so the bundle carries
-   only those. No UI framework, no runtime CSS-in-JS, no state library, no date
-   library: `Intl` and `app/globals.css` cover this display.
+   Stick decodes and executes every byte on a slow core. The display ships no
+   client dependency beyond React and Next.js: Home TV draws its own pixels
+   (`lib/pixel.ts`), sets its own bitmap fonts, and loads no web font, icon
+   set or map library. Leaflet and `lucide-react` left with the old dashboard
+   and should stay gone. No UI framework, no runtime CSS-in-JS, no state
+   library, no date library: `Intl` covers this display.
 3. **Long-lived means leaks matter.** The display runs for weeks without a
-   reload. Every `setInterval`, `setTimeout`, event listener, and Leaflet layer
-   must be torn down in its effect cleanup. A leak that is invisible in a
+   reload. Every `setInterval`, `setTimeout` and event listener must be torn
+   down in its effect cleanup. A leak that is invisible in a
    five-minute dev session will exhaust the stick's memory overnight.
-4. **Animation budget is small.** Prefer `transform` and `opacity`, which the
-   compositor can handle, over layout- or paint-triggering properties. The
-   forecast map animation is the most expensive thing on screen; treat its
-   frame timing in `components/forecast-map-panel.tsx` as a performance budget,
-   and note it is also budgeted against `MAP_MS` in `lib/panel-rotation.ts`.
-   The clock and its character are held to the same rule: the digit roll and
-   every Tenant track are `transform` and `opacity` only. See
-   [CLOCK.md](CLOCK.md).
-   Of the 22 subset woff2 files in `public/fonts/clock/`, about 0.9 MB in all,
-   the display now fetches one: Fraunces, for the workshop's digits and the
-   weather card's temperature and headline. The rest of the display is set in
-   Space Grotesk, a TrueType file beside them in `public/fonts/`. The other
-   faces belong to the shelved wardrobe in
-   [assets/clock-behavior/](../assets/clock-behavior/README.md).
+4. **Animation budget is small.** Home TV paints one 160 x 90 canvas eight
+   times a second (`FRAME_MS` in `lib/tv-scenes.ts`) from one `setInterval`,
+   with one `putImageData` a frame, and paints nothing while the page is
+   hidden. The scale-up to the screen is the compositor's, in CSS. That is the
+   whole budget: a scene that needs more frames, or a second canvas, needs a
+   measurement with `npm run motion` first. See [HOME_TV.md](HOME_TV.md).
 5. **Nothing may depend on interaction.** There is no pointer and no keyboard.
    `:hover` states, tooltips, and focus-only affordances are invisible to the
    only user this display has.
@@ -67,21 +57,19 @@ out and what now prevents that.
 
 | Provider | Documented limit | What the code does about it |
 | --- | --- | --- |
-| Google Weather API | 10,000 calls a month free against the Weather Usage SKU, then $0.15 per 1,000. Counted per Google Cloud project, not per address. A page is a call: `hours` caps `pageSize` at 24, `days` at 10. | Asked first for the card and the week through `/api/weather`, which holds `GOOGLE_WEATHER_API_KEY`. One page each, sized so a second page is never needed: about 2,920 calls a month for the card and 730 for the week, roughly a third of the tier. The route caches each kind for less than the asking panel's refresh interval, so reloads, `npm run audit` and `npm run shot` do not each buy a call. Set a daily cap in the Cloud console: the key cannot be IP-restricted, because Render's free plan has no static outbound address. |
+| Google Weather API | 10,000 calls a month free against the Weather Usage SKU, then $0.15 per 1,000. Counted per Google Cloud project, not per address. A page is a call: `hours` caps `pageSize` at 24, `days` at 10. | Asked first for the hours and the week through `/api/weather`, which holds `GOOGLE_WEATHER_API_KEY`. One page each, sized so a second page is never needed: about 2,920 calls a month for the hours and 730 for the week, roughly a third of the tier. The route caches each kind for less than the asking hook's refresh interval, so reloads, `npm run audit` and `npm run shot` do not each buy a call. Set a daily cap in the Cloud console: the key cannot be IP-restricted, because Render's free plan has no static outbound address. |
 | DMI forecast EDR | 500 requests per 5 seconds, shared across all callers. Over it, `429 Server is busy` rather than a queue. | Asked first every refresh, and skipped for an hour after it fails so a long outage does not cost a request each time. |
-| Open-Meteo `dmi_seamless` | Shares the 10,000-call daily quota below. | The second opinion, used only when DMI does not answer. Carries the same DMI Harmonie run. Not asked at all while a `429` from any Open-Meteo request on the device says the quota is spent: the lockout in `components/open-meteo-lockout.ts` lasts until the limit it names resets, midnight UTC for the daily one, and is shared with the week strip and the map. |
-| MET Norway Locationforecast | 20 requests a second per application; honour the `Expires` header; coordinates truncated to four decimals; identification by `Origin` for browser clients. | The third opinion for the hours and the second for the week, on its own model and its own quota, so both DMI routes can be down without the display going stale. Fetched with the browser's HTTP cache enabled so `Expires` is respected, and one URL serves both panels. |
-| Open-Meteo daily forecast | Same quota as the grid below; one coordinate, so one call. MET Norway behind it. | The week strip under the ribbon. Fetched hourly from `components/week-strip.tsx`, about 24 calls a day, with the same backoff and keep-the-last-good-answer behaviour as the weather panel. |
-| Open-Meteo forecast grid | 10,000 weighted calls a day, 5,000 an hour, **600 a minute**, per client IP address. A request weighs `locations × max(1, days / 14) × max(1, variables / 10)`, so every coordinate in it counts as a call (`lib/open-meteo-quota.ts`). Over it, `429`. | One request carries about 285 coordinates at the Fire TV's frame: a 3 km lattice, since Harmonie's effective resolution is several times its 2 km grid and the field is smoothed when drawn, so nothing the map could show is lost. The lattice is capped at 450 points so a single request cannot trip the per-minute limit, and bounded to a 7.8 KB URL because Open-Meteo's nginx answers a request line over 8 KB with a `414` that carries no CORS header and reaches the browser as a plain network failure. It is fetched when Open-Meteo's per-model `meta.json` names a run the map does not hold, or when fewer frames remain ahead of now than the map shows (the metadata has been seen stuck or answering `500` for hours while the forecast kept updating), which is every three hours at most, never between 23:00 and 06:00, never before the scene has been on screen once, and never while a `429` has locked Open-Meteo out. That is about 1,700 a day, down from 3,000 at 2.4 km and 6,480 when it was refetched hourly. The metadata checks are a static kilobyte, roughly fifteen a day. |
+| Open-Meteo `dmi_seamless` | 10,000 weighted calls a day, 5,000 an hour, 600 a minute, **per client IP address**: every coordinate in a request is a call (`lib/open-meteo-quota.ts`). | The second opinion, used only when DMI does not answer. Carries the same DMI Harmonie run. Not asked at all while a `429` from any Open-Meteo request on the device says the quota is spent: the lockout in `components/open-meteo-lockout.ts` lasts until the limit it names resets, midnight UTC for the daily one, and is shared with the week. |
+| MET Norway Locationforecast | 20 requests a second per application; honour the `Expires` header; coordinates truncated to four decimals; identification by `Origin` for browser clients. | The third opinion for the hours and the second for the week, on its own model and its own quota, so both DMI routes can be down without the display going stale. Fetched with the browser's HTTP cache enabled so `Expires` is respected, and one URL serves both. |
+| Open-Meteo daily forecast | The same per-address quota; one coordinate, so one call. MET Norway behind it. | The week. Fetched hourly from `components/use-week.ts`, about 24 calls a day, with the same backoff and keep-the-last-good-answer behaviour as the hours. |
 | Rejseplanen | Per-key, undocumented. | Proxied through `/api/departures`, which caches results for two minutes so every browser refresh does not become a provider request. |
 | Transitous | A public MOTIS instance; no documented limit, but it asks every client to identify itself with a `User-Agent`. | The keyless fallback behind Rejseplanen, asked from the same route with its own deadline and the project's name in the header. Its realtime coverage is thinner, which the board says with one word. See [TRANSPORT.md](TRANSPORT.md). |
 
-The weather panel refreshes every 15 minutes and retries a failure with jittered
+The hours refresh every 15 minutes and retry a failure with jittered
 exponential backoff from 20 seconds to a 5-minute ceiling. The last good answer
-from every provider is also kept in device storage and restored on load, so a
-reload shows a forecast at once and, for the map, costs no grid request while
-the stored model run is still the current one. The last good
-forecast stays on screen throughout, whichever provider supplied it.
+is also kept in device storage and restored on load, so a reload shows a
+forecast at once. The last good forecast stays on screen throughout, whichever
+provider supplied it.
 
 **DMI answering `429` is normal, not an outage, and it is why there are two
 providers.** The limit is shared, so a busy moment upstream is enough to trigger
@@ -110,8 +98,10 @@ spent guessing the native-CRS `bbox` format for cube queries when the answer was
 in DMI's own EDR documentation all along.
 
 DMI free data is licensed **CC BY 4.0 and attribution is mandatory**. The
-provider monogram beside the forecast heading links to DMI's terms and carries the credit in its
-accessible label. Do not remove that link.
+credit is kept in the page rather than drawn on the screen, which is for the
+forecast: a link beside the canvas (`.tv-credit` in `components/home-tv.tsx`)
+whose text is the provider's full credit and whose target is its terms, naming
+whichever provider actually answered. Do not remove it.
 
 ## Render
 
@@ -138,7 +128,7 @@ deliberate for local use and fatal behind Render's proxy. Use
 
 A free web service sleeps after roughly 15 minutes with no inbound request, and
 the next request pays a cold start of tens of seconds. In practice the
-dashboard prevents this itself: `components/transport-panel.tsx` polls
+display prevents this itself: `components/use-departures.ts` polls
 `/api/departures` every 120 seconds, so the service stays awake for as long as
 the TV is showing it. Cold starts are therefore only visible after the TV has
 been off.
@@ -168,25 +158,27 @@ it blank. Read the user agent string on the device, write the version into the
 table above, and only then consider adding a `browserslist` key to
 `package.json` to pin build output to that baseline.
 
-The only supported viewport is 1280 x 720 (16:9). The layout is sized in
-`vw`/`vh` for that display, but text legibility at TV viewing distance is a
-separate question from layout correctness: check the real screen, not just a
-resized desktop window.
+The only supported viewport is 1280 x 720 (16:9), where the 160 x 90 canvas is
+scaled by exactly eight and fills the screen. Legibility at TV viewing distance is a separate
+question from correctness: check the real screen, not just a resized desktop
+window.
 
-Televisions may also crop the outer few percent of the picture. The
-`padding: 6vh 5vw` on `.dashboard` is the margin that absorbs it. Do not reduce
-it without checking the physical display.
+Televisions may also crop the outer few percent of the picture. The canvas
+fills the screen edge to edge, and every scene keeps its text at least two grid
+pixels (sixteen screen pixels, about 2% across and 2.2% down) from each edge.
+If the TV crops more than that, set its picture size to "Just Scan" or "Screen
+Fit", which shows the HDMI picture without cropping, rather than shrinking the
+canvas: a border round the picture made it look unfinished.
 
 Two browser APIs are best-effort rather than guaranteed on Silk:
 
 - **Screen Wake Lock**, used by `components/keep-awake.tsx`. It already retries
   and degrades quietly. Verify on the device whether the screen actually stays
   on, or whether the Fire TV's own sleep timer has to be disabled instead.
-- **`localStorage`**, used by `components/weather-panel.tsx`,
-  `components/week-strip.tsx` and `components/forecast-map-panel.tsx` to keep
-  the last good forecast (`home-dashboard:forecast-*:v1`, read back through
-  validators in `lib/`), and by `components/rotating-panel.tsx` to resume the
-  fact index. A failure there must never break the rotation.
+- **`localStorage`**, used by `components/use-forecast.ts` and
+  `components/use-week.ts` to keep the last good forecast
+  (`home-dashboard:forecast-*`, read back through validators in `lib/`), and
+  by the Open-Meteo lockout. A failure there must never break the display.
 
 ## Verifying a change against this environment
 
@@ -197,7 +189,8 @@ anything that touches the UI or dependencies:
 2. Read the route table `npm run build` prints. Client JS growth is the number
    that matters for the Fire TV, and a jump means a dependency landed in the
    browser bundle.
-3. Test the layout at exactly 1280 x 720, not just at the browser's default
-   window size.
+3. Run `npm run audit` at exactly 1280 x 720, not just at the browser's default
+   window size: it fails a fractional scale and a canvas that does not fill the
+   screen.
 4. For anything long-running, leave it open and confirm timers and listeners
-   are cleaned up on scene change.
+   are cleaned up.

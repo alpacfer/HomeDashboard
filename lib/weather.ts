@@ -78,8 +78,8 @@ export function describeHour(hour: WeatherHour): Condition {
   return { kind, label: LABELS[kind], band, wet: band !== 'dry' };
 }
 
-// The two readings the hours and the days share, so the card and the week
-// strip cannot disagree about what counts as snow or as overcast. They were
+// The two readings the hours and the days share, so the hours and the week
+// cannot disagree about what counts as snow or as overcast. They were
 // written out in both files with the same five numbers.
 //
 // What falls, by the frozen share of the total: snow from seven tenths up,

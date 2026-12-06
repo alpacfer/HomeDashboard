@@ -1,21 +1,20 @@
 // A forecast that needs no provider, so the display can be photographed in
 // context without spending the quota.
 //
-// `?weather=off` and `?weather=demo` ask nobody for a forecast. They used to
-// leave the weather card, the rain ribbon and the week strip empty, which made
-// every capture that was not about the weather — the clock, the Tenant, the
-// departure boards — a picture of a dashboard with a hole in it. Neither flag
+// `?weather=off` and `?weather=demo` ask nobody for a forecast. Without a
+// placeholder every capture that was not about the weather would show a
+// monitor with no signal and a programme with no weather in it. Neither flag
 // may make a request, so the placeholder is the answer: the same shapes a
 // provider returns, filled in from the clock.
 //
 // Everything here is a function of the time asked for, so two captures of the
 // same change are comparable, and none of it is reachable without a flag.
-// `?weather=none` is the way back to the genuinely empty card, which is a real
+// `?weather=none` is the way back to the genuinely empty state, which is a real
 // state the display has to show correctly when every provider is down.
 //
-// This is never a fallback. A provider that fails on the wall shows the offline
-// dot and the last good forecast; it must never show this. See
-// components/weather-panel.tsx.
+// This is never a fallback. A provider that fails on the wall shows the
+// monitor's dot and the last good forecast; it must never show this. See
+// components/use-forecast.ts.
 
 import { WEEK_DAYS } from './daily-forecast';
 import { FORECAST_LATITUDE, FORECAST_LONGITUDE, type WeatherHour } from './weather';
@@ -34,8 +33,8 @@ const MEAN_C = 14;
 const SWING_C = 5;
 const WARMEST_HOUR = 15;
 
-// One wet spell, deliberately inside the ribbon's window, because a dry
-// forecast draws no bars at all and would hide exactly the part of the card a
+// One wet spell, deliberately inside the eighteen-hour window, because a dry
+// forecast puts no cloud on the weather map and would hide exactly the part a
 // capture is meant to show. Hours 6 to 10 from now: rain building to heavy and
 // tailing off into drizzle.
 const SPELL_START = 6;
@@ -61,7 +60,7 @@ export function demoWeatherHours(now: Date): WeatherHour[] {
     const timestamp = start + index * HOUR_MS;
     const millimetres = SPELL_MM[index - SPELL_START] ?? 0;
     // Overcast through the spell, thickening an hour ahead of it and clearing
-    // an hour after, so the card is not sunny above a full rain bar.
+    // an hour after, so the monitor is not sunny above a downpour.
     const near = index >= SPELL_START - 1 && index <= SPELL_START + SPELL_MM.length;
     const cloud = millimetres > 0 ? 0.95 : near ? 0.7 : 0.3;
     return {
@@ -76,7 +75,7 @@ export function demoWeatherHours(now: Date): WeatherHour[] {
   });
 }
 
-// The week strip keeps the provider's raw body and re-reads it against the
+// The week keeps the provider's raw body and re-reads it against the
 // clock, so the placeholder has to be a body its parser accepts rather than a
 // parsed week. Open-Meteo's daily shape is the one `parseDailyForecast` reads.
 const DAY_HIGHS = [17, 19, 15, 13, 16, 18, 20, 14];

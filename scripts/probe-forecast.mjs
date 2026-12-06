@@ -1,13 +1,11 @@
 // Ask every forecast provider the display uses, exactly as the browser would,
 // and run each answer through the project's own parsers. This is the first
-// thing to run when the weather card is muted or blank: it says which provider
+// thing to run when the studio monitor shows no signal: it says which provider
 // is refusing, why, and whether what comes back still parses.
 //
 // Run with `npm run probe`. It imports lib/ through tsx, so a parser change is
-// probed as written. The forecast-map grid is NOT requested unless --grid is
-// passed: one grid request is about three hundred coordinates and Open-Meteo
-// counts every one of them against the daily quota this machine shares with
-// the display (see docs/DEBUGGING.md).
+// probed as written. Every request it makes counts against the same quotas
+// the display spends, so run it once, not in a loop (see docs/DEBUGGING.md).
 //
 // Google is asked only when GOOGLE_WEATHER_API_KEY is in the environment, the
 // same way scripts/probe-transit.mjs treats REJSEPLANEN_ACCESS_ID. Without it
@@ -18,12 +16,9 @@ import { SOURCES } from '../lib/forecast-sources.ts';
 import { googleUpstreamUrl } from '../lib/google-weather.ts';
 import { FORECAST_LATITUDE, FORECAST_LONGITUDE } from '../lib/weather.ts';
 import { DAILY_SOURCES } from '../lib/daily-forecast.ts';
-import { MODEL_META_URL, parseModelRun } from '../lib/forecast-refresh.ts';
 import { buildRibbon } from '../lib/forecast-summary.ts';
-import { DEFAULT_GRID, parsePrecipitationGrid, precipitationGridUrl } from '../lib/precipitation-grid.ts';
-import { callWeight, describeLockout, EXPECTED_DAY, expectedDailySpend, OPEN_METEO_LIMITS, refusalLockout } from '../lib/open-meteo-quota.ts';
+import { describeLockout, EXPECTED_DAY, expectedDailySpend, OPEN_METEO_LIMITS, refusalLockout } from '../lib/open-meteo-quota.ts';
 
-const withGrid = process.argv.includes('--grid');
 const now = new Date();
 // Google is asked directly rather than through /api/weather, which only exists
 // while the dev server is running. That means the key travels in the query
@@ -89,7 +84,7 @@ let hourlyWorking = 0;
 for (const source of SOURCES) {
   const url = sourceUrl(source, 'hours');
   if (!url) {
-    console.log(('hourly ' + source.name).padEnd(22) + 'GOOGLE_WEATHER_API_KEY is not set, so the card falls through to DMI.');
+    console.log(('hourly ' + source.name).padEnd(22) + 'GOOGLE_WEATHER_API_KEY is not set, so the hours fall through to DMI.');
     continue;
   }
   const hours = await probe('hourly ' + source.name, url, source.parse, source.name === 'Google' ? precipitationFields : null);
@@ -103,26 +98,17 @@ console.log('');
 for (const source of DAILY_SOURCES) {
   const url = sourceUrl(source, 'days');
   if (!url) {
-    console.log(('week ' + source.name).padEnd(22) + 'GOOGLE_WEATHER_API_KEY is not set, so the strip falls through to Open-Meteo.');
+    console.log(('week ' + source.name).padEnd(22) + 'GOOGLE_WEATHER_API_KEY is not set, so the week falls through to Open-Meteo.');
     continue;
   }
   const week = await probe('week ' + source.name, url, body => source.parse(body, now));
   if (week) console.log(''.padEnd(22) + week.map(day => day.label + ' ' + Math.round(day.high) + '/' + Math.round(day.low) + ' ' + day.kind).join(', '));
 }
-console.log('');
-await probe('map run metadata', MODEL_META_URL, parseModelRun);
-const points = DEFAULT_GRID.columns * DEFAULT_GRID.rows;
-if (withGrid) {
-  await probe('map grid (' + points + ' pts)', precipitationGridUrl(DEFAULT_GRID), body => parsePrecipitationGrid(body, DEFAULT_GRID, null, Date.now()));
-} else {
-  console.log('map grid'.padEnd(22) + 'not requested: ' + points + ' coordinates would count as ' + points + ' Open-Meteo calls. Pass --grid to ask anyway.');
-}
-const spend = expectedDailySpend(points);
+const spend = expectedDailySpend();
 console.log('\nQuota: Open-Meteo allows ' + OPEN_METEO_LIMITS.day + ' weighted calls a day and ' + OPEN_METEO_LIMITS.minute
-  + ' a minute per client address (lib/open-meteo-quota.ts). One grid of ' + points + ' points weighs ' + callWeight({ locations: points, days: 0.5, variables: 1 })
-  + '; a day of the display weighs about ' + Math.round(spend.total) + ' (' + spend.grid + ' for ' + EXPECTED_DAY.gridFetches + ' grid fetches, '
-  + spend.hours + ' hourly, ' + spend.week + ' daily). Every extra load of the map scene from this address adds ' + points + '.');
+  + ' a minute per client address (lib/open-meteo-quota.ts). A day of the display weighs at most about ' + Math.round(spend.total)
+  + ' (' + spend.hours + ' for ' + EXPECTED_DAY.hourlyRefreshes + ' hourly refreshes, ' + spend.week + ' for ' + EXPECTED_DAY.dailyRefreshes + ' weekly).');
 if (!hourlyWorking) {
-  console.error('\nNo hourly provider is answering. The card will show its last stored forecast, muted.');
+  console.error('\nNo hourly provider is answering. Home TV will keep its last stored forecast and the studio monitor will say it is old.');
   process.exit(1);
 }

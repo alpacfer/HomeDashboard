@@ -10,10 +10,9 @@
 //
 // Headless Chrome renders, so `requestAnimationFrame` fires and
 // `document.visibilityState` is `visible`. That is the whole reason these
-// tools exist rather than the editor's browser pane, which is hidden: a hidden
-// page runs no animation frames at all, so the forecast map never even
-// measures itself and sits on "Loading forecast…" for ever. See
-// docs/DEBUGGING.md.
+// tools exist rather than the editor's browser pane, which is hidden: Home TV
+// draws nothing while its page is hidden (components/home-tv.tsx), so a hidden
+// pane shows whatever frame it last drew, however old. See docs/DEBUGGING.md.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
@@ -303,20 +302,20 @@ export function splitGroups(argv, separator = '--then') {
 
 // The debug flags that go into the page URL. Each script parses its own
 // arguments, but they must agree about what the flags mean, so the URL is
-// built in one place. See lib/debug-flags.ts and lib/panel-rotation.ts.
+// built in one place. See lib/debug-flags.ts.
 //
 // Both tools must accept every one of these, or capturing a scene and
 // measuring "the same" scene quietly differ. That drift is not hypothetical:
 // extracting this function dropped --transit-demo from the URL while both
 // scripts still advertised it. scripts/check-rules.mjs enforces the list.
-export const URL_FLAGS = ['--url', '--scene', '--fact', '--offline', '--demo', '--dry', '--no-weather', '--transit-demo', '--transit', '--time', '--pet', '--date', '--sky'];
+export const URL_FLAGS = ['--url', '--scene', '--offline', '--demo', '--dry', '--no-weather', '--transit-demo', '--transit', '--time', '--sky'];
 
 /**
  * Handle one of URL_FLAGS, or report that it is not one.
  *
  * Every browser tool parses its own arguments -- they each have flags nobody
  * else has, and a shared parser for all of them would be worse than the
- * duplication. But these twelve arms were written out four times, identically,
+ * duplication. But these arms were written out four times, identically,
  * and their agreement was checked by grepping the scripts for the literal text
  * `case '--sky':`. That check could not tell an implemented arm from an empty
  * one, and it could only ever cover scripts someone remembered to list.
@@ -330,7 +329,6 @@ export function takeUrlFlag(flag, options, value, arg = flag) {
   switch (flag) {
     case '--url': options.url = arg.startsWith('--url=') ? arg.slice('--url='.length) : value(); return true;
     case '--scene': options.scene = value(); return true;
-    case '--fact': options.fact = value(); return true;
     case '--offline': options.offline = true; return true;
     case '--demo': options.demo = true; return true;
     case '--dry': options.dry = true; return true;
@@ -338,8 +336,6 @@ export function takeUrlFlag(flag, options, value, arg = flag) {
     case '--transit-demo': options.transit = 'demo'; return true;
     case '--transit': options.transit = value(); return true;
     case '--time': options.time = value(); return true;
-    case '--pet': options.pet = value(); return true;
-    case '--date': options.date = value(); return true;
     case '--sky': options.sky = value(); return true;
     default: return false;
   }
@@ -385,28 +381,26 @@ export async function printHelp(metaUrl) {
 }
 
 export function pageUrl(options) {
-  const url = new URL(options.url ?? 'http://127.0.0.1:3000/');
+  // Home TV's address. These tools were built to look at Home TV; the level at
+  // the main address is reached with --url (docs/LEVEL.md).
+  const url = new URL(options.url ?? 'http://127.0.0.1:3000/tv');
   if (options.scene) url.searchParams.set('scene', options.scene);
-  if (options.fact !== undefined) url.searchParams.set('fact', String(options.fact));
   if (options.offline) url.searchParams.set('weather', 'off');
   // The demo run is a kind of offline, and wins when both are asked for: it
   // makes no request either, and it has something to draw.
   if (options.demo) url.searchParams.set('weather', 'demo');
-  // The same run with no rain in it, which is the only way to reach the
-  // forecast map the rotation has skipped. It outranks --demo, since asking
-  // for both can only mean the dry one was meant.
+  // The same forecast with no rain in it: the sun on the weather map. It
+  // outranks --demo, since asking for both can only mean the dry one was meant.
   if (options.dry) url.searchParams.set('weather', 'dry');
-  // And the empty card outranks all three: it is the one state a placeholder hides.
+  // And no forecast at all outranks all three: it is the one state a placeholder hides.
   if (options.noWeather) url.searchParams.set('weather', 'none');
   // demo, stale, expired or down: a synthetic board, optionally dated back
-  // past the freshness stamp's thresholds, or refused outright.
+  // past the expiry, or refused outright.
   if (options.transit) url.searchParams.set('transit', options.transit);
   if (options.time) url.searchParams.set('time', options.time);
-  if (options.pet) url.searchParams.set('pet', options.pet);
-  if (options.date) url.searchParams.set('date', options.date);
-  // The clock theme's sky: any of its light phase, weather and rate, in any
-  // order (`dusk,snow,heavy`). Without it the card draws the real sky, which
-  // is whatever the forecast says today and so cannot be captured to order.
+  // The light in the studio window: night, dawn, day or dusk. Without it the
+  // window shows the light the sun really gives, which cannot be captured to
+  // order.
   if (options.sky) url.searchParams.set('sky', options.sky);
   return url.toString();
 }

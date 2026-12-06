@@ -11,9 +11,10 @@ Check for:
 1. New dependencies, or existing ones pulled into the client bundle. Compare
    the route table from `npm run build` against `main` if the diff touches
    imports.
-2. Timers, event listeners, observers, or Leaflet layers created without a
+2. Timers, event listeners or observers created without a
    matching cleanup. The display runs for weeks without a reload.
-3. Animation on properties other than `transform` and `opacity`.
+3. Animation on properties other than `transform` and `opacity`, or drawing
+   in the canvas faster than its eight frames a second.
 4. Anything that depends on hover, pointer, or keyboard input.
 5. Work moved to the server that the browser could do itself.
 6. Layout that assumes a viewport other than 1280 x 720.

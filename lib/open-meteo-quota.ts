@@ -11,23 +11,23 @@
 // weeks with fifteen variables is 1.5 calls, four weeks 3.0 (openmeteo.substack
 // .com/p/weather-data-for-multiple-locations). So every point forecast this
 // display makes (one location, three or eight days, six or seven variables)
-// weighs one call, and the forecast-map grid weighs one call per coordinate.
-// Coordinates are what cost; the number of timesteps does not.
+// weighs one call. Coordinates are what cost; the number of timesteps does not.
+// That is why the forecast map, which asked for three hundred coordinates at a
+// time, once spent the whole day's quota from a development machine.
 //
 // The quota is per address, and the Fire TV shares its address with every
 // machine on the same connection. The display's own spend is bounded here so
 // it can be reasoned about: EXPECTED_DAY says what one day of the display
-// costs, and the map's lattice in lib/precipitation-grid.ts is sized against
-// it. Anything development does on the same connection comes on top, which is
-// why `?weather=off` exists (lib/debug-flags.ts).
+// costs. Anything development does on the same connection comes on top, which
+// is why `?weather=off` exists (lib/debug-flags.ts).
 //
 // A 429 carries a JSON body naming the limit that was hit. A daily refusal
 // means every further request until midnight UTC is wasted, so it is kept as a
 // lockout that the whole display honours until then. Hourly and minutely
-// refusals lock out until the next hour or minute. The card, the week and the
-// map all pay from the same quota, so the lockout is shared between them
-// through device storage (components/open-meteo-lockout.ts) rather than held
-// by whichever component happened to hit it.
+// refusals lock out until the next hour or minute. The hours and the week pay
+// from the same quota, so the lockout is shared between them through device
+// storage (components/open-meteo-lockout.ts) rather than held by whichever
+// hook happened to hit it.
 
 import { copenhagenClock } from './copenhagen';
 
@@ -42,18 +42,15 @@ export function callWeight({ locations, days, variables }: RequestShape) {
   return Math.max(0, locations) * Math.max(1, days / 14) * Math.max(1, variables / 10);
 }
 
-// What one day of the display costs at a given grid size. Six grid fetches:
-// Harmonie runs every three hours and the map does not ask between 23:00 and
-// 06:00 (lib/precipitation-grid.ts). The hours only reach Open-Meteo while
-// DMI is refusing, and the week only while Open-Meteo is ahead of MET Norway,
-// so both are counted at their worst.
-export const EXPECTED_DAY = { gridFetches: 6, hourlyRefreshes: 96, dailyRefreshes: 24 } as const;
+// What one day of the display costs. The hours only reach Open-Meteo while
+// Google and DMI are refusing, and the week only while Google is, so both are
+// counted at their worst.
+export const EXPECTED_DAY = { hourlyRefreshes: 96, dailyRefreshes: 24 } as const;
 
-export function expectedDailySpend(gridPoints: number) {
-  const grid = callWeight({ locations: gridPoints, days: 0.5, variables: 1 }) * EXPECTED_DAY.gridFetches;
+export function expectedDailySpend() {
   const hours = callWeight({ locations: 1, days: 3, variables: 6 }) * EXPECTED_DAY.hourlyRefreshes;
   const week = callWeight({ locations: 1, days: 8, variables: 7 }) * EXPECTED_DAY.dailyRefreshes;
-  return { grid, hours, week, total: grid + hours + week };
+  return { hours, week, total: hours + week };
 }
 
 export type Lockout = { until: number; reason: string };
@@ -97,7 +94,7 @@ export function activeLockout(lockout: Lockout | null, now: number): Lockout | n
 }
 
 
-// The reason the card logs when it skips Open-Meteo: what was hit and when
+// The reason the hours log when they skip Open-Meteo: what was hit and when
 // asking again becomes worthwhile, in the time zone the display shows.
 export function describeLockout(lockout: Lockout) {
   return 'Open-Meteo ' + lockout.reason + ', not asked again before ' + copenhagenClock(lockout.until);

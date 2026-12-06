@@ -61,12 +61,12 @@ test('a target list ends at the command separator, not at the next command', () 
 });
 
 test('a shell write to a generated file is refused, whichever way it is spelt', () => {
-  for (const command of ['echo x > package-lock.json', 'sed -i "s/a/b/" app/horizon.css',
-    'tee .codex/hooks.json < x', 'cp x public/facts/daily/01-01.json', 'echo y >> app/clock-fonts.css']) {
+  for (const command of ['echo x > package-lock.json', 'sed -i "s/a/b/" render.yaml',
+    'tee .codex/hooks.json < x', 'cp x public/facts/daily/01-01.json', 'echo y >> .agents/skills/source-command-shot/SKILL.md']) {
     assert.equal(guard(command).blocked, true, command);
   }
   // Reading one is fine, and so is writing anywhere else.
-  assert.equal(guard('sed -n "1,5p" app/horizon.css').blocked, false);
+  assert.equal(guard('sed -n "1,5p" render.yaml').blocked, false);
   assert.equal(guard('sed -i "s/a/b/" lib/weather.ts').blocked, false);
   assert.equal(guard('echo x > screenshots/notes.txt').blocked, false);
 });

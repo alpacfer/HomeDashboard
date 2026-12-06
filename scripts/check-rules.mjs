@@ -43,7 +43,9 @@ for (const file of await list('app', /\.css$/)) {
 //     clock-workshop.css's shed-rain is the same tiling-fall pattern, written
 //     with translateY, and slipped past on both counts; renaming cs-rain would
 //     have made the whole rule evaporate with a green check. Every failure
-//     mode was silent, which is the worst property a check can have.
+//     mode was silent, which is the worst property a check can have. Home TV
+//     draws in a canvas and has no tiling layer today; the rule stays for the
+//     next stylesheet that does.
 const sheets = await list('app', /\.css$/);
 const corpus = (await Promise.all(sheets.map(read))).join('\n');
 // Keyframes are indexed across every stylesheet, because a rule and the
@@ -187,131 +189,6 @@ for (const file of sheets) {
   }
 }
 
-// 1b3. The Tenant's gesture tables must not be shorter than the stylesheet.
-//      The Tenant removes a gesture's class after GESTURE_MS or
-//      PERCH_ACTION_MS milliseconds (lib/tenant-view.ts); app/tenant.css plays
-//      the keyframes under `.g-<gesture>` and `.pa-<action>`. When a keyframe
-//      outlasts its table entry React strips the class mid-animation and the
-//      character snaps, on a face that is looked at all day. The two agreed by
-//      hand until now. Every duration under the rule is read (a count of
-//      iterations multiplies), and the longest must fit inside the table value.
-{
-  const tenant = await read('lib/tenant-view.ts');
-  const css = await read('app/tenant.css');
-  const table = (name, prefix) => {
-    const block = new RegExp('const ' + name + '[^=]*=\\s*\\{([\\s\\S]*?)\\};').exec(tenant)?.[1];
-    if (!block) return fail('lib/tenant-view.ts', 'no ' + name + ' table found for the ' + prefix + ' rule to read');
-    for (const [, key, ms] of block.matchAll(/'?([\w-]+)'?\s*:\s*(\d+)/g)) {
-      let longest = 0;
-      let where = '';
-      for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-        if (!selector.split(',').some(part => new RegExp('\\.' + prefix + '-' + key + '(?![\\w-])').test(part))) continue;
-        for (const [, shorthand] of body.matchAll(/animation\s*:\s*([^;]+)/g)) {
-          for (const part of shorthand.split(',')) {
-            const tokens = part.trim().split(/\s+/);
-            const time = tokens.find(token => /^[\d.]+m?s$/.test(token));
-            if (!time) continue;
-            const ms = /ms$/.test(time) ? Number.parseFloat(time) : Number.parseFloat(time) * 1000;
-            const count = tokens.slice(tokens.indexOf(time) + 1).find(token => /^\d+$/.test(token));
-            const total = ms * (count ? Number(count) : 1);
-            if (total > longest) { longest = total; where = selector.trim().split('\n').pop().trim(); }
-          }
-        }
-      }
-      if (longest > Number(ms) + 0.5) {
-        fail('lib/tenant-view.ts', name + '.' + key + ' is ' + ms + ' ms but app/tenant.css plays ' + longest + ' ms under '
-          + where + '. The class is removed before the keyframe ends and the Tenant snaps; raise the table or shorten the animation.');
-      }
-    }
-  };
-  table('GESTURE_MS', 'g');
-  table('PERCH_ACTION_MS', 'pa');
-}
-
-// 1c. A generated stylesheet's custom properties must be defined nowhere else.
-//     app/horizon.css is written by npm run horizon and holds the geometry
-//     traced off the paintings; the theme files are written by hand. When both
-//     define a name, one silently shadows the other and nothing says which.
-//     This is not hypothetical and it is not cosmetic: the traced --sky-low was
-//     also, already, the name of a sky COLOUR in clock-hillside.css's palette,
-//     so --sun-y resolved to calc(#8cc0c6 + ...), which is invalid, which drops
-//     the whole background-image list it appears in -- and .cs-sun paints the
-//     sun, the moon and every star in one list. The card lost its sky and no
-//     error was reported anywhere. A stylesheet cannot warn about this; only
-//     this can.
-const GENERATED_SHEETS = ['app/horizon.css'];
-const declaredIn = async file => {
-  const found = new Set();
-  // A definition, not a use: the name at the head of a declaration.
-  for (const [, name] of (await read(file)).matchAll(/(?:^|[;{])\s*(--[\w-]+)\s*:/g)) found.add(name);
-  return found;
-};
-for (const generated of GENERATED_SHEETS) {
-  if (!existsSync(path.join(ROOT, generated))) {
-    fail(generated, 'is imported as generated but does not exist. Run npm run horizon.');
-    continue;
-  }
-  const owned = await declaredIn(generated);
-  for (const file of sheets) {
-    if (file === generated) continue;
-    for (const name of await declaredIn(file)) {
-      if (!owned.has(name)) continue;
-      fail(file, 'defines ' + name + ', which ' + generated + ' also defines. One of the two silently wins and'
-        + ' the loser is invisible -- and an invalid value in a custom property takes the whole declaration that'
-        + ' uses it with it. Rename one of them; the generated file owns the --arc- prefix.');
-    }
-  }
-}
-
-// 1d. Every drawing in public/scenes/ has to be a mask the browser will
-//     actually use, and both ways it can fail are SILENT: a mask-image that
-//     does not parse is treated as no mask at all, so the layer wearing it
-//     simply is not there, and one without preserveAspectRatio="none" is fitted
-//     inside its mask box rather than stretched to it, which opens a
-//     transparent gutter beside every tile. Both have shipped. Neither shows in
-//     a screenshot of a different weather, and there are eight weathers.
-//
-//     The XML rule that bit was `--` inside a comment, which is illegal and
-//     which prose about tile widths and tangents runs into constantly. The tag
-//     balance below is not a parser; it is the cheapest thing that would have
-//     caught a truncated file, and it needs no dependency.
-for (const file of await list('public/scenes', /\.svg$/)) {
-  const svg = await read(file);
-  for (const [comment] of svg.matchAll(/<!--[\s\S]*?-->/g)) {
-    if (comment.slice(4, -3).includes('--')) {
-      fail(file, 'has "--" inside an XML comment, which is not well formed. The browser then treats the'
-        + ' whole file as no mask at all and the layer wearing it silently disappears.');
-      break;
-    }
-  }
-  if (!/<svg[^>]*\bpreserveAspectRatio="none"/.test(svg)) {
-    fail(file, 'does not set preserveAspectRatio="none". A mask-image is a replaced element, so the default'
-      + ' fits the drawing inside the mask box instead of stretching it, and a transparent gutter opens'
-      + ' beside every tile. See public/scenes/README.md.');
-  }
-  const bare = svg.replace(/<!--[\s\S]*?-->/g, '');
-  const open = new Map();
-  for (const [, name, tail] of bare.matchAll(/<([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g)) {
-    if (!tail.trimEnd().endsWith('/')) open.set(name, (open.get(name) ?? 0) + 1);
-  }
-  for (const [, name] of bare.matchAll(/<\/([a-zA-Z][\w:-]*)\s*>/g)) open.set(name, (open.get(name) ?? 0) - 1);
-  const unclosed = [...open].filter(([, count]) => count !== 0);
-  if (unclosed.length) {
-    fail(file, 'has unbalanced tags: ' + unclosed.map(([name, count]) => name + ' ' + (count > 0 ? '+' : '') + count).join(', ')
-      + '. An unparseable mask is treated as no mask, and the layer wearing it vanishes without a word.');
-  }
-}
-
-// 1e. Every mask a stylesheet names has to exist, for the same reason: a 404
-//     mask-image is no mask, and the layer is gone rather than unstyled.
-for (const file of sheets) {
-  for (const [, url] of (await read(file)).matchAll(/url\('(\/scenes\/[^']+)'\)/g)) {
-    if (!existsSync(path.join(ROOT, 'public', url))) {
-      fail(file, 'masks with ' + url + ', which does not exist. The layer wearing it disappears silently.');
-    }
-  }
-}
-
 // 2. Every lib/ module has a test that imports it. lib/ is where logic goes so
 //    that it can be tested without a renderer; a module nothing imports from
 //    tests/ has escaped that.
@@ -369,10 +246,10 @@ for (const dir of ['components', 'app']) {
     const source = await read(file);
     if (!/\bfetch\(/.test(source)) continue;
     if (!/new AbortController\(/.test(source)) {
-      fail(file, 'fetches without an AbortController. Copy components/weather-panel.tsx.');
+      fail(file, 'fetches without an AbortController. Copy components/use-departures.ts.');
     } else if (!DEADLINE.test(source)) {
       fail(file, 'has an AbortController but never arms it on a timer. Add setTimeout(() => controller.abort(), MS)'
-        + ' and clear it in a finally, as components/weather-panel.tsx does. A request that never settles never refreshes again.');
+        + ' and clear it in a finally, as components/use-departures.ts does. A request that never settles never refreshes again.');
     }
   }
 }
@@ -425,7 +302,7 @@ for (const [event, entries] of Object.entries(settings.hooks ?? {})) {
 //     Two descriptions of one rule, and nothing comparing them, so whichever
 //     an agent happened to read was the one that counted.
 //     The stem is the literal path up to the first wildcard, with the regex
-//     escapes undone: public/facts/daily/, app/horizon.css, public/maps/map-.
+//     escapes undone: public/facts/daily/, package-lock.json, render.yaml.
 //     An earlier version stopped at the first slash and compared "public" and
 //     "app", which AGENTS.md contains whatever the list says.
 const guard = await read('scripts/hooks/protected.mjs');
@@ -438,16 +315,6 @@ if (!listed) fail('AGENTS.md', 'has no "Do not touch without being asked" sectio
 for (const stem of guarded) {
   if (!listed.includes(stem)) {
     fail('AGENTS.md', 'the guard hooks block ' + stem + ' but "Do not touch without being asked" never mentions it. An agent reads the list, not the hook.');
-  }
-}
-
-// 7. The generated font stylesheet and the face list must agree: every face the
-//    script fetches has a declaration, and nothing is declared by hand.
-const faces = [...(await read('scripts/fetch-clock-fonts.mjs')).matchAll(/\{ id: '([\w-]+)', family: '([^']+)'/g)];
-const fontCss = await read('app/clock-fonts.css');
-for (const [, id, family] of faces) {
-  if (!fontCss.includes("font-family: '" + family + "'") && !fontCss.includes('font-family:"' + family + '"') && !fontCss.includes("font-family:'" + family + "'")) {
-    fail('app/clock-fonts.css', 'has no @font-face for ' + family + ' (' + id + '). Run npm run fonts:clock.');
   }
 }
 
@@ -484,4 +351,4 @@ if (problems.length) {
   console.error('\nThe rules are explained in AGENTS.md and docs/DEPLOYMENT.md.');
   process.exit(1);
 }
-console.log('Project rules check passed: no hover styles, no keyframe scaled through nothing, every lib module tested, effects paired with cleanup, no public credentials, Render start script valid, hooks present, fonts in step, Codex config in step with .claude/.');
+console.log('Project rules check passed: no hover styles, no keyframe scaled through nothing, every lib module tested, effects paired with cleanup, every fetch on a deadline, no public credentials, Render start script valid, hooks present, Codex config in step with .claude/.');

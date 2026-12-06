@@ -56,18 +56,17 @@ test('the credited source can be pinned, and only to a provider that exists', ()
   assert.equal(debugFlags('?source=').source, null);
 });
 
-test('the pet can be pinned only to a known dashboard landmark', () => {
-  assert.equal(debugFlags('').pet, null);
-  assert.equal(debugFlags('').petTravel, null);
-  for (const spot of ['weather', 'week', 'transport', 'fact', 'map']) {
-    assert.equal(debugFlags('?pet=' + spot).pet, spot);
-    assert.equal(debugFlags('?pet=' + spot).petTravel, null);
-    assert.equal(debugFlags('?pet=travel-' + spot).pet, null);
-    assert.equal(debugFlags('?pet=travel-' + spot).petTravel, spot);
+test('a scene and a sky can be pinned, and only to ones that exist', () => {
+  assert.equal(debugFlags('').scene, null);
+  assert.equal(debugFlags('').sky, null);
+  for (const scene of ['studio', 'weather', 'week', 'leave']) assert.equal(debugFlags('?scene=' + scene).scene, scene);
+  for (const sky of ['night', 'dawn', 'day', 'dusk']) assert.equal(debugFlags('?sky=' + sky).sky, sky);
+  // The old dashboard's scene names and anything else are ignored, so a
+  // bookmarked URL from before Home TV cannot pin it to nothing.
+  for (const search of ['?scene=map', '?scene=transport', '?scene=fact', '?scene=STUDIO', '?scene=constructor']) {
+    assert.equal(debugFlags(search).scene, null, search);
   }
-  assert.equal(debugFlags('?pet=clock').pet, null);
-  assert.equal(debugFlags('?pet=travel-clock').petTravel, null);
-  assert.equal(debugFlags('?pet=MAP').pet, null);
+  for (const search of ['?sky=noon', '?sky=Night', '?sky=dusk,snow']) assert.equal(debugFlags(search).sky, null, search);
 });
 
 test('a pinned time shifts now by whole hours and minutes and keeps the seconds', () => {
@@ -78,7 +77,3 @@ const now = new Date(Date.UTC(2026, 8, 3, 19, 14, 47));
   assert.equal(pinnedNow(null, now), now);
 });
 
-test('motion previews accept only the three deliberate checks', () => {
-  for (const motion of ['hop', 'balance', 'peek']) assert.equal(debugFlags('?pet-motion=' + motion).petMotion, motion);
-  for (const search of ['', '?pet-motion=jump', '?pet-motion=PEEK']) assert.equal(debugFlags(search).petMotion, null);
-});

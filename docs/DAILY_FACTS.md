@@ -1,6 +1,14 @@
 # Daily facts
 
-The display reads one small JSON file for the current Copenhagen date from
+> **Not on screen.** Since Home TV replaced the dashboard in October 2026
+> ([HOME_TV.md](HOME_TV.md)), no scene shows the daily facts. The pipeline
+> below — the overrides, the generator, the 366 dated files and
+> `lib/daily-facts.ts` with its test — is kept intact so the facts can come
+> back as a segment, or be removed in one deliberate change. Where this page
+> describes the panel that showed them, it describes code that has been
+> removed and lives in the repository's history.
+
+The display read one small JSON file for the current Copenhagen date from
 `public/facts/daily/MM-DD.json`. Every file holds exactly five facts. Nothing
 is fetched from a fact provider at runtime, so a bad upstream response can
 never change what is on the wall.
@@ -324,8 +332,7 @@ decoder both fall back to the 4:3 still, and the columns fall back with them,
 which is why `playing` is decided in `RotatingPanel` rather than inside
 `FactArtwork`.
 
-**How it is played.** `FactVideo` in
-[components/rotating-panel.tsx](../components/rotating-panel.tsx) is the only
+**How it is played.** `FactVideo` in the removed rotating panel was the only
 thing on the display holding a decoder, and the wall is never reloaded, so:
 
 - it is mounted only while its own fact is on screen, and on the way out it is

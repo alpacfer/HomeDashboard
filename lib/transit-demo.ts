@@ -1,11 +1,11 @@
 // A synthetic departure board, for `?transit=demo`.
 //
-// Delays and cancellations are the states the panel exists to mark and the
-// states a live feed almost never shows on demand: waiting for Movia to cancel
-// a 184 is not a way to check that the marking still works. This is the same
-// answer lib/precipitation-demo.ts gives for the forecast map — a deterministic
-// stand-in that makes no request — except that it is only ever built inside the
-// route handler, so it never reaches the browser bundle.
+// Delays and cancellations are the states a live feed almost never shows on
+// demand: waiting for Movia to cancel a 184 is not a way to check that Ramona
+// still announces it. This is the departures' counterpart of
+// lib/weather-demo.ts — a deterministic stand-in that makes no request —
+// except that it is only ever built inside the route handler, so it never
+// reaches the browser bundle.
 //
 // It is not a fallback. Nothing reaches for it unless the URL asks.
 

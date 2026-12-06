@@ -38,9 +38,9 @@ import { type WeatherHour } from './weather';
 
 export type SourceName = 'Google' | 'DMI' | 'Open-Meteo' | 'MET Norway';
 
-// What the card prints under the ribbon. `credit` is the full licence
-// sentence, which stays in the accessible label on the weather icon because
-// DMI's CC BY and Google's policy both ask for it; `mark` is the monogram
+// How the display credits a provider. `credit` is the full licence sentence,
+// which is the text of the licence link beside the canvas because DMI's CC BY
+// and Google's policy both ask for it; `mark` is the monogram
 // drawn on screen in its place. The sentence was a line of eight-pixel text
 // running most of the way across the ribbon, which nobody on a sofa reads and
 // which competed with the hours it sat under.
