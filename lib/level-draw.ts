@@ -1051,12 +1051,27 @@ function drawTruck(frame: Frame, l: Level, prop: Extract<Prop, { kind: 'truck' }
   for (let u = -18; u < 27; u += 11) fillRect(frame, cx + u, top + 3, cx + u + 1, BASE - 9, shade);
   if (dent) { fillRect(frame, cx - 6, top, cx + 7, top + dent, P.ink); fillRect(frame, cx - 5, top + dent - 1, cx + 6, top + dent + 1, shade); }
   fillRect(frame, cx - 27, BASE - 9, cx + 28, BASE - 6, P.slate);
-  // The cab, on the left: it is coming this way.
+  // Ropes lashing the tarp down between the hoops.
+  for (let u = -24; u < 27; u += 11) { setPixel(frame, cx + u + 2, BASE - 10, shade); setPixel(frame, cx + u + 3, BASE - 11, shade); }
+  // The cab, on the left: it is coming this way. White, shaded low, a driver
+  // at the window, a mirror out, a grille and a bumper.
   fillRect(frame, cx - 46, top + 4, cx - 27, BASE - 6, P.ink);
   fillRect(frame, cx - 45, top + 5, cx - 28, BASE - 7, P.white);
+  fillRect(frame, cx - 45, BASE - 13, cx - 28, BASE - 7, P.silver);
+  fillRect(frame, cx - 30, top + 5, cx - 28, BASE - 7, P.silver);
   fillRect(frame, cx - 45, top + 6, cx - 37, top + 14, P.sky);
-  setPixel(frame, cx - 44, top + 7, P.white);
-  fillRect(frame, cx - 47, BASE - 12, cx - 44, BASE - 9, P.cream);
+  fillRect(frame, cx - 45, top + 6, cx - 37, top + 7, P.ice);
+  setPixel(frame, cx - 44, top + 8, P.white);
+  fillRect(frame, cx - 40, top + 10, cx - 38, top + 12, P.skin);
+  fillRect(frame, cx - 40, top + 9, cx - 37, top + 10, P.blue);
+  fillRect(frame, cx - 40, top + 12, cx - 37, top + 14, P.leaf);
+  fillRect(frame, cx - 36, top + 7, cx - 35, BASE - 8, P.grey);
+  fillRect(frame, cx - 49, top + 7, cx - 46, top + 12, P.ink);
+  fillRect(frame, cx - 48, top + 8, cx - 47, top + 11, P.grey);
+  for (let y = BASE - 12; y < BASE - 8; y += 2) fillRect(frame, cx - 45, y, cx - 42, y + 1, P.slate);
+  fillRect(frame, cx - 48, BASE - 8, cx - 40, BASE - 5, P.ink);
+  fillRect(frame, cx - 47, BASE - 7, cx - 41, BASE - 6, P.grey);
+  fillRect(frame, cx - 47, BASE - 12, cx - 45, BASE - 10, Math.floor(l.time * 4) % 2 ? P.cream : P.yellow);
   for (const wheel of [cx - 38, cx + 6, cx + 19]) {
     fillEllipse(frame, wheel, BASE - 4, 5, 5, P.ink);
     fillEllipse(frame, wheel, BASE - 4, 3, 3, P.grey);
