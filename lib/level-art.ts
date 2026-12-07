@@ -322,6 +322,17 @@ const SUITCASE = [
   'bcbbybbbbybbba',
   'baaaaaaaaaaaaa',
 ];
+// A parcel, taped and labelled: what a drone lowers onto a bus.
+const PARCEL = [
+  '....mmmm....',
+  '.cccccmccccc',
+  'cbbbbbmbbbba',
+  'cbbbbbmbbbba',
+  'cbwwwbmbbbba',
+  'cbwkwbmbbbba',
+  'cbbbbbmbbbba',
+  'aaaaaaaaaaaa',
+];
 const ROCK = [
   '....bbbb......',
   '..bbccccbb....',
@@ -437,7 +448,7 @@ export const SKINS: Record<ThingClass, readonly Drawing[]> = {
   ],
   low: [
     still('crate', CRATE), still('barrel', BARREL), still('bin', BIN), still('cone', CONE), still('hydrant', HYDRANT),
-    still('suitcase', SUITCASE), still('rock', ROCK),
+    still('suitcase', SUITCASE), still('rock', ROCK), still('parcel', PARCEL),
   ],
   tall: [
     still('postbox', POSTBOX), still('crates', [...CRATE, ...CRATE]), still('barrels', [...BARREL, ...BARREL]), still('signal', SIGNAL),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   BASE, BUS_WIDTH, busHeight, busRows, createLevel, CYCLE_SECONDS, DUCK_CLEAR, FEATURES, HUD_HEIGHT, LEVEL_WIDTH, levelHold, loopSeconds, NOTHING, riddenX, RIDE_AT, SPRING_HEIGHT,
   COIN_FADE, GRAB, HANG, HANG_SECONDS, PUFF_SECONDS, ROLL_DROP, ROLL_SECONDS, stepLevel, surfaceAt, THEMES, thingLift, thingX, VAULT_PACE,
-  busLag, busX, CAMERA_X, GHOST_BUS, LATE_WAIT, LATE_DRIVE_IN, MAX_CYCLE_SECONDS, SLEIGH, WITCH,
+  busLag, busX, CAMERA_X, GHOST_BUS, LATE_WAIT, LATE_DRIVE_IN, MAX_CYCLE_SECONDS, SLEIGH, WITCH, HATCH_AT, hatchPop, WISHES, levelWish, ENTRIES, EXITS, MOMENTS,
 } from '../lib/level-world.ts';
 import { levelFacts, NO_FACTS } from '../lib/level-facts.ts';
 import { DASH_HEIGHT, HERO_HEIGHT, thingGrip, thingSize, VAULT_HEIGHT } from '../lib/level-art.ts';
@@ -43,7 +43,12 @@ function hazards(level) {
       const size = thingSize(prop.cls, prop.skin), left = thingX(level, prop) - Math.floor(size.width / 2), bottom = prop.y - thingLift(level, prop);
       boxes.push({ what: prop.cls, x0: left, x1: left + size.width, y0: bottom - size.height, y1: bottom });
     }
-    if (prop.kind === 'beam') boxes.push({ what: 'beam', x0: prop.x, x1: prop.x + prop.w, y0: prop.y - 9, y1: prop.y });
+    if (prop.kind === 'beam' || prop.kind === 'overpass' || prop.kind === 'wash') boxes.push({ what: prop.kind, x0: prop.x, x1: prop.x + prop.w, y0: prop.y - 9, y1: prop.y });
+    // A passenger's head out of the hatch, as high as it pops.
+    if (prop.kind === 'hatch') {
+      const pop = hatchPop(level, prop), cx = busX(level, prop.bus) + HATCH_AT;
+      if (pop > 0) boxes.push({ what: 'passenger', x0: cx - 5, x1: cx + 5, y0: BASE - prop.bus.height - pop, y1: BASE - prop.bus.height });
+    }
     if (prop.kind === 'tunnel') boxes.push({ what: 'tunnel', x0: prop.x, x1: prop.x + prop.w, y0: BASE - 34, y1: BASE - DUCK_CLEAR });
   }
   return boxes;
@@ -83,11 +88,11 @@ function play(facts, seed, seconds, dt = 1 / 30) {
 test('an hour of it never puts a foot wrong, on the demo data', () => {
   const { level, loops } = play(demo(), 7, 3600);
   assert.equal(level.faults, 0);
-  assert.ok(loops.length >= 58, 'about a loop a minute: ' + loops.length);
+  assert.ok(loops.length >= Math.floor(3600 / CYCLE_SECONDS) - 2, 'about a loop every CYCLE_SECONDS: ' + loops.length);
   for (const seconds of loops) assert.ok(Math.abs(seconds - CYCLE_SECONDS) < 0.75, 'a loop of ' + seconds.toFixed(2) + ' s');
 });
 
-test('whatever the data makes of the sections, the loop is still a minute and still clean', () => {
+test('whatever the data makes of the sections, the loop is still CYCLE_SECONDS long and still clean', () => {
   const full = demo();
   const twelve = { clock: '18:46', minutes: 4, late: false, cancelled: false };
   const cases = {
@@ -103,9 +108,9 @@ test('whatever the data makes of the sections, the loop is still a minute and st
   };
   for (const [name, facts] of Object.entries(cases)) {
     for (const seed of [1, 2, 99]) {
-      const { level, loops } = play(facts, seed, 420);
+      const { level, loops } = play(facts, seed, 7 * CYCLE_SECONDS);
       assert.equal(level.faults, 0, name + ', seed ' + seed);
-      assert.ok(loops.length >= 5, name);
+      assert.ok(loops.length >= 4, name);
       // A minute, or longer when a late bus is waited for, and never two.
       const exact = name !== 'every bus late';
       for (const seconds of loops) {
@@ -210,10 +215,10 @@ test('she dashes, and a bus roof always has something on it, and no two sections
   assert.ok(poses.has('dash'), 'a dash');
   for (const kind of ['flyer', 'flyer coming', 'critter coming']) assert.ok(classes.has(kind), 'a ' + kind + ': ' + [...classes].join(', '));
   assert.ok([...classes].some(kind => kind.endsWith('on a bus')), 'something rides a bus');
-  assert.ok(roofs.length >= 25);
+  assert.ok(roofs.length >= 18, roofs.length + ' buses');
   // Section after section, the backdrop is never the one before it, and over
   // ten minutes every one has come round.
-  assert.ok(themes.length >= 70, themes.length + ' sections');
+  assert.ok(themes.length >= 50, themes.length + ' sections');
   for (let i = 1; i < themes.length; i++) assert.notEqual(themes[i], themes[i - 1], 'section ' + i);
   assert.equal(new Set(themes).size, THEMES);
 });
@@ -224,7 +229,8 @@ test('every bus roof has something to jump or dash, whatever the seed', () => {
     stepLevel(level, 1 / 30, demo());
     const bus = level.props.find(prop => prop.kind === 'bus');
     const top = BASE - bus.height;
-    const onRoof = level.props.filter(prop => (prop.kind === 'thing' && (prop.carried === bus || prop.y <= top)) || (prop.kind === 'beam' && prop.y === top - DUCK_CLEAR));
+    const onRoof = level.props.filter(prop => (prop.kind === 'thing' && (prop.carried === bus || prop.y <= top)) || (['beam', 'overpass', 'wash'].includes(prop.kind) && prop.y === top - DUCK_CLEAR)
+      || prop.kind === 'bump' || (prop.kind === 'hatch' && prop.bus === bus));
     assert.ok(onRoof.length >= 1, 'seed ' + seed);
   }
 });
@@ -276,7 +282,8 @@ test('she vaults what she can hold, at the height of the thing and no higher, an
     frames++;
     const move = level.jump;
     // The thing under the middle of the vault is the one it was laid down for.
-    const over = level.props.filter(prop => prop.kind === 'thing' && Math.abs(thingX(level, prop) - (move.x0 + move.x1) / 2) < 6)[0];
+    // A case sliding down a bus roof at her is where it is met, not where it is now.
+    const over = level.props.filter(prop => prop.kind === 'thing' && Math.abs((prop.carried ? prop.x : thingX(level, prop)) - (move.x0 + move.x1) / 2) < 6)[0];
     assert.ok(over, 'a vault is over something');
     assert.ok(thingGrip(over.cls, over.skin), 'and something she can put a paw on: a ' + over.cls);
     vaulted.add(over.cls + (over.carried ? ' on a bus' : ''));
@@ -322,7 +329,7 @@ test('a ledge is leapt at, hung from for a beat and climbed, and she ends up on 
       climbing = null;
     }
   }
-  assert.ok(heights.length >= 40, heights.length + ' climbs in ten minutes');
+  assert.ok(heights.length >= 25, heights.length + ' climbs in ten minutes');
   for (const rise of heights) assert.ok(rise >= 16, 'only what is too high to jump onto: ' + rise);
   assert.ok(hung >= heights.length * 2 && HANG_SECONDS >= 2 / 30, 'a beat hanging from each');
   assert.ok(longest < 1.6, 'and no climb is slow: ' + longest.toFixed(2) + ' s from take-off');
@@ -442,4 +449,73 @@ test('the nisse drives over in December and a witch flies at Halloween, and neit
   assert.ok(halloween.includes(WITCH) && !halloween.includes(SLEIGH));
   const ordinary = crossings(null);
   assert.ok(!ordinary.includes(SLEIGH) && !ordinary.includes(WITCH) && !ordinary.includes(GHOST_BUS), String(ordinary));
+});
+
+test('a wish asks the generator for things by name, and only for names it knows', () => {
+  assert.deepEqual(levelWish('?wish=zip,tunnel,truck'), { entry: 'zip', moment: 'tunnel', exit: 'truck' });
+  assert.deepEqual(levelWish('?wish=hatch,nonsense'), { rider: 'hatch' });
+  assert.deepEqual(levelWish(''), {});
+  for (const [key, names] of Object.entries(WISHES)) assert.ok(names.length > 0 && new Set(names).size === names.length, key);
+});
+
+test('every way onto a bus, every way off it and everything on its roof is clean, and each comes up by itself', () => {
+  for (const [key, names] of Object.entries(WISHES)) {
+    for (const name of names) {
+      for (const seed of [1, 2, 3]) {
+        // Wished for, every bus has it: three loops of nothing but it.
+        const level = createLevel(seed);
+        level.wish = { [key]: name };
+        let hit = '', sunk = '';
+        for (let t = 0; t < 3 * CYCLE_SECONDS; t += 1 / 30) {
+          stepLevel(level, 1 / 30, demo());
+          if (!sunk && level.y > surfaceAt(level, level.x) + 2) sunk = (level.y - surfaceAt(level, level.x)).toFixed(1) + ' px into the ground, ' + level.pose;
+          if (!hit && !level.hidden) {
+            const box = hazards(level).find(candidate => overlap(body(level), candidate));
+            if (box) hit = 'a ' + box.what + ', she ' + level.pose;
+          }
+        }
+        assert.equal(level.faults, 0, key + ' ' + name + ', seed ' + seed);
+        assert.equal(sunk, '', key + ' ' + name);
+        assert.equal(hit, '', key + ' ' + name);
+      }
+    }
+  }
+  // Left to roll, each comes round in an hour of buses.
+  const level = createLevel(3), seen = new Set();
+  for (let t = 0; t < 3600; t += 1 / 30) {
+    stepLevel(level, 1 / 30, demo());
+    for (const prop of level.props) seen.add(prop.kind + (prop.kind === 'thing' && prop.carried && prop.rush ? (prop.drone ? ' drone' : ' luggage') : ''));
+    seen.add('pose ' + level.pose);
+  }
+  for (const kind of ['pylon', 'wire', 'awning', 'saucer', 'truck', 'overpass', 'wash', 'bump', 'signal', 'dark', 'hatch', 'thing luggage', 'thing drone', 'pose swing', 'pose slide', 'pose hang']) {
+    assert.ok(seen.has(kind), kind + ': ' + [...seen].filter(entry => !entry.startsWith('pose')).join(', '));
+  }
+  assert.ok(ENTRIES.length >= 5 && EXITS.length >= 4 && MOMENTS.length >= 10);
+});
+
+test('a lorry is under her when she lands on its tarp, and a red light holds the bus and her still', () => {
+  const level = createLevel(4);
+  level.wish = { exit: 'truck', moment: 'light' };
+  let landed = 0, stood = 0, wasX = 0, bounce = null;
+  for (let t = 0; t < 12; t += 1 / 30) {
+    stepLevel(level, 1 / 30, demo());
+    const truck = level.props.find(prop => prop.kind === 'truck');
+    // The first frame of the bounce off the tarp: the lorry is right under her.
+    if (truck && level.jump && level.jump.x0 === truck.x && level.jump !== bounce) {
+      bounce = level.jump;
+      landed++;
+      assert.equal(level.jump.y0, truck.y);
+      assert.ok(Math.abs(truck.x + Math.min(truck.reach, (truck.x - level.x) * truck.rush) - level.x) < 6, 'the tarp is where she lands');
+    }
+    const light = level.props.find(prop => prop.kind === 'signal');
+    if (light && level.x === light.x && level.holdLeft > 0) {
+      stood++;
+      const bus = level.props.find(prop => prop.kind === 'bus');
+      assert.equal(busX(level, bus), level.x - RIDE_AT.bus, 'the bus stands with her');
+      if (stood > 1) assert.equal(level.x, wasX);
+      wasX = level.x;
+    }
+  }
+  assert.ok(landed >= 1, 'she lands on the tarp');
+  assert.ok(stood > 30, 'and stands at the light: ' + stood + ' frames');
 });

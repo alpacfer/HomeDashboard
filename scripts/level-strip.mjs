@@ -22,6 +22,8 @@
 //   --nth <n>         The nth time she takes it. Default 1.
 //   --before <n>      Frames shown before that moment. Default 6.
 //   --at <seconds>    Start at this second instead.
+//   --wish <names>    Ask the generator for these by name, as ?wish= does:
+//                     npm run strip -- --wish zip,tunnel,truck --pose hang
 //   --feature <name>  Lay this obstacle of FEATURES down at the very start of
 //                     the level, before the first bus, and start there. The
 //                     seed rolls what it is made of: its width, its skins.
@@ -40,7 +42,7 @@ import { deflateSync, crc32 } from 'node:zlib';
 import * as art from '../lib/level-art.ts';
 import { drawLevel } from '../lib/level-draw.ts';
 import { levelFacts } from '../lib/level-facts.ts';
-import { BASE, CAMERA_X, createLevel, FEATURES, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../lib/level-world.ts';
+import { BASE, CAMERA_X, createLevel, FEATURES, LEVEL_HEIGHT, LEVEL_WIDTH, levelWish, STEP_SECONDS, stepLevel } from '../lib/level-world.ts';
 import { createFrame, drawSprite, drawText, fillRect, FONT_SMALL } from '../lib/pixel.ts';
 import { PALETTE } from '../lib/tv-art.ts';
 import { demoTransitData } from '../lib/transit-demo.ts';
@@ -137,6 +139,7 @@ if (args.includes('--sprites')) {
   if (feature && !FEATURES[feature]) { console.error('no obstacle "' + feature + '": ' + Object.keys(FEATURES).join(', ')); process.exit(1); }
   const begin = () => {
     const made = createLevel(seed);
+    made.wish = levelWish('?wish=' + flag('wish', ''));
     if (!feature) return made;
     const flat = (x, w) => made.grounds.push({ x, w, top: BASE, skin: 'grass', night: false, hidden: false, thin: false, crumble: false, fall: 0 });
     const [length, seconds] = FEATURES[feature].build(made, 30, facts);

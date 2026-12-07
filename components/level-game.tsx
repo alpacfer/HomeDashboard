@@ -7,7 +7,7 @@ import { debugFlags, pinnedNow } from '@/lib/debug-flags';
 import { SOURCES } from '@/lib/forecast-sources';
 import { drawLevel } from '@/lib/level-draw';
 import { footerText, headerDate, levelFacts, NO_FACTS, type LevelFacts } from '@/lib/level-facts';
-import { createLevel, LEVEL_HEIGHT, LEVEL_WIDTH, levelHold, REDUCED_STEP_SECONDS, STEP_SECONDS, stepLevel } from '@/lib/level-world';
+import { createLevel, LEVEL_HEIGHT, LEVEL_WIDTH, levelHold, levelWish, REDUCED_STEP_SECONDS, STEP_SECONDS, stepLevel } from '@/lib/level-world';
 import { createFrame } from '@/lib/pixel';
 import type { RibbonHour } from '@/lib/forecast-summary';
 import type { TransitData } from '@/lib/transit';
@@ -81,6 +81,7 @@ export default function LevelGame() {
     const image = context.createImageData(LEVEL_WIDTH, LEVEL_HEIGHT);
     // A held level is the same level every time, so a screenshot can be compared.
     const level = createLevel(hold === null ? Date.now() : 7);
+    level.wish = levelWish(window.location.search);
     const started = performance.now();
     let facts: LevelFacts = NO_FACTS, factsAt = -Infinity, factsOf: OnScreen | null = null;
     let last = started, owed = 0, held = false, request = 0, painted = 0;

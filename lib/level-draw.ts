@@ -20,6 +20,7 @@ import { footerCells, WET_KINDS, type LevelFacts, type Outfit, type Sky, type To
 import {
   BASE, BUS_WIDTH, busLag, busX, CAMERA_X, COIN_FADE, COLUMN_WIDTH, CYCLE_SECONDS, FOOTER_TOP, GHOST_BUS, SLEIGH, WITCH, GRAB, HANG_SECONDS, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, loopSeconds, PUFF_SECONDS, riddenX, RIDE_AT,
   ROLL_SECONDS, thingLift, VAULT_PLANT, thingX, VISITOR_SECONDS, WATER_TOP, type Ground, type Level, type Prop,
+  BUS_FRONT_WHEEL, BUS_REAR_WHEEL, DRONE_LOWER, ZIP_MAST, DUCK_CLEAR, HATCH_AT, hatchPop, RACK, SAUCER_SECONDS, slidOf,
 } from './level-world';
 import { drawLine, drawSprite, drawText, fillEllipse, fillRect, FONT_TEXT, setPixel, textWidth, type Frame, type Rgb, type Sprite } from './pixel';
 import { BUS_ICON, conditionIcon, ICONS, PALETTE } from './tv-art';
@@ -141,6 +142,14 @@ function columns(l: Level, facts: LevelFacts, light: Light, at: (x: number) => n
       raw.snow.fill(prop.snow ? 1 : 0, from, to);
       raw.fog.fill(prop.fog ? 1 : 0, from, to);
     }
+  }
+  // No weather inside a tunnel.
+  for (const prop of l.props) {
+    if (prop.kind !== 'dark') continue;
+    const [from, to] = span(prop.x, prop.x + prop.w);
+    raw.wet.fill(0, from, to);
+    raw.snow.fill(0, from, to);
+    raw.fog.fill(0, from, to);
   }
   soften(cols.theme, cols.theme2, cols.themeMix, BACKDROP_FADE);
   soften(cols.light, cols.light2, cols.lightMix, SKY_FADE);
@@ -633,6 +642,13 @@ function groundColumn(out: Rgb[], skin: Ground['skin'], u: number, w: number, da
       if (u % 12 === 6) col(6, 12, P.bark);
       if (u === 0 || u === w - 1) col(0, 99, P.bark);
       break;
+    case 'crate':
+      // Crates stacked into a stair: planks, a seam between crates, a brace across each.
+      for (let y = 0; y < depth; y++) {
+        const v = y % 14, edge = u === 0 || u === w - 1 || v === 13;
+        out[y] = y === 0 ? P.oak : edge ? P.bark : v === u || v === 13 - u ? P.oak : v % 5 === 4 ? P.bark : P.wood;
+      }
+      break;
     default:
       // A day's column, plain so the day can be written down it.
       col(0, 2, P.lilac);
@@ -681,16 +697,18 @@ const CLOTHES = [P.red, P.leaf, P.azure, P.pink, P.purple, P.orange, P.slate];
 // the wheel. Over the windows, the destination blind. The roof is flat and
 // clear, because she runs along it.
 const CELL = 58, DECK_LEFT = 4, DOOR = DECK_LEFT + 4 * CELL + 2, CAB = DOOR + 16;
-function drawBus(frame: Frame, x: number, prop: Extract<Prop, { kind: 'bus' }>, driven: number, time: number, arriving = false) {
-  const top = BASE - prop.height, right = x + BUS_WIDTH, stripe = LIVERY[prop.livery % LIVERY.length];
+function drawBus(frame: Frame, x: number, prop: Extract<Prop, { kind: 'bus' }>, driven: number, time: number, arriving = false, lift = 0) {
+  // Lifted off the road a pixel or two as a wheel goes over a speed bump.
+  const B = BASE - lift;
+  const top = B - prop.height, right = x + BUS_WIDTH, stripe = LIVERY[prop.livery % LIVERY.length];
   const moving = arriving || (driven > prop.x0 && driven < prop.x1), waiting = !arriving && driven <= prop.x0;
   // The body, its corners rounded, the back in shade and a highlight along the roof.
-  fillRect(frame, x, top + 2, right, BASE - 4, P.ink);
+  fillRect(frame, x, top + 2, right, B - 4, P.ink);
   fillRect(frame, x + 1, top + 1, right - 2, top + 2, P.ink);
   fillRect(frame, x + 2, top, right - 4, top + 1, P.ink);
-  fillRect(frame, x + 1, top + 2, right - 1, BASE - 5, P.yellow);
+  fillRect(frame, x + 1, top + 2, right - 1, B - 5, P.yellow);
   fillRect(frame, x + 2, top + 1, right - 3, top + 3, P.cream);
-  fillRect(frame, x + 1, top + 3, x + 3, BASE - 5, P.amber);
+  fillRect(frame, x + 1, top + 3, x + 3, B - 5, P.amber);
   for (const hatch of [70, 150]) fillRect(frame, x + hatch, top + 1, x + hatch + 16, top + 2, P.amber);
   // The destination blind, amber on black, over the windows by the door;
   // the livery sweeps back from it.
@@ -732,15 +750,15 @@ function drawBus(frame: Frame, x: number, prop: Extract<Prop, { kind: 'bus' }>, 
   if (!prop.board.times.length) words(frame, 'NO TIMES', x + 8, top + 21, P.grey);
   // The door: two glass leaves that fold open while it waits at the stop.
   const open = moving ? 0 : 3, door = x + DOOR;
-  fillRect(frame, door, top + 4, door + 14, BASE - 5, P.ink);
-  fillRect(frame, door + 1, top + 5, door + 13, BASE - 6, P.night);
+  fillRect(frame, door, top + 4, door + 14, B - 5, P.ink);
+  fillRect(frame, door + 1, top + 5, door + 13, B - 6, P.night);
   for (const [from, to] of [[door + 1, door + 7 - open], [door + 7 + open, door + 13]] as const) {
-    fillRect(frame, from, top + 5, to, BASE - 6, P.blue);
-    fillRect(frame, from, top + 5, from + 1, BASE - 6, P.azure);
-    fillRect(frame, to - 1, top + 5, to, BASE - 6, P.ink);
+    fillRect(frame, from, top + 5, to, B - 6, P.blue);
+    fillRect(frame, from, top + 5, from + 1, B - 6, P.azure);
+    fillRect(frame, to - 1, top + 5, to, B - 6, P.ink);
   }
   // The windscreen, and who is driving.
-  const cab = x + CAB, screen = Math.min(top + 29, BASE - 16);
+  const cab = x + CAB, screen = Math.min(top + 29, B - 16);
   fillRect(frame, cab - 1, top + 3, right - 1, screen + 1, P.ink);
   fillRect(frame, cab, top + 4, right - 2, screen, P.sky);
   fillRect(frame, cab, top + 4, right - 2, top + 6, P.slate);
@@ -757,32 +775,32 @@ function drawBus(frame: Frame, x: number, prop: Extract<Prop, { kind: 'bus' }>, 
   drawLine(frame, right - 1, top + 6, right + 1, top + 4, P.ink);
   fillRect(frame, right + 1, top + 3, right + 4, top + 11, P.ink);
   fillRect(frame, right + 2, top + 4, right + 3, top + 10, P.slate);
-  fillRect(frame, right - 5, BASE - 15, right - 1, BASE - 11, P.ink);
-  fillRect(frame, right - 4, BASE - 14, right - 1, BASE - 12, P.cream);
-  if (waiting && Math.floor(time * 2.5) % 2) fillRect(frame, right - 3, BASE - 17, right - 1, BASE - 15, P.orange);
-  fillRect(frame, x + 1, BASE - 14, x + 3, BASE - 11, moving || Math.floor(time * 2) % 2 ? P.red : P.wine);
+  fillRect(frame, right - 5, B - 15, right - 1, B - 11, P.ink);
+  fillRect(frame, right - 4, B - 14, right - 1, B - 12, P.cream);
+  if (waiting && Math.floor(time * 2.5) % 2) fillRect(frame, right - 3, B - 17, right - 1, B - 15, P.orange);
+  fillRect(frame, x + 1, B - 14, x + 3, B - 11, moving || Math.floor(time * 2) % 2 ? P.red : P.wine);
   // The livery along the bottom, and the skirt.
-  fillRect(frame, x + 1, BASE - 10, right - 1, BASE - 8, stripe);
-  fillRect(frame, x + 1, BASE - 8, right - 1, BASE - 5, P.amber);
-  fillRect(frame, right - 6, BASE - 8, right + 1, BASE - 4, P.slate);
-  fillRect(frame, right - 6, BASE - 8, right + 1, BASE - 7, P.grey);
-  fillRect(frame, x - 1, BASE - 8, x + 5, BASE - 4, P.slate);
-  fillRect(frame, x - 1, BASE - 8, x + 5, BASE - 7, P.grey);
+  fillRect(frame, x + 1, B - 10, right - 1, B - 8, stripe);
+  fillRect(frame, x + 1, B - 8, right - 1, B - 5, P.amber);
+  fillRect(frame, right - 6, B - 8, right + 1, B - 4, P.slate);
+  fillRect(frame, right - 6, B - 8, right + 1, B - 7, P.grey);
+  fillRect(frame, x - 1, B - 8, x + 5, B - 4, P.slate);
+  fillRect(frame, x - 1, B - 8, x + 5, B - 7, P.grey);
   // Wheels in their arches; they turn by as far as it has driven.
   for (const wheel of [x + 42, right - 40]) {
-    fillEllipse(frame, wheel, BASE - 4, 8, 8, P.ink);
-    fillEllipse(frame, wheel, BASE - 4, 6, 6, P.night);
-    fillEllipse(frame, wheel, BASE - 4, 3, 3, P.grey);
-    setPixel(frame, wheel, BASE - 4, P.silver);
+    fillEllipse(frame, wheel, B - 4, 8, 8, P.ink);
+    fillEllipse(frame, wheel, B - 4, 6, 6, P.night);
+    fillEllipse(frame, wheel, B - 4, 3, 3, P.grey);
+    setPixel(frame, wheel, B - 4, P.silver);
     for (let nut = 0; nut < 3; nut++) {
       const angle = driven / 6 + nut * Math.PI * 2 / 3;
-      setPixel(frame, wheel + Math.round(Math.cos(angle) * 2), BASE - 4 + Math.round(Math.sin(angle) * 2), P.slate);
+      setPixel(frame, wheel + Math.round(Math.cos(angle) * 2), B - 4 + Math.round(Math.sin(angle) * 2), P.slate);
     }
   }
   if (moving) {
     for (let puff = 0; puff < 3; puff++) {
       const age = mod(time * 1.6 + puff / 3, 1), size = 1 + Math.round(age * 3);
-      fillEllipse(frame, x - 3 - Math.round(age * 18), BASE - 7 - Math.round(age * 7), size, size, age < 0.5 ? P.silver : P.grey);
+      fillEllipse(frame, x - 3 - Math.round(age * 18), B - 7 - Math.round(age * 7), size, size, age < 0.5 ? P.silver : P.grey);
     }
   }
 }
@@ -914,7 +932,323 @@ function drawTunnel(frame: Frame, x: number, prop: Extract<Prop, { kind: 'tunnel
   else if (age < 0.7) { setPixel(frame, drip - 1, BASE - 1, P.sky); setPixel(frame, drip + 1, BASE - 1, P.sky); }
 }
 
-function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number) {
+// ---------- getting on and off a bus, and its roof ----------
+
+// A lamp post she is sprung up onto, its lamp the perch the wire leaves from.
+function drawPylon(frame: Frame, x: number, y: number, time: number) {
+  // The mast the wire is made fast to, as high as her paws are on it.
+  fillRect(frame, x, y + HERO_PAWS[1] - HERO_HEIGHT - 1, x + 2, y, P.slate);
+  fillRect(frame, x - 1, y + HERO_PAWS[1] - HERO_HEIGHT - 2, x + 3, y + HERO_PAWS[1] - HERO_HEIGHT, P.ink);
+  fillRect(frame, x - 1, y + 4, x + 2, BASE, P.slate);
+  fillRect(frame, x - 1, y + 4, x, BASE, P.grey);
+  fillRect(frame, x - 3, BASE - 3, x + 4, BASE, P.slate);
+  fillRect(frame, x - 6, y, x + 7, y + 4, P.ink);
+  fillRect(frame, x - 5, y + 1, x + 6, y + 3, P.grey);
+  fillRect(frame, x - 5, y + 1, x + 6, y + 2, P.silver);
+  fillRect(frame, x - 4, y + 4, x + 5, y + 6, P.ink);
+  fillRect(frame, x - 3, y + 4, x + 4, y + 5, Math.floor(time * 7) % 13 ? P.yellow : P.amber);
+}
+// The wire from the lamp to the roof, at the height of her paws on it, until
+// she is down; then its loose end hangs from the lamp.
+function drawWire(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'wire' }>, at: (x: number) => number) {
+  const paw = HERO_PAWS[1] - HERO_HEIGHT;
+  if (!prop.bus) return;
+  // The bus's mast, a pennant on it, carried along with the bus.
+  const mast = at(busX(l, prop.bus)) + ZIP_MAST, roof = BASE - prop.bus.height, tip = prop.y1 + paw - 1;
+  fillRect(frame, mast - 1, tip, mast + 1, roof, P.slate);
+  fillRect(frame, mast + 1, tip, mast + 6, tip + 3, prop.bus.livery % 2 ? P.red : P.azure);
+  setPixel(frame, mast + 6 + (Math.floor(l.time * 6) % 2), tip + 1, prop.bus.livery % 2 ? P.red : P.azure);
+  if (l.x < prop.x + prop.w + 4) drawLine(frame, x + 1, prop.y0 + paw, mast, tip + 1, P.slate);
+  else drawLine(frame, x + 1, prop.y0 + paw, x + 4, prop.y0 + paw + 12, P.slate);
+}
+const AWNINGS: ReadonlyArray<readonly [Rgb, Rgb]> = [[P.red, P.white], [P.leaf, P.white], [P.azure, P.white], [P.pink, P.cream], [P.amber, P.cream]];
+// A shop front by the stop, its striped awning a trampoline: it dips as she
+// leaves it.
+function drawAwning(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'awning' }>) {
+  const [stripe, plain] = AWNINGS[prop.skin % AWNINGS.length], after = l.x - prop.x;
+  const dip = after >= 0 && after < 24 ? Math.round(3 * (1 - after / 24)) : 0, y = prop.y + dip;
+  // The shop under it: a wall, a lit window with a cat in it, a door.
+  fillRect(frame, x - 16, prop.y + 4, x + 17, BASE, P.ink);
+  fillRect(frame, x - 15, prop.y + 5, x + 16, BASE, prop.skin % 2 ? P.blush : P.cream);
+  fillRect(frame, x - 12, prop.y + 9, x + 2, BASE - 6, P.ink);
+  fillRect(frame, x - 11, prop.y + 10, x + 1, BASE - 7, P.yellow);
+  fillRect(frame, x - 11, BASE - 9, x + 1, BASE - 7, P.oak);
+  fillRect(frame, x - 6, BASE - 12, x - 2, BASE - 9, P.slate);
+  setPixel(frame, x - 6, BASE - 13, P.slate);
+  setPixel(frame, x - 3, BASE - 13, P.slate);
+  fillRect(frame, x + 5, Math.max(prop.y + 9, BASE - 16), x + 13, BASE, P.ink);
+  fillRect(frame, x + 6, Math.max(prop.y + 10, BASE - 15), x + 12, BASE, P.wood);
+  setPixel(frame, x + 10, BASE - 8, P.yellow);
+  // The awning, in stripes, with a scalloped edge.
+  fillRect(frame, x - 18, y - 1, x + 19, y + 5, P.ink);
+  for (let u = -17; u < 18; u++) {
+    const colour = mod(u, 6) < 3 ? stripe : plain;
+    fillRect(frame, x + u, y, x + u + 1, y + 4, colour);
+    if (mod(u, 6) === 1 || mod(u, 6) === 4) setPixel(frame, x + u, y + 4, colour);
+  }
+}
+// A flying saucer: it waits over the road, beams her up, and lets her go over
+// the back of the bus; then it is off up and away.
+function drawSaucer(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'saucer' }>) {
+  const after = l.x - prop.x, gone = Math.max(0, after - 24);
+  const cx = x + Math.round(gone * 1.6), cy = prop.y - HERO_HEIGHT - 7 - Math.round(gone * 0.9) + Math.round(Math.sin(l.time * 3));
+  if (cy < HUD_HEIGHT - 12) return;
+  const beaming = l.hidden && Math.abs(after) < 1;
+  if (beaming) {
+    // The beam, every other pixel, and her in it on the way up.
+    const share = 1 - Math.max(0, l.holdLeft) / SAUCER_SECONDS;
+    for (let y = cy + 4; y < BASE; y++) {
+      const half = 3 + Math.floor((y - cy) / 5);
+      for (let dx = -half; dx <= half; dx++) if ((dx + y + Math.floor(l.time * 12)) % 3 === 0) setPixel(frame, cx + dx, y, (y + Math.floor(l.time * 20)) % 6 < 3 ? P.lime : P.cream);
+    }
+    if (share < 0.7) drawSprite(frame, HERO.up, cx - HERO_WIDTH / 2, Math.round(BASE - (BASE - cy - 6) * share / 0.7) - HERO_HEIGHT);
+  }
+  fillEllipse(frame, cx, cy, 15, 4, P.ink);
+  fillEllipse(frame, cx, cy, 14, 3, P.grey);
+  fillRect(frame, cx - 13, cy - 1, cx + 14, cy, P.silver);
+  fillEllipse(frame, cx, cy - 4, 6, 5, P.ink);
+  fillEllipse(frame, cx, cy - 4, 5, 4, P.sky);
+  setPixel(frame, cx - 2, cy - 6, P.white);
+  // Someone small and green at the controls.
+  fillRect(frame, cx - 1, cy - 4, cx + 2, cy - 1, P.leaf);
+  setPixel(frame, cx + 1, cy - 3, P.ink);
+  const lamp = Math.floor(l.time * 6) % 4;
+  for (let i = 0; i < 4; i++) setPixel(frame, cx - 9 + i * 6, cy + 1, i === lamp ? P.yellow : P.lime);
+}
+const TARPS: ReadonlyArray<readonly [Rgb, Rgb, Rgb]> = [[P.forest, P.green, P.leaf], [P.navy, P.blue, P.azure], [P.wine, P.red, P.orange], [P.bark, P.wood, P.oak]];
+// A lorry coming the other way, cab first: she lands on its tarp, which
+// dents, and bounces off it.
+function drawTruck(frame: Frame, l: Level, prop: Extract<Prop, { kind: 'truck' }>, at: (x: number) => number) {
+  const cx = at(prop.x + Math.min(prop.reach, (prop.x - l.x) * prop.rush));
+  if (cx < -80 || cx > W + 80) return;
+  const [shade, base, light] = TARPS[prop.skin % TARPS.length], after = l.x - prop.x;
+  const dent = after >= 0 && after < 18 ? Math.round(4 * (1 - after / 18)) : 0, top = prop.y;
+  // The bed and its tarp, bowed over hoops.
+  fillRect(frame, cx - 27, top, cx + 28, BASE - 8, P.ink);
+  fillRect(frame, cx - 26, top + 1, cx + 27, BASE - 9, base);
+  fillRect(frame, cx - 26, top + 1, cx + 27, top + 3, light);
+  for (let u = -18; u < 27; u += 11) fillRect(frame, cx + u, top + 3, cx + u + 1, BASE - 9, shade);
+  if (dent) { fillRect(frame, cx - 6, top, cx + 7, top + dent, P.ink); fillRect(frame, cx - 5, top + dent - 1, cx + 6, top + dent + 1, shade); }
+  fillRect(frame, cx - 27, BASE - 9, cx + 28, BASE - 6, P.slate);
+  // The cab, on the left: it is coming this way.
+  fillRect(frame, cx - 46, top + 4, cx - 27, BASE - 6, P.ink);
+  fillRect(frame, cx - 45, top + 5, cx - 28, BASE - 7, P.white);
+  fillRect(frame, cx - 45, top + 6, cx - 37, top + 14, P.sky);
+  setPixel(frame, cx - 44, top + 7, P.white);
+  fillRect(frame, cx - 47, BASE - 12, cx - 44, BASE - 9, P.cream);
+  for (const wheel of [cx - 38, cx + 6, cx + 19]) {
+    fillEllipse(frame, wheel, BASE - 4, 5, 5, P.ink);
+    fillEllipse(frame, wheel, BASE - 4, 3, 3, P.grey);
+    setPixel(frame, wheel + (Math.floor(l.travel / 3) % 2 ? 1 : -1), BASE - 4, P.slate);
+  }
+}
+
+// A bridge low over the road: a deck of stone, brick or riveted steel with a
+// parapet on it, and sparks off it as she passes under flat to the roof.
+const DECKS: ReadonlyArray<readonly [Rgb, Rgb, Rgb]> = [[P.slate, P.grey, P.silver], [P.wine, P.red, P.orange], [P.navy, P.blue, P.azure]];
+// Its piers stand beside the road, behind the bus; the deck is over it.
+function drawPiers(frame: Frame, x: number, prop: Extract<Prop, { kind: 'overpass' }>) {
+  const [shade, base] = DECKS[prop.skin % DECKS.length];
+  for (const pier of [x + 2, x + prop.w - 8]) {
+    fillRect(frame, pier, prop.y, pier + 6, BASE, P.ink);
+    fillRect(frame, pier + 1, prop.y, pier + 5, BASE, base);
+    fillRect(frame, pier + 4, prop.y, pier + 5, BASE, shade);
+  }
+}
+function drawOverpass(frame: Frame, l: Level, x: number, hx: number, prop: Extract<Prop, { kind: 'overpass' }>, time: number) {
+  const [shade, base, light] = DECKS[prop.skin % DECKS.length], right = x + prop.w, y = prop.y;
+  // The parapet on top, rails on posts, and a lamp at one end.
+  fillRect(frame, x - 2, y - 26, right + 2, y - 24, P.ink);
+  fillRect(frame, x - 1, y - 25, right + 1, y - 24, light);
+  for (let u = 0; u <= prop.w; u += 5) fillRect(frame, x + u, y - 24, x + u + 1, y - 18, shade);
+  fillRect(frame, x + 3, y - 36, x + 4, y - 26, P.slate);
+  fillRect(frame, x + 1, y - 38, x + 6, y - 36, P.yellow);
+  fillRect(frame, x, y - 18, right, y, P.ink);
+  fillRect(frame, x + 1, y - 17, right - 1, y - 1, base);
+  fillRect(frame, x + 1, y - 17, right - 1, y - 15, light);
+  for (let u = 4; u < prop.w - 2; u += 7) for (let v = y - 12; v < y - 2; v += 5) setPixel(frame, x + u + ((v >> 2) % 2) * 3, v, prop.skin % 3 === 2 ? P.silver : shade);
+  if (l.pose === 'duck' && l.x >= prop.x - 6 && l.x <= prop.x + prop.w + 4) {
+    for (let k = 0; k < 8; k++) {
+      const age = mod(time * 5 + k / 8, 1), sx = hx + 4 - Math.round(age * 16) - k, sy = y + 1 + Math.round(age * age * 10) - (k % 3);
+      fillRect(frame, sx, sy, sx + (age < 0.5 ? 2 : 1), sy + 1, k % 2 ? P.yellow : P.white);
+      if (age < 0.5) setPixel(frame, sx + 2, sy - 1, P.amber);
+    }
+  }
+}
+// A car wash the bus drives through: its frame stands behind the road; its
+// roller spins over the roof, ducked under, and water rains off it.
+function drawWashFrame(frame: Frame, x: number, prop: Extract<Prop, { kind: 'wash' }>) {
+  for (const post of [x - 4, x + prop.w + 1]) {
+    fillRect(frame, post, prop.y - 14, post + 4, BASE, P.ink);
+    fillRect(frame, post + 1, prop.y - 13, post + 3, BASE, P.azure);
+  }
+  fillRect(frame, x - 4, prop.y - 16, x + prop.w + 5, prop.y - 11, P.ink);
+  fillRect(frame, x - 3, prop.y - 15, x + prop.w + 4, prop.y - 12, P.sky);
+  const sign = 'WASH';
+  small(frame, sign, x + prop.w / 2 - smallWide(sign) / 2, prop.y - 15 - 8, P.white);
+}
+// Whether a pixel already drawn is this colour.
+function same(frame: Frame, x: number, y: number, colour: Rgb) {
+  const i = (y * frame.width + x) * 4;
+  return frame.data[i] === colour[0] && frame.data[i + 1] === colour[1] && frame.data[i + 2] === colour[2];
+}
+const BRISTLES = [P.navy, P.blue, P.azure, P.sky, P.azure, P.blue];
+function drawWashRoller(frame: Frame, x: number, prop: Extract<Prop, { kind: 'wash' }>, time: number) {
+  const cy = prop.y - 7, spin = Math.floor(time * 18);
+  for (let u = 0; u < prop.w; u++) {
+    // A drum of bristles turning: bands that roll down its face, round at its ends.
+    const end = Math.min(u, prop.w - 1 - u), r = end < 2 ? 5 : 7;
+    for (let v = -r; v <= r; v++) setPixel(frame, x + u, cy + v, Math.abs(v) === r ? P.ink : BRISTLES[mod(v + spin + (u >> 2), BRISTLES.length)]);
+    // Tufts flicking off its underside, water dripping to the roof, and foam on it.
+    if (mod(u * 3 + spin, 5) === 0) setPixel(frame, x + u, cy + r + 1, P.sky);
+    const drop = mod(time * 2.3 + rnd(u), 1);
+    if (u % 4 === 2) setPixel(frame, x + u, prop.y + 2 + Math.round(drop * (DUCK_CLEAR - 4)), P.ice);
+    if (mod(u, 7) < 4) fillRect(frame, x + u, prop.y + DUCK_CLEAR - 2 - (u % 7 === 1 ? 1 : 0), x + u + 1, prop.y + DUCK_CLEAR, u % 3 ? P.white : P.ice);
+  }
+  fillRect(frame, x - 3, cy - 1, x, cy + 2, P.slate);
+  fillRect(frame, x + prop.w, cy - 1, x + prop.w + 3, cy + 2, P.slate);
+}
+// Out of the wash with a coat of bubbles, which drift off her for a few seconds.
+function drawBubbles(frame: Frame, l: Level, hx: number) {
+  for (const prop of l.props) {
+    if (prop.kind !== 'wash') continue;
+    const after = l.x - (prop.x + prop.w);
+    if (after < -prop.w || after > 330) continue;
+    const many = after < 0 ? 3 : Math.round(7 * (1 - after / 330));
+    for (let k = 0; k < many; k++) {
+      const age = mod(l.time * 0.6 + k * 0.37, 1), r = 1 + (k % 2);
+      const bx = hx - 8 + Math.round(rnd(k * 7 + Math.floor(l.time * 0.6 + k * 0.37)) * 18) - Math.round(age * 10), by = Math.round(l.y) - 6 - Math.round(age * 26);
+      fillEllipse(frame, bx, by, r, r, P.white);
+      if (r > 1) setPixel(frame, bx, by, P.ice);
+    }
+  }
+}
+// A speed bump across the road, in hazard stripes.
+function drawBump(frame: Frame, x: number) {
+  fillRect(frame, x - 6, BASE - 2, x + 7, BASE, P.ink);
+  for (let u = -5; u < 6; u++) fillRect(frame, x + u, BASE - (Math.abs(u) < 4 ? 3 : 2), x + u + 1, BASE, mod(u, 4) < 2 ? P.yellow : P.ink);
+}
+// How far a bus is lifted as one of its wheels goes over a speed bump.
+function bumped(l: Level, driven: number) {
+  for (const prop of l.props) {
+    if (prop.kind !== 'bump') continue;
+    for (const wheel of [BUS_REAR_WHEEL, BUS_FRONT_WHEEL]) {
+      const off = Math.abs(driven + wheel - prop.x);
+      if (off < 6) return off < 3 ? 2 : 1;
+    }
+  }
+  return 0;
+}
+// A red light beside the road, over the roof by the cab, which the bus stands
+// at; and a duck and her ducklings crossing the near lane while it does.
+function drawSignal(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'signal' }>) {
+  const px = x + SIGNAL_AT, head = prop.y - 30, waiting = l.x === prop.x && l.holdLeft > 0, before = l.x < prop.x;
+  fillRect(frame, px, head + 18, px + 2, BASE, P.slate);
+  fillRect(frame, px - 3, head, px + 5, head + 20, P.ink);
+  const lit = before || (waiting && l.holdLeft > 0.35) ? 0 : waiting ? 1 : 2;
+  [[P.red, P.wine], [P.amber, P.bark], [P.lime, P.forest]].forEach(([on, off], k) => fillRect(frame, px - 2, head + 1 + k * 6, px + 4, head + 6 + k * 6, k === lit ? on : off));
+  if (!waiting) return;
+  const share = 1 - l.holdLeft / prop.seconds, step = Math.floor(l.time * 8) % 2;
+  for (let k = 0; k < 4; k++) {
+    const mum = k === 0, dx = px + 30 - k * 8 - Math.round(share * 10), dy = BASE - 2 + Math.round((share * 1.5 - k * 0.16) * 18);
+    if (dy < BASE - 2 || dy > FOOTER_TOP + 6) continue;
+    const w = mum ? 7 : 4, h = mum ? 5 : 3, body = mum ? P.white : P.yellow;
+    fillRect(frame, dx - 1, dy - h - 1, dx + w + 1, dy + 1, P.ink);
+    fillRect(frame, dx, dy - h, dx + w, dy, body);
+    fillRect(frame, dx - 2, dy - h - 3, dx + 1, dy - h + 1, P.ink);
+    fillRect(frame, dx - 1, dy - h - 2, dx, dy - h, body);
+    setPixel(frame, dx - 2, dy - h - 1, P.orange);
+    setPixel(frame, dx + 1 + step, dy, P.orange);
+  }
+}
+// Where the light stands, along the road from where she stops at it: over the
+// roof by the cab, behind the bus.
+const SIGNAL_AT = 176;
+// A passenger who pops out of the roof hatch as she comes along it, and waves.
+function drawHatch(frame: Frame, l: Level, prop: Extract<Prop, { kind: 'hatch' }>, at: (x: number) => number) {
+  const roof = BASE - prop.bus.height, cx = at(busX(l, prop.bus)) + HATCH_AT, pop = hatchPop(l, prop);
+  fillRect(frame, cx - 8, roof - 2, cx + 8, roof, P.ink);
+  fillRect(frame, cx - 7, roof - 1, cx + 7, roof, P.slate);
+  if (!pop) return;
+  const who = prop.skin, clothes = CLOTHES[who % CLOTHES.length], face = FACES[(who >> 2) % FACES.length], hair = HAIR[(who >> 4) % HAIR.length];
+  const head = roof - pop + 4;
+  for (let y = Math.max(HUD_HEIGHT, head - 4); y < roof; y++) {
+    for (let dx = -5; dx <= 5; dx++) {
+      const inHead = (dx * dx) / 12 + ((y - head) * (y - head)) / 12 <= 1, inBody = y >= head + 4 && Math.abs(dx) <= 5;
+      if (inHead) setPixel(frame, cx + dx, y, y < head - 1 ? hair : face);
+      else if (inBody) setPixel(frame, cx + dx, y, clothes);
+    }
+  }
+  setPixel(frame, cx - 2, head, P.ink);
+  if (pop >= 10 && Math.floor(l.time * 4) % 2) fillRect(frame, cx + 5, head - 4, cx + 7, head + 3, face);
+  // The lid, flipped up behind them.
+  fillRect(frame, cx + 7, roof - 9, cx + 9, roof, P.slate);
+}
+// A drone that lowers a parcel onto the rack and then is off up and away.
+function drawDrone(frame: Frame, l: Level, t: Extract<Prop, { kind: 'thing' }>, cx: number, parcelTop: number) {
+  const raw = RIDE_AT.bus + (t.x - l.x) * (1 + t.rush), away = Math.max(0, RACK - raw);
+  const dx = cx + Math.round(away * 0.6), dy = parcelTop - 6 - Math.round(away * 0.7) - (thingLift(l, t) >= DRONE_LOWER ? Math.round(Math.sin(l.time * 4)) : 0);
+  if (dy < HUD_HEIGHT) return;
+  if (!away) drawLine(frame, dx, dy + 2, cx, parcelTop, P.slate);
+  fillRect(frame, dx - 4, dy - 1, dx + 5, dy + 3, P.ink);
+  fillRect(frame, dx - 3, dy, dx + 4, dy + 2, P.grey);
+  setPixel(frame, dx, dy + 1, Math.floor(l.time * 3) % 2 ? P.red : P.lime);
+  const spin = Math.floor(l.time * 20) % 2;
+  for (const arm of [-6, 6]) {
+    fillRect(frame, dx + arm - (arm < 0 ? 0 : 1), dy - 2, dx + arm + (arm < 0 ? 1 : 0), dy, P.slate);
+    fillRect(frame, dx + arm - 3 + spin, dy - 3, dx + arm + 3 - spin, dy - 2, P.silver);
+  }
+}
+
+// A tunnel the bus drives through: dark but for the lamps going by, the lit
+// windows with the times in them, the bus's headlamps, and her eyes.
+function drawDark(frame: Frame, l: Level, prop: Extract<Prop, { kind: 'dark' }>, at: (x: number) => number, eye: readonly number[]) {
+  const left = at(prop.x), right = at(prop.x + prop.w);
+  if (right < 0 || left >= W) return;
+  const bus = l.props.find(candidate => candidate.kind === 'bus' && candidate.x0 < prop.x && candidate.x1 > prop.x);
+  const bx = bus && bus.kind === 'bus' ? at(busX(l, bus)) : -9999, btop = bus && bus.kind === 'bus' ? BASE - bus.height : 0, rows = bus && bus.kind === 'bus' ? bus.rows : 0;
+  const deckBottom = btop + 20 + rows * 17;
+  // The destination blind is lit too, from where it starts along the bus.
+  const blindLeft = bus && bus.kind === 'bus' ? DOOR - 2 - wide(bus.board.line + ' ' + bus.board.destination) - 9 : DOOR;
+  for (let x = Math.max(0, left); x < Math.min(W, right); x++) {
+    // The hill it goes through, over the ceiling.
+    for (let y = HUD_HEIGHT; y < prop.y; y++) setPixel(frame, x, y, mod(x + Math.floor(l.travel) + (y >> 2) * 3, 9) === 0 || (y & 3) === 0 ? P.slate : P.grey);
+    const u = x - bx;
+    for (let y = prop.y; y < FOOTER_TOP; y++) {
+      // The windows, but not the bus between them; and the blind over them.
+      const windows = (u >= DECK_LEFT && u < DOOR - 2 && y >= btop + 20 && y < deckBottom && !same(frame, x, y, P.yellow))
+        || (u >= blindLeft && u <= DOOR - 1 && y >= btop + 2 && y < btop + 20);
+      const lamps = (u >= BUS_WIDTH - 5 && u < BUS_WIDTH - 1 && y >= BASE - 15 && y < BASE - 11) || (u >= 1 && u < 3 && y >= BASE - 14 && y < BASE - 11);
+      if (!windows && !lamps) setPixel(frame, x, y, y === BASE ? P.night : P.ink);
+    }
+    // A lamp on the ceiling every so often, going by.
+    const lamp = mod(x - left + Math.floor(l.travel), 46);
+    if (lamp < 6) {
+      fillRect(frame, x, prop.y, x + 1, prop.y + 2, P.orange);
+      if (lamp > 0 && lamp < 5 && (x & 1)) setPixel(frame, x, prop.y + 4, P.amber);
+    }
+  }
+  // The headlamps' beam on the road ahead.
+  for (let k = 0; k < 70; k++) {
+    const x = bx + BUS_WIDTH + k;
+    if (x < Math.max(0, left) || x >= Math.min(W, right)) continue;
+    for (let dy = -Math.floor(k / 6); dy <= Math.floor(k / 9); dy++) if (bayer(x, BASE - 13 + dy) > 0.45 + k / 140) setPixel(frame, x, BASE - 13 + dy, k < 24 ? P.cream : P.yellow);
+  }
+  // The mouths of the tunnel, at either end.
+  for (const end of [left, right - 5]) {
+    if (end + 5 < 0 || end >= W) continue;
+    fillRect(frame, end, prop.y - 6, end + 5, BASE, P.ink);
+    fillRect(frame, end + 1, prop.y - 5, end + 4, BASE, P.silver);
+  }
+  // Two eyes in the dark.
+  if (eye[0] > left + 5 && eye[0] < right - 5) {
+    fillRect(frame, eye[0], eye[1], eye[0] + 1, eye[1] + 2, P.white);
+    setPixel(frame, eye[0] - 2, eye[1], P.white);
+    setPixel(frame, eye[0] - 2, eye[1] + 1, P.white);
+  }
+}
+
+function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number, layer: number, hx: number) {
   const x = at(prop.x), time = l.time;
   switch (prop.kind) {
     case 'thing': {
@@ -926,8 +1260,12 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number)
       const pose: ThingFrame = landed ? 'flat' : blink ? 'blink' : prop.wiggle && Math.floor(time * (flying ? 8 : 3) + prop.skin) % 2 ? 1 : 0;
       const size = thingSize(prop.cls, prop.skin, pose);
       const lift = Math.round(thingLift(l, prop)) + (flying && !prop.rush && Math.floor(time * 2 + prop.skin) % 2 ? 1 : 0);
+      // A case slid off the back of its bus is gone.
+      if (prop.carried && prop.rush && slidOf(l, prop) < -12) break;
       const art = thingSprite(prop.cls, prop.skin, prop.ramp, pose, prop.rush > 0 && !flying);
-      drawSprite(frame, art, at(thingX(l, prop)) - Math.floor(size.width / 2), Math.round(prop.y) - lift - size.height);
+      const cx = at(thingX(l, prop)), top = Math.round(prop.y) - lift - size.height;
+      drawSprite(frame, art, cx - Math.floor(size.width / 2), top);
+      if (prop.drone) drawDrone(frame, l, prop, cx, top);
       break;
     }
     case 'beam': drawBeam(frame, x, prop, time); break;
@@ -940,7 +1278,7 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number)
       break;
     case 'bus': {
       const driven = busX(l, prop);
-      drawBus(frame, at(driven), prop, driven, time, busLag(l, prop) > 0);
+      drawBus(frame, at(driven), prop, driven, time, busLag(l, prop) > 0, bumped(l, driven));
       break;
     }
     case 'rainbow': break;
@@ -1011,7 +1349,17 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number)
       drawLine(frame, x, BASE - prop.drop - HERO_HEIGHT + HERO_PAWS[1], x + prop.w, BASE - HERO_HEIGHT + HERO_PAWS[1], P.slate);
       break;
     case 'tag': centred(frame, prop.text, x, prop.y, P.white, P.ink); break;
-    case 'weather': case 'scenery': break;
+    case 'pylon': drawPylon(frame, x, prop.y, time); break;
+    case 'wire': drawWire(frame, l, x, prop, at); break;
+    case 'awning': drawAwning(frame, l, x, prop); break;
+    case 'saucer': drawSaucer(frame, l, x, prop); break;
+    case 'truck': drawTruck(frame, l, prop, at); break;
+    case 'overpass': if (layer === 0) drawPiers(frame, x, prop); else drawOverpass(frame, l, x, hx, prop, time); break;
+    case 'wash': if (layer === 0) drawWashFrame(frame, x, prop); else drawWashRoller(frame, x, prop, time); break;
+    case 'bump': drawBump(frame, x); break;
+    case 'signal': drawSignal(frame, l, x, prop); break;
+    case 'hatch': drawHatch(frame, l, prop, at); break;
+    case 'weather': case 'scenery': case 'dark': break;
   }
 }
 
@@ -1119,6 +1467,8 @@ export function wornBy(l: Level, outfit: Outfit, special: SpecialDay | null = nu
   return look;
 }
 
+// Where her eye was last drawn, for the dark of a tunnel: none in a pose with no face.
+const eye = [-99, 0], NO_EYE = [-99, 0] as const;
 function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, special: SpecialDay | null = null) {
   if (l.hidden) return;
   const feet = Math.round(l.y), left = hx - HERO_WIDTH / 2, top = feet - HERO_HEIGHT;
@@ -1126,7 +1476,10 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
   // Every pose is drawn on the standing fox's grid: this corner is all of
   // them's. `head` is where that pose puts her head's grid, for her hat, and
   // `box` where her body is, for her coat.
+  eye[0] = -99;
   const draw = (art: Sprite, x: number, y: number, head: readonly [number, number], box: Box = upright(art, head[0], head[1])) => {
+    eye[0] = x + head[0] + 10;
+    eye[1] = y + head[1] + 5;
     drawSprite(frame, art, x, y);
     if (worn?.coat) drawCoat(frame, art, x, y, worn.coat, box);
     drawOutfit(frame, worn, x + head[0], y + head[1], l.time);
@@ -1164,6 +1517,11 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
     return;
   }
   const hpx = left + HERO_PAWS[0], hpy = top + HERO_PAWS[1];
+  if (l.pose === 'swing') {
+    // From a bus's wing mirror, swaying, before she lets go.
+    draw(HERO.up, left + Math.round(Math.sin(l.time * 9) * 2), top, [0, 0]);
+    return;
+  }
   if (l.pose === 'hang') {
     fillRect(frame, hpx - 1, hpy - 1, hpx + 3, hpy + 1, P.slate);
     put(HERO.up);
@@ -1464,10 +1822,11 @@ function drawHud(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
 // Behind her, in this order; the things she rides are drawn over the street
 // furniture they drive past.
 // What rides on a bus's roof or flies over it is drawn over the bus.
+// The car wash is in two: its frame behind the bus, its roller over it.
 const LAYERS: ReadonlyArray<ReadonlyArray<Prop['kind']>> = [
-  ['gate', 'lamp', 'stop', 'zip', 'gantry', 'tunnel', 'day', 'puddle', 'spikes', 'barrel', 'spring', 'tag'],
+  ['gate', 'lamp', 'stop', 'zip', 'gantry', 'tunnel', 'day', 'puddle', 'spikes', 'barrel', 'spring', 'tag', 'pylon', 'wire', 'awning', 'wash', 'bump', 'signal', 'overpass'],
   ['bus', 'raft'],
-  ['thing', 'beam'],
+  ['thing', 'beam', 'overpass', 'wash', 'hatch', 'saucer', 'truck'],
 ];
 
 // Where rain lands in each column: the highest ground drawn there, the roof
@@ -1513,18 +1872,20 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
     const left = at(piece.x);
     if (!piece.hidden && left < W && left + piece.w > 0) drawGround(frame, piece, left, l.time, joinedTo(l, piece));
   }
-  for (const layer of LAYERS) {
+  LAYERS.forEach((layer, index) => {
     for (const prop of l.props) {
       if (!layer.includes(prop.kind)) continue;
       // A thing is culled by where it is drawn: on a bus, that is not where it is met.
       const x = at(prop.kind === 'thing' ? thingX(l, prop) : prop.x);
-      if (x > W + 280 || x < -320) continue;
-      drawProp(frame, l, prop, at);
+      if (x > W + 280 || x < -320 - ('w' in prop ? prop.w : 0)) continue;
+      drawProp(frame, l, prop, at, index, hx);
     }
-  }
+  });
   drawCoins(frame, l, at);
   drawPuffs(frame, l, at);
   drawHero(frame, l, hx, facts.outfit, facts.special);
+  drawBubbles(frame, l, hx);
   drawWeather(frame, l, facts);
+  for (const prop of l.props) if (prop.kind === 'dark') drawDark(frame, l, prop, at, l.hidden ? NO_EYE : eye);
   drawHud(frame, l, facts, hud);
 }
