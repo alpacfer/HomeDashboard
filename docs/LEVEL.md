@@ -53,7 +53,7 @@ tolerance; at ninety, with more set pieces, they came to half a second a loop.
 | 4 | Obstacles, 5 s | From the bag. |
 | 5 | Six forecast hours | Six stretches of ground, three hours apart. A gate gives the hour, the icon and the temperature; the ground is as high as the hour is warm; the sky and the weather over that stretch are the hour's own, and so is what she meets on it: see The hours, below. |
 | 6 | Bus 150S to Nørreport | As the first. |
-| 7 | The week | Seven columns standing in the water, as tall as each day is warm, with the day written down each: the name, the icon, the high in amber and the low in blue. A day much warmer than the one before is a column she catches by its edge. |
+| 7 | The week | Seven columns standing in the water, as tall as each day is warm, with the day written down each: the name, the icon, the high in amber and the low in blue. Each rises out of the water as she comes; see The week, below. |
 | 8 | Obstacles, the rest of the loop | From the bag: about half a minute. |
 
 The buses and the train are the ones in `WATCHED_BUSES` and `WATCHED_TRAIN` in
@@ -226,6 +226,31 @@ temperature. A much warmer hour is a ledge she catches and climbs, or **warm
 air** off a hot grate carries her up it, arms up, turning (the `lift` pose).
 A much colder one is stepped off and rolled out of, or, when the colder hour
 is 2° or less, **skied** down a slope of snow (the `ski` pose).
+
+## The week
+
+Each column rises out of the water as she comes to it, foaming where it
+breaks the surface, and is all the way up (`weekSink` is 0) by the time she is
+`WEEK_NEAR` pixels short of it, before any move onto it begins. Its top follows
+its day:
+
+- **a clear day** has a beach parasol she lands on and is thrown off, when she
+  comes to it with a hop and leaves with one;
+- **a snowy day** a snow cap, slid across the same way;
+- **a wet day** a spring on its top spilling over its far edge as a waterfall;
+- **Saturday and Sunday**, if dry, a picnic, and bunting strung between them
+  on two poles;
+- **the warmest day** a lighthouse, its beam swinging.
+
+Between two columns she hops (`CROSSINGS`); or, between two days alike, runs
+over **a rope bridge**; or over **a sea serpent's** back, its tail down in the
+sea and its head resting on the far column (the `arch` pose runs her over it).
+Up to a much warmer day (`TALLER`) she catches the column's edge and climbs,
+or **a whale** surfaces between the two and its spout lifts her up. A
+crossing that needs room puts the two columns further apart. Now and then,
+when the warmest day has two or more after it, **a hang-glider** is parked on
+it: she takes it, flies level over the rest of the week, lets go short of the
+shore and drops onto it (`glide`), and the glider flies on without her.
 
 ## Why she cannot fail
 
@@ -456,11 +481,12 @@ the same URL is the same picture: about 4 for the first bus, 18 for the second,
 33 for the hours, 46 for the third bus, 56 for the week and 70 for the bag.
 `?wish=` asks the generator for things by name instead of rolling them, every
 time they come up, so one thing can be looked at on purpose: any of `ENTRIES`,
-`EXITS`, `MOMENTS` (and `tunnel`), `RIDERS` and `HOURS`, and `ski` or
-`thermal` between hours, comma-separated (`?wish=zip,tunnel,truck`), all
+`EXITS`, `MOMENTS` (and `tunnel`), `RIDERS` and `HOURS`, `ski` or
+`thermal` between hours, and `CROSSINGS`, `TALLER` and `glider` for the week, comma-separated (`?wish=zip,tunnel,truck`), all
 listed in `WISHES`. The strip takes the same names with `--wish`, and
 `--hours -6:clear,30:clear,8:cloudy` gives it the hours to go with them, since
-the demo's weather has no hot hour in it. The other flags in
+the demo's weather has no hot hour in it; `--days 6:clear,6:clear,20:snow`
+does the same for the week. The other flags in
 [DEBUGGING.md](DEBUGGING.md#url-flags) work as they do on Home TV, apart from
 `?scene=`, which is Home TV's. `npm run audit` covers Home TV's scenes only, and those tools open `/tv`
 unless given `--url`.

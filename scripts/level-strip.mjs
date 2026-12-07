@@ -27,6 +27,8 @@
 //   --hours <list>    The forecast hours instead of the demo's, as
 //                     temperature:kind, for the weather that makes an hour:
 //                     npm run strip -- --hours -6:clear,30:clear,8:cloudy --near cart
+//   --days <list>     The week instead of the demo's, as high:kind, Monday first:
+//                     npm run strip -- --days 6:clear,6:clear,20:snow --near whale
 //   --near <kind>     Start where a prop of this kind (pond, cart, boat,
 //                     snowball...) first comes within 60 pixels of her.
 //   --feature <name>  Lay this obstacle of FEATURES down at the very start of
@@ -138,7 +140,12 @@ if (args.includes('--sprites')) {
         return { clock: String(index * 3).padStart(2, '0') + ':00', temperature: Number(temperature), kind: kind ?? 'clear', night: false };
       }),
     } : {}),
-    days: Array.from({ length: 7 }, (_, index) => ({ label: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'][index], high: Math.round(6 + Math.sin(index) * 5), low: -2 + index, kind: KINDS[index] })),
+    days: flag('days', null)
+      ? flag('days').split(',').map((entry, index) => {
+        const [high, kind] = entry.split(':');
+        return { label: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'][index % 7], high: Number(high), low: Number(high) - 6, kind: kind ?? 'clear' };
+      })
+      : Array.from({ length: 7 }, (_, index) => ({ label: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'][index], high: Math.round(6 + Math.sin(index) * 5), low: -2 + index, kind: KINDS[index] })),
   };
   const seed = number('seed', 7), frames = number('frames', 30), every = number('every', 1), before = number('before', 6);
   const width = number('width', 96), height = number('height', 76), columns = number('columns', 5);

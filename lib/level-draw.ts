@@ -21,7 +21,7 @@ import {
   BASE, BUS_WIDTH, busLag, busX, CAMERA_X, COIN_FADE, COLUMN_WIDTH, CYCLE_SECONDS, FOOTER_TOP, GHOST_BUS, SLEIGH, WITCH, GRAB, HANG_SECONDS, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, loopSeconds, PUFF_SECONDS, riddenX, RIDE_AT,
   ROLL_SECONDS, thingLift, VAULT_PLANT, thingX, VISITOR_SECONDS, WATER_TOP, type Ground, type Level, type Prop,
   BUS_FRONT_WHEEL, BUS_REAR_WHEEL, DRONE_LOWER, ZIP_MAST, DUCK_CLEAR, HATCH_AT, hatchPop, RACK, SAUCER_SECONDS, slidOf,
-  BOAT_WIDTH, CART_TALL, SNOWBALL_KICK,
+  BOAT_WIDTH, CART_TALL, SNOWBALL_KICK, GLIDE_DROP, GLIDE_UP, PARASOL_TALL, SERPENT_EDGE, weekSink, WEEK_SINK,
 } from './level-world';
 import { drawLine, drawSprite, drawText, fillEllipse, fillRect, FONT_TEXT, setPixel, textWidth, type Frame, type Rgb, type Sprite } from './pixel';
 import { BUS_ICON, conditionIcon, ICONS, PALETTE } from './tv-art';
@@ -666,8 +666,8 @@ const FLOWERS = [P.pink, P.yellow, P.white, P.sky];
 
 // Drawn a column at a time, by how far along the piece the column is, so the
 // texture travels with the ground and not with the screen.
-function drawGround(frame: Frame, piece: Ground, left: number, time: number, joined: Ground | null) {
-  const top = Math.round(piece.top + piece.fall), bottom = piece.thin ? top + 5 : FOOTER_TOP, depth = bottom - top;
+function drawGround(frame: Frame, piece: Ground, left: number, time: number, joined: Ground | null, sink = 0) {
+  const top = Math.round(piece.top + piece.fall) + sink, bottom = piece.thin ? top + 5 : FOOTER_TOP, depth = bottom - top;
   const from = Math.max(0, left), to = Math.min(W, left + piece.w);
   for (let x = from; x < to; x++) {
     const u = x - left;
@@ -818,7 +818,13 @@ function drawGate(frame: Frame, x: number, prop: Extract<Prop, { kind: 'gate' }>
 }
 
 // A day, written down its column: the name, the weather, the high, the low.
-function drawDay(frame: Frame, x: number, prop: Extract<Prop, { kind: 'day' }>) {
+function drawDay(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'day' }>) {
+  const sink = weekSink(l, prop.x);
+  // Coming up out of the water: foam where it breaks the surface.
+  if (sink > 0 && sink < WEEK_SINK) {
+    for (let u = -COLUMN_WIDTH / 2 - 2; u < COLUMN_WIDTH / 2 + 2; u += 2) setPixel(frame, x + u + (Math.floor(l.time * 12) % 2), WATER_TOP - 1, P.white);
+  }
+  if (sink) prop = { ...prop, top: prop.top + sink };
   if (prop.hot) fillRect(frame, x - COLUMN_WIDTH / 2, prop.top, x + COLUMN_WIDTH / 2, prop.top + 2, P.amber);
   centred(frame, prop.day.label, x, prop.top + 5, P.white);
   drawSprite(frame, ICONS[conditionIcon(prop.day.kind)], x - 7, prop.top + 22, TEXT_SCALE);
@@ -1442,6 +1448,214 @@ function drawThermal(frame: Frame, l: Level, x: number, prop: Extract<Prop, { ki
   }
 }
 
+// ---------- the week ----------
+
+// What is on a column's top, by the day's weather, risen with the column.
+function drawSummit(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'summit' }>) {
+  const top = prop.top + weekSink(l, prop.x), half = COLUMN_WIDTH / 2, time = l.time;
+  switch (prop.what) {
+    case 'parasol': {
+      // A beach parasol she lands on and is thrown off; it dips under her.
+      const after = l.x - prop.x, dip = after >= -1 && after < 18 ? Math.round(2 * (1 - Math.max(0, after) / 18)) : 0;
+      const y = top - PARASOL_TALL + dip, [stripe, plain] = prop.x % 2 ? [P.red, P.white] : [P.azure, P.white];
+      fillRect(frame, x, y + 2, x + 1, top, P.silver);
+      fillRect(frame, x + 1, y + 2, x + 2, top, P.grey);
+      const rows: ReadonlyArray<readonly [number, number]> = [[0, 5], [1, 9], [2, 12], [3, 12]];
+      for (const [v, span] of rows) {
+        fillRect(frame, x - span - 1, y + v - 1, x + span + 2, y + v + 1, P.ink);
+      }
+      for (const [v, span] of rows) {
+        for (let u = -span; u <= span; u++) setPixel(frame, x + u, y + v, mod(u + 64, 8) < 4 ? stripe : plain);
+      }
+      for (let u = -12; u <= 12; u += 4) setPixel(frame, x + u, y + 4, mod(u + 64, 8) < 4 ? stripe : plain);
+      break;
+    }
+    case 'snowcap':
+      fillRect(frame, x - half, top, x + half, top + 3, P.white);
+      fillRect(frame, x - half, top + 3, x + half, top + 4, P.ice);
+      for (let u = -half + 2; u < half - 1; u += 5) fillRect(frame, x + u, top + 4, x + u + 2, top + 5 + (u & 3 ? 2 : 0), P.white);
+      fillRect(frame, x - half, top - 1, x - half + 5, top, P.white);
+      fillRect(frame, x + half - 6, top - 1, x + half, top, P.white);
+      break;
+    case 'waterfall': {
+      // A spring on the top that spills over the far edge and down into the sea.
+      fillRect(frame, x + 6, top, x + half - 1, top + 2, P.azure);
+      fillRect(frame, x + 8, top, x + half - 1, top + 1, P.sky);
+      for (let y = top; y < WATER_TOP; y++) {
+        for (let u = 0; u < 4; u++) setPixel(frame, x + half - 1 + u, y, mod(y - Math.floor(time * 40) + u * 3, 7) < 3 ? P.white : u === 3 ? P.azure : P.sky);
+      }
+      for (let i = 0; i < 3; i++) fillEllipse(frame, x + half + 1 + (i - 1) * 3, WATER_TOP - 1 - (Math.floor(time * 8 + i) % 2), 2, 1, P.white);
+      break;
+    }
+    case 'picnic':
+      // A blanket, a basket, an apple and a sandwich.
+      for (let u = 7; u < half - 1; u++) for (let v = 0; v < 2; v++) setPixel(frame, x + u, top - 1 + v, ((u >> 1) + v) % 2 ? P.red : P.white);
+      fillRect(frame, x + 15, top - 5, x + 20, top - 1, P.ink);
+      fillRect(frame, x + 16, top - 4, x + 19, top - 1, P.wood);
+      fillRect(frame, x + 16, top - 4, x + 19, top - 3, P.oak);
+      setPixel(frame, x + 16, top - 6, P.bark);
+      setPixel(frame, x + 18, top - 6, P.bark);
+      setPixel(frame, x + 17, top - 7, P.bark);
+      setPixel(frame, x + 10, top - 2, P.red);
+      setPixel(frame, x + 10, top - 3, P.leaf);
+      fillRect(frame, x + 12, top - 3, x + 14, top - 1, P.cream);
+      setPixel(frame, x + 12, top - 2, P.leaf);
+      break;
+    case 'lighthouse': {
+      // Red and white, tapering, its lamp turning: the beam swings one way and the other.
+      const lx = x - 17;
+      for (let v = 0; v < 30; v++) {
+        const w = 4 - Math.floor(v / 12), y = top - 1 - v;
+        fillRect(frame, lx - w - 1, y, lx + w + 1, y + 1, P.ink);
+        fillRect(frame, lx - w, y, lx + w, y + 1, Math.floor(v / 5) % 2 ? P.red : P.white);
+      }
+      fillRect(frame, lx - 4, top - 32, lx + 4, top - 30, P.ink);
+      fillRect(frame, lx - 3, top - 37, lx + 3, top - 32, P.ink);
+      fillRect(frame, lx - 2, top - 36, lx + 2, top - 32, P.yellow);
+      for (let v = 0; v < 4; v++) fillRect(frame, lx - 4 + v, top - 41 + v, lx + 4 - v, top - 40 + v, v ? P.red : P.ink);
+      const turn = Math.cos(time * 1.3), reach = Math.round(Math.abs(turn) * 64), way = turn > 0 ? 1 : -1, ly = top - 34;
+      for (let u = 3; u < reach; u++) {
+        const spread = 1 + Math.floor(u / 9);
+        for (let dv = -spread; dv <= spread; dv++) {
+          if (dv === 0) setPixel(frame, lx + way * u, ly, P.cream);
+          else if ((u + dv) % 2 === 0 && Math.abs(dv) < spread) setPixel(frame, lx + way * u, ly + dv, P.cream);
+        }
+      }
+      break;
+    }
+  }
+}
+// A rope bridge between two columns: a deck of planks, posts, and a rope rail
+// sagging between them.
+function drawRope(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'rope' }>) {
+  const y = prop.y + weekSink(l, prop.x + prop.w + COLUMN_WIDTH / 2), w = prop.w;
+  for (let u = 0; u < w; u++) {
+    fillRect(frame, x + u, y, x + u + 1, y + 3, u % 4 === 3 ? P.ink : u % 4 === 0 ? P.oak : P.wood);
+    setPixel(frame, x + u, y + 3, P.ink);
+  }
+  for (const post of [x - 1, x + w - 1]) fillRect(frame, post, y - 10, post + 2, y, P.bark);
+  for (let u = 0; u <= w; u++) {
+    const sag = Math.round(4 * Math.sin(Math.PI * u / w));
+    setPixel(frame, x + u, y - 10 + sag, P.oak);
+    if (u % 4 === 2) fillRect(frame, x + u, y - 9 + sag, x + u + 1, y, P.wood);
+  }
+}
+// A sea serpent arched over the water between two columns, its back where she
+// runs, its tail going down into the sea and its head resting on the far column.
+function drawSerpent(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'serpent' }>) {
+  const sink = weekSink(l, prop.x + prop.w + SERPENT_EDGE), { w, h } = prop;
+  const back = (u: number) => { const p = Math.max(0, Math.min(1, u / w)); return Math.round(prop.y0 + (prop.y1 - prop.y0) * p - 4 * h * p * (1 - p)) + sink; };
+  // The tail, going down into the water, its tip curled out of it.
+  const tail = back(3);
+  fillRect(frame, x + 1, tail, x + 9, WATER_TOP, P.ink);
+  fillRect(frame, x + 2, tail, x + 8, WATER_TOP, P.green);
+  fillRect(frame, x + 6, tail, x + 8, WATER_TOP, P.lime);
+  for (let v = tail + 4; v < WATER_TOP; v += 4) fillRect(frame, x + 3, v, x + 5, v + 1, P.forest);
+  // The back she runs along: green, a yellow belly, scales, a ridge of fins.
+  for (let u = 0; u <= w; u++) {
+    const y = back(u);
+    fillRect(frame, x + u, y, x + u + 1, y + 10, P.ink);
+    fillRect(frame, x + u, y + 1, x + u + 1, y + 7, P.green);
+    fillRect(frame, x + u, y + 7, x + u + 1, y + 9, P.lime);
+    setPixel(frame, x + u, y + 1, P.leaf);
+    if (u % 4 === 1) setPixel(frame, x + u, y + 4, P.forest);
+    if (u % 4 === 3) setPixel(frame, x + u, y + 3, P.forest);
+    if (u % 6 === 2 && u > 4 && u < w - 4) { setPixel(frame, x + u, y - 1, P.orange); setPixel(frame, x + u + 1, y - 1, P.ink); }
+  }
+  // The head, resting its chin on the far column, looking back at her, its
+  // tongue flicking out now and then.
+  const hy = back(w), hx = x + w;
+  fillRect(frame, hx - 2, hy, hx + 9, hy + 9, P.ink);
+  fillRect(frame, hx - 1, hy + 1, hx + 8, hy + 7, P.green);
+  fillRect(frame, hx - 1, hy + 6, hx + 8, hy + 8, P.lime);
+  setPixel(frame, hx - 1, hy + 1, P.leaf);
+  fillRect(frame, hx + 1, hy - 2, hx + 5, hy + 2, P.ink);
+  fillRect(frame, hx + 2, hy - 1, hx + 4, hy + 1, P.white);
+  setPixel(frame, hx + 2, hy, mod(l.time, 3.1) < 0.15 ? P.white : P.ink);
+  setPixel(frame, hx + 7, hy + 3, P.forest);
+  if (Math.floor(l.time * 2) % 3 === 0) { setPixel(frame, hx + 9, hy + 6, P.red); setPixel(frame, hx + 10, hy + 6, P.red); setPixel(frame, hx + 11, hy + 5, P.red); setPixel(frame, hx + 11, hy + 7, P.red); }
+}
+// A whale between two columns. Its spout lifts her from one to the other; the
+// rest of the time it blows now and then.
+function drawWhale(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'whale' }>, hx: number) {
+  const y = WATER_TOP;
+  for (let dy = -6; dy <= 1; dy++) {
+    for (let dx = -15; dx <= 15; dx++) {
+      const d = (dx / 15) ** 2 + ((dy - 1) / 7) ** 2;
+      if (d > 1) continue;
+      setPixel(frame, x + dx, y + dy, d > 0.8 ? P.ink : dy < -4 ? P.azure : P.blue);
+    }
+  }
+  setPixel(frame, x + 9, y - 3, P.white);
+  setPixel(frame, x + 9, y - 2, P.ink);
+  fillRect(frame, x + 10, y, x + 15, y + 1, P.navy);
+  // The tail, up out of the water behind it.
+  const flap = Math.floor(l.time * 2) % 2;
+  fillRect(frame, x - 19, y - 4 - flap, x - 16, y, P.ink);
+  fillRect(frame, x - 22, y - 7 - flap, x - 19, y - 4 - flap, P.blue);
+  fillRect(frame, x - 16, y - 7 - flap, x - 13, y - 4 - flap, P.blue);
+  const blowing = l.pose === 'lift' && l.x >= prop.x0 && l.x < prop.x1;
+  const hole = x + 2;
+  if (blowing) {
+    const feet = Math.round(l.y) + 1;
+    for (let v = y - 6; v > feet; v--) {
+      const along = (y - 6 - v) / Math.max(1, y - 6 - feet), cx = Math.round(hole + (hx - hole) * along);
+      fillRect(frame, cx - 2, v, cx + 3, v + 1, mod(v + Math.floor(l.time * 30), 5) < 2 ? P.white : P.sky);
+    }
+    for (let i = 0; i < 6; i++) setPixel(frame, hx - 6 + i * 2 + (Math.floor(l.time * 10) % 2), feet - 1 - (i % 3), P.white);
+  } else if (mod(l.time, 2.4) < 0.5) {
+    const puff = Math.round(mod(l.time, 2.4) * 16);
+    fillRect(frame, hole, y - 6 - puff, hole + 1, y - 6, P.sky);
+    fillEllipse(frame, hole, y - 7 - puff, 3, 2, P.white);
+  }
+}
+// The weekend's bunting, on a pole on each of its two columns.
+const BUNTING = [P.red, P.yellow, P.azure, P.leaf, P.pink, P.orange];
+function drawBunting(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'bunting' }>) {
+  const a = x + 18, b = x + prop.w - 18;
+  const ya = prop.y + weekSink(l, prop.x), yb = prop.y + weekSink(l, prop.x + prop.w);
+  fillRect(frame, a, ya, a + 1, prop.top0 + weekSink(l, prop.x), P.bark);
+  fillRect(frame, b, yb, b + 1, prop.top1 + weekSink(l, prop.x + prop.w), P.bark);
+  for (let u = 0, flag = 0; u <= b - a; u++) {
+    const y = Math.round(ya + (yb - ya) * u / (b - a) + 6 * Math.sin(Math.PI * u / (b - a)));
+    setPixel(frame, a + u, y, P.slate);
+    if (u % 6 === 3 && u < b - a - 2) {
+      const flutter = Math.floor(l.time * 5 + flag) % 2;
+      for (let v = 1; v <= 4; v++) fillRect(frame, a + u - 2 + Math.floor(v / 2), y + v, a + u + 3 - Math.floor(v / 2) + (v === 4 ? flutter : 0), y + v + 1, BUNTING[flag % BUNTING.length]);
+      flag++;
+    }
+  }
+}
+// A hang-glider's wing, its bar at (`px`, `py`): a long red sail with a yellow
+// stripe and the frame down to the bar.
+function drawWing(frame: Frame, px: number, py: number) {
+  const nose = px + 16, back = px - 18;
+  for (let x = back; x <= nose; x++) {
+    const t = (nose - x) / (nose - back), y0 = Math.round(py - 14 - 5 * t), y1 = Math.round(py - 12 + 3 * t);
+    fillRect(frame, x, y0, x + 1, y1 + 1, P.ink);
+    if (y1 - y0 > 1) fillRect(frame, x, y0 + 1, x + 1, y1, x % 6 < 2 ? P.yellow : P.red);
+  }
+  drawLine(frame, px, py, px + 1, py - 11, P.slate);
+  drawLine(frame, px - 5, py, px + 1, py - 11, P.slate);
+  fillRect(frame, px - 6, py, px + 4, py + 1, P.slate);
+}
+// The glider parked on the warmest column until she takes it, and flying on
+// by itself after she lets go of it.
+function drawGlider(frame: Frame, l: Level, prop: Extract<Prop, { kind: 'glider' }>, at: (x: number) => number) {
+  const paws = HERO_PAWS[1] - HERO_HEIGHT, sink = weekSink(l, prop.x);
+  if (l.x < prop.x) {
+    const px = at(prop.x) - HERO_WIDTH / 2 + HERO_PAWS[0];
+    drawWing(frame, px, prop.y + paws + sink);
+    // Its legs, down to the column.
+    fillRect(frame, px - 6, prop.y + paws + sink, px - 5, prop.y + sink, P.slate);
+    fillRect(frame, px + 3, prop.y + paws + sink, px + 4, prop.y + sink, P.slate);
+    return;
+  }
+  const off = l.x - (prop.land - GLIDE_DROP);
+  if (off < 0) return;
+  drawWing(frame, at(prop.land - GLIDE_DROP + off * 2.2) - HERO_WIDTH / 2 + HERO_PAWS[0], Math.round(prop.y - GLIDE_UP + paws - off * 0.8));
+}
+
 function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number, layer: number, hx: number) {
   const x = at(prop.x), time = l.time;
   switch (prop.kind) {
@@ -1508,7 +1722,7 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number,
         }
       }
       break;
-    case 'day': drawDay(frame, x, prop); break;
+    case 'day': drawDay(frame, l, x, prop); break;
     case 'barrel': {
       fillRect(frame, x - 11, BASE - 23, x + 11, BASE, P.ink);
       fillRect(frame, x - 10, BASE - 22, x + 10, BASE, P.wood);
@@ -1563,6 +1777,12 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number,
     case 'boat': drawBoat(frame, l, prop, at); break;
     case 'slope': drawSlope(frame, x, prop); break;
     case 'thermal': drawThermal(frame, l, x, prop); break;
+    case 'summit': drawSummit(frame, l, x, prop); break;
+    case 'rope': drawRope(frame, l, x, prop); break;
+    case 'serpent': drawSerpent(frame, l, x, prop); break;
+    case 'whale': drawWhale(frame, l, x, prop, hx); break;
+    case 'bunting': drawBunting(frame, l, x, prop); break;
+    case 'glider': drawGlider(frame, l, prop, at); break;
     case 'weather': case 'scenery': case 'dark': break;
   }
 }
@@ -1746,6 +1966,15 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
     put(HERO.up);
     return;
   }
+  // Under the hang-glider, and dropping once she has let go of it.
+  if (l.pose === 'glide' && l.jump) {
+    if (l.jump.x1 - l.x < GLIDE_DROP) put(HERO.fall);
+    else {
+      drawWing(frame, hpx, hpy);
+      put(HERO.up);
+    }
+    return;
+  }
   // Up a thermal, arms up, turning slowly in the warm air.
   if (l.pose === 'lift') {
     put(HERO.up, 0);
@@ -1799,7 +2028,7 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
   // Fired from a barrel, or the second of a run of jumps: curled up and turning.
   // And along the ground, once over, out of a long drop.
   const rolling = l.pose === 'roll';
-  if (rolling || l.pose === 'spin' || (l.airborne && l.chain > 0)) {
+  if (rolling || l.pose === 'spin' || (l.airborne && l.chain > 0 && l.pose !== 'arch')) {
     const turn = rolling ? (l.time - l.landedAt) / ROLL_SECONDS : progress * (l.pose === 'spin' ? 3 : 1);
     const art = HERO_BALL[Math.floor(turn * 4) % 4];
     const cy = feet - (rolling ? BALL_SIZE / 2 : 11);
@@ -1809,7 +2038,7 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
     drawSprite(frame, art, hx - BALL_SIZE / 2, cy - BALL_SIZE / 2);
     return;
   }
-  if (l.airborne && move) {
+  if (l.airborne && move && l.pose !== 'arch') {
     // By how fast she is rising or falling, not by how far along she is: a
     // jump down off a roof is nearly all fall, and one up onto a spring all rise.
     const speed = (move.y1 - move.y0 - 4 * move.h * (1 - 2 * progress)) / Math.max(1, 4 * move.h + Math.abs(move.y1 - move.y0));
@@ -2047,9 +2276,9 @@ function drawHud(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
 // The car wash is in two: its frame behind the bus, its roller over it.
 const LAYERS: ReadonlyArray<ReadonlyArray<Prop['kind']>> = [
   ['gate', 'lamp', 'stop', 'zip', 'gantry', 'tunnel', 'day', 'puddle', 'spikes', 'barrel', 'spring', 'tag', 'pylon', 'wire', 'awning', 'wash', 'bump', 'signal', 'overpass',
-    'pond', 'icicles', 'sprinkler', 'cart', 'cloud', 'flood', 'slope', 'thermal'],
+    'pond', 'icicles', 'sprinkler', 'cart', 'cloud', 'flood', 'slope', 'thermal', 'summit', 'rope', 'serpent', 'whale', 'bunting'],
   ['bus', 'raft', 'boat'],
-  ['thing', 'beam', 'overpass', 'wash', 'hatch', 'saucer', 'truck', 'snowball'],
+  ['thing', 'beam', 'overpass', 'wash', 'hatch', 'saucer', 'truck', 'snowball', 'glider'],
 ];
 
 // Where rain lands in each column: the highest ground drawn there, the roof
@@ -2093,7 +2322,7 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
   drawWater(frame, l);
   for (const piece of l.grounds) {
     const left = at(piece.x);
-    if (!piece.hidden && left < W && left + piece.w > 0) drawGround(frame, piece, left, l.time, joinedTo(l, piece));
+    if (!piece.hidden && left < W && left + piece.w > 0) drawGround(frame, piece, left, l.time, joinedTo(l, piece), piece.skin === 'column' ? weekSink(l, piece.x + piece.w / 2) : 0);
   }
   LAYERS.forEach((layer, index) => {
     for (const prop of l.props) {

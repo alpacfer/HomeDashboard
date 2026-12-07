@@ -73,8 +73,9 @@ export type Ground = { x: number; w: number; top: number; skin: GroundSkin; nigh
 // 'wait' is standing at a stop for a late bus, tapping her foot.
 // 'swing' is hanging from a bus's wing mirror, swaying, before she lets go.
 // 'ski' is down a snowy slope into a much colder hour, and 'lift' up a
-// thermal into a much warmer one.
-export type Pose = 'run' | 'slide' | 'hang' | 'float' | 'spin' | 'dash' | 'surf' | 'duck' | 'vault' | 'climb' | 'roll' | 'wait' | 'swing' | 'ski' | 'lift';
+// thermal or a whale's spout. 'arch' is running over a sea serpent's back, and
+// 'glide' hanging from a hang-glider.
+export type Pose = 'run' | 'slide' | 'hang' | 'float' | 'spin' | 'dash' | 'surf' | 'duck' | 'vault' | 'climb' | 'roll' | 'wait' | 'swing' | 'ski' | 'lift' | 'arch' | 'glide';
 // `up` and `down` are a vault's: how far she takes to rise to the top of the
 // thing and to come down off it, with the flat of the vault between them.
 // `from` and `to`, when given, are where her feet are at either end instead of
@@ -109,7 +110,7 @@ const CLIMB_RISE = 16;
 // Where she is on the screen is eased toward this many pixels ahead of her
 // usual place, by what she is doing: a dash surges forward, and the level
 // drifts on past her while she is hauling herself up a ledge.
-const LEAD: Partial<Record<Pose, number>> = { dash: 12, slide: 8, hang: 8, vault: 4, float: -6, climb: -8, ski: 8, lift: -6 };
+const LEAD: Partial<Record<Pose, number>> = { dash: 12, slide: 8, hang: 8, vault: 4, float: -6, climb: -8, ski: 8, lift: -6, glide: 10 };
 const LEAD_RATE = 7;
 // What stands in the way. The class decides how high the jump over it is; the
 // skin and the ramp are numbers the drawing turns into one of many looks.
@@ -194,7 +195,18 @@ export type Prop =
   | { kind: 'flood'; x: number; w: number; y: number }
   | { kind: 'boat'; x: number; x0: number; x1: number; y: number }
   | { kind: 'slope'; x: number; w: number; y0: number; y1: number }
-  | { kind: 'thermal'; x: number; w: number; y0: number; y1: number };
+  | { kind: 'thermal'; x: number; w: number; y0: number; y1: number }
+  // The week: what is on a column's top; a rope bridge between two columns
+  // at `y`; a sea serpent whose back is the arc from `x` to `x + w`; a whale
+  // in the water between two columns, its spout under her from `x0` to `x1`;
+  // the weekend's bunting; and the hang-glider parked on the warmest column,
+  // flown to `land`.
+  | { kind: 'summit'; x: number; top: number; what: 'parasol' | 'snowcap' | 'waterfall' | 'picnic' | 'lighthouse' }
+  | { kind: 'rope'; x: number; w: number; y: number }
+  | { kind: 'serpent'; x: number; w: number; y0: number; y1: number; h: number }
+  | { kind: 'whale'; x: number; x0: number; x1: number }
+  | { kind: 'bunting'; x: number; w: number; y: number; top0: number; top1: number }
+  | { kind: 'glider'; x: number; y: number; land: number };
 
 // Something crossing the far sky, a few times a minute and never the same.
 // The ghost bus is the one that carries words: a departure that was cancelled.
@@ -800,9 +812,30 @@ function genHours(l: Level, hours: HourFact[]) {
 
 // Seven columns standing in the water, one a day, each as tall as the day is
 // warm and with the day written down its face: the name, the weather, the
-// high and the low. She crosses the week from top to top.
+// high and the low. She crosses the week from top to top. Each column rises
+// out of the water as she comes (see weekSink), and its top follows its day's
+// weather: a parasol bounced off on a clear day, a snow cap slid across, a
+// waterfall off a wet one. The weekend has a picnic and bunting, and the
+// warmest day a lighthouse. Between two columns she hops; or crosses a rope
+// bridge between two days alike, or a sea serpent's back; up to a much warmer
+// day she climbs, or a whale's spout lifts her; and from the warmest day, now
+// and then, she takes a hang-glider over the rest of the week.
+export const CROSSINGS = ['hop', 'rope', 'serpent'] as const;
+export const TALLER = ['ledge', 'whale'] as const;
+// The pitch of two columns with room between them for a bridge, a serpent or a whale.
+const WIDE_PITCH = 84;
+export const PARASOL_TALL = 22;
+const SNOW_SLIDE = 12, SNOW_PACE = 1.4;
+const WHALE_PACE = 0.7, WHALE_LIFT = 8;
+const GLIDE_PACE = 1.3;
+// The glider climbs this far over the warmest top in its first GLIDE_RISE
+// pixels, and she lets go of it GLIDE_DROP pixels short of where she lands.
+export const GLIDE_UP = 14, GLIDE_RISE = 16, GLIDE_DROP = 40;
+export const SERPENT_EDGE = 22;
+const WEEKEND = ['SAT', 'SUN'];
+
 function genWeek(l: Level, days: DayFact[]) {
-  const x = l.genX, first = x + 86;
+  const x = l.genX, first = x + 86, n = days.length;
   const highs = days.map(day => day.high);
   const coolest = Math.min(...highs), warmest = Math.max(...highs);
   const scale = Math.min(3, 24 / Math.max(1, warmest - coolest));
@@ -811,19 +844,83 @@ function genWeek(l: Level, days: DayFact[]) {
   // An arc from one height to another has to clear the corner it leaves or the
   // corner it reaches, whichever is the higher.
   const over = (from: number, to: number) => Math.max(14, Math.round(Math.abs(from - to) * 0.5) + 8);
+  // How she gets from each column to the next.
+  const glider = hottest <= n - 3 && choose(l, 'glider', ['glider', 'grounded'], [1, 2]) === 'glider';
+  const ways: string[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const rise = tops[i] - tops[i + 1];
+    ways.push(glider && i >= hottest ? 'glide'
+      : rise >= CLIMB_RISE ? choose(l, 'taller', TALLER)
+      : Math.abs(rise) <= 1 ? choose(l, 'crossing', CROSSINGS, [1, 1.5, 1])
+      : choose(l, 'crossing', ['hop', 'serpent'], [2, 1]));
+  }
+  const centres = [first];
+  for (let i = 0; i < n - 1; i++) centres.push(centres[i] + (['rope', 'serpent', 'whale'].includes(ways[i]) ? WIDE_PITCH : COLUMN_PITCH));
+  const end = centres[n - 1] + 34;
   ground(l, x, 56, BASE, 'stone');
   spring(l, x + 34, BASE);
   l.jumps.push(jump(x + 34, first - 16, Math.max(16, Math.round((BASE - tops[0]) * 0.36) + 6)));
-  days.forEach((day, index) => {
-    const cx = first + index * COLUMN_PITCH, top = tops[index], last = index === days.length - 1;
+  // The columns, what is on their tops, and where she leaves each.
+  const leave: number[] = [], feet: number[] = [];
+  days.forEach((day, i) => {
+    const cx = centres[i], top = tops[i], before = i ? ways[i - 1] : 'spring', after = i < n - 1 ? ways[i] : 'end';
+    const flying = before === 'glide';
     ground(l, cx - COLUMN_WIDTH / 2, COLUMN_WIDTH, top, 'column');
-    l.props.push({ kind: 'day', x: cx, top, day, hot: index === hottest });
-    if (last) l.jumps.push(jump(cx, cx + 54, Math.round((BASE - top) * 0.45) + 2));
-    // A much warmer day is a column too tall to land on: its edge is caught.
-    else if (top - tops[index + 1] >= CLIMB_RISE) l.genT += climb(l, cx, cx + COLUMN_PITCH - COLUMN_WIDTH / 2);
-    else l.jumps.push(jump(cx, cx + COLUMN_PITCH, over(top, tops[index + 1])));
+    l.props.push({ kind: 'day', x: cx, top, day, hot: i === hottest });
+    const wet = WET_KINDS.includes(day.kind), snow = day.kind === 'snow';
+    const parasol = day.kind === 'clear' && before === 'hop' && (after === 'hop' || after === 'end') && !(glider && i === hottest);
+    const capped = snow && before === 'hop' && (after === 'hop' || after === 'end');
+    if (wet) l.props.push({ kind: 'summit', x: cx, top, what: 'waterfall' });
+    if (snow) l.props.push({ kind: 'summit', x: cx, top, what: 'snowcap' });
+    if (WEEKEND.includes(day.label) && !wet && !snow) l.props.push({ kind: 'summit', x: cx, top, what: 'picnic' });
+    if (i === hottest) l.props.push({ kind: 'summit', x: cx, top, what: 'lighthouse' });
+    if (parasol) {
+      l.props.push({ kind: 'summit', x: cx, top, what: 'parasol' });
+      ground(l, cx - 3, 6, top - PARASOL_TALL, 'grass', { hidden: true });
+    }
+    feet.push(parasol ? top - PARASOL_TALL : top);
+    leave.push(after === 'whale' ? cx + 20 : after === 'serpent' ? cx + SERPENT_EDGE : capped ? cx + SNOW_SLIDE : cx);
+    if (capped) {
+      l.zones.push({ x0: cx - SNOW_SLIDE, x1: cx + SNOW_SLIDE, speed: SNOW_PACE, pose: 'slide' });
+      l.genT += 2 * SNOW_SLIDE / (SPEED * SNOW_PACE) - 2 * SNOW_SLIDE / SPEED;
+    }
+    if (flying) return;
+    // The way off this column.
+    const next = i + 1;
+    if (after === 'end') l.jumps.push(jump(leave[i], cx + 54, Math.round((BASE - top) * 0.45) + 2));
+    else if (after === 'glide') {
+      const to = end + 30;
+      l.props.push({ kind: 'glider', x: cx, y: top, land: to });
+      l.jumps.push(jump(cx, to, GLIDE_UP, 'glide'));
+      l.zones.push({ x0: cx, x1: to, speed: GLIDE_PACE, pose: 'glide' });
+      l.genT += (to - cx) / (SPEED * GLIDE_PACE) - (to - cx) / SPEED;
+    } else if (after === 'hop') {
+      const to = centres[next], landing = days[next].kind === 'clear' && (ways[next] ?? 'end') !== 'glide' && ['hop', 'end'].includes(ways[next] ?? 'end') && !(glider && next === hottest)
+        ? tops[next] - PARASOL_TALL : tops[next];
+      const capping = days[next].kind === 'snow' && ['hop', 'end'].includes(ways[next] ?? 'end');
+      l.jumps.push(jump(leave[i], capping ? to - SNOW_SLIDE : to, over(feet[i], landing)));
+    } else if (after === 'ledge') l.genT += climb(l, leave[i], centres[next] - COLUMN_WIDTH / 2);
+    else if (after === 'rope') {
+      const from = cx + COLUMN_WIDTH / 2, w = centres[next] - COLUMN_WIDTH / 2 - from;
+      ground(l, from, w, top, 'wood', { hidden: true });
+      l.props.push({ kind: 'rope', x: from, w, y: top });
+    } else if (after === 'serpent') {
+      const to = centres[next] - SERPENT_EDGE, h = Math.max(10, Math.round(Math.abs(top - tops[next]) * 0.5) + 6);
+      l.jumps.push(jump(leave[i], to, h, 'arch'));
+      l.props.push({ kind: 'serpent', x: leave[i], w: to - leave[i], y0: top, y1: tops[next], h });
+    } else if (after === 'whale') {
+      const to = centres[next] - 10;
+      l.jumps.push(jump(leave[i], to, WHALE_LIFT, 'lift'));
+      l.zones.push({ x0: leave[i], x1: to, speed: WHALE_PACE, pose: 'lift' });
+      l.props.push({ kind: 'whale', x: Math.round((cx + COLUMN_WIDTH / 2 + centres[next] - COLUMN_WIDTH / 2) / 2), x0: leave[i], x1: to });
+      l.genT += (to - leave[i]) / (SPEED * WHALE_PACE) - (to - leave[i]) / SPEED;
+    }
   });
-  const end = first + (days.length - 1) * COLUMN_PITCH + 34;
+  // The weekend's bunting, strung between its two columns, unless the glider is over them.
+  const saturday = days.findIndex(day => day.label === 'SAT');
+  if (saturday >= 0 && days[saturday + 1]?.label === 'SUN' && !(glider && saturday + 1 > hottest)) {
+    l.props.push({ kind: 'bunting', x: centres[saturday], w: centres[saturday + 1] - centres[saturday], y: Math.min(tops[saturday], tops[saturday + 1]) - 50, top0: tops[saturday], top1: tops[saturday + 1] });
+  }
   ground(l, end, 50, BASE, 'stone');
   const length = end + 50 - x;
   l.genX += length;
@@ -1150,6 +1247,13 @@ function pathY(move: Jump, x: number) {
     const peak = Math.min(y0, y1) - h, up = Math.min(1, progress / LIFT_TOP);
     return progress < LIFT_TOP ? y0 + (peak - y0) * (1 - (1 - up) ** 3) : peak + (y1 - peak) * ((progress - LIFT_TOP) / (1 - LIFT_TOP)) ** 2;
   }
+  // Under a hang-glider: up off the column, level over the week, and let go of
+  // it short of the ground.
+  if (move.pose === 'glide') {
+    const cruise = y0 - h, along = x - x0, left = x1 - x;
+    if (left < GLIDE_DROP) return cruise + (y1 - cruise) * Math.max(0, (GLIDE_DROP - left) / GLIDE_DROP) ** 2;
+    return along < GLIDE_RISE ? y0 + (cruise - y0) * Math.sin(Math.PI / 2 * Math.max(0, along) / GLIDE_RISE) : cruise;
+  }
   // Down a slope on skis: straight down it.
   if (move.pose === 'ski') return y0 + (y1 - y0) * Math.min(1, progress);
   // Down the front of a bus on her back: steep against it, levelling out on the road.
@@ -1177,7 +1281,8 @@ function rebase(l: Level) {
   for (const piece of l.grounds) piece.x -= by;
   for (const prop of l.props) {
     prop.x -= by;
-    if (prop.kind === 'bus' || prop.kind === 'raft' || prop.kind === 'boat') { prop.x0 -= by; prop.x1 -= by; }
+    if (prop.kind === 'bus' || prop.kind === 'raft' || prop.kind === 'boat' || prop.kind === 'whale') { prop.x0 -= by; prop.x1 -= by; }
+    if (prop.kind === 'glider') prop.land -= by;
     if (prop.kind === 'bus' && prop.waitX !== null) prop.waitX -= by;
     if (prop.kind === 'thing' && prop.squashAt !== null) prop.squashAt -= by;
   }
@@ -1371,7 +1476,15 @@ export function levelHold(search: string): number | null {
 export const WISHES: Record<string, readonly string[]> = {
   entry: ENTRIES, exit: EXITS, moment: [...MOMENTS, 'tunnel'], rider: RIDERS,
   hour: HOURS, drop: ['step', 'ski'], rise: ['climb', 'thermal'],
+  crossing: CROSSINGS, taller: TALLER, glider: ['glider', 'grounded'],
 };
+// How far a column of the week is still down in the water: all the way until
+// she is WEEK_NEAR + WEEK_SPAN short of it, and up by the time she is WEEK_NEAR
+// short, well before any move onto it begins.
+export const WEEK_NEAR = 96, WEEK_SPAN = 70, WEEK_SINK = 96;
+export function weekSink(l: Level, cx: number) {
+  return Math.round(Math.max(0, Math.min(1, (cx - COLUMN_WIDTH / 2 - l.x - WEEK_NEAR) / WEEK_SPAN)) * WEEK_SINK);
+}
 /**
  * `?wish=zip,tunnel,truck`: ask the generator for these by name instead of
  * rolling them, every time they come up. Unknown names are left out.
