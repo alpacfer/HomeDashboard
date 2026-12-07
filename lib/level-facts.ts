@@ -8,7 +8,11 @@ import { copenhagenClock, copenhagenDayKey } from './copenhagen';
 import type { ForecastDay } from './daily-forecast';
 import type { RibbonHour } from './forecast-summary';
 import { BOARD_EXPIRED_MS, LINES, boardKey, type Departure, type TransitData } from './transit';
-import { isDaylight, type ConditionKind } from './weather';
+import type { OutfitKind } from './level-art';
+import { specialDay, type SpecialDay } from './level-calendar';
+import { bodyElevation, moonPhase } from './sky-arc';
+import { lightAt, type Light } from './tv-script';
+import { FORECAST_LATITUDE, FORECAST_LONGITUDE, isDaylight, type ConditionKind } from './weather';
 
 // The journeys the household makes. Change these, not the drawing.
 export const WATCHED_BUSES = [
@@ -19,6 +23,7 @@ export const WATCHED_BUSES = [
 export const WATCHED_TRAIN = { line: 'A', direction: 'north' } as const;
 
 export const NEXT_HOUR_MS = 3_600_000;
+export const WET_KINDS: readonly ConditionKind[] = ['drizzle', 'rain', 'heavy-rain', 'sleet'];
 // A bus carries at most three rows of four times.
 export const BUS_TIMES_MAX = 12;
 // A minute late is noise; two is late.
@@ -26,12 +31,41 @@ export const LATE_MINUTES = 2;
 // How many of the train's next departures decide its status.
 const TRAIN_LOOKAHEAD = 2;
 
-export type BusTime = { clock: string; minutes: number; late: boolean; cancelled: boolean };
+// `delay` is in whole minutes, and only said when the provider says it.
+export type BusTime = { clock: string; minutes: number; late: boolean; cancelled: boolean; delay?: number };
 export type BusBoard = { line: string; destination: string; times: BusTime[] };
 export type TrainStatus = { line: string; state: 'on-time' | 'late' | 'cancelled' | 'unknown'; delay: number };
-export type HourFact = { clock: string; temperature: number; kind: ConditionKind; night: boolean };
+// `light` is the sky of the hour, dawn and dusk included; `sun` and `moon` are
+// how many degrees above the horizon each is then. Hours made by hand in a
+// test may leave them out, and are read as day or night by `night`.
+export type HourFact = { clock: string; temperature: number; kind: ConditionKind; night: boolean; light?: Light; sun?: number; moon?: number };
 export type DayFact = { label: string; high: number; low: number; kind: ConditionKind };
-export type LevelFacts = { boards: BusBoard[]; train: TrainStatus; hours: HourFact[]; days: DayFact[]; kind: ConditionKind | null; temperature: number | null };
+// The real sky now: how high the sun and the moon are, in degrees, how much of
+// the moon is lit and which side. Null before the clock is known.
+export type Sky = { sun: number; moon: number; lit: number; waxing: boolean };
+// What she wears for the weather now, by kind: the looks for each are in
+// WARDROBE in lib/level-art.ts. Null before there is any weather.
+export type Outfit = OutfitKind | null;
+// The wind now, in metres a second, and how much of it blows along the
+// level: positive toward the right of the screen, which is east. Null when
+// the forecast does not say: unknown is never calm.
+export type WindFact = { speed: number; gust: number; across: number };
+export type LevelFacts = {
+  boards: BusBoard[]; train: TrainStatus; hours: HourFact[]; days: DayFact[]; kind: ConditionKind | null; temperature: number | null;
+  sky: Sky | null; outfit: Outfit; wind: WindFact | null;
+  // The holiday or season it is in Copenhagen, if any.
+  special: SpecialDay | null;
+};
+
+// The prevailing wind here is from the west, so a speed with no direction is read as westerly.
+const WESTERLY = 270;
+export function windFact(hour: { windSpeed?: number; windGust?: number; windFrom?: number } | null | undefined): WindFact | null {
+  const speed = hour?.windSpeed;
+  if (speed === undefined || !Number.isFinite(speed)) return null;
+  const from = hour?.windFrom ?? WESTERLY;
+  // Blowing from `from`, it goes toward from + 180: east is the screen's right.
+  return { speed, gust: Math.max(speed, hour?.windGust ?? speed), across: -speed * Math.sin(from * Math.PI / 180) };
+}
 
 function destinationOf(line: string, direction: string) {
   return LINES.find(entry => entry.id === line)?.directions.find(entry => entry.key === direction)?.destination ?? '';
@@ -55,6 +89,7 @@ export function busBoards(data: TransitData | null, now: number): BusBoard[] {
       minutes: Math.max(0, Math.ceil((departure.expected - now) / 60_000)),
       late: !departure.cancelled && departure.delay >= LATE_MINUTES,
       cancelled: departure.cancelled,
+      delay: Math.max(0, Math.round(departure.delay)),
     })),
   }));
 }
@@ -75,13 +110,48 @@ export function trainStatus(data: TransitData | null, now: number): TrainStatus 
 export const HOUR_STEP = 3;
 export const HOUR_COUNT = 6;
 
+const elevation = (body: 'sun' | 'moon', timestamp: number) => bodyElevation(body, timestamp, FORECAST_LATITUDE, FORECAST_LONGITUDE);
+
 export function hourFacts(ribbon: RibbonHour[] | null): HourFact[] {
   return (ribbon ?? []).filter((_, index) => index % HOUR_STEP === 0).slice(0, HOUR_COUNT).map(hour => ({
     clock: copenhagenClock(hour.timestamp),
     temperature: Math.round(hour.temperature),
     kind: hour.kind,
     night: !isDaylight(hour.timestamp),
+    light: lightAt(hour.timestamp),
+    sun: elevation('sun', hour.timestamp),
+    moon: elevation('moon', hour.timestamp),
   }));
+}
+
+export function skyFacts(now: number): Sky {
+  const phase = moonPhase(now, FORECAST_LATITUDE, FORECAST_LONGITUDE);
+  // The lit limb points at the sun: on the right is a waxing moon.
+  return { sun: elevation('sun', now), moon: elevation('moon', now), lit: phase.illuminated, waxing: Math.abs(phase.tilt) < 90 };
+}
+
+// Warm enough for sunglasses, cold enough for a hat, and frozen enough to pull
+// her scarf up, in degrees. A gale is wind this strong, in metres a second.
+export const SUNGLASSES_FROM = 18;
+export const HAT_BELOW = 5;
+export const FREEZING_AT = -3;
+export const GALE_FROM = 10;
+// Most days here are grey, wet, cold or all three, so that is where most of
+// her clothes are: rain is told apart from drizzle and a downpour, cold from
+// a hard frost, and wind from all of them when it is dry.
+export function outfitOf(kind: ConditionKind | null, temperature: number | null, sky: Sky | null, wind: number | null = null): Outfit {
+  if (kind === null || temperature === null) return null;
+  if (kind === 'heavy-rain') return 'downpour';
+  if (kind === 'sleet') return 'sleet';
+  if (kind === 'drizzle') return 'drizzle';
+  if (kind === 'rain') return 'rain';
+  if (kind === 'snow') return 'snow';
+  if (wind !== null && wind >= GALE_FROM) return 'wind';
+  if (kind === 'fog') return 'fog';
+  if (temperature <= FREEZING_AT) return 'freezing';
+  if (temperature < HAT_BELOW) return 'cold';
+  if ((kind === 'clear' || kind === 'partly') && temperature >= SUNGLASSES_FROM && (sky === null || sky.sun > 6)) return 'sun';
+  return 'mild';
 }
 
 export function dayFacts(days: ForecastDay[] | null): DayFact[] {
@@ -95,13 +165,19 @@ export function dayFacts(days: ForecastDay[] | null): DayFact[] {
 
 export function levelFacts(input: { transit: TransitData | null; ribbon: RibbonHour[] | null; days: ForecastDay[] | null; now: number }): LevelFacts {
   const hours = hourFacts(input.ribbon);
+  const kind = input.ribbon?.[0]?.kind ?? null, temperature = input.ribbon?.length ? Math.round(input.ribbon[0].temperature) : null;
+  const sky = input.now > 0 ? skyFacts(input.now) : null, wind = windFact(input.ribbon?.[0]);
   return {
     boards: busBoards(input.transit, input.now),
     train: trainStatus(input.transit, input.now),
     hours,
     days: dayFacts(input.days),
-    kind: input.ribbon?.[0]?.kind ?? null,
-    temperature: input.ribbon?.length ? Math.round(input.ribbon[0].temperature) : null,
+    kind,
+    temperature,
+    sky,
+    outfit: outfitOf(kind, temperature, sky, wind?.speed ?? null),
+    wind,
+    special: input.now > 0 ? specialDay(input.now) : null,
   };
 }
 
@@ -109,16 +185,13 @@ export function levelFacts(input: { transit: TransitData | null; ribbon: RibbonH
 // arrived, and when every source is down.
 export const NO_FACTS: LevelFacts = levelFacts({ transit: null, ribbon: null, days: null, now: 0 });
 
-export const WET_KINDS: readonly ConditionKind[] = ['drizzle', 'rain', 'heavy-rain', 'sleet'];
-
-// What the train has to say, without its name: the words on its side.
+// What the train has to say, without its name: its word in the footer.
 export function trainState(train: TrainStatus): string {
   if (train.state === 'on-time') return 'ON TIME';
   if (train.state === 'late') return '+' + train.delay + ' MIN';
   if (train.state === 'cancelled') return 'CANCELLED';
   return 'NO DATA';
 }
-export const trainWords = (train: TrainStatus): string => train.line + ' ' + trainState(train);
 
 // The footer's four cells, all on screen at once and never turning: each
 // board with its next departures, and the train. The tone is what colour a

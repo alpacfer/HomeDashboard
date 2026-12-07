@@ -22,6 +22,7 @@
     "agents:sync": "node scripts/sync-agent-config.mjs",
     "shot": "node scripts/screenshot.mjs",
     "motion": "node scripts/measure-motion.mjs",
+    "strip": "node --import tsx scripts/level-strip.mjs",
     "probe": "node --import tsx scripts/probe-forecast.mjs",
     "probe:transit": "node --import tsx scripts/probe-transit.mjs",
     "audit": "node scripts/audit-ui.mjs"

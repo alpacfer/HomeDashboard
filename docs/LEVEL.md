@@ -2,9 +2,12 @@
 
 The display as a platform game that plays itself. It is the main page, `/`,
 and shows the same information from the same hooks: the time,
-the weather now, six forecast hours, the week, three bus boards and the train.
+the weather now, six forecast hours, the week and three bus boards, with the
+train in the footer.
 A fox in a blue scarf runs to the right for ever; once a minute she comes round
-to all of it again, and everything between is different every time.
+to all of it again, and everything between is different every time: what is
+on the bus roofs, which obstacles come out of the bag, what they look like,
+the backdrop behind each section, what crosses the sky, and what she wears.
 
 It was built in December 2026 as a redesign of Home TV, which was judged
 confusing and boring, and took the main address the same month. Home TV is
@@ -28,51 +31,262 @@ that: at full size they crowded the level and the footer had to turn pages.
 `CYCLE_SECONDS` in `lib/level-world.ts` is sixty. The running order is fixed and
 the last stretch takes whatever time the others left, so the loop stays a
 minute whatever the data makes of each section; `tests/level-world.test.mjs`
-holds it to within three quarters of a second.
+holds it to within three quarters of a second. The one thing that may make it
+longer is waiting for late buses, once the last stretch has nothing left to
+give: a loop may then run past the minute, never to `MAX_CYCLE_SECONDS`, which
+is two. The footer's line fills over the first minute and holds full until the
+loop comes round.
 
 | Order | Section | How it shows its information |
 | --- | --- | --- |
-| 1 | Bus 184 to Lyngby | One bus. She hops onto a spring, lands on the roof, and it carries her. Its blind says the line and destination; its windows hold every departure in the next hour as a clock time, four to a deck, up to three decks. A late departure is orange, a cancelled one red and struck through. The bus holds still on the screen while it drives, which is the time there is to read it. |
-| 2 | Obstacles, 3.5 s | From the bag, below. |
-| 3 | The train | Only whether it is on time. On time it is green and carries her; late it says by how many minutes, stands in the station steaming, and she climbs over it. Cancelled and no data have their own words. |
-| 4 | Bus 184 to Nørreport | As the first. |
-| 5 | Six forecast hours | Six stretches of ground, three hours apart. A gate gives the hour, the icon and the temperature; the ground is as high as the hour is warm; the sky and the weather over that stretch are the hour's own. Frost is slid across, rain is floated through under an umbrella, snow has a snowman to clear. |
+| 1 | Bus 184 to Lyngby | One bus. She hops onto a spring, is thrown at the back of it, catches the edge of the roof and pulls herself up, and it carries her. Its blind says the line and destination; its windows hold every departure in the next hour as a clock time, four to a deck, up to three decks. A late departure is orange, a cancelled one red and struck through. The bus holds still on the screen while it drives, which is the time there is to read it. The roof is not quiet: see below. |
+| 2 | Obstacles, 3 s | From the bag, below. |
+| 3 | Bus 184 to Nørreport | As the first. |
+| 4 | Obstacles, 3 s | From the bag. |
+| 5 | Six forecast hours | Six stretches of ground, three hours apart. A gate gives the hour, the icon and the temperature; the ground is as high as the hour is warm; the sky and the weather over that stretch are the hour's own. Frost is slid across, rain is floated through under an umbrella, snow has a snowman to clear, and now and then a bird at head height is dashed under. An hour much warmer than the one before is a ledge she catches and climbs; one much colder is stepped off, and rolled out of if it is far enough down. |
 | 6 | Bus 150S to Nørreport | As the first. |
-| 7 | The week | Seven columns standing in the water, as tall as each day is warm, with the day written down each: the name, the icon, the high in amber and the low in blue. |
+| 7 | The week | Seven columns standing in the water, as tall as each day is warm, with the day written down each: the name, the icon, the high in amber and the low in blue. A day much warmer than the one before is a column she catches by its edge. |
 | 8 | Obstacles, the rest of the minute | From the bag. |
 
 The buses and the train are the ones in `WATCHED_BUSES` and `WATCHED_TRAIN` in
-`lib/level-facts.ts`. Change those, not the drawing.
+`lib/level-facts.ts`. Change those, not the drawing. The train has no section
+of its own: its one word (on time, late by how much, cancelled, no data) is in
+the footer, which is enough for a train that is either coming or not.
+
+## What the real data changes
+
+Besides what the level reads out, the live data decides how it looks:
+
+- **Her clothes follow the weather now** (`outfitOf` in `lib/level-facts.ts`,
+  `WARDROBE` in `lib/level-art.ts`). Most days here are wet, cold, grey or all
+  three, so most of the wardrobe is for those: drizzle (a hood or a bucket
+  hat), rain (a sou'wester in four colours, or a hood), a downpour (the same,
+  with drips running off the brim), sleet, snow (a trapper hat with snow on
+  it, a bobble hat, her scarf pulled up over her nose), a hard frost from
+  `FREEZING_AT`, cold below `HAT_BELOW` (bobble hats, earmuffs), wind from
+  `GALE_FROM` metres a second (a flying cap with goggles), fog (a lamp on a
+  band, its beam ahead of her), mild grey days (a flat cap, a beret, a cap,
+  or nothing) and warm sun from `SUNGLASSES_FROM` (dark glasses, a straw
+  hat). Most looks come with a coat (`COATS`): raincoats that shine, padded
+  puffers in bands, a duffel with toggles, a pea coat with brass buttons, a
+  parka zipped up, striped jumpers, a lumberjack's check, a leather flying
+  jacket, a windcheater, hi-vis in the fog and a denim jacket. A coat is her
+  body's own fur and cream drawn over in its colours and pattern, so it fits
+  every pose, and her head, tail and legs stay hers. No hat or coat is
+  orange: on her it would not be seen. In the cold her breath puffs from her nose. Each kind has two to six
+  looks and she changes into the next every loop, from a place in the list
+  each level rolls, so a week of rain is not one hat.
+- **The sun and the moon are where they are.** `skyFacts` works out how high
+  each is now, and `hourFacts` for every forecast hour, and the sun stands that
+  high over the hills: near the header at midsummer noon, barely clear of the
+  hills at noon in December. At night the moon is drawn only if it is up, lit
+  as much as it is, on the right while it waxes and the left as it wanes.
+- **Each forecast hour has its own light**, dawn and dusk too, from `lightAt`.
+- **A rainbow** stands over the hours wherever a rain hour gives way to a dry
+  one in daylight.
+- **A late bus is waited for.** When a board's next departure is late, she
+  stops at the stop (`LATE_WAIT`), tapping her foot under a bubble that says
+  by how much, while the bus drives in from off the left of the screen and
+  pulls up. Every late bus is waited for; the wait comes out of the last
+  stretch first.
+- **A cancelled departure haunts the sky.** Every other thing that crosses the
+  far sky is a ghost bus, wavy-hemmed and with eyes, carrying the line and the
+  time of a departure that will not come.
+- **The wind blows the way it blows** (`windFact` in `lib/level-facts.ts`,
+  from the hour ahead). Rain, snow and leaves lean the way it is going, east
+  to the right, by as much as it blows (`windDrift`, never more than a
+  slant); the clouds drift with it; from six metres a second white streaks
+  race across the sky; and from `GALE_FROM` she is dressed for it, unless it
+  is also wet, when the rain hat wins. A forecast with a speed and no
+  direction is read as a westerly, the usual wind here.
+- **Holidays and seasons** (`specialDay` in `lib/level-calendar.ts`). On a
+  named day the header takes turns, four seconds each, between the date and
+  the day's Danish name in yellow. She wears the day's hat over whatever the
+  weather dressed her in, keeping her coat, scarf, glasses and lamp
+  (`HOLIDAY_HATS`): the nisse's hat through December (every other loop of the
+  month, every loop on Advent Sundays, Lucia, the solstice and Christmas), a
+  party hat at New Year, a witch's hat at Halloween, a paper crown at
+  Fastelavn, bunny ears at Easter, a flower crown at midsummer and Whitsun,
+  and a Dannebrog on a stick for Grundlovsdag. The nisse drives his sleigh
+  across the far sky in December and a witch flies over at Halloween, every
+  other crossing as the ghost bus does; on New Year's Eve and Day fireworks
+  burst wherever the sky is night.
+
+## On the roof
+
+While the bus drives she does not run: she surfs it, crouched with her paws
+out and her scarf streaming, carried at the bus's pace. Only once it has
+stopped does she get up and walk on along the roof to the front.
+
+Each bus has two moments while it drives and one once it stops. A moment is a
+bird that glides down to land on the roof and comes along it at her, which she
+jumps; a bird at head height, which she ducks under; something hung across
+the road at head height, which she ducks under; or nothing. On a roof she does
+not dash: she drops flat to it, ears back, and the bus carries her under. Up front rides a
+creature or a piece of street furniture, which she jumps or vaults on the walk
+to the front once the bus has stopped. She leaves the bus off its front, a
+long way down, and rolls out of the landing. A roof always has at least one of these, and
+none of it is below the roof line, so the times on the side stay readable.
+
+The bus itself is 272 pixels long: rounded corners, roof hatches, the blind
+over the deck with the livery swept back from it, the departures in the deck
+windows and passengers in the windows that have none, glass doors that fold
+open whenever it stands, and a cab with a driver. The driver is drawn at
+random for each bus from four kinds (a person, a bear, a cat, a frog) in eight
+looks; they bounce as it drives, blink, and wave while it stands. A mirror,
+headlamp, indicator and tail light, bumpers fore and aft, and wheels in their
+arches finish it; five liveries.
 
 ## Why she cannot fail
 
 Nothing simulates physics. Every piece the generator lays down comes with the
-move that clears it: a jump with its take-off, landing and height, a stretch to
-slide through at a pace, a thing to ride. The runner follows that script. A
-jump's arc is `y0 + (y1 - y0) p - 4 h p (1 - p)`, so its height is chosen where
-the piece is made, to clear the corner it leaves or the corner it reaches.
+move that clears it: a jump with its take-off, landing and height, a vault over
+a thing, a ledge to catch and climb, a stretch to slide or dash through at a
+pace, a thing to ride. The runner follows that script. A jump's arc is
+`y0 + (y1 - y0) p - 4 h p (1 - p)`, so its height is chosen where the piece is
+made, to clear the corner it leaves or the corner it reaches.
+
+**A vault** (`vault` in `lib/level-world.ts`) is how she clears anything she
+can put a paw on: all the street furniture, low and tall, but not a creature,
+a snowman or the cactus (`thingGrip` in `lib/level-art.ts`), which are still
+jumped. Its arc is not a jump's. It rises to the height of the thing itself
+and no higher, holds there while her paws are on it, lifts three pixels as she
+pushes off, and comes down; `pathY` is the one place the shape is written. So
+a crate is cleared by its own twelve pixels, not by a thirty-pixel hop, and
+she goes over it flat out and 1.3 times her pace (`VAULT_PACE`).
+
+**A climb** (`climb`) is for a ledge at least sixteen pixels above her
+(`CLIMB_RISE`), which is too high to land on. She leaps at it and catches its
+lip five pixels short of its face (`GRAB`) with her feet eleven below its top
+(`HANG`), is held there for a tenth of a second (`HANG_SECONDS`, a hold, so
+she is stopped exactly where she caught it), and is then over the edge at a
+crawl. Each climbing drawing is placed from the ledge's corner, not from her
+feet, so her paws stay where they took hold while the rest of her comes up.
+
+**A roll** is how she takes a landing from thirty-four pixels up or more
+(`ROLL_DROP`), or out of the barrel: once over along the ground in three
+tenths of a second, if there are twenty pixels of ground before her next move.
+The generator does not ask for it; the runner works out how far she fell.
+
+The dash is her low move on the ground (on a bus roof she ducks, ten pixels
+tall, at the bus's pace): thirteen pixels tall, at 1.7 times her pace, with
+two lilac afterimages behind her. Whatever she dashes under has its underside
+`DUCK_CLEAR` (17) above her ground, which clears the dash and would hit her
+standing. Something that comes at her is placed by how far she still has to
+go, not by the clock (`thingX` in `lib/level-world.ts`), so it meets her
+exactly where its move was laid down.
 
 The test plays an hour of the demo data and seven minutes of each awkward case
 (no data, twelve departures a board, a cancelled train, a heat wave, a week of
 one temperature) and fails on a step onto nothing, a jump begun late, a foot
-inside the ground, or her head above the header.
+inside the ground, her head above the header, or anything in her way touching
+her: it boxes her body (low when she dashes, slides, vaults or rolls) and
+every creature, flyer, hung thing and tunnel roof, every frame. It also holds
+a vault to the height of the thing under it, a climb to the wall it is on and
+to going only upward, and a roll to the ground and to a long drop.
 
 ## The bag
 
-Thirteen obstacles in `FEATURES`: a gap, a hop over something, a vault over
-something tall, a creature to land on, a ledge, two islands, a bridge that
-drops behind her, a barrel that fires her over spikes, a departure sign hung
-too low to run under, a raft, a wire to slide down, a spring through the
-minutes to the next bus set out in coins, and a bunch of balloons. The bag is
+Twenty-one obstacles in `FEATURES`: a gap, something low in the way (jumped if
+it is a creature, vaulted if it is furniture), something tall to vault, two
+hurdles vaulted one after the other, a creature to land on, a brick ledge to
+climb, run along and step off, a wall to go up the face of and leap from, two
+rooftops over the water with the second higher than the first, two islands, a
+bridge that drops behind her, a barrel that fires her over spikes, a departure
+sign hung too low to run under (slid under on her back or dashed), a raft, a
+tower to climb and a wire to slide down from it, a spring through the minutes
+to the next bus set out in coins, a
+bunch of balloons, a bird at head height to dash under, something hung across
+the way (a log, a pipe, a hazard bar, bunting, a branch), a low tunnel to dash
+through, a creature that charges at her, and a flock: dash, jump, dash. The bag is
 shuffled and emptied before it is refilled, so none comes back until all have
-been. Two of them carry information again: the low sign and the coin number
+been; when none of those still in it fits what is left of a stretch, any that
+does is drawn at random rather than running on the flat. Two of them carry information again: the low sign and the coin number
 each name a board and its next bus.
 
-What stands in the way is drawn from `lib/level-art.ts`: seven creatures, seven
-low pieces of street furniture, five tall ones and a snowman. Each is drawn
-once in three letters of shading and recoloured through ten ramps of the
-palette, so a level rolls among about 190 looks. To add one, draw it there and
-add it to `SKINS`; the test holds it to the size its jump can clear.
+What stands in the way is drawn from `lib/level-art.ts`: seven creatures, five
+flyers (a crow, a gull, a bat, a bee, an owl), seven low pieces of street
+furniture, five tall ones and a snowman. Each is drawn once in three letters
+of shading and recoloured through ten ramps of the palette, so a level rolls
+among about 240 looks. A creature that runs at her is turned round to face her.
+To add one, draw it there and add it to `SKINS`; the test holds it to the
+size its jump can clear.
+
+## The backdrop and the sky
+
+Every section rolls its own backdrop, never the one before it: a town, a
+forest of pines, a city of lit towers, a harbour with boats on the sea, or
+snow-capped mountains (`THEMES` in `lib/level-world.ts`). The bag's ground
+goes with it: grass, autumn leaves, cobbles or sand.
+
+Nothing changes at a hard edge. Each screen column knows what it is under and
+what it is fading into, and by how much (`columns` in `lib/level-draw.ts`):
+
+- **Backdrops** ease into each other over about ninety pixels. The far
+  outline morphs from hills to peaks; one backdrop's houses, pines or towers
+  sink as the next one's rise; the harbour's sea rises out of the ground as
+  the hills sink into it.
+- **Skies** of the forecast hours, and **rain, snow and fog**, fade in and out
+  across their edges with an ordered dither: a soft edge drawn in whole
+  pixels from the palette.
+- **Ground** that runs level into another kind of ground (grass into road,
+  road into cobbles) blends across its first eighteen columns.
+
+Rain falls in three depths, slanted by the wind: far drops short, dim and
+slow, near ones long and bright and quick, each from a new place every time
+round, and the near ones splash where they land, on the ground or on a bus
+roof. Snow drifts in two depths. Leaves come down over a forest.
+
+Something crosses the far sky every half minute or so, a different one each
+time: a hot-air balloon, a plane, a skein of geese, an airship or a flying
+saucer (`VISITORS`), and on the days above a ghost bus, the nisse's sleigh or
+a witch (`GHOST_BUS`, `SLEIGH`, `WITCH`).
+
+## How she moves, and what moves around her
+
+- **Her run** is eight drawings, two steps of four: she pushes off, is in the
+  air with her legs apart and a pixel off the ground, lands on the front foot,
+  and gathers with her legs under her and her head a pixel lower. The arm that
+  led on one step trails on the next. A drawing lasts four pixels of ground
+  (`RUN_STEP`), which is two frames at her pace.
+- **A jump** has a crouch just before take-off, a stretched drawing as she
+  leaves the ground, one going up, one at the top and two coming down that
+  alternate so a long fall is not a still, a squash on landing, and a puff of
+  dust at each end. Which is shown follows how fast she is rising or falling,
+  not how far along the jump she is, so a drop off a roof is nearly all fall.
+- **A vault** is a crouch, a dive up at the thing, flat out across it with her
+  paws on its top, her knees pulled through under her as she lets go, her legs
+  swung down in front, and a crouch onto her feet. Each drawing is as tall as
+  the arc is high where it is shown, so her head travels level across the top.
+- **A climb** is the leap, two drawings hanging from the lip with her chin
+  over the edge and her feet on the wall, one pulling up with her paws at her
+  chest, one pressing up over them with a knee on the top, and a crouch on it.
+- **A roll** is the somersault's ball along the ground, once round, and a
+  crouch as she comes up out of it.
+- **A dash and a slide have a way in and a way out.** She dives into a dash
+  and pushes up out of it, and goes down into a slide legs first and comes up
+  off her haunches (`zoneIn` and `zoneLeft` say how far in and how far from
+  the end she is).
+- **Where she is on the screen is eased.** She is at column 96 when she runs.
+  A dash carries her up to twelve pixels ahead of that and a climb lets the
+  level drift up to eight past her, eased both ways (`lead`, and `LEAD` for
+  how far each move takes her), so a change of pace is seen in her and not
+  only in the ground.
+- **A run of jumps** (one that starts within `CHAIN_SECONDS` of the last
+  landing: islands, steps, a spring) is turned as a somersault, curled up and
+  rolling; the barrel's shot rolls three times over.
+- **A coin** she takes flies up spinning fast and bursts into a star.
+- **She** blinks as she runs, and her scarf streams on one stride and droops
+  on the other.
+- **Creatures and flyers** blink on their own beat. Buses turn their wheels
+  as they drive and leave exhaust, and their passengers bob; a waiting bus
+  blinks its indicator and tail light, and its driver waves.
+  Springs wobble after they fire. Grass tufts sway and flowers nod. Bunting
+  flutters, logs and signs on ropes sway, branches rustle. Lamps gutter,
+  rafts fly a waving flag, puddles ring in the rain, tunnels drip, coins
+  glint, chimneys smoke, city windows come and go and aerials blink. A fish
+  leaps from the water every few seconds, boats bob at the harbour, and at
+  night a shooting star crosses now and then.
 
 ## Rules of the picture
 
@@ -83,7 +297,12 @@ add it to `SKINS`; the test holds it to the size its jump can clear.
   never walks into one.
 - **Whole pixels.** She runs two grid pixels a frame at thirty frames a second,
   so the ground moves by the same step every frame, and what she rides does not
-  move on the screen at all.
+  move on the screen at all. The ease ahead and behind is rounded to whole
+  pixels and is zero whenever she is simply running.
+- **One grid for every drawing of her.** Each pose is placed on the standing
+  fox's 16 x 22 grid, feet on row 21 and her middle at column 8, and carries
+  its own offset (`placed` in `lib/level-art.ts`), so the drawing code sets
+  every one of them down at the same corner.
 
 ## How it runs
 
@@ -114,7 +333,19 @@ be tried on the device. If it does not hold thirty there, `STEP_SECONDS` and
 
 ## Looking at it
 
-The dev server must be running. No capture should ask a weather provider:
+A movement is looked at frame by frame, with no server:
+
+```sh
+npm run strip -- --pose vault
+npm run strip -- --feature rooftops --at 0.3 --every 6 --width 250
+npm run strip -- --sprites --only run
+```
+
+`scripts/level-strip.mjs` plays the level in Node and writes consecutive
+frames as one PNG; [DEBUGGING.md](DEBUGGING.md) has the rest of it.
+
+For the page itself the dev server must be running. No capture should ask a
+weather provider:
 
 ```sh
 npm run shot -- --offline --transit-demo --url "http://127.0.0.1:3000/?at=4"
@@ -122,8 +353,8 @@ npm run motion -- --offline --transit-demo --url http://127.0.0.1:3000/
 ```
 
 `?at=NN` runs the level NN seconds and holds it there, with a fixed seed, so
-the same URL is the same picture: about 4 for the first bus, 14 for the train,
-30 for the hours, 50 for the week. The other flags in
+the same URL is the same picture: about 4 for the first bus, 14 for the second,
+25 for the hours, 50 for the week. The other flags in
 [DEBUGGING.md](DEBUGGING.md#url-flags) work as they do on Home TV, apart from
 `?scene=`, which is Home TV's. `npm run audit` covers Home TV's scenes only, and those tools open `/tv`
 unless given `--url`.

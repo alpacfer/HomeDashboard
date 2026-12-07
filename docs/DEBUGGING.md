@@ -9,6 +9,7 @@ same on Ubuntu, macOS, the GitHub runners, and against the deployed site.
 npm run shot -- [options]     screenshot the running display, headless Chrome, 1280 x 720
                               --then for several states in one browser
 npm run motion -- [options]   measure how evenly the canvas paints, and whether it holds still for reduced motion
+npm run strip -- [options]    a filmstrip of the level, frame by frame, with no browser and no server
 npm run audit                 check every scene at 1280 x 720 for scale, fill, palette and console faults
 npm run probe                 ask every forecast provider as the browser would
 npm run probe:transit         ask every departure provider as the route would
@@ -127,6 +128,29 @@ Chrome, reads every frame as it lands for `--seconds` (default 4), and reports:
 It exits 1 on a fault and only on a fault. To *see* motion rather than measure
 it, `npm run shot -- --sequence 3 --every 300` writes three frames from one page
 load.
+
+## A movement, frame by frame: `npm run strip`
+
+The level runs at thirty frames a second, and whether a vault's paw lands on
+the crate, or her head jumps a pixel between two drawings, is seen only one
+frame at a time. The level is pure, so `scripts/level-strip.mjs` plays it in
+Node on the demo data and writes consecutive frames, cropped round the fox, as
+one PNG under `screenshots/`. No browser, no dev server, no provider, and one
+seed is one level, so a strip can be taken again after a change and compared.
+
+```sh
+npm run strip -- --pose vault                 # the first vault, from just before it
+npm run strip -- --pose climb --nth 3         # the third ledge she climbs
+npm run strip -- --feature rooftops --at 0.3 --every 6 --width 250   # one obstacle of the bag, on its own
+npm run strip -- --sprites --only climb,kong  # the drawings themselves, large
+```
+
+`--pose` takes any pose the level names (`run`, `dash`, `vault`, `climb`,
+`roll`, `slide`, `hang`, `float`, `spin`, `surf`, `duck`) or `air` for a plain
+jump. `--feature` lays one of `FEATURES` down ahead of the first bus, which is
+the only way to see an obstacle without waiting for the bag to deal it.
+`npm run strip -- --help` lists the rest. Read the PNG; it is the only tool
+here whose output is a picture of time.
 
 ## Screenshots: `npm run shot`
 

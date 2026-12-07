@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawLevel, HUD_TEXT_HEIGHT, TEXT_HEIGHT, TEXT_SCALE } from '../lib/level-draw.ts';
+import { drawCoat, drawLevel, HUD_TEXT_HEIGHT, TEXT_HEIGHT, TEXT_SCALE, upright, windDrift, wornBy } from '../lib/level-draw.ts';
 import { createLevel, FOOTER_TOP, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../lib/level-world.ts';
 import { levelFacts, NO_FACTS } from '../lib/level-facts.ts';
 import { createFrame, getPixel } from '../lib/pixel.ts';
 import { PALETTE } from '../lib/tv-art.ts';
+import { COATS, HERO, HERO_RUN, HOLIDAY_HATS, WARDROBE } from '../lib/level-art.ts';
+import { drawSprite } from '../lib/pixel.ts';
 import { demoTransitData } from '../lib/transit-demo.ts';
 import { demoWeatherHours } from '../lib/weather-demo.ts';
 import { forecastView, LIGHTS } from '../lib/tv-script.ts';
@@ -39,7 +41,17 @@ function watch(facts, light, seconds, every, look) {
 }
 
 test('every pixel of every frame is painted, and painted from the palette', () => {
-  const cases = [[demo, 'day'], [demo, 'night'], [wintry, 'dusk'], [wintry, 'dawn'], [NO_FACTS, 'day']];
+  // Every outfit, a real sky with its moon up, a late bus and a rainbow.
+  const sky = { sun: -30, moon: 25, lit: 0.4, waxing: false };
+  const dressed = {
+    ...demo, outfit: 'rain', sky,
+    boards: demo.boards.map((board, index) => index ? board : { ...board, times: board.times.map((time, k) => k ? time : { ...time, late: true, cancelled: false, delay: 4 }) }),
+    hours: ['rain', 'clear', 'rain', 'partly', 'snow', 'fog'].map((kind, index) => ({ clock: '0' + index + ':00', temperature: 3, kind, night: index > 3, light: ['dawn', 'day', 'day', 'dusk', 'night', 'night'][index], sun: 4 - index * 4, moon: 20 })),
+  };
+  const cases = [
+    [demo, 'day'], [demo, 'night'], [wintry, 'dusk'], [wintry, 'dawn'], [NO_FACTS, 'day'],
+    [dressed, 'night'], [{ ...dressed, outfit: 'cold' }, 'day'], [{ ...dressed, outfit: 'sun', sky: { ...sky, sun: 50 } }, 'day'],
+  ];
   for (const [facts, light] of cases) {
     watch(facts, light, 63, 1.3, (frame, level, t) => {
       for (let i = 0; i < frame.data.length; i += 4) {
@@ -101,4 +113,130 @@ test('the same level at the same moment is the same picture, under every light',
   }
   const lit = LIGHTS.map(light => { let last; watch(demo, light, 1, 0.5, frame => { last = key(getPixel(frame, 8, HUD_HEIGHT + 2)); }); return last; });
   assert.equal(new Set(lit).size, LIGHTS.length, 'four skies');
+});
+
+test('every look in the wardrobe is drawn from the palette, in every pose she takes', () => {
+  for (const outfit of Object.keys(WARDROBE)) {
+    watch({ ...demo, outfit }, 'day', 61, 0.9, (frame, level, t) => {
+      for (let i = 0; i < frame.data.length; i += 4) {
+        if (!palette.has(frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2])) assert.fail(outfit + ' at ' + t.toFixed(1) + ' s, she ' + level.pose);
+      }
+    });
+  }
+});
+
+test('a coat covers her body and nothing else, and every coat and hat is from the palette', () => {
+  for (const art of [HERO.stand, HERO_RUN[1].art, HERO.jump]) {
+    const bare = createFrame(40, 40), dressed = createFrame(40, 40);
+    drawSprite(bare, art, 10, 10);
+    for (const coat of Object.values(COATS)) {
+      drawSprite(dressed, art, 10, 10);
+      drawCoat(dressed, art, 10, 10, coat, upright(art, 0, 0));
+      let changed = 0;
+      for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) {
+        const was = key(getPixel(bare, x, y)), now = key(getPixel(dressed, x, y));
+        if (was === now) continue;
+        changed++;
+        assert.ok(palette.has(now), 'a coat from the palette');
+        // Below her chin, in front of her tail, above her legs.
+        assert.ok(y - 10 >= 11 && y - 10 <= 18 && x - 10 >= 4, 'only her body: ' + (x - 10) + ',' + (y - 10));
+      }
+      assert.ok(changed >= 20, 'a coat is seen: ' + changed);
+    }
+  }
+  // Every look of every kind, drawn: its hat and its coat are from the palette.
+  for (const [kind, looks] of Object.entries(WARDROBE)) {
+    looks.forEach((look, index) => {
+      const frame = createFrame(40, 40);
+      drawSprite(frame, HERO.stand, 12, 14);
+      if (look.coat) drawCoat(frame, HERO.stand, 12, 14, look.coat, upright(HERO.stand, 0, 0));
+      for (const piece of look.pieces) drawSprite(frame, piece.art, 12 + piece.dx, 14 + piece.dy);
+      for (let i = 0; i < frame.data.length; i += 4) {
+        if (frame.data[i + 3] && !palette.has(frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2])) assert.fail(kind + ' look ' + index);
+      }
+    });
+  }
+  // The look moves on every loop.
+  const level = createLevel(4), first = wornBy(level, 'rain');
+  level.cycles += 1;
+  assert.notEqual(wornBy(level, 'rain'), first);
+  assert.equal(wornBy(level, null), null);
+});
+
+test('the wind leans the rain and snow its way, and no further than a slant', () => {
+  assert.equal(windDrift(NO_FACTS), -0.3, 'with no wind known, the old gentle lean');
+  assert.equal(windDrift({ ...NO_FACTS, wind: { speed: 30, gust: 40, across: 30 } }), 1.2);
+  assert.equal(windDrift({ ...NO_FACTS, wind: { speed: 30, gust: 40, across: -30 } }), -1.2);
+  assert.equal(windDrift({ ...NO_FACTS, wind: { speed: 5, gust: 5, across: 0 } }), 0);
+  // A gale draws on the palette, with every frame painted.
+  const gale = { ...wintry, wind: { speed: 16, gust: 24, across: -14 }, outfit: 'wind' };
+  watch(gale, 'day', 8, 0.7, (frame, level, t) => {
+    for (let i = 0; i < frame.data.length; i += 4) {
+      if (!palette.has(frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2])) assert.fail('a gale at ' + t.toFixed(1) + ' s');
+    }
+  });
+});
+
+test('on a holiday she wears its hat, every loop on the day and every other loop of a season', () => {
+  const eve = { kind: 'christmas-eve', label: 'JULEAFTEN', season: false }, december = { kind: 'december', label: 'DECEMBER', season: true };
+  const level = createLevel(4);
+  for (let cycle = 0; cycle < 4; cycle++) {
+    level.cycles = cycle;
+    assert.ok(wornBy(level, 'rain', eve).pieces.includes(HOLIDAY_HATS['christmas-eve']), 'the named day, loop ' + cycle);
+    assert.equal(wornBy(level, 'rain', december).pieces.includes(HOLIDAY_HATS.december), cycle % 2 === 0, 'the season, loop ' + cycle);
+    assert.equal(wornBy(level, 'rain', eve), wornBy(level, 'rain', eve), 'made once and kept');
+  }
+  // The hat replaces her hat and keeps her coat, her scarf, her glasses and her lamp.
+  for (const [kind, looks] of Object.entries(WARDROBE)) {
+    looks.forEach((look, index) => {
+      level.cycles = index - level.wardrobe;
+      const worn = wornBy(level, kind, eve);
+      assert.equal(worn.coat, look.coat, kind);
+      assert.deepEqual(worn.pieces.filter(piece => !piece.hat), look.pieces.filter(piece => !piece.hat), kind + ' ' + index);
+      assert.deepEqual(worn.pieces.filter(piece => piece.hat), [HOLIDAY_HATS['christmas-eve']]);
+    });
+  }
+  assert.deepEqual(wornBy(level, null, eve).pieces, [HOLIDAY_HATS['christmas-eve']], 'with no weather, the hat alone');
+  assert.equal(wornBy(level, 'rain', { kind: 'mortensaften', label: 'MORTENSAFTEN', season: false }), wornBy(level, 'rain'), 'a day with no hat');
+  // Every holiday hat, drawn on her, is from the palette.
+  for (const [kind, hat] of Object.entries(HOLIDAY_HATS)) {
+    if (!hat) continue;
+    const frame = createFrame(40, 40);
+    drawSprite(frame, HERO.stand, 12, 16);
+    drawSprite(frame, hat.art, 12 + hat.dx, 16 + hat.dy);
+    for (let i = 0; i < frame.data.length; i += 4) {
+      if (frame.data[i + 3] && !palette.has(frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2])) assert.fail(kind);
+    }
+  }
+});
+
+test('on a named day the header takes turns with its name; a season keeps the date', () => {
+  const header = (special, t) => {
+    let yellow = 0;
+    const level = createLevel(11), frame = createFrame(LEVEL_WIDTH, LEVEL_HEIGHT), facts = { ...demo, special };
+    for (let s = 0; s < t; s += STEP_SECONDS) stepLevel(level, STEP_SECONDS, facts);
+    drawLevel(frame, level, facts, hud('day'));
+    // The middle of the header, between the clock and the temperature.
+    for (let y = 0; y < HUD_HEIGHT; y++) for (let x = 80; x < LEVEL_WIDTH - 80; x++) if (key(getPixel(frame, x, y)) === key(PALETTE.yellow)) yellow++;
+    return yellow;
+  };
+  const eve = { kind: 'christmas-eve', label: 'JULEAFTEN', season: false };
+  assert.equal(header(eve, 1), 0, 'the date first');
+  assert.ok(header(eve, 5) > 30, 'then the name of the day, in yellow');
+  assert.equal(header({ kind: 'december', label: 'DECEMBER', season: true }, 5), 0, 'a season is not named');
+});
+
+test('fireworks on New Year\'s Eve, in the night sky only, from the palette', () => {
+  const nye = { ...wintry, special: { kind: 'new-years-eve', label: 'NYTÅRSAFTEN', season: false } };
+  const plain = [], lit = [];
+  watch(wintry, 'night', 6, 0.5, frame => plain.push(Uint8ClampedArray.from(frame.data)));
+  watch(nye, 'night', 6, 0.5, frame => {
+    lit.push(Uint8ClampedArray.from(frame.data));
+    for (let i = 0; i < frame.data.length; i += 4) {
+      if (!palette.has(frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2])) assert.fail('a spark off the palette');
+    }
+  });
+  let differ = 0;
+  lit.forEach((frame, index) => { for (let i = 0; i < frame.length; i += 4) if (frame[i] !== plain[index][i] || frame[i + 1] !== plain[index][i + 1]) differ++; });
+  assert.ok(differ > 100, 'sparks are seen: ' + differ);
 });

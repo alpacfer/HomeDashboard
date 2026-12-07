@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BUS_TIMES_MAX, busBoards, dayFacts, FOOTER_TIMES, footerCells, footerText, headerDate, hourFacts, levelFacts, NO_FACTS, trainStatus, trainState, trainWords,
+  BUS_TIMES_MAX, busBoards, dayFacts, FOOTER_TIMES, footerCells, footerText, FREEZING_AT, GALE_FROM, HAT_BELOW, headerDate, hourFacts, levelFacts, NO_FACTS, outfitOf, skyFacts, SUNGLASSES_FROM,
+  trainStatus, trainState, windFact,
 } from '../lib/level-facts.ts';
 import { demoTransitData } from '../lib/transit-demo.ts';
+import { WARDROBE } from '../lib/level-art.ts';
 import { demoWeatherHours } from '../lib/weather-demo.ts';
 import { forecastView } from '../lib/tv-script.ts';
 import { pinnedNow } from '../lib/debug-flags.ts';
@@ -50,8 +52,8 @@ test('the train says one thing: on time, late by how much, cancelled, or nothing
   assert.equal(status({ 'A:north': [departure('a', 5), departure('b', 15, { cancelled: true, delay: 9 })] }).state, 'on-time');
   assert.equal(status({}).state, 'unknown');
   assert.equal(trainStatus(null, T).state, 'unknown');
-  assert.equal(trainWords({ line: 'A', state: 'late', delay: 6 }), 'A +6 MIN');
-  assert.equal(trainWords({ line: 'A', state: 'on-time', delay: 0 }), 'A ON TIME');
+  assert.equal(trainState({ line: 'A', state: 'late', delay: 6 }), '+6 MIN');
+  assert.equal(trainState({ line: 'A', state: 'on-time', delay: 0 }), 'ON TIME');
 });
 
 test('six forecast hours three apart, and a week of highs and lows', () => {
@@ -113,4 +115,80 @@ test('the footer colours a late bus and a late train, and the header knows the d
   assert.equal(headerDate(T), 'SUN 4 OCT');
   // Half past midnight in Copenhagen is still the day before in UTC.
   assert.equal(headerDate(Date.UTC(2026, 11, 5, 23, 30)), 'SUN 6 DEC');
+});
+
+test('a late bus says by how much, and every hour knows its sky: dawn and dusk too, and where the sun and moon are', () => {
+  const [board] = busBoards(ready({ '184:north': [departure('a', 4, { delay: 6 }), departure('b', 19)] }), T);
+  assert.deepEqual(board.times.map(time => [time.late, time.delay]), [[true, 6], [false, 0]]);
+  // Three-hour steps from 03:00 on a December day: night, then dawn by nine, day at noon, dusk by three.
+  const morning = pinnedNow({ hour: 3, minute: 0 }, new Date(Date.UTC(2026, 11, 7, 12)));
+  const ribbon = Array.from({ length: 18 }, (_, index) => ({ timestamp: morning.getTime() + index * 3_600_000, temperature: 2, kind: 'cloudy' }));
+  const hours = hourFacts(ribbon);
+  assert.deepEqual(hours.map(hour => hour.light), ['night', 'night', 'dawn', 'day', 'dusk', 'night']);
+  assert.ok(hours.every(hour => hour.sun >= -90 && hour.sun <= 90 && hour.moon >= -90 && hour.moon <= 90));
+  assert.ok(hours[3].sun > 5 && hours[3].sun < 15, 'a December noon sun is low: ' + hours[3].sun.toFixed(1));
+});
+
+test('the sky now: a high summer sun, a low winter one, and a moon lit on one side', () => {
+  const june = skyFacts(Date.UTC(2026, 5, 21, 11)), december = skyFacts(Date.UTC(2026, 11, 21, 11));
+  assert.ok(june.sun > 55 && june.sun < 60, 'midsummer noon: ' + june.sun.toFixed(1));
+  assert.ok(december.sun > 9 && december.sun < 13, 'midwinter noon: ' + december.sun.toFixed(1));
+  // Full on the 24th of December 2026, new on the 9th.
+  assert.ok(skyFacts(Date.UTC(2026, 11, 24, 2)).lit > 0.95);
+  assert.ok(skyFacts(Date.UTC(2026, 11, 9, 12)).lit < 0.05);
+  assert.equal(skyFacts(Date.UTC(2026, 11, 20, 20)).waxing, true, 'before full, lit on the right');
+  assert.equal(skyFacts(Date.UTC(2026, 11, 28, 20)).waxing, false, 'after it, on the left');
+  assert.equal(NO_FACTS.sky, null, 'no clock, no sky');
+});
+
+test('she dresses for the weather now, with most of her clothes for wet, cold and wind', () => {
+  const day = { sun: 30, moon: 0, lit: 0.5, waxing: true }, night = { ...day, sun: -20 };
+  assert.equal(outfitOf('drizzle', 12, day), 'drizzle');
+  assert.equal(outfitOf('rain', 15, day), 'rain');
+  assert.equal(outfitOf('heavy-rain', 25, day), 'downpour', 'wet beats warm');
+  assert.equal(outfitOf('sleet', 1, day), 'sleet');
+  assert.equal(outfitOf('snow', -8, day), 'snow', 'snow beats a frost');
+  assert.equal(outfitOf('cloudy', FREEZING_AT, day), 'freezing');
+  assert.equal(outfitOf('cloudy', HAT_BELOW - 1, day), 'cold');
+  assert.equal(outfitOf('fog', 8, day), 'fog');
+  assert.equal(outfitOf('cloudy', 8, day, GALE_FROM), 'wind');
+  assert.equal(outfitOf('rain', 8, day, GALE_FROM + 5), 'rain', 'in rain and wind, the rain hat');
+  assert.equal(outfitOf('cloudy', 8, day, GALE_FROM - 1), 'mild');
+  assert.equal(outfitOf('clear', SUNGLASSES_FROM, day), 'sun');
+  assert.equal(outfitOf('clear', SUNGLASSES_FROM, night), 'mild', 'no sunglasses in the dark');
+  assert.equal(outfitOf('overcast', SUNGLASSES_FROM + 5, day), 'mild');
+  assert.equal(outfitOf(null, null, null), null);
+  assert.equal(NO_FACTS.outfit, null);
+  // Every kind she can be dressed for has more than one look, the wet and cold ones most.
+  for (const [kind, looks] of Object.entries(WARDROBE)) assert.ok(looks.length >= 2, kind);
+  const bad = ['drizzle', 'rain', 'downpour', 'sleet', 'snow', 'freezing', 'cold'].reduce((sum, kind) => sum + WARDROBE[kind].length, 0);
+  assert.ok(bad >= 20, bad + ' looks for bad weather');
+  assert.ok(WARDROBE.cold.every(look => look.breath) && WARDROBE.downpour.every(look => look.drips) && WARDROBE.fog.every(look => look.beam));
+});
+
+test('the wind as the level uses it: how hard, and which way across the screen', () => {
+  // From the west it blows toward the east, the screen's right; from the east, to the left.
+  assert.deepEqual(windFact({ windSpeed: 12, windGust: 20, windFrom: 270 }), { speed: 12, gust: 20, across: 12 });
+  assert.ok(Math.abs(windFact({ windSpeed: 12, windFrom: 90 }).across + 12) < 1e-9);
+  assert.ok(Math.abs(windFact({ windSpeed: 12, windFrom: 0 }).across) < 1e-9, 'from the north, nothing across');
+  assert.equal(windFact({ windSpeed: 8 }).across, 8, 'no direction is read as the westerly it usually is');
+  assert.equal(windFact({ windSpeed: 8, windGust: 3 }).gust, 8, 'a gust is never less than the wind');
+  assert.equal(windFact({ windFrom: 270 }), null);
+  assert.equal(windFact({ windSpeed: Number.NaN }), null);
+  assert.equal(windFact(null), null);
+  // The facts take the wind from the hour ahead, and dress her for a gale.
+  const ribbon = forecastView(demoWeatherHours(AT), AT).ribbon;
+  const gale = ribbon.map((hour, index) => index ? hour : { ...hour, kind: 'cloudy', temperature: 9, windSpeed: GALE_FROM + 4, windFrom: 250 });
+  const facts = levelFacts({ transit: null, ribbon: gale, days: null, now: T });
+  assert.equal(facts.wind.speed, GALE_FROM + 4);
+  assert.ok(facts.wind.across > 0);
+  assert.equal(facts.outfit, 'wind');
+  assert.equal(NO_FACTS.wind, null);
+});
+
+test('the facts know the special day in Copenhagen, and nothing without a clock', () => {
+  const eve = levelFacts({ transit: null, ribbon: null, days: null, now: Date.UTC(2026, 11, 24, 12) });
+  assert.equal(eve.special.kind, 'christmas-eve');
+  assert.equal(eve.special.season, false);
+  assert.equal(NO_FACTS.special, null);
 });
