@@ -6,7 +6,7 @@ import {
   busLag, busX, CAMERA_X, GHOST_BUS, LATE_WAIT, LATE_DRIVE_IN, MAX_CYCLE_SECONDS, SLEIGH, WITCH, HATCH_AT, hatchPop, WISHES, levelWish, ENTRIES, EXITS, MOMENTS,
   HOURS, HOT, CART_TALL, BOAT_WIDTH, COLUMN_WIDTH, weekSink, CROSSINGS, TALLER,
   wreckAngle, WRECK_BALL, crabX, CRAB_TALL, boulderX, boulderY, BOULDER_RADIUS, avalancheFront, AVALANCHE_TALL,
-  asleepAt, EVENTS, eventNow, onTheHour, rushHour, HABITS, HABIT_SECONDS, habitsFor, GEAR,
+  asleepAt, EVENTS, eventNow, onTheHour, rushHour, HABITS, HABIT_SECONDS, habitsFor, GEAR, lookOf, REMEMBER,
 } from '../lib/level-world.ts';
 import { levelFacts, NO_FACTS } from '../lib/level-facts.ts';
 import { DASH_HEIGHT, HERO_HEIGHT, thingGrip, thingSize, VAULT_HEIGHT } from '../lib/level-art.ts';
@@ -836,4 +836,30 @@ test('gear is found on the flat at the start of a long stretch and kept to its e
   play(demo(), 8, 1200, 1 / 10, {}, level => { for (const prop of level.props) if (prop.kind === 'gear') items.add(prop.item); });
   assert.ok(items.size >= 2, [...items].join());
   assert.ok(!items.has('umbrella') || ['rain', 'heavy-rain', 'snow'].includes(demo().kind));
+});
+
+test('no obstacle is laid looking like one laid in the last ten minutes, and each rolls many looks', () => {
+  for (const seed of [1, 5, 9]) {
+    const level = createLevel(seed), seen = new Set(), laid = [];
+    for (let t = 0; t < 2 * REMEMBER; t += 0.25) {
+      stepLevel(level, 0.25, NO_FACTS);
+      for (const entry of level.recent) if (!seen.has(entry)) { seen.add(entry); if (!entry.key.startsWith('gear:')) laid.push(entry); }
+    }
+    assert.ok(laid.length > 200, seed + ': ' + laid.length + ' laid');
+    laid.forEach((entry, i) => {
+      const again = laid.slice(0, i).find(before => before.key === entry.key && entry.at - before.at < REMEMBER);
+      assert.ok(!again, seed + ': ' + entry.key.split(':')[0] + ' at ' + Math.round(entry.at) + ' s looks as it did at ' + Math.round(again?.at) + ' s');
+    });
+  }
+  // Alone, from forty seeds: a different layout, colour or skin most times.
+  for (const [name, feature] of Object.entries(FEATURES)) {
+    const looks = new Set();
+    for (let seed = 1; seed <= 40; seed++) {
+      const level = createLevel(seed);
+      level.theme = feature.theme ?? 0;
+      feature.build(level, 30, NO_FACTS);
+      looks.add(lookOf(level, 30, [0, 0, 0, 0, 0, 0]));
+    }
+    assert.ok(looks.size >= 12, name + ': ' + looks.size + ' looks in forty');
+  }
 });

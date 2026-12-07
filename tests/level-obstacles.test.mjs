@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawLevel } from '../lib/level-draw.ts';
-import { FRONT_KINDS, OBSTACLE_KINDS } from '../lib/level-obstacles.ts';
-import { BASE, createLevel, FEATURES, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../lib/level-world.ts';
+import { drawLevel, ROOFS } from '../lib/level-draw.ts';
+import { FRONT_KINDS, MATERIALS, OBSTACLE_KINDS, PAINT, TREES } from '../lib/level-obstacles.ts';
+import { BASE, createLevel, FEATURES, LEVEL_HEIGHT, LEVEL_WIDTH, PAINTS, ROOF_TINTS, STEP_SECONDS, stepLevel, TINTS, TREE_LOOKS } from '../lib/level-world.ts';
 import { NO_FACTS } from '../lib/level-facts.ts';
 import { createFrame } from '../lib/pixel.ts';
 import { PALETTE } from '../lib/tv-art.ts';
@@ -71,4 +71,12 @@ test('in a pipe and between two doors she is not drawn', () => {
     }
     assert.ok(unseen > 3, name + ': ' + unseen + ' frames out of sight');
   }
+});
+
+test('there is a paint, a material, a roof and a tree for every one the world can roll, all from the palette', () => {
+  assert.equal(PAINT.length, PAINTS);
+  assert.equal(MATERIALS.length, TINTS);
+  assert.equal(ROOFS.length, ROOF_TINTS);
+  assert.equal(TREES.length, TREE_LOOKS);
+  for (const ramp of [...PAINT, ...MATERIALS, ...ROOFS, ...TREES]) for (const colour of ramp) assert.ok(palette.has(colour.join(',')), colour.join(','));
 });

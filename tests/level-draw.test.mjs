@@ -301,7 +301,7 @@ test('every sign names a bus the same way: its number in its line\'s colour, and
   demo.boards.forEach((board, livery) => {
     const others = LIVERY.filter((_, index) => index !== livery && index < demo.boards.length);
     // The shelter's board, the sign over the coins, and the bus's own blind.
-    const shelter = plate([{ kind: 'gantry', x: 70, w: 182, line: board.line, destination: board.destination, clock: '18:46', livery }]);
+    const shelter = plate([{ kind: 'gantry', x: 70, w: 182, line: board.line, destination: board.destination, clock: '18:46', livery, paint: 0 }]);
     const sign = plate([{ kind: 'tag', x: 160, y: 40, text: board.destination, line: board.line, livery }]);
     const bus = plate([{ kind: 'bus', x: 24, x0: 24, x1: 24, board, rows: 1, height: 47, livery, driver: 0, seed: 1, waitX: null, late: 0 }]);
     // Read inside each sign only: the sky round it is blue too.

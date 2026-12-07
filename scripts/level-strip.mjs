@@ -13,6 +13,7 @@
 //   npm run strip -- --pose climb --nth 3    the third climb
 //   npm run strip -- --at 12.4 --frames 36   from a second of the level
 //   npm run strip -- --feature rooftops      one obstacle of the bag, on its own
+//   npm run strip -- --gallery --variants pipe    one obstacle, as six seeds lay it
 //   npm run strip -- --sprites               every drawing of the fox, large
 //   npm run strip -- --sprites --only climb,kong   only those whose names hold one of these
 //
@@ -48,6 +49,9 @@
 //                     or two backdrops meet, fog, the ghost buses and what
 //                     else crosses the sky. --only <name,...> keeps the plates so named,
 //                     --time <seconds> sets the moment, --sky the light.
+//   --variants <name> With --gallery: instead of the plates, this obstacle of
+//                     FEATURES laid down by --count seeds (default 6), a plate
+//                     each, under its own backdrop: how differently it rolls.
 //   --columns <n>     Frames to a row. Default 5.
 //   --scale <n>       Output pixels per level pixel. Default 3.
 //   --out <file>      Default screenshots/strip.png.
@@ -59,7 +63,7 @@ import { deflateSync, crc32 } from 'node:zlib';
 import * as art from '../lib/level-art.ts';
 import { drawLevel } from '../lib/level-draw.ts';
 import { levelFacts } from '../lib/level-facts.ts';
-import { BASE, busHeight, busRows, CAMERA_X, createLevel, FEATURES, LEVEL_HEIGHT, LEVEL_WIDTH, levelWish, STEP_SECONDS, stepLevel } from '../lib/level-world.ts';
+import { BASE, busHeight, busRows, CAMERA_X, createLevel, FEATURES, LEVEL_HEIGHT, LEVEL_WIDTH, levelWish, ROOF_TINTS, STEP_SECONDS, stepLevel, TINTS } from '../lib/level-world.ts';
 import { createFrame, drawSprite, drawText, fillRect, FONT_SMALL } from '../lib/pixel.ts';
 import { PALETTE } from '../lib/tv-art.ts';
 import { demoTransitData } from '../lib/transit-demo.ts';
@@ -139,17 +143,17 @@ if (args.includes('--gallery')) {
     beams: l => [0, 1, 2, 3, 4].forEach(skin => l.props.push({ kind: 'beam', x: 14 + skin * 62, w: 14 + skin * 4, y: BASE - 17, skin })),
     trees: l => [[4, 12], [9, 20], [14, 30], [19, 26]].forEach(([skin, w], index) => l.props.push({ kind: 'beam', x: 40 + index * 76, w, y: BASE - 17, skin })),
     tunnels: l => [0, 1, 2].forEach(skin => l.props.push({ kind: 'tunnel', x: 8 + skin * 106, w: 62 + skin * 14, skin })),
-    cannon: l => l.props.push({ kind: 'barrel', x: 30 }, { kind: 'spikes', x: 56, w: 60, skin: 0 }, { kind: 'spikes', x: 136, w: 60, skin: 1 }, { kind: 'spikes', x: 216, w: 60, skin: 2 }),
+    cannon: l => l.props.push({ kind: 'barrel', x: 30, paint: 0 }, { kind: 'spikes', x: 56, w: 60, skin: 0 }, { kind: 'spikes', x: 136, w: 60, skin: 1 }, { kind: 'spikes', x: 216, w: 60, skin: 2 }),
     street: l => l.props.push(
       { kind: 'stop', x: 14, line: '184' }, { kind: 'spring', x: 44, y: BASE }, { kind: 'lamp', x: 76, y: BASE }, { kind: 'puddle', x: 110, y: BASE },
       { kind: 'gate', x: 136, top: BASE, hour: hour('21:00', 4, 'rain', true) }, { kind: 'gate', x: 210, top: BASE, hour: hour('09:00', -2, 'snow') },
     ),
-    gantry: l => l.props.push({ kind: 'gantry', x: 70, w: 182, line: '150S', destination: 'NØRREPORT', clock: '18:48', livery: 2 }),
-    gantry2: l => l.props.push({ kind: 'gantry', x: 70, w: 182, line: '184', destination: 'LYNGBY', clock: '18:46', livery: 0 }),
+    gantry: l => l.props.push({ kind: 'gantry', x: 70, w: 182, line: '150S', destination: 'NØRREPORT', clock: '18:48', livery: 2, paint: 4 }),
+    gantry2: l => l.props.push({ kind: 'gantry', x: 70, w: 182, line: '184', destination: 'LYNGBY', clock: '18:46', livery: 0, paint: 2 }),
     water: l => {
       l.grounds = [{ x: -40, w: 80, top: BASE, skin: 'grass' }, { x: 40, w: 42, top: BASE - 42, skin: 'wood' }, { x: 300, w: 60, top: BASE, skin: 'grass' }].map(piece => ({ night: false, hidden: false, thin: false, crumble: false, fall: 0, ...piece }));
       for (let i = 0; i < 4; i++) l.grounds.push({ x: 232 + i * 14, w: 14, top: BASE, skin: 'wood', night: false, hidden: false, thin: true, crumble: true, fall: i === 0 ? 5 : 0 });
-      l.props.push({ kind: 'zip', x: 76, w: 100, drop: 42 }, { kind: 'raft', x: 186, x0: 186, x1: 186 });
+      l.props.push({ kind: 'zip', x: 76, w: 100, drop: 42 }, { kind: 'raft', x: 186, x0: 186, x1: 186, paint: 6 });
     },
     roof: l => {
       const ridden = bus(24, { line: '184', destination: 'LYNGBY', times: times(5) }, 0), top = BASE - ridden.height;
@@ -165,7 +169,13 @@ if (args.includes('--gallery')) {
     busnone: l => l.props.push(bus(24, { line: '184', destination: 'LYNGBY', times: [] }, 3)),
     grounds: l => {
       const skins = ['grass', 'autumn', 'cobble', 'sand', 'road', 'stone', 'ice', 'block'];
-      l.grounds = skins.map((skin, index) => ({ x: index * 40, w: 40, top: skin === 'block' ? BASE - 30 : BASE, skin, night: false, hidden: false, thin: false, crumble: false, fall: 0 }));
+      l.grounds = skins.map((skin, index) => ({ x: index * 40, w: 40, top: skin === 'block' ? BASE - 30 : BASE, skin, night: false, hidden: false, thin: false, crumble: false, fall: 0, tint: 0 }));
+    },
+    // Every material a block can be built of, and every roof's tiles.
+    materials: l => {
+      const blocks = Array.from({ length: TINTS }, (_, tint) => ({ x: 4 + tint * 34, w: 30, top: BASE - 24 - (tint % 2) * 14, skin: 'block', tint }));
+      const roofs = Array.from({ length: ROOF_TINTS }, (_, tint) => ({ x: 210 + tint * 28, w: 26, top: BASE - 30, skin: 'roof', tint }));
+      l.grounds.push(...[...blocks, ...roofs].map(piece => ({ night: false, hidden: false, thin: false, crumble: false, fall: 0, ...piece })));
     },
     // A backdrop each, the whole width: with --sky, under every light.
     town: l => scene(l, 0), forest: l => scene(l, 1), city: l => scene(l, 2), harbour: l => scene(l, 3), mountains: l => scene(l, 4),
@@ -196,6 +206,22 @@ if (args.includes('--gallery')) {
       });
     },
   };
+  // One obstacle as each of a few seeds lays it, on flat ground before and after.
+  const variants = flag('variants', null);
+  if (variants && !FEATURES[variants]) { console.error('no obstacle "' + variants + '": ' + Object.keys(FEATURES).join(', ')); process.exit(1); }
+  if (variants) {
+    for (const key of Object.keys(PLATES)) delete PLATES[key];
+    for (let k = 1; k <= number('count', 6); k++) {
+      PLATES[variants + ' ' + k] = l => {
+        l.seed = k * 7919 + number('seed', 7);
+        l.theme = FEATURES[variants].theme ?? number('theme', 0);
+        scene(l, l.theme);
+        l.grounds = [{ x: -60, w: 70, top: BASE, skin: 'grass', night: false, hidden: false, thin: false, crumble: false, fall: 0, tint: 0 }];
+        const [length] = FEATURES[variants].build(l, 10, facts);
+        l.grounds.push({ x: 10 + length, w: 400, top: BASE, skin: 'grass', night: false, hidden: false, thin: false, crumble: false, fall: 0, tint: 0 });
+      };
+    }
+  }
   const only = flag('only', '').toLowerCase().split(','), names = Object.keys(PLATES).filter(name => only.some(term => name.includes(term)));
   const columns = number('columns', 2), rows = Math.ceil(names.length / columns), gap = 2, picture = createFrame(LEVEL_WIDTH, LEVEL_HEIGHT);
   sheet = createFrame(columns * (LEVEL_WIDTH * scale + gap) + gap, rows * (LEVEL_HEIGHT * scale + gap) + gap);

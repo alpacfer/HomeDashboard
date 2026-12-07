@@ -11,7 +11,7 @@
  */
 
 import {
-  avalancheFront, AVALANCHE_TALL, BASE, boulderX, boulderY, BOULDER_RADIUS, CART_FLOOR, CART_WIDTH_MINE, cartX, crabX, CRAB_TALL, girderX, HUD_HEIGHT, hookX,
+  avalancheFront, AVALANCHE_TALL, pipeLift, BASE, boulderX, boulderY, BOULDER_RADIUS, CART_FLOOR, CART_WIDTH_MINE, cartX, crabX, CRAB_TALL, girderX, HUD_HEIGHT, hookX,
   WATER_TOP, wreckAngle, WRECK_BALL, type Level, type Prop,
 } from './level-world';
 import { drawLine, fillEllipse, fillRect, FONT_TEXT, setPixel, type Frame, type Rgb } from './pixel';
@@ -46,11 +46,53 @@ function puff(frame: Frame, x: number, y: number, r: number, colour: Rgb, edge: 
   fillEllipse(frame, x, y, r, r, colour);
 }
 
+// ---------- what each one is painted in and built of ----------
+
+// The colourways an obstacle can be painted in, one for each of PAINTS in
+// level-world.ts, lit side first: a glint, the light, the body and the shade.
+type Paint = readonly [Rgb, Rgb, Rgb, Rgb];
+export const PAINT: readonly Paint[] = [
+  [P.lime, P.leaf, P.green, P.forest],
+  [P.blush, P.red, P.wine, P.plum],
+  [P.sky, P.azure, P.blue, P.navy],
+  [P.cream, P.yellow, P.amber, P.oak],
+  [P.white, P.silver, P.grey, P.slate],
+  [P.lilac, P.violet, P.purple, P.plum],
+  [P.petal, P.pink, P.magenta, P.wine],
+  [P.yellow, P.amber, P.orange, P.wine],
+];
+const paintOf = (paint: number) => PAINT[mod(paint, PAINT.length)];
+// What a thing is built of, one for each of TINTS: its top, its body, the
+// mortar between its courses, and the light along each course. Brick, grey
+// stone, sandstone, stone grown over with moss, red brick and dark stone.
+type Material = readonly [Rgb, Rgb, Rgb, Rgb];
+export const MATERIALS: readonly Material[] = [
+  [P.cream, P.oak, P.bark, P.tan],
+  [P.white, P.grey, P.slate, P.silver],
+  [P.cream, P.amber, P.oak, P.yellow],
+  [P.leaf, P.grey, P.slate, P.silver],
+  [P.blush, P.red, P.wine, P.blush],
+  [P.lilac, P.purple, P.plum, P.violet],
+];
+export const materialOf = (tint: number) => MATERIALS[mod(tint, MATERIALS.length)];
+// Courses of a material over a face from `x0` to `x1` and `y0` to `y1`, each
+// half a block along from the one above, `course` tall and `block` long.
+function coursed(frame: Frame, x0: number, y0: number, x1: number, y1: number, [, body, mortar, light]: Material, course = 6, block = 12) {
+  fillRect(frame, x0, y0, x1, y1, body);
+  for (let y = y0 + course - 1, row = 0; y < y1; y += course, row++) {
+    fillRect(frame, x0, y, x1, y + 1, mortar);
+    for (let u = x0 + (row % 2) * (block >> 1); u < x1; u += block) {
+      fillRect(frame, u, Math.max(y0, y - course + 1), u + 1, y, mortar);
+      if (u + 1 < x1) setPixel(frame, u + 1, Math.max(y0, y - course + 1), light);
+    }
+  }
+}
+
 // ---------- cranes ----------
 
 // A crane's paint, lit side first: the light chord, the body and the shade.
 type Ramp = readonly [Rgb, Rgb, Rgb];
-const CRANE_YELLOW: Ramp = [P.cream, P.yellow, P.amber], CRANE_RED: Ramp = [P.orange, P.red, P.wine];
+const craneOf = (paint: number): Ramp => { const [glint, light, body] = paintOf(paint); return [glint, light, body]; };
 // The trolley that runs along a jib's bottom chord, on two wheels.
 function trolleyAt(frame: Frame, x: number, y: number) {
   fillRect(frame, x - 5, y, x + 6, y + 4, P.ink);
@@ -165,16 +207,12 @@ function drawShaft(frame: Frame, x: number, prop: Of<'shaft'>) {
     fillRect(frame, x + 10, y, right, y + 1, P.night);
     for (let u = x + 12 + (row % 2) * 6; u < right; u += 12) fillRect(frame, u, y - 5, u + 1, y, P.night);
   }
+  const material = materialOf(prop.tint);
   fillRect(frame, x - 1, prop.top - 1, x + 11, bottom + 1, P.ink);
-  fillRect(frame, x, prop.top, x + 10, bottom, P.grey);
-  for (let y = prop.top + 5, row = 0; y < bottom; y += 5, row++) {
-    fillRect(frame, x, y, x + 10, y + 1, P.slate);
-    setPixel(frame, x + (row % 2 ? 3 : 7), y - 2, P.slate);
-    setPixel(frame, x + (row % 2 ? 4 : 8), y - 4, P.silver);
-  }
+  coursed(frame, x, prop.top, x + 10, bottom, material, 5, 10);
   fillRect(frame, x, prop.top, x + 10, prop.top + 2, P.leaf);
   for (let u = 1; u < 10; u += 3) fillRect(frame, x + u, prop.top + 2, x + u + 1, prop.top + 4 + (u % 2) * 2, P.green);
-  fillRect(frame, x, bottom - 2, x + 10, bottom, P.slate);
+  fillRect(frame, x, bottom - 2, x + 10, bottom, material[2]);
 }
 
 // A rope from a timber over the water: to her paws while she swings on it,
@@ -186,9 +224,11 @@ function drawSwing(frame: Frame, l: Level, x: number, prop: Of<'swing'>, hx: num
       fillRect(frame, post - 1, prop.y - 3, post + 2, WATER_TOP + 2, P.wood);
       fillRect(frame, post - 1, prop.y - 3, post, WATER_TOP + 2, P.oak);
     }
+    const [, light, body, shade] = paintOf(prop.paint);
     fillRect(frame, x - 18, prop.y - 6, x + prop.bar + 19, prop.y + 1, P.ink);
-    fillRect(frame, x - 17, prop.y - 5, x + prop.bar + 18, prop.y, P.wood);
-    fillRect(frame, x - 17, prop.y - 5, x + prop.bar + 18, prop.y - 4, P.tan);
+    fillRect(frame, x - 17, prop.y - 5, x + prop.bar + 18, prop.y, body);
+    fillRect(frame, x - 17, prop.y - 5, x + prop.bar + 18, prop.y - 4, light);
+    fillRect(frame, x - 17, prop.y - 1, x + prop.bar + 18, prop.y, shade);
   }
   const on = l.pose === 'rope' && Math.abs(l.x - prop.x) <= prop.reach;
   let ex: number, ey: number;
@@ -225,7 +265,7 @@ function drawTrack(frame: Frame, l: Level, x: number, prop: Of<'minecart'>, at: 
   // The cart, all of it behind her; drawCart puts its near side over her legs.
   const cx = at(cartX(l, prop)), floor = cartFloor(l, prop);
   fillRect(frame, cx - 1, floor - 10, cx + CART_WIDTH_MINE + 1, floor + 5, P.ink);
-  fillRect(frame, cx, floor - 9, cx + CART_WIDTH_MINE, floor + 4, P.slate);
+  fillRect(frame, cx, floor - 9, cx + CART_WIDTH_MINE, floor + 4, paintOf(prop.paint)[3]);
   for (const wheel of [cx + 5, cx + CART_WIDTH_MINE - 5]) {
     fillEllipse(frame, wheel, floor + 5, 3, 3, P.ink);
     setPixel(frame, wheel, floor + 5, P.grey);
@@ -243,46 +283,88 @@ const cartFloor = (l: Level, prop: Of<'minecart'>) => riding(l, prop) ? Math.rou
 function drawCart(frame: Frame, l: Level, prop: Of<'minecart'>, at: (x: number) => number) {
   const cx = at(cartX(l, prop)), floor = cartFloor(l, prop);
   fillRect(frame, cx - 1, floor - 7, cx + CART_WIDTH_MINE + 1, floor + 3, P.ink);
-  fillRect(frame, cx, floor - 6, cx + CART_WIDTH_MINE, floor + 2, P.grey);
-  fillRect(frame, cx, floor - 6, cx + CART_WIDTH_MINE, floor - 5, P.silver);
-  fillRect(frame, cx, floor - 1, cx + CART_WIDTH_MINE, floor + 2, P.slate);
-  for (let u = 3; u < CART_WIDTH_MINE; u += 6) setPixel(frame, cx + u, floor - 3, P.slate);
+  const [glint, light, body, shade] = paintOf(prop.paint);
+  fillRect(frame, cx, floor - 6, cx + CART_WIDTH_MINE, floor + 2, body);
+  fillRect(frame, cx, floor - 6, cx + CART_WIDTH_MINE, floor - 5, light);
+  fillRect(frame, cx, floor - 1, cx + CART_WIDTH_MINE, floor + 2, shade);
+  for (let u = 3; u < CART_WIDTH_MINE; u += 6) { setPixel(frame, cx + u, floor - 3, shade); setPixel(frame, cx + u, floor - 4, glint); }
 }
 
-// A pipe lying on the ground, flanged at both ends, bulging where she is in it.
+// A pipe on the ground, flanged at both ends, that bends up off the ground
+// and down again as pipeLift says: a round tube all the way, its shine and
+// shade turning with it through every bend, on struts wherever it is off the
+// ground, a valve wheel or two on top, and a bulge where she is in it.
+const PIPE_R = 13;
 function drawPipe(frame: Frame, l: Level, x: number, prop: Of<'pipe'>, at: (x: number) => number) {
-  const top = BASE - 26, right = x + prop.w, inside = l.pose === 'pipe';
-  const bulge = inside ? at(l.x) : -999;
-  // Round in section: a shine along its top, its body, and dark underneath.
-  for (let u = x; u < right; u++) {
-    const swell = Math.abs(u - bulge) < 7 ? 2 : 0, t0 = top - swell;
-    fillRect(frame, u, t0 - 1, u + 1, BASE, P.ink);
-    fillRect(frame, u, t0, u + 1, BASE, P.green);
-    fillRect(frame, u, t0, u + 1, t0 + 2, P.leaf);
-    fillRect(frame, u, t0 + 2, u + 1, t0 + 4, P.lime);
-    if ((u - x) % 9 < 5) setPixel(frame, u, t0 + 3, P.cream);
-    fillRect(frame, u, t0 + 4, u + 1, t0 + 8, P.leaf);
-    fillRect(frame, u, BASE - 8, u + 1, BASE - 3, P.forest);
-    fillRect(frame, u, BASE - 3, u + 1, BASE, P.ink);
+  const right = x + prop.w, inside = l.pose === 'pipe', [glint, light, body, shade] = paintOf(prop.paint);
+  const bulge = inside ? at(l.x) - x : -999;
+  const centre = (u: number) => BASE - PIPE_R - pipeLift(prop, u);
+  // Struts under it wherever it is off the ground, behind it.
+  for (let u = 8; u < prop.w - 8; u += 16) {
+    const lift = pipeLift(prop, u);
+    if (lift < 6) continue;
+    const under = Math.round(BASE - lift) - 1;
+    fillRect(frame, x + u - 1, under, x + u + 3, BASE, P.ink);
+    fillRect(frame, x + u, under, x + u + 2, BASE, P.slate);
+    setPixel(frame, x + u, under, P.grey);
+    fillRect(frame, x + u - 3, BASE - 2, x + u + 5, BASE, P.ink);
   }
-  // Seams where its lengths are joined.
-  for (let u = x + 22; u < right - 10; u += 24) {
-    fillRect(frame, u, top - 1, u + 1, BASE, P.forest);
-    fillRect(frame, u + 1, top, u + 2, BASE - 3, P.lime);
+  // The tube, a cross-section at a time square to its run: the outline
+  // first, then the paint, so no section's edge is left inside the next.
+  // From its top edge down: lit, a shine, lit, its body, and shade under it.
+  const paintAt = (d: number, u: number) => d < 2 ? light : d < 4 ? (d >= 3 && mod(Math.floor(u), 9) < 5 ? P.white : glint) : d < 8 ? light : d < 18 ? body : shade;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let u = 0; u < prop.w; u += 0.34) {
+      const slope = (centre(u + 0.5) - centre(u - 0.5)), norm = Math.hypot(1, slope), nx = -slope / norm, ny = 1 / norm;
+      const r = PIPE_R + (Math.abs(u - bulge) < 7 ? 2 : 0), cx = x + u, cy = centre(u);
+      if (Math.abs(slope) < 0.02) {
+        // A level run: a column at a time.
+        if (Math.abs(u - Math.round(u)) > 0.17) continue;
+        const px = x + Math.round(u), top = Math.round(cy - r);
+        if (pass === 0) fillRect(frame, px, top - 1, px + 1, Math.round(cy + PIPE_R) + 1, P.ink);
+        else for (let y = top; y < Math.round(cy + PIPE_R); y++) setPixel(frame, px, y, paintAt(y - top, u));
+        continue;
+      }
+      for (let s = -r - 1; s <= PIPE_R + 1; s += 0.5) {
+        if (pass === 1 && (s <= -r || s >= PIPE_R)) continue;
+        setPixel(frame, Math.round(cx + nx * s), Math.round(cy + ny * s), pass === 0 ? P.ink : paintAt(s + r, u));
+      }
+    }
   }
-  for (const end of [x - 3, right - 4]) {
-    fillRect(frame, end - 1, top - 4, end + 8, BASE, P.ink);
-    fillRect(frame, end, top - 3, end + 7, BASE, P.leaf);
-    fillRect(frame, end, top - 3, end + 7, top - 2, P.lime);
-    fillRect(frame, end + 1, top - 2, end + 3, BASE - 2, P.lime);
-    fillRect(frame, end + 5, top - 2, end + 7, BASE, P.green);
-    for (const bolt of [top + 2, top + 12, BASE - 6]) { setPixel(frame, end + 5, bolt, P.forest); setPixel(frame, end + 5, bolt - 1, P.cream); }
+  // Seams where its lengths are joined, square to it.
+  for (let u = 22; u < prop.w - 10; u += 24) {
+    const slope = centre(u + 0.5) - centre(u - 0.5), norm = Math.hypot(1, slope), nx = -slope / norm, ny = 1 / norm;
+    for (let s = -PIPE_R + 1; s < PIPE_R; s += 0.5) {
+      setPixel(frame, Math.round(x + u + nx * s), Math.round(centre(u) + ny * s), shade);
+      setPixel(frame, Math.round(x + u + 1 + nx * s), Math.round(centre(u) + ny * s), s < PIPE_R - 4 ? glint : shade);
+    }
+  }
+  // A flange over each end, where it lies on the ground.
+  for (const fx of [x - 3, right - 4]) {
+    const top = BASE - 2 * PIPE_R, bottom = BASE + 1;
+    fillRect(frame, fx - 1, top - 4, fx + 8, bottom, P.ink);
+    fillRect(frame, fx, top - 3, fx + 7, bottom - 1, light);
+    fillRect(frame, fx, top - 3, fx + 7, top - 2, glint);
+    fillRect(frame, fx + 1, top - 2, fx + 3, bottom - 2, glint);
+    fillRect(frame, fx + 5, top - 2, fx + 7, bottom - 1, body);
+    for (const bolt of [top + 2, Math.round((top + bottom) / 2), bottom - 6]) { setPixel(frame, fx + 5, bolt, shade); setPixel(frame, fx + 5, bolt - 1, P.white); }
+  }
+  // Valve wheels on top, on a stem.
+  for (let k = 1; k <= prop.valves; k++) {
+    const u = Math.round(prop.w * k / (prop.valves + 1)), top = Math.round(centre(u) - PIPE_R) - 1, wheel = prop.paint === 1 ? P.yellow : P.red;
+    fillRect(frame, x + u - 1, top - 5, x + u + 2, top, P.ink);
+    setPixel(frame, x + u, top - 3, P.grey);
+    fillRect(frame, x + u - 5, top - 8, x + u + 6, top - 4, P.ink);
+    fillRect(frame, x + u - 4, top - 7, x + u + 5, top - 5, wheel);
+    setPixel(frame, x + u, top - 6, P.ink);
+    setPixel(frame, x + u - 3, top - 7, P.white);
   }
   // A rattle along it, and the dust it shakes out of the ends.
   if (inside && Math.floor(l.time * 12) % 2) {
+    const top = Math.round(centre(l.x - prop.x) - PIPE_R);
     for (const end of [x - 6, right + 6]) setPixel(frame, end, BASE - 4 - Math.floor(l.time * 30) % 6, P.silver);
-    setPixel(frame, bulge - 3, top - 6, P.white);
-    setPixel(frame, bulge + 4, top - 5, P.white);
+    setPixel(frame, x + bulge - 3, top - 6, P.white);
+    setPixel(frame, x + bulge + 4, top - 5, P.white);
   }
 }
 
@@ -295,29 +377,31 @@ function drawPool(frame: Frame, x: number, prop: Of<'pool'>, t: number) {
       fillRect(frame, rx + sway, WATER_TOP - tall - 3, rx + sway + 2, WATER_TOP - tall + 1, P.bark);
     }
   }
-  for (const [u, skin] of [[30, 0], [70, 1]] as const) {
+  const [glint, flower] = paintOf(prop.paint);
+  for (let u = 22 + prop.paint * 3, pad = 0; u < prop.w - 14; u += 26 + (pad * 7) % 13, pad++) {
     const px = x + u + Math.round(Math.sin(t * 0.7 + u) * 3);
     fillEllipse(frame, px, WATER_TOP, 5, 1.5, P.green);
     setPixel(frame, px + 2, WATER_TOP, P.leaf);
-    if (skin) { setPixel(frame, px - 1, WATER_TOP - 2, P.pink); setPixel(frame, px - 2, WATER_TOP - 1, P.pink); setPixel(frame, px, WATER_TOP - 1, P.blush); }
+    if ((pad + prop.paint) % 2) { setPixel(frame, px - 1, WATER_TOP - 2, flower); setPixel(frame, px - 2, WATER_TOP - 1, flower); setPixel(frame, px, WATER_TOP - 1, glint); }
   }
 }
 
 // A boulder off its ledge and after her, turning as it rolls.
 function drawBoulder(frame: Frame, l: Level, x: number, prop: Of<'boulder'>, at: (x: number) => number) {
+  const [top, stone, mortar, lit] = materialOf(prop.tint);
   fillRect(frame, x - 41, BASE - 31, x - 5, BASE - 26, P.ink);
-  fillRect(frame, x - 40, BASE - 30, x - 6, BASE - 27, P.grey);
-  fillRect(frame, x - 40, BASE - 30, x - 6, BASE - 29, P.silver);
-  fillRect(frame, x - 37, BASE - 27, x - 15, BASE, P.slate);
-  fillRect(frame, x - 37, BASE - 27, x - 34, BASE, P.grey);
+  fillRect(frame, x - 40, BASE - 30, x - 6, BASE - 27, stone);
+  fillRect(frame, x - 40, BASE - 30, x - 6, BASE - 29, top);
+  fillRect(frame, x - 37, BASE - 27, x - 15, BASE, mortar);
+  fillRect(frame, x - 37, BASE - 27, x - 34, BASE, stone);
   const world = boulderX(l, prop), cx = at(world), cy = Math.round(boulderY(l, prop)), r = BOULDER_RADIUS;
   fillEllipse(frame, cx, cy, r + 1, r + 1, P.ink);
-  fillEllipse(frame, cx, cy, r, r, P.grey);
-  fillEllipse(frame, cx - 3, cy - 3, 5, 4, P.silver);
+  fillEllipse(frame, cx, cy, r, r, stone);
+  fillEllipse(frame, cx - 3, cy - 3, 5, 4, lit);
   const turn = world / r;
   for (let k = 0; k < 3; k++) {
     const a = turn + k * 2.1;
-    drawLine(frame, cx + Math.round(Math.cos(a) * 3), cy + Math.round(Math.sin(a) * 3), cx + Math.round(Math.cos(a) * 9), cy + Math.round(Math.sin(a) * 9), P.slate);
+    drawLine(frame, cx + Math.round(Math.cos(a) * 3), cy + Math.round(Math.sin(a) * 3), cx + Math.round(Math.cos(a) * 9), cy + Math.round(Math.sin(a) * 9), mortar);
   }
   // Dust off the ground behind it while it rolls.
   if (cy === BASE - r && world > prop.x && world < prop.x + prop.w) {
@@ -331,8 +415,8 @@ function drawBoulder(frame: Frame, l: Level, x: number, prop: Of<'boulder'>, at:
 // A crane's ball on its chain, swinging across her way.
 function drawWrecking(frame: Frame, l: Level, x: number, prop: Of<'wrecking'>) {
   const mast = x + 56;
-  craneMast(frame, mast, prop.y - 1, BASE, CRANE_YELLOW);
-  craneJib(frame, x - 6, mast + 22, prop.y - 7, mast, CRANE_YELLOW);
+  craneMast(frame, mast, prop.y - 1, BASE, craneOf(prop.paint));
+  craneJib(frame, x - 6, mast + 22, prop.y - 7, mast, craneOf(prop.paint));
   // The block the chain runs from.
   fillRect(frame, x - 3, prop.y - 2, x + 4, prop.y + 2, P.ink);
   fillRect(frame, x - 2, prop.y - 1, x + 3, prop.y + 1, P.slate);
@@ -353,7 +437,8 @@ function drawSeesaw(frame: Frame, l: Level, x: number, prop: Of<'seesaw'>) {
   const fall = waiting ? 1 - l.holdLeft / prop.seconds : thrown ? 1 : 0;
   const tip = thrown && !waiting ? -1 : 1, left = BASE - 12 + 8 * tip, right = BASE - 12 - 8 * tip;
   fillRect(frame, x - 6, BASE - 12, x + 7, BASE, P.ink);
-  for (let row = 0; row < 11; row++) fillRect(frame, x - 5 + Math.floor(row / 2), BASE - 1 - row, x + 6 - Math.floor(row / 2), BASE - row, row % 3 ? P.grey : P.silver);
+  const [, light, body] = paintOf(prop.paint);
+  for (let row = 0; row < 11; row++) fillRect(frame, x - 5 + Math.floor(row / 2), BASE - 1 - row, x + 6 - Math.floor(row / 2), BASE - row, row % 3 ? body : light);
   thick(frame, x - 25, left - 1, x + 23, right - 1, 3, P.ink);
   thick(frame, x - 24, left, x + 22, right, 2, P.wood);
   drawLine(frame, x - 24, left, x + 23, right, P.tan);
@@ -372,11 +457,11 @@ function drawSeesaw(frame: Frame, l: Level, x: number, prop: Of<'seesaw'>) {
 function drawBlaster(frame: Frame, l: Level, x: number, prop: Of<'blaster'>) {
   const loaded = l.hidden && Math.abs(l.x - prop.x) < 1;
   const aim = prop.aim + (prop.y < BASE && !loaded ? Math.sin(l.time * 2.5) * 0.15 : 0);
-  const ax = Math.sin(aim), ay = -Math.cos(aim), cx = x, cy = prop.y - 11;
+  const ax = Math.sin(aim), ay = -Math.cos(aim), cx = x, cy = prop.y - 11, [, light, body, shade] = paintOf(prop.paint);
   for (let s = -10; s <= 10; s++) {
     const edge = Math.abs(s) >= 9, band = Math.abs(s) === 5 || Math.abs(s) === 6;
     for (let w = -8; w <= 8; w++) {
-      const colour = edge || Math.abs(w) === 8 ? P.ink : band ? P.silver : w < -4 ? P.oak : w > 4 ? P.bark : P.wood;
+      const colour = edge || Math.abs(w) === 8 ? P.ink : band ? P.silver : w < -4 ? light : w > 4 ? shade : body;
       const px = Math.round(cx + ax * s - ay * w), py = Math.round(cy + ay * s + ax * w);
       fillRect(frame, px, py, px + 2, py + 2, colour);
     }
@@ -404,16 +489,17 @@ function drawRail(frame: Frame, x: number, prop: Of<'rail'>) {
     fillRect(frame, x + u - 3, BASE - 2, x + u + 4, BASE, P.grey);
     fillRect(frame, x + u - 3, BASE - 2, x + u + 4, BASE - 1, P.silver);
   }
+  const [glint, light, body, shade] = paintOf(prop.paint);
   for (let u = 0; u < prop.w; u++) {
     const y = at(u);
     fillRect(frame, x + u, y - 1, x + u + 1, y + 4, P.ink);
-    setPixel(frame, x + u, y, u % 7 === 2 ? P.white : P.silver);
-    setPixel(frame, x + u, y + 1, P.grey);
-    setPixel(frame, x + u, y + 2, P.slate);
+    setPixel(frame, x + u, y, u % 7 === 2 ? glint : light);
+    setPixel(frame, x + u, y + 1, body);
+    setPixel(frame, x + u, y + 2, shade);
   }
   for (const [u, y] of [[0, prop.y0], [prop.w - 1, prop.y1]] as const) {
     fillRect(frame, x + u - 2, y - 2, x + u + 3, y + 5, P.ink);
-    fillRect(frame, x + u - 1, y - 1, x + u + 2, y + 4, P.amber);
+    fillRect(frame, x + u - 1, y - 1, x + u + 2, y + 4, prop.paint === 3 ? P.red : P.amber);
     setPixel(frame, x + u - 1, y - 1, P.cream);
   }
 }
@@ -434,15 +520,13 @@ function drawVent(frame: Frame, l: Level, x: number, prop: Of<'vent'>) {
 // A moat, a gatehouse, and its bridge let down on chains as she comes.
 function drawDrawbridge(frame: Frame, l: Level, x: number, prop: Of<'drawbridge'>) {
   const hinge = x + prop.w, top = BASE - 56;
+  const material = materialOf(prop.tint), [flagLit, flag] = paintOf(prop.paint);
   fillRect(frame, hinge - 1, top - 1, hinge + 31, BASE, P.ink);
-  fillRect(frame, hinge, top, hinge + 30, BASE, P.grey);
-  for (let y = top + 5, row = 0; y < BASE; y += 6, row++) {
-    fillRect(frame, hinge, y, hinge + 30, y + 1, P.slate);
-    for (let u = hinge + 3 + (row % 2) * 5; u < hinge + 30; u += 10) fillRect(frame, u, y - 5, u + 1, y, P.slate);
-  }
+  coursed(frame, hinge, top, hinge + 30, BASE, material, 6, 10);
   for (let u = 0; u < 30; u += 8) {
     fillRect(frame, hinge + u - 1, top - 6, hinge + u + 5, top, P.ink);
-    fillRect(frame, hinge + u, top - 5, hinge + u + 4, top, P.grey);
+    fillRect(frame, hinge + u, top - 5, hinge + u + 4, top, material[1]);
+    fillRect(frame, hinge + u, top - 5, hinge + u + 4, top - 4, material[0]);
   }
   fillRect(frame, hinge + 5, BASE - 31, hinge + 25, BASE, P.ink);
   fillEllipse(frame, hinge + 15, BASE - 30, 9, 6, P.ink);
@@ -450,8 +534,9 @@ function drawDrawbridge(frame: Frame, l: Level, x: number, prop: Of<'drawbridge'
   fillEllipse(frame, hinge + 15, BASE - 30, 8, 5, P.night);
   for (let u = 8; u < 24; u += 4) fillRect(frame, hinge + u, BASE - 36 + 26 * lowered(l, prop), hinge + u + 1, BASE - 36 + 26 * lowered(l, prop) + 6, P.slate);
   drawLine(frame, hinge + 15, top - 6, hinge + 15, top - 22, P.oak);
-  fillRect(frame, hinge + 16, top - 22, hinge + 24, top - 17, P.red);
-  setPixel(frame, hinge + 24 - Math.floor(l.time * 4) % 2, top - 17, P.red);
+  fillRect(frame, hinge + 16, top - 22, hinge + 24, top - 17, flag);
+  fillRect(frame, hinge + 16, top - 22, hinge + 24, top - 21, flagLit);
+  setPixel(frame, hinge + 24 - Math.floor(l.time * 4) % 2, top - 17, flag);
   const down = lowered(l, prop), angle = Math.PI / 2 * (1 - down);
   const ex = hinge - prop.w * Math.cos(angle), ey = BASE - prop.w * Math.sin(angle);
   // Its outline first and its planks over it, so no plank's edge covers the next.
@@ -483,6 +568,7 @@ function drawLoop(frame: Frame, x: number, prop: Of<'loop'>) {
     fillRect(frame, foot - 4, BASE - 3, foot + 6, BASE, P.ink);
     fillRect(frame, foot - 3, BASE - 2, foot + 5, BASE, P.grey);
   }
+  const [lit0, lit1, dim] = paintOf(prop.paint);
   for (let k = 0; k < 720; k++) {
     const a = k * Math.PI / 360, c = Math.cos(a), sn = Math.sin(a);
     // Up and to the left is lit.
@@ -494,8 +580,8 @@ function drawLoop(frame: Frame, x: number, prop: Of<'loop'>) {
       if (r === reach) colour = P.ink;
       else if (r === prop.r + 1) colour = lit > 0.55 && k % 9 === 0 ? P.white : P.silver;
       else if (r === prop.r + 2) colour = P.slate;
-      else if (tie) colour = P.wine;
-      else colour = lit > 0.35 ? (r === prop.r + 3 ? P.blush : P.red) : lit < -0.35 ? (r === prop.r + 3 ? P.red : P.wine) : P.red;
+      else if (tie) colour = dim;
+      else colour = lit > 0.35 ? (r === prop.r + 3 ? lit0 : lit1) : lit < -0.35 ? (r === prop.r + 3 ? lit1 : dim) : lit1;
       setPixel(frame, px, py, colour);
     }
   }
@@ -513,9 +599,9 @@ function drawMushroom(frame: Frame, l: Level, x: number, prop: Of<'mushroom'>) {
     fillRect(frame, x - 2 * size - 1, BASE - 6 * size - 1, x + 2 * size + 1, BASE, P.ink);
     fillRect(frame, x - 2 * size, BASE - 6 * size, x + 2 * size, BASE, P.cream);
     fillEllipse(frame, x, BASE - 6 * size - bob, 6 * size + 1, 4 * size + 1, P.ink);
-    fillEllipse(frame, x, BASE - 6 * size - bob, 6 * size, 4 * size, prop.big ? P.purple : P.red);
+    fillEllipse(frame, x, BASE - 6 * size - bob, 6 * size, 4 * size, paintOf(prop.paint)[prop.big ? 2 : 1]);
     fillRect(frame, x - 6 * size, BASE - 6 * size - bob, x + 6 * size + 1, BASE - 5 * size - bob + 1, P.ink);
-    for (const [dx, dy] of [[-3, -2], [2, -3], [0, -1]] as const) fillRect(frame, x + dx * size, BASE - 6 * size - bob + dy * size, x + dx * size + size, BASE - 6 * size - bob + dy * size + size, prop.big ? P.yellow : P.white);
+    for (const [dx, dy] of [[-3, -2], [2, -3], [0, -1]] as const) fillRect(frame, x + dx * size, BASE - 6 * size - bob + dy * size, x + dx * size + size, BASE - 6 * size - bob + dy * size + size, prop.big ? paintOf(prop.paint)[0] : P.white);
     setPixel(frame, x - 1, BASE - 3 * size, P.ink); setPixel(frame, x + 1, BASE - 3 * size, P.ink);
   } else if (d < 30) {
     const age = d / 30;
@@ -527,12 +613,12 @@ function drawMushroom(frame: Frame, l: Level, x: number, prop: Of<'mushroom'>) {
 }
 // A wall with a mouse's door in it, drawn over her: she is seen only through the door.
 function drawMousehole(frame: Frame, l: Level, x: number, prop: Of<'mousehole'>) {
-  const door = x + prop.w / 2;
+  const door = x + Math.floor(prop.w / 2), material = materialOf(prop.tint);
   for (let y = prop.top; y < BASE; y++) {
     for (let u = x; u < x + prop.w; u++) {
       if (y >= BASE - 14 && Math.abs(u + 0.5 - door) < 6 && !(y < BASE - 10 && Math.abs(u + 0.5 - door) > 3)) continue;
       const brick = (y - prop.top) % 6 === 5 || (u - x + (Math.floor((y - prop.top) / 6) % 2) * 5) % 10 === 0;
-      setPixel(frame, u, y, u === x || u === x + prop.w - 1 || y === prop.top ? P.ink : brick ? P.wine : P.red);
+      setPixel(frame, u, y, u === x || u === x + prop.w - 1 || y === prop.top ? P.ink : brick ? material[2] : material[1]);
     }
   }
   fillRect(frame, x, prop.top, x + prop.w, prop.top + 2, P.leaf);
@@ -547,7 +633,8 @@ function drawMousehole(frame: Frame, l: Level, x: number, prop: Of<'mousehole'>)
 
 // A door on the ground and its twin on top of the wall, swirling.
 function drawPortal(frame: Frame, l: Level, x: number, prop: Of<'portal'>) {
-  for (const [dx, y, colour, swirl] of [[0, BASE, P.purple, P.magenta], [14, BASE - prop.up, P.navy, P.azure]] as const) {
+  const into = paintOf(prop.paint), out = paintOf(prop.paint + 3);
+  for (const [dx, y, colour, swirl] of [[0, BASE, into[2], into[1]], [14, BASE - prop.up, out[2], out[1]]] as const) {
     const cx = x + dx;
     fillRect(frame, cx - 8, y - 24, cx + 8, y, P.ink);
     fillEllipse(frame, cx, y - 24, 8, 5, P.ink);
@@ -570,24 +657,24 @@ function drawPortal(frame: Frame, l: Level, x: number, prop: Of<'portal'>) {
 
 // A crab, its claws up, keeping under her; dizzy once it has had enough.
 function drawCrab(frame: Frame, l: Level, prop: Of<'crab'>, at: (x: number) => number) {
-  const cx = at(crabX(l, prop)), beaten = l.x > prop.x + prop.w + 4;
+  const cx = at(crabX(l, prop)), beaten = l.x > prop.x + prop.w + 4, [glint, light, body, shade] = paintOf(prop.paint);
   const squash = !beaten && l.time - l.landedAt < 0.12 && l.x >= prop.x - 1 ? 2 : 0;
   const top = BASE - CRAB_TALL + squash, snap = Math.floor(l.time * 6) % 2;
   for (const side of [-1, 1]) {
-    for (let leg = 0; leg < 3; leg++) drawLine(frame, cx + side * (6 + leg * 3), BASE - 6, cx + side * (10 + leg * 3), BASE - (leg % 2), P.wine);
+    for (let leg = 0; leg < 3; leg++) drawLine(frame, cx + side * (6 + leg * 3), BASE - 6, cx + side * (10 + leg * 3), BASE - (leg % 2), shade);
     const claw = cx + side * 17, cy = BASE - 13 - (beaten ? -6 : snap * 2);
-    drawLine(frame, cx + side * 10, BASE - 9, claw, cy + 3, P.wine);
+    drawLine(frame, cx + side * 10, BASE - 9, claw, cy + 3, shade);
     fillEllipse(frame, claw, cy, 4, 3, P.ink);
-    fillEllipse(frame, claw, cy, 3, 2, P.red);
-    fillRect(frame, claw - 1 + side, cy - 4 + snap, claw + 1 + side, cy - 1, P.red);
+    fillEllipse(frame, claw, cy, 3, 2, light);
+    fillRect(frame, claw - 1 + side, cy - 4 + snap, claw + 1 + side, cy - 1, light);
   }
   fillEllipse(frame, cx, top + 9, 14, 9 - squash / 2, P.ink);
-  fillEllipse(frame, cx, top + 9, 13, 8 - squash / 2, P.red);
-  fillEllipse(frame, cx - 3, top + 5, 7, 3, P.orange);
+  fillEllipse(frame, cx, top + 9, 13, 8 - squash / 2, body === P.wine ? light : body);
+  fillEllipse(frame, cx - 3, top + 5, 7, 3, glint);
   fillRect(frame, cx - 13, BASE - 4, cx + 14, BASE, P.ink);
   for (const side of [-1, 1]) {
     const ex = cx + side * 5;
-    fillRect(frame, ex, top - 4, ex + 1, top + 1, P.wine);
+    fillRect(frame, ex, top - 4, ex + 1, top + 1, shade);
     fillEllipse(frame, ex, top - 5, 2, 2, P.white);
     if (beaten) { setPixel(frame, ex - 1, top - 6, P.ink); setPixel(frame, ex + 1, top - 4, P.ink); setPixel(frame, ex + 1, top - 6, P.ink); setPixel(frame, ex - 1, top - 4, P.ink); }
     else setPixel(frame, ex + (l.x < prop.x ? -1 : 0), top - 5, P.ink);
@@ -600,18 +687,19 @@ function drawCrab(frame: Frame, l: Level, prop: Of<'crab'>, at: (x: number) => n
 
 // A pogo stick: standing where she picks it up, and lying where she leaves it.
 function drawPogo(frame: Frame, l: Level, x: number, prop: Of<'pogo'>) {
+  const grip = paintOf(prop.paint)[1];
   const draw = (sx: number, sy: number, lying: boolean) => {
     if (lying) {
       fillRect(frame, sx - 13, sy - 3, sx + 13, sy, P.ink);
       fillRect(frame, sx - 12, sy - 2, sx + 12, sy - 1, P.slate);
       fillRect(frame, sx + 6, sy - 3, sx + 10, sy, P.silver);
-      fillRect(frame, sx - 13, sy - 5, sx - 11, sy, P.red);
+      fillRect(frame, sx - 13, sy - 5, sx - 11, sy, grip);
       return;
     }
     fillRect(frame, sx - 1, sy - 26, sx + 2, sy, P.ink);
     setPixel(frame, sx, sy - 25, P.slate);
     fillRect(frame, sx, sy - 25, sx + 1, sy - 1, P.slate);
-    fillRect(frame, sx - 4, sy - 22, sx + 5, sy - 20, P.red);
+    fillRect(frame, sx - 4, sy - 22, sx + 5, sy - 20, grip);
     for (let y = sy - 8; y < sy - 2; y += 2) fillRect(frame, sx - 1, y, sx + 2, y + 1, P.silver);
   };
   if (l.x < prop.x) draw(x, BASE, false);
@@ -622,10 +710,10 @@ function drawPogo(frame: Frame, l: Level, x: number, prop: Of<'pogo'>) {
 
 // A brick chimney on the roof, smoking.
 function drawChimney(frame: Frame, x: number, prop: Of<'chimney'>, t: number) {
-  const top = prop.y - 14;
+  const top = prop.y - 14, [, body, mortar] = materialOf(prop.tint);
   fillRect(frame, x - 4, top, x + 4, prop.y, P.ink);
-  fillRect(frame, x - 3, top + 1, x + 3, prop.y, P.red);
-  for (let y = top + 4; y < prop.y; y += 3) fillRect(frame, x - 3, y, x + 3, y + 1, P.wine);
+  fillRect(frame, x - 3, top + 1, x + 3, prop.y, body);
+  for (let y = top + 4; y < prop.y; y += 3) fillRect(frame, x - 3, y, x + 3, y + 1, mortar);
   fillRect(frame, x - 5, top - 2, x + 5, top + 1, P.ink);
   fillRect(frame, x - 4, top - 1, x + 4, top + 1, P.grey);
   for (let k = 0; k < 4; k++) {
@@ -641,14 +729,16 @@ function drawToadstool(frame: Frame, l: Level, x: number, prop: Of<'toadstool'>)
   fillRect(frame, x - 3, top + 5, x + 3, WATER_TOP + 2, P.cream);
   fillRect(frame, x - 3, top + 5, x - 1, WATER_TOP + 2, P.tan);
   fillEllipse(frame, x, top + 6, 13 + squash, 7, P.ink);
-  fillEllipse(frame, x, top + 6, 12 + squash, 6, P.red);
+  fillEllipse(frame, x, top + 6, 12 + squash, 6, paintOf(prop.paint)[prop.paint === 4 ? 2 : 1]);
   fillRect(frame, x - 13 - squash, top + 6, x + 14 + squash, top + 9, P.ink);
   fillRect(frame, x - 11 - squash, top + 6, x + 12 + squash, top + 8, P.cream);
   for (const [dx, dy, r] of [[-6, 2, 2], [3, 1, 1.5], [8, 4, 1.5], [-1, 4, 1]] as const) fillEllipse(frame, x + dx, top + dy, r, r, P.white);
   for (let u = -9; u <= 9; u += 3) setPixel(frame, x + u, top + 7, P.tan);
 }
 
-// A tree felled across the stream by a beaver, just in time.
+// A tree felled across the stream by a beaver, just in time: in leaf, turned
+// for autumn, or in blossom.
+export const TREES = [[P.forest, P.green, P.leaf], [P.wine, P.orange, P.amber], [P.magenta, P.pink, P.petal]] as const;
 function drawTimber(frame: Frame, l: Level, x: number, prop: Of<'timber'>) {
   const fall = between((l.x - (prop.x - 110)) / 100, 0, 1) ** 2, angle = fall * Math.PI / 2;
   const ux = Math.sin(angle), uy = -Math.cos(angle), nx = Math.cos(angle), ny = Math.sin(angle);
@@ -661,7 +751,8 @@ function drawTimber(frame: Frame, l: Level, x: number, prop: Of<'timber'>) {
     }
   }
   const tx = x + ux * prop.w, ty = BASE + uy * prop.w;
-  for (const [dx, dy, r, colour] of [[0, 0, 11, P.forest], [-5, -4, 8, P.green], [4, -2, 7, P.green], [-1, -6, 5, P.leaf]] as const) {
+  const [deep, leaf, lit] = TREES[mod(prop.paint, TREES.length)];
+  for (const [dx, dy, r, colour] of [[0, 0, 11, deep], [-5, -4, 8, leaf], [4, -2, 7, leaf], [-1, -6, 5, lit]] as const) {
     fillEllipse(frame, tx + dx * (1 - fall) + dy * -fall * 0.5, ty + dy * (1 - fall) + 4 * fall, r, r * (1 - fall * 0.4), colour);
   }
   fillRect(frame, x - 4, BASE - 5, x + 4, BASE, P.ink);
@@ -681,8 +772,8 @@ function drawTimber(frame: Frame, l: Level, x: number, prop: Of<'timber'>) {
 // A girder hung from a crane, with her on it.
 function drawGirder(frame: Frame, l: Level, prop: Of<'girder'>, at: (x: number) => number) {
   const gx = at(girderX(l, prop)), jib = HUD_HEIGHT + 10, mast = at(prop.x + prop.w + 90);
-  craneMast(frame, mast, jib + 5, BASE, CRANE_YELLOW);
-  craneJib(frame, at(prop.x - 60), mast + 30, jib - 1, mast, CRANE_YELLOW);
+  craneMast(frame, mast, jib + 5, BASE, craneOf(prop.paint + 3));
+  craneJib(frame, at(prop.x - 60), mast + 30, jib - 1, mast, craneOf(prop.paint + 3));
   const trolley = gx + 20, hook = prop.y - 14;
   trolleyAt(frame, trolley, jib + 4);
   drawLine(frame, trolley, jib + 7, trolley, hook, P.slate);
@@ -690,10 +781,11 @@ function drawGirder(frame: Frame, l: Level, prop: Of<'girder'>, at: (x: number) 
   drawLine(frame, trolley, hook, gx + 37, prop.y, P.grey);
   fillRect(frame, trolley - 1, hook - 2, trolley + 2, hook + 1, P.ink);
   fillRect(frame, gx - 1, prop.y - 1, gx + 41, prop.y + 7, P.ink);
-  fillRect(frame, gx, prop.y, gx + 40, prop.y + 6, P.orange);
-  fillRect(frame, gx, prop.y, gx + 40, prop.y + 1, P.amber);
-  fillRect(frame, gx, prop.y + 5, gx + 40, prop.y + 6, P.red);
-  for (let u = 3; u < 40; u += 5) setPixel(frame, gx + u, prop.y + 3, P.wine);
+  const [glint, light, body, shade] = paintOf(prop.paint);
+  fillRect(frame, gx, prop.y, gx + 40, prop.y + 6, body);
+  fillRect(frame, gx, prop.y, gx + 40, prop.y + 1, light);
+  fillRect(frame, gx, prop.y + 5, gx + 40, prop.y + 6, shade);
+  for (let u = 3; u < 40; u += 5) { setPixel(frame, gx + u, prop.y + 3, shade); setPixel(frame, gx + u, prop.y + 2, glint); }
 }
 
 // A letter of a neon sign, lit once she has landed on it: grey glass tubes
@@ -733,23 +825,24 @@ function drawNeon(frame: Frame, l: Level, x: number, prop: Of<'neon'>) {
 function drawSwan(frame: Frame, l: Level, x: number, prop: Of<'swan'>) {
   const dip = Math.abs(l.x - prop.x) < 4 && l.time - l.landedAt < 0.15 ? 1 : 0, bob = Math.floor(l.time * 2 + prop.x) % 2, y = prop.y + dip + bob;
   fillEllipse(frame, x - 1, y + 4, 10, 5, P.ink);
-  fillEllipse(frame, x - 1, y + 4, 9, 4, P.white);
-  fillEllipse(frame, x - 3, y + 3, 5, 2, P.silver);
-  fillRect(frame, x - 11, y + 1, x - 8, y + 4, P.white);
+  const [feather, wing, beak] = prop.paint ? [P.night, P.plum, P.red] : [P.white, P.silver, P.orange];
+  fillEllipse(frame, x - 1, y + 4, 9, 4, feather);
+  fillEllipse(frame, x - 3, y + 3, 5, 2, wing);
+  fillRect(frame, x - 11, y + 1, x - 8, y + 4, feather);
   fillRect(frame, x + 6, y - 7, x + 9, y + 3, P.ink);
-  fillRect(frame, x + 7, y - 6, x + 8, y + 3, P.white);
-  fillEllipse(frame, x + 9, y - 8, 2.5, 2, P.white);
-  fillRect(frame, x + 11, y - 8, x + 14, y - 6, P.orange);
+  fillRect(frame, x + 7, y - 6, x + 8, y + 3, feather);
+  fillEllipse(frame, x + 9, y - 8, 2.5, 2, feather);
+  fillRect(frame, x + 11, y - 8, x + 14, y - 6, beak);
   setPixel(frame, x + 11, y - 8, P.ink);
-  setPixel(frame, x + 9, y - 9, P.ink);
+  setPixel(frame, x + 9, y - 9, prop.paint ? P.white : P.ink);
   for (const side of [-1, 1]) setPixel(frame, x + side * (11 + Math.floor(l.time * 3) % 3), WATER_TOP, P.white);
 }
 
 // A crane over the quay, and its hook: in her paws while she rides it.
 function drawHook(frame: Frame, l: Level, x: number, prop: Of<'hook'>, at: (x: number) => number, hx: number) {
   const jib = HUD_HEIGHT + 8, mast = x + prop.w + 46;
-  craneMast(frame, mast, jib + 5, BASE, CRANE_RED);
-  craneJib(frame, x - 36, mast + 30, jib - 1, mast, CRANE_RED);
+  craneMast(frame, mast, jib + 5, BASE, craneOf(prop.paint + 1));
+  craneJib(frame, x - 36, mast + 30, jib - 1, mast, craneOf(prop.paint + 1));
   const on = l.pose === 'hang' && l.x >= prop.x && l.x <= prop.x + prop.w;
   const kx = on ? hx + PAWS_X + 1 : at(hookX(l, prop)), ky = on ? Math.round(l.y) - PAWS_Y : prop.y;
   trolleyAt(frame, kx, jib + 4);
@@ -808,13 +901,13 @@ function drawSkijump(frame: Frame, x: number, prop: Of<'skijump'>) {
     setPixel(frame, x + u, top + 2, P.ice);
   }
   fillRect(frame, x - 1, prop.y0 - 16, x + 1, prop.y0, P.slate);
-  fillRect(frame, x + 1, prop.y0 - 16, x + 7, prop.y0 - 12, P.red);
+  fillRect(frame, x + 1, prop.y0 - 16, x + 7, prop.y0 - 12, paintOf(prop.paint)[1]);
 }
 
 // A chair of the lift, hung from the cable at `cx`, `cy`: its grip, its
 // hanger, a padded back and seat, the bar across the front and a footrest.
 type ChairPaint = readonly [Rgb, Rgb, Rgb];
-const CHAIR_RED: ChairPaint = [P.blush, P.red, P.wine], CHAIR_BLUE: ChairPaint = [P.ice, P.azure, P.blue];
+const chairOf = (paint: number): ChairPaint => { const [glint, light, body] = paintOf(paint); return [glint, light, body]; };
 function chair(frame: Frame, cx: number, cy: number, [light, body, shade]: ChairPaint) {
   fillRect(frame, cx - 1, cy - 1, cx + 2, cy + 2, P.ink);
   drawLine(frame, cx, cy + 1, cx, cy + 15, P.slate);
@@ -844,12 +937,12 @@ function drawChairlift(frame: Frame, l: Level, x: number, prop: Of<'chairlift'>,
   for (let k = 0; k < 6; k++) {
     const u = mod(l.time * 14 + k * 32, prop.w), cx = x + Math.round(u), cy = Math.round(cable(u));
     if (riding && Math.abs(cx - hx) < 24) continue;
-    chair(frame, cx, cy, k % 2 ? CHAIR_BLUE : CHAIR_RED);
+    chair(frame, cx, cy, chairOf(prop.paint + (k % 2) * 2));
   }
   if (riding) {
     const feet = Math.round(l.y), cy = Math.round(cable(l.x - prop.x));
     // Hers: hung beside her, its seat under her and its back behind her.
-    const [light, body, shade] = CHAIR_RED;
+    const [light, body, shade] = chairOf(prop.paint);
     fillRect(frame, hx + 8, cy - 1, hx + 11, cy + 2, P.ink);
     drawLine(frame, hx + 9, cy + 1, hx + 9, feet + 1, P.slate);
     fillRect(frame, hx - 12, feet - 13, hx - 7, feet + 4, P.ink);

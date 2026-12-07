@@ -12,7 +12,7 @@
 // follows the script the generator wrote. Pure, and tested by
 // running it for an hour (tests/level-world.test.mjs). See docs/LEVEL.md.
 
-import { SKINS, thingGrip, thingSize } from './level-art';
+import { RAMPS, SKINS, thingGrip, thingSize } from './level-art';
 import { WET_KINDS, type BusBoard, type DayFact, type HourFact, type LevelFacts } from './level-facts';
 import type { Light } from './tv-script';
 
@@ -68,7 +68,8 @@ export function busHeight(rows: number) {
 }
 
 export type GroundSkin = 'grass' | 'road' | 'stone' | 'ice' | 'wood' | 'block' | 'column' | 'column-hot' | 'sand' | 'cobble' | 'autumn' | 'crate' | 'roof';
-export type Ground = { x: number; w: number; top: number; skin: GroundSkin; night: boolean; hidden: boolean; thin: boolean; crumble: boolean; fall: number };
+// `tint` is what a block or a roof is built of: see TINTS and ROOF_TINTS.
+export type Ground = { x: number; w: number; top: number; skin: GroundSkin; night: boolean; hidden: boolean; thin: boolean; crumble: boolean; fall: number; tint: number };
 // 'surf' is riding a moving bus standing up; 'duck' is getting down low on it.
 // 'vault' is over a thing on her paws, 'climb' is the leap to a ledge and the
 // pull up onto it, and 'roll' is how she takes a long drop.
@@ -164,12 +165,12 @@ export type Prop =
   | { kind: 'lamp'; x: number; y: number }
   | { kind: 'puddle'; x: number; y: number }
   | { kind: 'day'; x: number; top: number; day: DayFact; hot: boolean }
-  | { kind: 'barrel'; x: number }
+  | { kind: 'barrel'; x: number; paint: number }
   | { kind: 'spikes'; x: number; w: number; skin: number }
   // A shelter with a departure board on its roof, too low to run under.
   // `livery` is which of the watched boards it is, for its line's colour.
-  | { kind: 'gantry'; x: number; w: number; line: string; destination: string; clock: string; livery: number }
-  | { kind: 'raft'; x: number; x0: number; x1: number }
+  | { kind: 'gantry'; x: number; w: number; line: string; destination: string; clock: string; livery: number; paint: number }
+  | { kind: 'raft'; x: number; x0: number; x1: number; paint: number }
   | { kind: 'zip'; x: number; w: number; drop: number }
   // Words in the air over an obstacle. With a `line` it is a sign for that
   // bus: its number in its colour, and `text` is where it is going.
@@ -229,47 +230,53 @@ export type Prop =
   | { kind: 'glider'; x: number; y: number; land: number }
   // The bag's obstacles. Each keeps only `x` in the level's coordinates and
   // the rest as distances from it, so nothing else moves when the level is
-  // brought back toward the origin.
+  // brought back toward the origin. `paint` is which of the PAINTS it is in,
+  // and `tint` which of the TINTS it is built of.
   // A shaft: its far wall is a block, its near wall this, hung from `top`.
-  | { kind: 'shaft'; x: number; w: number; top: number }
+  | { kind: 'shaft'; x: number; w: number; top: number; tint: number }
   // A rope from `y`, swung from `reach` before it to `reach` after; the
-  // first of a pair carries the timber both hang from, `bar` long.
-  | { kind: 'swing'; x: number; y: number; reach: number; length: number; bar: number }
+  // first of a row carries the timber they all hang from, `bar` long.
+  | { kind: 'swing'; x: number; y: number; reach: number; length: number; bar: number; paint: number }
   // Rails at `y` from `x` for `w`, broken from `gap` for `gapW`.
-  | { kind: 'minecart'; x: number; w: number; y: number; gap: number; gapW: number }
-  | { kind: 'pipe'; x: number; w: number }
-  | { kind: 'pool'; x: number; w: number }
+  | { kind: 'minecart'; x: number; w: number; y: number; gap: number; gapW: number; paint: number }
+  // A pipe on the ground, `bends` a flat list of where along it it starts to
+  // bend up or down and to how high off the ground: [u, lift, u, lift, ...],
+  // from [0, 0]. See pipeLift.
+  // `valves` is how many wheels stand on it.
+  | { kind: 'pipe'; x: number; w: number; paint: number; bends: number[]; valves: number }
+  | { kind: 'pool'; x: number; w: number; paint: number }
   // A boulder that rolls after her from `x` and drops into the gap `w` on.
-  | { kind: 'boulder'; x: number; w: number }
-  | { kind: 'wrecking'; x: number; y: number; length: number }
+  | { kind: 'boulder'; x: number; w: number; tint: number }
+  | { kind: 'wrecking'; x: number; y: number; length: number; paint: number }
   // A seesaw on its pivot at `x`, a sack dropped on it for `seconds`.
-  | { kind: 'seesaw'; x: number; seconds: number }
+  | { kind: 'seesaw'; x: number; seconds: number; paint: number }
   // A barrel she is fired from, standing at `y`, pointed `aim` from up.
-  | { kind: 'blaster'; x: number; y: number; aim: number }
-  | { kind: 'rail'; x: number; w: number; y0: number; y1: number }
+  | { kind: 'blaster'; x: number; y: number; aim: number; paint: number }
+  | { kind: 'rail'; x: number; w: number; y0: number; y1: number; paint: number }
   | { kind: 'vent'; x: number; lift: boolean }
   // A drawbridge over the moat from `x` for `w`, and the gate at its end.
-  | { kind: 'drawbridge'; x: number; w: number }
-  | { kind: 'loop'; x: number; r: number }
-  | { kind: 'mushroom'; x: number; big: boolean }
-  | { kind: 'mousehole'; x: number; w: number; top: number }
+  | { kind: 'drawbridge'; x: number; w: number; paint: number; tint: number }
+  | { kind: 'loop'; x: number; r: number; paint: number }
+  | { kind: 'mushroom'; x: number; big: boolean; paint: number }
+  | { kind: 'mousehole'; x: number; w: number; top: number; tint: number }
   // A door on the ground at `x`, and the one `up` above it she comes out of.
-  | { kind: 'portal'; x: number; up: number }
-  | { kind: 'crab'; x: number; w: number }
-  | { kind: 'pogo'; x: number; w: number }
-  | { kind: 'chimney'; x: number; y: number }
-  | { kind: 'toadstool'; x: number; y: number }
+  | { kind: 'portal'; x: number; up: number; paint: number }
+  | { kind: 'crab'; x: number; w: number; paint: number }
+  | { kind: 'pogo'; x: number; w: number; paint: number }
+  | { kind: 'chimney'; x: number; y: number; tint: number }
+  | { kind: 'toadstool'; x: number; y: number; paint: number }
   // A tree at `x` felled across the water, `w` long.
-  | { kind: 'timber'; x: number; w: number }
+  | { kind: 'timber'; x: number; w: number; paint: number }
   // A girder on a crane, from `x` to `x + w` with her on it, at `y`.
-  | { kind: 'girder'; x: number; w: number; y: number }
+  | { kind: 'girder'; x: number; w: number; y: number; paint: number }
   | { kind: 'neon'; x: number; y: number; letter: string; skin: number }
-  | { kind: 'swan'; x: number; y: number }
-  | { kind: 'hook'; x: number; w: number; y: number }
+  // A swan, white or black (`paint` 0 or 1).
+  | { kind: 'swan'; x: number; y: number; paint: number }
+  | { kind: 'hook'; x: number; w: number; y: number; paint: number }
   // A wall of snow, waited out on a rock at `x` for `seconds`.
   | { kind: 'avalanche'; x: number; seconds: number }
-  | { kind: 'skijump'; x: number; w: number; y0: number; y1: number }
-  | { kind: 'chairlift'; x: number; w: number; y0: number; y1: number }
+  | { kind: 'skijump'; x: number; w: number; y0: number; y1: number; paint: number }
+  | { kind: 'chairlift'; x: number; w: number; y0: number; y1: number; paint: number }
   // What the day does to the backdrop: a building going up a floor an hour in
   // the city, and a garden growing through the day in the town and the forest.
   | { kind: 'tower'; x: number }
@@ -338,6 +345,9 @@ export type Level = {
   ghosts: number;
   // Counted, never expected: a step onto nothing, or a jump that began late.
   faults: number;
+  // Every obstacle of the bag laid down in the last REMEMBER seconds, as it
+  // looks (`lookOf`) and when: one that would look the same is rolled again.
+  recent: { key: string; at: number }[];
   // What the generator is asked for instead of rolling it, for looking at one
   // thing on purpose (`?wish=`, `npm run strip -- --wish`): see WISHES.
   wish: Record<string, string>;
@@ -356,7 +366,7 @@ export function createLevel(seed: number): Level {
     genX: 0, genT: 0, cycleT: 0, section: 0, cycles: 0, bag: [], wardrobe: 0, turf: 'grass', theme: 0,
     x: 0, y: BASE, jump: null, holdLeft: 0, holdPose: null, hidden: false, pose: 'run', airborne: false, landedAt: -9, landing: 'squash', chain: 0, puffs: [],
     zoneIn: 0, zoneLeft: 0, lead: 0,
-    time: 0, cycleStart: 0, travel: 0, weather: null, visitor: null, ghosts: seed % GHOST_LOOKS, faults: 0, wish: {},
+    time: 0, cycleStart: 0, travel: 0, weather: null, visitor: null, ghosts: seed % GHOST_LOOKS, faults: 0, recent: [], wish: {},
     event: null, loops: 0, origin: seed >>> 0, trail: new Float32Array(TRAIL).fill(BASE), trailAt: 0,
   };
   level.wardrobe = pick(level, 0, 59);
@@ -382,7 +392,7 @@ function choose<T extends string>(l: Level, key: string, options: readonly T[], 
 }
 
 function ground(l: Level, x: number, w: number, top: number, skin: GroundSkin, extra: Partial<Ground> = {}) {
-  l.grounds.push({ x, w, top, skin, night: false, hidden: false, thin: false, crumble: false, fall: 0, ...extra });
+  l.grounds.push({ x, w, top, skin, night: false, hidden: false, thin: false, crumble: false, fall: 0, tint: 0, ...extra });
 }
 const jump = (x0: number, x1: number, h: number, pose: Pose = 'run'): Jump => ({ x0, x1, h, pose, y0: 0, y1: 0, up: 0, down: 0 });
 // Off an edge at `edge` and `drop` pixels down, from a take-off before it:
@@ -1032,6 +1042,64 @@ const DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001
 // toadstools in the forest, a crane in the city, swans in the harbour.
 type Feature = { seconds: number; theme?: number; build: (l: Level, x: number, facts: LevelFacts) => [length: number, seconds: number] };
 
+// ---------- the rules that make every obstacle a different one ----------
+
+// No obstacle is laid the same twice in ten minutes. Each rolls its own
+// layout -- how many of a thing, how high, how far apart, how long -- inside
+// rules that keep it clearable, and its own paint, from these:
+// PAINTS colourways (green, red, blue, yellow, steel, purple, pink, orange),
+// TINTS materials for what is built (brick, stone, sandstone, mossy stone,
+// red brick, dark stone) and ROOF_TINTS for tiles. The drawing has one of
+// each, and a test holds the two to the same count.
+export const PAINTS = 8, TINTS = 6, ROOF_TINTS = 4;
+// A felled tree is in leaf, turned or in blossom.
+export const TREE_LOOKS = 3;
+const paint = (l: Level) => pick(l, 0, PAINTS - 1);
+const tint = (l: Level) => pick(l, 0, TINTS - 1);
+
+// A hop from `x0` to `x1` between two grounds `y0` and `y1`, that leaves the
+// first at its edge `leave` and reaches the second at its edge `reach`: high
+// enough that her feet are never more than a pixel into the one she leaves,
+// and clear the corner of the one she reaches by three.
+function across(x0: number, leave: number, reach: number, x1: number, y0: number, y1: number, least = 12) {
+  const span = x1 - x0, p = (leave - x0) / span, q = (reach - x0) / span;
+  const off = p > 0 && p < 1 ? ((y1 - y0) * p - 1) / (4 * p * (1 - p)) : 0;
+  const on = q > 0 && q < 1 ? ((y0 - y1) * (1 - q) + 3) / (4 * q * (1 - q)) : 0;
+  return jump(x0, x1, Math.max(least, Math.ceil(off), Math.ceil(on)));
+}
+// Coins strung along a jump from `y0` to `y1`, where she will pass through
+// them: as many as `most`, evenly along it.
+function coinsOn(l: Level, move: Jump, y0: number, y1: number, most = 3) {
+  const n = pick(l, 0, most);
+  for (let i = 0; i < n; i++) {
+    const p = (i + 1) / (n + 1);
+    l.coins.push(coin(Math.round(move.x0 + (move.x1 - move.x0) * p), Math.round(y0 + (y1 - y0) * p - 4 * move.h * p * (1 - p) - 12)));
+  }
+}
+// Coins along the ground where she runs or dashes, `y` over it: none, or a
+// few, evenly from `x0` to `x1`.
+function coinsAlong(l: Level, x0: number, x1: number, y: number, most = 4) {
+  const n = pick(l, 0, most);
+  for (let i = 0; i < n; i++) l.coins.push(coin(Math.round(x0 + (x1 - x0) * (n === 1 ? 0.5 : i / (n - 1))), y));
+}
+
+// How high a pipe can lift off the ground, and how long a bend from one height
+// to another is: a little longer than the rise, so no bend is much steeper than 45 degrees.
+const PIPE_LIFTS = [0, 10, 18, 26, 34];
+export const pipeBend = (from: number, to: number) => 12 + Math.abs(to - from);
+// How high a pipe's underside is off the ground `u` along it: level along each
+// run, and an S-bend from one run to the next, starting where its bend says.
+export function pipeLift(prop: { bends: readonly number[] }, u: number) {
+  let lift = 0;
+  for (let k = 2; k < prop.bends.length; k += 2) {
+    const start = prop.bends[k], to = prop.bends[k + 1], length = pipeBend(lift, to);
+    if (u < start) return lift;
+    if (u < start + length) return lift + (to - lift) * (1 - Math.cos(Math.PI * (u - start) / length)) / 2;
+    lift = to;
+  }
+  return lift;
+}
+
 // A stretch from `x0` to `x1` taken at a pace of its own, in a pose of its own.
 // Returns the seconds it takes over running it.
 function timed(l: Level, x0: number, x1: number, speed: number, pose: Pose) {
@@ -1040,38 +1108,44 @@ function timed(l: Level, x0: number, x1: number, speed: number, pose: Pose) {
 }
 // How high a mine cart's floor is over the ground it rolls on; how deep she
 // swims; how long a seesaw takes to throw her, a door to let her out and an
-// avalanche to go by; a loop's radius, and the pace that takes her round it
-// in as long as it would at a run and a half.
+// avalanche to go by; a loop's radius at its least and most, and the pace that
+// takes her round one in as long as it would at a run and a half.
 export const CART_FLOOR = 12, SWIM_DEPTH = WATER_TOP + 4, CRAB_TALL = 18;
 const SEESAW_SECONDS = 0.5, PORTAL_SECONDS = 0.25, AVALANCHE_SECONDS = 0.6;
-export const LOOP_RADIUS = 24;
-const LOOP_PACE = 12 / (2 * Math.PI * LOOP_RADIUS / 1.5);
+export const LOOP_RADIUS = 24, LOOP_LEAST = 20, LOOP_MOST = 28;
+const loopPace = (r: number) => 12 / (2 * Math.PI * r / 1.5);
 export const WRECK_LENGTH = 70;
 // From ten at night to six in the morning creatures are asleep, and she slows
 // to this on her toes past them.
 const TIPTOE_PACE = 0.8;
 export const asleepAt = (clock: number | null) => clock !== null && (clock >= 22 * 60 || clock < 6 * 60);
-const NEON_WORDS = ['BUS', 'EAT', 'JOY', 'POP', 'ZAP', 'FOX', 'YUM', 'HOT', 'SKY', 'WOW'];
+// What a neon sign can say, a letter a box: three to five letters.
+export const NEON_WORDS = [
+  'BUS', 'EAT', 'JOY', 'POP', 'ZAP', 'FOX', 'YUM', 'HOT', 'SKY', 'WOW', 'INN', 'BAR', 'HEY', 'YES', 'RUN', 'HOP', 'FUN', 'TEA',
+  'OPEN', 'JUMP', 'COOL', 'NEON', 'CAFE', 'TAXI', 'STAR', 'MOON', 'CAKE', 'TACO', 'ZOOM', 'TOYS', 'BIKE', 'SOUP', 'MILK', 'LOVE', 'SWIM', 'HUGS',
+  'HOTEL', 'PIZZA', 'DISCO', 'RADIO', 'LUCKY', 'RAMEN', 'SUSHI', 'KIOSK', 'METRO', 'HELLO', 'BOOKS', 'DONUT', 'GAMES', 'PARTY', 'BAKER', 'CANDY',
+];
 
 // Each lays its own lead-in of flat ground, the obstacle and the move that
 // clears it, and says how long it is and how long it takes. `seconds` is the
-// most it can take, for deciding whether it still fits.
+// most it can take, whatever it rolls, for deciding whether it still fits.
 export const FEATURES: Record<string, Feature> = {
-  gap: { seconds: 1.1, build: (l, x) => {
-    const gap = pick(l, 26, 38);
-    ground(l, x, 24, BASE, l.turf);
-    l.jumps.push(jump(x + 20, x + 30 + gap, 18));
-    l.coins.push(coin(x + 24 + gap / 2, BASE - 26));
-    return [24 + gap, (24 + gap) / SPEED];
+  // A gap, as wide as it rolls, jumped as high as it rolls.
+  gap: { seconds: 1.15, build: (l, x) => {
+    const lead = pick(l, 18, 28), gap = pick(l, 24, 40), move = jump(x + lead - 4, x + lead + 6 + gap, pick(l, 14, 22));
+    ground(l, x, lead, BASE, l.turf);
+    l.jumps.push(move);
+    coinsOn(l, move, BASE, BASE, 3);
+    return [lead + gap, (lead + gap) / SPEED];
   } },
   // Something low in the way: a creature is jumped, furniture vaulted.
   // Late at night a creature is asleep, and she goes over it on her toes.
   hop: { seconds: 62 / (SPEED * TIPTOE_PACE) + 0.01, build: (l, x, facts) => {
-    const standing = thing(l, x + 30, BASE, pick(l, 0, 1) ? 'critter' : 'low');
+    const at = pick(l, 28, 32), standing = thing(l, x + at, BASE, pick(l, 0, 1) ? 'critter' : 'low');
     ground(l, x, 62, BASE, l.turf);
     l.props.push(standing);
-    l.coins.push(coinOver(standing, 44));
-    const cleared = clear(l, standing, x + 4, x + 56, 30);
+    if (pick(l, 0, 3)) l.coins.push(coinOver(standing, 44));
+    const cleared = clear(l, standing, x + at - 26, x + at + 26, pick(l, 30, 34));
     if (standing.cls !== 'critter' || !asleepAt(facts.clock)) return [62, 62 / SPEED + cleared];
     standing.asleep = true;
     standing.wiggle = false;
@@ -1079,152 +1153,202 @@ export const FEATURES: Record<string, Feature> = {
   } },
   // Something tall: up it and over with her paws on its top.
   vault: { seconds: 1.2, build: (l, x) => {
-    const standing = thing(l, x + 34, BASE, 'tall');
+    const standing = thing(l, x + pick(l, 32, 35), BASE, 'tall');
     ground(l, x, 70, BASE, l.turf);
     l.props.push(standing);
-    l.coins.push(coinOver(standing, 58));
+    if (pick(l, 0, 3)) l.coins.push(coinOver(standing, 58));
     return [70, 70 / SPEED + clear(l, standing, x + 4, x + 64, 44)];
   } },
-  // Two things to vault, one after the other, without breaking stride.
-  hurdles: { seconds: 2.05, build: (l, x) => {
+  // Two or three things to vault, one after the other, without breaking stride.
+  hurdles: { seconds: 3.3, build: (l, x) => {
     const lows = SKINS.low.map((_, skin) => skin).filter(skin => thingGrip('low', skin));
-    let seconds = 122 / SPEED;
-    ground(l, x, 122, BASE, l.turf);
-    for (const at of [x + 30, x + 92]) {
+    const count = pick(l, 2, 3), gaps = Array.from({ length: count - 1 }, () => pick(l, 58, 68));
+    const length = 30 + gaps.reduce((sum, gap) => sum + gap, 0) + 32;
+    let seconds = length / SPEED, at = x + 30;
+    ground(l, x, length, BASE, l.turf);
+    for (let i = 0; i < count; i++) {
       const standing = thing(l, at, BASE, 'low', { skin: lows[pick(l, 0, lows.length - 1)] });
       l.props.push(standing);
       seconds += vault(l, standing);
-      l.coins.push(coinOver(standing, 0));
+      if (pick(l, 0, 2)) l.coins.push(coinOver(standing, 0));
+      at += gaps[i] ?? 0;
     }
-    return [122, seconds];
+    return [length, seconds];
   } },
-  // She lands on it, it flattens, and she bounces on.
-  stomp: { seconds: 1.45, build: (l, x) => {
-    ground(l, x, 84, BASE, l.turf);
-    ground(l, x + 34, 16, BASE - 9, 'grass', { hidden: true });
-    l.props.push(thing(l, x + 42, BASE, 'critter', { squashAt: x + 40, wiggle: false }));
-    l.jumps.push(jump(x + 10, x + 42, 20), jump(x + 42, x + 76, 22));
-    return [84, 84 / SPEED];
+  // She lands on it, it flattens, and she bounces on: off one, or two in a row.
+  stomp: { seconds: 2.1, build: (l, x) => {
+    const count = pick(l, 1, 2), length = count === 1 ? 84 : 124;
+    ground(l, x, length, BASE, l.turf);
+    l.jumps.push(jump(x + 10, x + 42, pick(l, 18, 22)));
+    for (let i = 0; i < count; i++) {
+      const at = x + 42 + i * 40;
+      ground(l, at - 8, 16, BASE - 9, 'grass', { hidden: true });
+      l.props.push(thing(l, at, BASE, 'critter', { squashAt: at - 2, wiggle: false }));
+      l.jumps.push(jump(at, i === count - 1 ? at + 34 : at + 40, pick(l, 20, 26)));
+    }
+    return [length, length / SPEED];
   } },
-  // A ledge too high to jump onto: caught, climbed, run along and stepped off.
-  ledge: { seconds: 2.3, build: (l, x) => {
-    const width = pick(l, 56, 80), rise = pick(l, 22, 34);
+  // A ledge too high to jump onto: caught, climbed, run along and stepped off;
+  // or two of them, one on the other, climbed one after the other.
+  ledge: { seconds: 2.85, build: (l, x) => {
+    const tiers = pick(l, 1, 2), rise = pick(l, 22, 34), first = tiers === 1 ? pick(l, 56, 80) : pick(l, 40, 56), material = tint(l);
     ground(l, x, 34, BASE, l.turf);
-    ground(l, x + 34, width, BASE - rise, 'block');
-    const climbed = climb(l, x + 14, x + 34);
-    l.jumps.push(offEdge(x + 32 + width, x + 34 + width, x + 54 + width, rise));
-    for (let i = 0; i < 3; i++) l.coins.push(coin(x + 50 + i * 14, BASE - rise - 16));
-    return [34 + width, (34 + width) / SPEED + climbed];
+    ground(l, x + 34, first, BASE - rise, 'block', { tint: material });
+    let climbed = climb(l, x + 14, x + 34), top = rise, end = x + 34 + first;
+    coinsAlong(l, x + 48, end - 8, BASE - rise - 16, 3);
+    if (tiers === 2) {
+      const second = pick(l, 30, 44), more = pick(l, 18, 24);
+      ground(l, end, second, BASE - rise - more, 'block', { tint: pick(l, 0, 1) ? material : tint(l) });
+      climbed += climb(l, end - 20, end);
+      top += more;
+      end += second;
+      coinsAlong(l, end - second + 10, end - 8, BASE - top - 16, 2);
+    }
+    l.jumps.push(offEdge(end - 2, end, end + 20, top));
+    return [end - x, (end - x) / SPEED + climbed];
   } },
   // A wall: up its face, a stride along the top, and a long leap off it.
-  wall: { seconds: 2.1, build: (l, x) => {
-    const width = pick(l, 16, 24), rise = pick(l, 38, 48), far = x + 36 + width;
+  wall: { seconds: 2.15, build: (l, x) => {
+    const width = pick(l, 14, 26), rise = pick(l, 36, 50), far = x + 36 + width;
     ground(l, x, 36, BASE, l.turf);
-    ground(l, x + 36, width, BASE - rise, 'block');
+    ground(l, x + 36, width, BASE - rise, 'block', { tint: tint(l) });
     ground(l, far, 40, BASE, l.turf);
-    const climbed = climb(l, x + 16, x + 36);
-    l.jumps.push(offEdge(far - 4, far, far + 32, rise, 8));
-    l.coins.push(coin(far + 10, BASE - rise - 10), coin(far + 22, BASE - rise + 8));
+    const climbed = climb(l, x + 16, x + 36), leap = offEdge(far - 4, far, far + 32, rise, 8);
+    l.jumps.push(leap);
+    coinsOn(l, leap, BASE - rise, BASE, 2);
     return [76 + width, (76 + width) / SPEED + climbed];
   } },
-  // Two roofs over the water, the second higher than the first: up onto one,
-  // across the gap to the lip of the other, and off its far end.
-  rooftops: { seconds: 3.55, build: (l, x) => {
-    const low = pick(l, 22, 28), high = low + pick(l, 16, 20), gap = pick(l, 18, 24), second = x + 72 + gap, far = second + 44;
+  // Two or three roofs over the water, each as high as it rolls: a roof much
+  // higher than the one before is climbed, any other hopped onto.
+  rooftops: { seconds: 4.5, build: (l, x) => {
+    const count = pick(l, 2, 3), narrow = count === 3;
     ground(l, x, 30, BASE, l.turf);
-    ground(l, x + 30, 42, BASE - low, 'block');
-    ground(l, second, 44, BASE - high, 'block');
-    ground(l, far, 36, BASE, l.turf);
-    const climbed = climb(l, x + 10, x + 30) + climb(l, x + 68, second);
-    l.jumps.push(offEdge(far - 4, far, far + 30, high, 8));
-    l.coins.push(coin(x + 52, BASE - low - 16), coin(second + 22, BASE - high - 16));
-    return [far + 36 - x, (far + 36 - x) / SPEED + climbed];
+    // The first roof is always climbed, from the ground; each after it from
+    // the far edge of the one before.
+    let at = x + 30, top = 0, seconds = 0, edge = x + 14;
+    for (let i = 0; i < count; i++) {
+      const rise = pick(l, 20, 48), width = narrow ? pick(l, 30, 36) : pick(l, 34, 48);
+      if (i) at += narrow ? pick(l, 16, 22) : pick(l, 16, 26);
+      ground(l, at, width, BASE - rise, 'block', { tint: tint(l) });
+      if (rise - top >= 16) seconds += climb(l, i ? edge - 4 : edge, at);
+      else l.jumps.push(across(edge - 4, edge, at, at + 8, BASE - top, BASE - rise, 10));
+      coinsAlong(l, at + 10, at + width - 10, BASE - rise - 16, 2);
+      top = rise;
+      at += width;
+      edge = at;
+    }
+    l.jumps.push(offEdge(at - 4, at, at + 30, top, 8));
+    ground(l, at, 36, BASE, l.turf);
+    return [at + 36 - x, (at + 36 - x) / SPEED + seconds];
   } },
-  islands: { seconds: 1.55, build: (l, x) => {
+  // Two to four islands, as wide and as high as each rolls, of turf or of stone.
+  islands: { seconds: 4.25, build: (l, x) => {
+    const count = pick(l, 2, 4);
     ground(l, x, 26, BASE, l.turf);
-    ground(l, x + 48, 20, BASE, l.turf);
-    l.jumps.push(jump(x + 22, x + 56, 16), jump(x + 62, x + 96, 16));
-    l.coins.push(coin(x + 38, BASE - 24), coin(x + 80, BASE - 24));
-    return [90, 90 / SPEED];
+    let edge = x + 26, top = BASE;
+    for (let i = 0; i <= count; i++) {
+      const gap = pick(l, 20, 28), start = edge + gap, last = i === count;
+      const width = pick(l, 14, 22), height = last ? BASE : BASE - pick(l, 0, 14);
+      if (!last) ground(l, start, width, height, pick(l, 0, 2) ? l.turf : 'block', { tint: tint(l) });
+      const move = across(edge - 4, edge, start, start + (last ? 8 : 6), top, height, 14);
+      l.jumps.push(move);
+      if (!last) coinsOn(l, move, top, height, 1);
+      if (last) return [start - x, (start - x) / SPEED];
+      edge = start + width;
+      top = height;
+    }
+    return [0, 0];
   } },
-  // The planks drop into the water behind her.
-  bridge: { seconds: 2.35, build: (l, x) => {
+  // The planks drop into the water behind her: as many as it rolls.
+  bridge: { seconds: 2.85, build: (l, x) => {
+    const planks = pick(l, 5, 9), width = pick(l, 12, 16), length = 26 + planks * width;
     ground(l, x, 26, BASE, l.turf);
-    for (let i = 0; i < 8; i++) ground(l, x + 26 + i * 14, 14, BASE, 'wood', { thin: true, crumble: true });
-    return [138, 138 / SPEED];
+    for (let i = 0; i < planks; i++) ground(l, x + 26 + i * width, width, BASE, 'wood', { thin: true, crumble: true });
+    coinsAlong(l, x + 34, x + length - 8, BASE - 12, 5);
+    return [length, length / SPEED];
   } },
   // Into the barrel, a pause, and out over the spikes in one long arc.
-  cannon: { seconds: 3.5, build: (l, x) => {
-    ground(l, x, 176, BASE, l.turf);
-    l.props.push({ kind: 'barrel', x: x + 18 }, { kind: 'spikes', x: x + 44, w: 100, skin: pick(l, 0, 999) });
+  cannon: { seconds: 3.65, build: (l, x) => {
+    const bed = pick(l, 70, 110), land = x + 44 + bed + 16, length = 44 + bed + 32;
+    ground(l, x, length, BASE, l.turf);
+    l.props.push({ kind: 'barrel', x: x + 18, paint: paint(l) }, { kind: 'spikes', x: x + 44, w: bed, skin: pick(l, 0, 999) });
     l.holds.push({ x: x + 18, seconds: 0.5, hidden: true });
-    l.jumps.push(jump(x + 18, x + 160, 60, 'spin'));
-    return [176, 176 / SPEED + 0.5];
+    const shot = jump(x + 18, land, pick(l, 50, 64), 'spin');
+    l.jumps.push(shot);
+    coinsOn(l, shot, BASE, BASE, 4);
+    return [length, length / SPEED + 0.5];
   } },
   // A departure sign hung too low to run under.
-  gantry: { seconds: 2.8, build: (l, x, facts) => {
+  gantry: { seconds: 2.9, build: (l, x, facts) => {
     const boards = facts.boards.filter(board => board.times.some(time => !time.cancelled));
-    const board = boards.length ? boards[pick(l, 0, boards.length - 1)] : null;
-    ground(l, x, 206, BASE, l.turf);
+    const board = boards.length ? boards[pick(l, 0, boards.length - 1)] : null, w = pick(l, 150, 190);
+    ground(l, x, w + 24, BASE, l.turf);
     l.props.push({
-      kind: 'gantry', x: x + 12, w: 182, line: board?.line ?? 'BUS', destination: board?.destination ?? '', livery: board ? facts.boards.indexOf(board) : LIVERY_NONE,
-      clock: board?.times.find(time => !time.cancelled)?.clock ?? '--:--',
+      kind: 'gantry', x: x + 12, w, line: board?.line ?? 'BUS', destination: board?.destination ?? '', livery: board ? facts.boards.indexOf(board) : LIVERY_NONE,
+      clock: board?.times.find(time => !time.cancelled)?.clock ?? '--:--', paint: paint(l),
     });
     // Under it on her back, or in one low dash.
     const pace = pick(l, 0, 1) ? 1.25 : DASH_PACE;
-    l.zones.push({ x0: x + 6, x1: x + 200, speed: pace, pose: pace === DASH_PACE ? 'dash' : 'slide' });
-    return [206, 12 / SPEED + 194 / (SPEED * pace)];
+    l.zones.push({ x0: x + 6, x1: x + w + 18, speed: pace, pose: pace === DASH_PACE ? 'dash' : 'slide' });
+    coinsAlong(l, x + 24, x + w, BASE - 8, 4);
+    return [w + 24, 12 / SPEED + (w + 12) / (SPEED * pace)];
   } },
-  raft: { seconds: 3.6, build: (l, x) => {
+  // A river as wide as it rolls, crossed on a raft.
+  raft: { seconds: 3.8, build: (l, x) => {
+    const river = pick(l, 110, 160);
     ground(l, x, 26, BASE, l.turf);
-    ground(l, x + 26, 150, BASE, 'wood', { hidden: true });
-    l.props.push({ kind: 'raft', x: x + 140, x0: x + 26, x1: x + 140 });
-    l.zones.push({ x0: x + 26, x1: x + 176, speed: 0.8, pose: 'run' });
-    return [176, 26 / SPEED + 150 / (SPEED * 0.8)];
+    ground(l, x + 26, river, BASE, 'wood', { hidden: true });
+    l.props.push({ kind: 'raft', x: x + 26 + river - 36, x0: x + 26, x1: x + 26 + river - 36, paint: paint(l) });
+    l.zones.push({ x0: x + 26, x1: x + 26 + river, speed: 0.8, pose: 'run' });
+    return [26 + river, 26 / SPEED + river / (SPEED * 0.8)];
   } },
-  // Up the tower, then down the wire over the water.
-  zip: { seconds: 3.1, build: (l, x) => {
+  // Up the tower, then down the wire over the water: both as long as they roll.
+  zip: { seconds: 3.3, build: (l, x) => {
+    const tower = pick(l, 36, 46), rise = pick(l, 34, 50), span = pick(l, 110, 150), start = x + 36 + tower - 4, end = start + span;
     ground(l, x, 36, BASE, l.turf);
-    ground(l, x + 36, 42, BASE - 42, 'wood');
-    ground(l, x + 204, 16, BASE, l.turf);
-    l.props.push({ kind: 'zip', x: x + 72, w: 140, drop: 42 });
+    ground(l, x + 36, tower, BASE - rise, 'wood');
+    ground(l, end - 8, 16, BASE, l.turf);
+    l.props.push({ kind: 'zip', x: start, w: span, drop: rise });
     const climbed = climb(l, x + 16, x + 36);
-    l.jumps.push(jump(x + 72, x + 212, 0, 'hang'));
-    l.zones.push({ x0: x + 72, x1: x + 212, speed: 1.6, pose: 'hang' });
-    return [220, 80 / SPEED + 140 / (SPEED * 1.6) + climbed];
+    l.jumps.push(jump(start, end, 0, 'hang'));
+    l.zones.push({ x0: start, x1: end, speed: 1.6, pose: 'hang' });
+    const length = end + 8 - x;
+    return [length, (length - span) / SPEED + span / (SPEED * 1.6) + climbed];
   } },
   // A spring throws her through the minutes to the next bus, set out in coins.
-  minutes: { seconds: 2.1, build: (l, x, facts) => {
+  minutes: { seconds: 2.2, build: (l, x, facts) => {
     const boards = facts.boards.filter(board => board.times.some(time => !time.cancelled));
     const board = boards.length ? boards[pick(l, 0, boards.length - 1)] : null;
-    const next = board?.times.find(time => !time.cancelled);
-    ground(l, x, 122, BASE, l.turf);
-    spring(l, x + 30, BASE);
-    if (board) l.props.push({ kind: 'tag', x: x + 70, y: BASE - 112, text: board.destination, line: board.line, livery: facts.boards.indexOf(board) }, { kind: 'tag', x: x + 70, y: BASE - 42, text: 'MIN' });
-    l.jumps.push(jump(x + 30, x + 110, 58));
+    const next = board?.times.find(time => !time.cancelled), lead = pick(l, 22, 40), mid = x + lead + 40;
+    ground(l, x, lead + 92, BASE, l.turf);
+    spring(l, x + lead, BASE);
+    if (board) l.props.push({ kind: 'tag', x: mid, y: BASE - 112, text: board.destination, line: board.line, livery: facts.boards.indexOf(board) }, { kind: 'tag', x: mid, y: BASE - 42, text: 'MIN' });
+    l.jumps.push(jump(x + lead, x + lead + 80, 58));
     const digits = next ? String(Math.min(99, next.minutes)) : '';
     [...digits].forEach((digit, index) => {
-      const left = x + 70 - (digits.length * 28 - 12) / 2 + index * 28;
+      const left = mid - (digits.length * 28 - 12) / 2 + index * 28;
       for (let cell = 0; cell < 15; cell++) {
         if (DIGITS[Number(digit)][cell] === '1') l.coins.push(coin(left + (cell % 3) * 8, BASE - 88 + Math.floor(cell / 3) * 8));
       }
     });
-    return [122, 122 / SPEED];
+    return [lead + 92, (lead + 92) / SPEED];
   } },
-  // A long gap, crossed slowly under a bunch of balloons.
+  // A long gap, as long as it rolls, crossed slowly under a bunch of balloons.
   balloons: { seconds: 2.9, build: (l, x) => {
+    const gap = pick(l, 90, 110), move = jump(x + 20, x + 32 + gap, pick(l, 24, 34), 'float');
     ground(l, x, 24, BASE, l.turf);
-    l.jumps.push(jump(x + 20, x + 142, 30, 'float'));
-    l.zones.push({ x0: x + 20, x1: x + 142, speed: 0.75, pose: 'float' });
-    for (let i = 0; i < 4; i++) l.coins.push(coin(x + 46 + i * 24, BASE - 34 - (i === 1 || i === 2 ? 8 : 0)));
-    return [134, 20 / SPEED + 114 / (SPEED * 0.75)];
+    l.jumps.push(move);
+    l.zones.push({ x0: x + 20, x1: x + 32 + gap, speed: 0.75, pose: 'float' });
+    coinsOn(l, move, BASE, BASE, 5);
+    return [24 + gap, 20 / SPEED + (gap + 4) / (SPEED * 0.75)];
   } },
   // Something flying at her head: under it in a dash, through a line of coins.
   swoop: { seconds: 1.25, build: (l, x) => {
+    const at = x + pick(l, 50, 66);
     ground(l, x, 100, BASE, l.turf);
-    l.props.push(flyer(l, x + 60, BASE));
-    const dashed = dash(l, x + 60);
-    for (let i = -1; i <= 1; i++) l.coins.push(coin(x + 60 + i * 18, BASE - 8));
+    l.props.push(flyer(l, at, BASE));
+    const dashed = dash(l, at);
+    coinsAlong(l, at - 24, at + 24, BASE - 8, 4);
     return [100, (100 - dashed) / SPEED + dashed / (SPEED * DASH_PACE)];
   } },
   // Something hung across the way: a log, a pipe, a sign, bunting, a branch.
@@ -1233,6 +1357,7 @@ export const FEATURES: Record<string, Feature> = {
     ground(l, x, length, BASE, l.turf);
     l.props.push(beam(l, x + 44, w, BASE));
     const dashed = dash(l, x + 44, DASH_PACE, DASH_BEFORE, w + DASH_AFTER);
+    coinsAlong(l, x + 30, x + 44 + w + 10, BASE - 8, 3);
     return [length, (length - dashed) / SPEED + dashed / (SPEED * DASH_PACE)];
   } },
   // A low roof over the ground -- a hollow log, a drain, a hedge -- dashed through.
@@ -1241,33 +1366,46 @@ export const FEATURES: Record<string, Feature> = {
     ground(l, x, length, BASE, l.turf);
     l.props.push({ kind: 'tunnel', x: x + 40, w, skin: pick(l, 0, 999) });
     const dashed = dash(l, x + 40, DASH_PACE, DASH_BEFORE, w + DASH_AFTER);
-    for (let i = 0; i < 3; i++) l.coins.push(coin(x + 40 + Math.round(w * (i + 1) / 4), BASE - 8));
+    coinsAlong(l, x + 44, x + 36 + w, BASE - 8, 4);
     return [length, (length - dashed) / SPEED + dashed / (SPEED * DASH_PACE)];
   } },
   // A creature that sees her coming and runs at her: jumped as it passes under.
   charge: { seconds: 84 / (SPEED * TIPTOE_PACE) + 0.01, build: (l, x, facts) => {
-    const asleep = asleepAt(facts.clock), rush = [0.7, 1.2][pick(l, 0, 1)];
+    const asleep = asleepAt(facts.clock), rush = [0.7, 0.95, 1.2][pick(l, 0, 2)];
     ground(l, x, 84, BASE, l.turf);
     l.props.push(thing(l, x + 44, BASE, 'critter', { rush: asleep ? 0 : rush, reach: 40, asleep, wiggle: !asleep }));
-    l.jumps.push(jump(x + 18, x + 70, 30));
-    l.coins.push(coin(x + 44, BASE - 44));
+    l.jumps.push(jump(x + 18, x + 70, pick(l, 28, 34)));
+    if (pick(l, 0, 3)) l.coins.push(coin(x + 44, BASE - 44));
     return [84, 84 / SPEED + (asleep ? timed(l, x, x + 84, TIPTOE_PACE, 'tiptoe') : 0)];
   } },
-  // A flock: one high, one landing, one high. Dash, jump, dash.
-  flock: { seconds: 2.65, build: (l, x) => {
-    ground(l, x, 210, BASE, l.turf);
-    l.props.push(flyer(l, x + 50, BASE), thing(l, x + 120, BASE, 'flyer', { rush: 0.5, swoop: 0.4 }), flyer(l, x + 180, BASE));
-    const dashed = dash(l, x + 50) + dash(l, x + 180);
-    l.jumps.push(jump(x + 94, x + 146, 28));
-    return [210, (210 - dashed) / SPEED + dashed / (SPEED * DASH_PACE)];
+  // A flock of two or three, each high (dashed under) or coming down to land
+  // (jumped), in whatever order it rolls.
+  flock: { seconds: 3.6, build: (l, x) => {
+    const count = pick(l, 2, 3), high = Array.from({ length: count }, () => pick(l, 0, 1) === 1);
+    // How far apart two have to be for the move under one to end before the next begins.
+    const room = (a: boolean, b: boolean) => (a ? DASH_AFTER : 26) + (b ? DASH_BEFORE : 26);
+    let at = x + 50, dashed = 0;
+    for (let i = 0; i < count; i++) {
+      if (i) at += room(high[i - 1], high[i]) + pick(l, 4, 10);
+      if (high[i]) {
+        l.props.push(flyer(l, at, BASE));
+        dashed += dash(l, at);
+      } else {
+        l.props.push(thing(l, at, BASE, 'flyer', { rush: 0.5, swoop: 0.4 }));
+        l.jumps.push(jump(at - 26, at + 26, 28));
+      }
+    }
+    const length = at + 40 - x;
+    ground(l, x, length, BASE, l.turf);
+    return [length, (length - dashed) / SPEED + dashed / (SPEED * DASH_PACE)];
   } },
   // Up a shaft, kicking off one wall and then the other, and onto the top.
   shaft: { seconds: 3.4, build: (l, x) => {
-    const rise = 64;
+    const rise = 64, material = tint(l);
     ground(l, x, 70, BASE, l.turf);
-    ground(l, x + 70, 34, BASE - rise, 'block');
+    ground(l, x + 70, 34, BASE - rise, 'block', { tint: material });
     ground(l, x + 104, 40, BASE, l.turf);
-    l.props.push({ kind: 'shaft', x: x + 30, w: 40, top: BASE - rise - 26 });
+    l.props.push({ kind: 'shaft', x: x + 30, w: 40, top: BASE - rise - pick(l, 18, 30), tint: pick(l, 0, 1) ? material : tint(l) });
     // Where she is along the shaft at each kick, how high, and where she is
     // seen: against the near wall or the far one, in turn.
     const along = [44, 48, 52, 56, 60, 64], high = [0, 14, 28, 40, 52, 58], seen = [44, 62, 48, 62, 48, 62];
@@ -1277,306 +1415,451 @@ export const FEATURES: Record<string, Feature> = {
     l.jumps.push({ ...jump(x + 64, x + 76, 6, 'kick'), from: BASE - 58, dx0: -2, dx1: 0 });
     const kicked = timed(l, x + 44, x + 76, 0.35, 'kick');
     l.jumps.push(offEdge(x + 100, x + 104, x + 130, rise, 8));
-    l.coins.push(coin(x + 86, BASE - rise - 12), coin(x + 116, BASE - rise + 10));
+    if (pick(l, 0, 2)) l.coins.push(coin(x + 86, BASE - rise - 12));
+    if (pick(l, 0, 2)) l.coins.push(coin(x + 116, BASE - rise + 10));
     return [144, 144 / SPEED + kicked];
   } },
-  // Over the water from rope to rope.
-  swings: { seconds: 3.1, build: (l, x) => {
-    const sag = 16, reach = 24, y = BASE - 30, length = (reach * reach + sag * sag) / (2 * sag);
+  // Over the water from rope to rope: two or three of them, as low as they roll.
+  swings: { seconds: 3.8, build: (l, x) => {
+    const count = pick(l, 2, 3), sag = pick(l, 13, 18), reach = 24, y = BASE - pick(l, 26, 34), length = (reach * reach + sag * sag) / (2 * sag), colour = paint(l);
+    const end = 40 + 56 * (count - 1) + 48;
     ground(l, x, 30, BASE, l.turf);
-    ground(l, x + 166, 30, BASE, l.turf);
+    ground(l, x + end + 22, 30, BASE, l.turf);
     // Each pivot is over the middle of its arc, as far above her paws as the
     // circle's centre is above her feet.
-    for (const [at, bar] of [[x + 64, 72], [x + 120, 0]]) l.props.push({ kind: 'swing', x: at, y: y + sag - length - HERO_TALL - 4, reach, length, bar });
-    l.jumps.push(
-      { ...jump(x + 24, x + 40, 6), to: y },
-      { ...jump(x + 40, x + 88, sag, 'rope'), from: y, to: y },
-      { ...jump(x + 88, x + 96, 4), from: y, to: y },
-      { ...jump(x + 96, x + 144, sag, 'rope'), from: y, to: y },
-      { ...jump(x + 144, x + 172, 8), from: y },
-    );
-    const swung = timed(l, x + 40, x + 144, 1.2, 'rope');
-    l.coins.push(coin(x + 64, y + sag - 12), coin(x + 120, y + sag - 12));
-    return [196, 196 / SPEED + swung];
+    for (let i = 0; i < count; i++) {
+      l.props.push({ kind: 'swing', x: x + 64 + 56 * i, y: y + sag - length - HERO_TALL - 4, reach, length, bar: i ? 0 : 56 * (count - 1), paint: colour });
+    }
+    l.jumps.push({ ...jump(x + 24, x + 40, 6), to: y });
+    for (let i = 0; i < count; i++) {
+      const a = x + 40 + 56 * i;
+      l.jumps.push({ ...jump(a, a + 48, sag, 'rope'), from: y, to: y });
+      if (i < count - 1) l.jumps.push({ ...jump(a + 48, a + 56, 4), from: y, to: y });
+      if (pick(l, 0, 3)) l.coins.push(coin(a + 24, y + sag - 12));
+    }
+    l.jumps.push({ ...jump(x + end, x + end + 28, 8), from: y });
+    const swung = timed(l, x + 40, x + end, 1.2, 'rope');
+    return [end + 52, (end + 52) / SPEED + swung];
   } },
   // Into a mine cart, along the rails, over the break in them, and thrown out
-  // at the buffers.
-  minecart: { seconds: 3.2, build: (l, x) => {
-    const deck = BASE - CART_FLOOR;
-    ground(l, x, 130, BASE, l.turf);
-    ground(l, x + 160, 102, BASE, l.turf);
-    ground(l, x + 30, 100, deck, 'wood', { hidden: true });
-    ground(l, x + 160, 62, deck, 'wood', { hidden: true });
-    l.props.push({ kind: 'minecart', x: x + 30, w: 192, y: BASE, gap: 100, gapW: 30 });
-    l.jumps.push(jump(x + 18, x + 40, 10), jump(x + 124, x + 166, 14, 'surf'), jump(x + 210, x + 250, 20, 'spin'));
-    const rode = timed(l, x + 40, x + 210, 1.8, 'surf');
-    l.coins.push(coin(x + 145, deck - 30));
-    return [262, 262 / SPEED + rode];
+  // at the buffers: each run of rail, and the break, as long as it rolls.
+  minecart: { seconds: 3.35, build: (l, x) => {
+    const deck = BASE - CART_FLOOR, first = pick(l, 80, 110), gap = pick(l, 24, 34), second = pick(l, 50, 70);
+    const after = x + 30 + first + gap, buffers = after + second;
+    ground(l, x, 30 + first, BASE, l.turf);
+    ground(l, after, second + 40, BASE, l.turf);
+    ground(l, x + 30, first, deck, 'wood', { hidden: true });
+    ground(l, after, second, deck, 'wood', { hidden: true });
+    l.props.push({ kind: 'minecart', x: x + 30, w: first + gap + second, y: BASE, gap: first, gapW: gap, paint: paint(l) });
+    const leap = jump(after - gap - 6, after + 6, 14, 'surf');
+    l.jumps.push(jump(x + 18, x + 40, 10), leap, jump(buffers - 12, buffers + 28, 20, 'spin'));
+    const rode = timed(l, x + 40, buffers - 12, 1.8, 'surf');
+    coinsOn(l, leap, deck, deck, 2);
+    return [buffers + 40 - x, (buffers + 40 - x) / SPEED + rode];
   } },
   // Head first into a pipe, rattling along inside it, and out of the far end.
-  pipe: { seconds: 2.3, build: (l, x) => {
-    ground(l, x, 190, BASE, l.turf);
-    l.props.push({ kind: 'pipe', x: x + 40, w: 110 });
-    const dived = timed(l, x + 28, x + 44, DASH_PACE, 'dash') + timed(l, x + 44, x + 150, 2, 'pipe');
-    l.jumps.push(jump(x + 150, x + 182, 18, 'spin'));
-    return [190, 190 / SPEED + dived];
+  // The pipe is as long as it rolls, and between its two ends it steps up
+  // over whatever it rolls and down again, with valves on it.
+  pipe: { seconds: 2.55, build: (l, x) => {
+    const w = pick(l, 110, 150), bends: number[] = [0, 0];
+    // Its ends lie on the ground; in between it bends up and down again, each
+    // bend as long as PIPE_BEND says, with a straight run after it, and always
+    // room left to bend back down to the ground before the far end.
+    // It picks only among the heights it still has room for, and stops when
+    // there are none, so it always bends at least once.
+    let u = pick(l, 12, 20), lift = 0;
+    for (;;) {
+      const run = pick(l, 6, 20);
+      const room = PIPE_LIFTS.filter(height => height !== lift && u + pipeBend(lift, height) + run + pipeBend(height, 0) <= w - 12);
+      if (!room.length) break;
+      const next = room[pick(l, 0, room.length - 1)];
+      bends.push(u, next);
+      u += pipeBend(lift, next) + run;
+      lift = next;
+    }
+    if (lift) bends.push(u, 0);
+    ground(l, x, w + 80, BASE, l.turf);
+    l.props.push({ kind: 'pipe', x: x + 40, w, paint: paint(l), bends, valves: pick(l, 0, 2) });
+    const dived = timed(l, x + 28, x + 44, DASH_PACE, 'dash') + timed(l, x + 44, x + 40 + w, 2, 'pipe');
+    const shot = jump(x + 40 + w, x + 72 + w, pick(l, 14, 22), 'spin');
+    l.jumps.push(shot);
+    return [w + 80, (w + 80) / SPEED + dived];
   } },
-  // In off the bank, across, and out.
-  swim: { seconds: 3.6, build: (l, x) => {
+  // In off the bank, across a pool as wide as it rolls, and out.
+  swim: { seconds: 3.75, build: (l, x) => {
+    const w = pick(l, 80, 120);
     ground(l, x, 40, BASE, l.turf);
-    ground(l, x + 40, 110, SWIM_DEPTH, 'wood', { hidden: true });
-    ground(l, x + 150, 40, BASE, l.turf);
-    l.props.push({ kind: 'pool', x: x + 40, w: 110 });
-    l.jumps.push(jump(x + 24, x + 50, 10), jump(x + 140, x + 166, 16));
-    const swum = timed(l, x + 50, x + 140, 0.8, 'swim');
-    return [190, 190 / SPEED + swum];
+    ground(l, x + 40, w, SWIM_DEPTH, 'wood', { hidden: true });
+    ground(l, x + 40 + w, 40, BASE, l.turf);
+    l.props.push({ kind: 'pool', x: x + 40, w, paint: paint(l) });
+    l.jumps.push(jump(x + 24, x + 50, 10), jump(x + 30 + w, x + 56 + w, 16));
+    const swum = timed(l, x + 50, x + 30 + w, 0.8, 'swim');
+    coinsAlong(l, x + 60, x + 20 + w, SWIM_DEPTH - 8, 4);
+    return [80 + w, (80 + w) / SPEED + swum];
   } },
   // Running flat out from a boulder that rolls after her, and over the gap it
-  // drops into.
-  // Its ledge is its own, so nothing before it is in the way of it.
-  boulder: { seconds: 3.8, build: (l, x) => {
-    ground(l, x, 190, BASE, l.turf);
-    ground(l, x + 220, 40, BASE, l.turf);
-    l.props.push({ kind: 'boulder', x: x + 40, w: 150 });
-    const ran = timed(l, x + 50, x + 186, 1.4, 'run');
-    l.jumps.push(jump(x + 186, x + 230, 20));
-    return [260, 260 / SPEED + ran];
+  // drops into. Its ledge is its own, so nothing before it is in the way of it.
+  boulder: { seconds: 3.85, build: (l, x) => {
+    const w = pick(l, 120, 160), length = 110 + w;
+    ground(l, x, 40 + w, BASE, l.turf);
+    ground(l, x + 70 + w, 40, BASE, l.turf);
+    l.props.push({ kind: 'boulder', x: x + 40, w, tint: tint(l) });
+    const ran = timed(l, x + 50, x + 36 + w, 1.4, 'run');
+    l.jumps.push(jump(x + 36 + w, x + 80 + w, pick(l, 18, 24)));
+    coinsAlong(l, x + 70, x + w, BASE - 12, 4);
+    return [length, length / SPEED + ran];
   } },
   // Under a wrecking ball as it swings at her.
-  wrecking: { seconds: 2.25, build: (l, x) => {
-    ground(l, x, 160, BASE, l.turf);
-    l.props.push({ kind: 'wrecking', x: x + 80, y: BASE - 96, length: WRECK_LENGTH });
-    const dashed = dash(l, x + 80);
-    return [160, (160 - dashed) / SPEED + dashed / (SPEED * DASH_PACE)];
+  wrecking: { seconds: 2.3, build: (l, x) => {
+    const at = pick(l, 70, 90), length = at + pick(l, 66, 72);
+    ground(l, x, length, BASE, l.turf);
+    l.props.push({ kind: 'wrecking', x: x + at, y: BASE - 96, length: WRECK_LENGTH, paint: paint(l) });
+    const dashed = dash(l, x + at);
+    coinsAlong(l, x + at - 20, x + at + 20, BASE - 8, 3);
+    return [length, (length - dashed) / SPEED + dashed / (SPEED * DASH_PACE)];
   } },
   // Onto the low end of a seesaw; a sack drops on the other, and up she goes
-  // onto a ledge.
-  seesaw: { seconds: 3.85, build: (l, x) => {
+  // onto a ledge as high and as wide as it rolls.
+  seesaw: { seconds: 3.95, build: (l, x) => {
+    const rise = pick(l, 40, 56), width = pick(l, 34, 46), end = x + 120 + width;
     ground(l, x, 120, BASE, l.turf);
     ground(l, x + 36, 10, BASE - 4, 'wood', { hidden: true });
-    ground(l, x + 120, 40, BASE - 50, 'block');
-    ground(l, x + 160, 40, BASE, l.turf);
-    l.props.push({ kind: 'seesaw', x: x + 60, seconds: SEESAW_SECONDS });
+    ground(l, x + 120, width, BASE - rise, 'block', { tint: tint(l) });
+    ground(l, end, 40, BASE, l.turf);
+    l.props.push({ kind: 'seesaw', x: x + 60, seconds: SEESAW_SECONDS, paint: paint(l) });
     l.jumps.push(jump(x + 16, x + 40, 12));
     l.holds.push({ x: x + 40, seconds: SEESAW_SECONDS, hidden: false, pose: 'brace' });
-    l.jumps.push(jump(x + 40, x + 130, 50, 'spin'), offEdge(x + 156, x + 160, x + 186, 50, 8));
-    for (let i = 0; i < 3; i++) l.coins.push(coin(x + 70 + i * 16, BASE - 78 + Math.abs(i - 1) * 6));
-    return [200, 200 / SPEED + SEESAW_SECONDS];
+    const thrown = { ...across(x + 40, x + 46, x + 120, x + 130, BASE - 4, BASE - rise, rise), pose: 'spin' as Pose };
+    l.jumps.push(thrown, offEdge(end - 4, end, end + 26, rise, 8));
+    coinsOn(l, thrown, BASE - 4, BASE - rise, 3);
+    return [160 + width, (160 + width) / SPEED + SEESAW_SECONDS];
   } },
   // From barrel to barrel: into one on the ground, out of it into one in the
-  // air, and out of that over the water.
+  // air as high as it rolls, and out of that over the water.
   barrels: { seconds: 4.3, build: (l, x) => {
-    const high = BASE - 50;
+    const high = BASE - pick(l, 42, 56), at = x + pick(l, 92, 108), colour = paint(l);
     ground(l, x, 40, BASE, l.turf);
     ground(l, x + 170, 40, BASE, l.turf);
-    l.props.push({ kind: 'blaster', x: x + 18, y: BASE, aim: 0.75 }, { kind: 'blaster', x: x + 100, y: high + 11, aim: 1.1 });
-    l.holds.push({ x: x + 18, seconds: 0.4, hidden: true }, { x: x + 100, seconds: 0.35, hidden: true });
-    l.jumps.push({ ...jump(x + 18, x + 100, 30, 'spin'), to: high }, { ...jump(x + 100, x + 190, 24, 'spin'), from: high });
+    l.props.push({ kind: 'blaster', x: x + 18, y: BASE, aim: 0.6 + pick(l, 0, 3) * 0.08, paint: colour }, { kind: 'blaster', x: at, y: high + 11, aim: 0.9 + pick(l, 0, 3) * 0.1, paint: pick(l, 0, 1) ? colour : paint(l) });
+    l.holds.push({ x: x + 18, seconds: 0.4, hidden: true }, { x: at, seconds: 0.35, hidden: true });
+    l.jumps.push({ ...jump(x + 18, at, 30, 'spin'), to: high }, { ...jump(at, x + 190, 24, 'spin'), from: high });
     return [210, 210 / SPEED + 0.75];
   } },
-  // Up onto a handrail and down it on her feet, sparks flying.
-  grind: { seconds: 2.75, build: (l, x) => {
-    const y0 = BASE - 30, y1 = BASE - 12, w = 118, on = (u: number) => y0 + (y1 - y0) * u / w;
-    ground(l, x, 200, BASE, l.turf);
-    l.props.push({ kind: 'rail', x: x + 36, w, y0, y1 });
+  // Up onto a handrail and down it on her feet, sparks flying: as long and as
+  // steep as it rolls.
+  grind: { seconds: 2.9, build: (l, x) => {
+    const w = pick(l, 100, 130), y0 = BASE - pick(l, 28, 38), y1 = BASE - pick(l, 8, 14), on = (u: number) => y0 + (y1 - y0) * u / w, end = x + 36 + w;
+    ground(l, x, 82 + w, BASE, l.turf);
+    l.props.push({ kind: 'rail', x: x + 36, w, y0, y1, paint: paint(l) });
     l.jumps.push(
       { ...jump(x + 16, x + 40, 10), to: on(4) },
-      { ...jump(x + 40, x + 150, 0, 'grind'), from: on(4), to: on(114) },
-      { ...jump(x + 150, x + 180, 12, 'spin'), from: on(114) },
+      { ...jump(x + 40, end - 4, 0, 'grind'), from: on(4), to: on(w - 4) },
+      { ...jump(end - 4, end + 26, 12, 'spin'), from: on(w - 4) },
     );
-    const railed = timed(l, x + 40, x + 150, 1.5, 'grind');
-    for (let i = 0; i < 3; i++) l.coins.push(coin(x + 66 + i * 30, on(30 + i * 30) - 12));
-    return [200, 200 / SPEED + railed];
+    const railed = timed(l, x + 40, end - 4, 1.5, 'grind');
+    const n = pick(l, 0, 4);
+    for (let i = 0; i < n; i++) { const u = Math.round(20 + (w - 40) * (n === 1 ? 0.5 : i / (n - 1))); l.coins.push(coin(x + 36 + u, on(u) - 12)); }
+    return [82 + w, (82 + w) / SPEED + railed];
   } },
-  // Over two steam vents, and up on the third onto a ledge.
-  vents: { seconds: 3.9, build: (l, x) => {
-    ground(l, x, 206, BASE, l.turf);
-    ground(l, x + 132, 38, BASE - 40, 'block');
-    l.props.push({ kind: 'vent', x: x + 30, lift: false }, { kind: 'vent', x: x + 74, lift: false }, { kind: 'vent', x: x + 116, lift: true });
-    l.jumps.push(jump(x + 14, x + 46, 20), jump(x + 58, x + 90, 20), jump(x + 104, x + 144, 10, 'lift'), offEdge(x + 166, x + 170, x + 196, 40, 8));
-    const lifted = timed(l, x + 104, x + 144, 0.6, 'lift');
-    l.coins.push(coin(x + 30, BASE - 40), coin(x + 74, BASE - 40));
-    return [206, 206 / SPEED + lifted];
+  // Over one or two steam vents, and up on the last onto a ledge as high as it rolls.
+  vents: { seconds: 3.95, build: (l, x) => {
+    const hops = pick(l, 1, 2), rise = pick(l, 34, 46), width = pick(l, 30, 36);
+    let at = x + 30;
+    for (let i = 0; i < hops; i++) {
+      l.props.push({ kind: 'vent', x: at, lift: false });
+      const move = jump(at - 16, at + 16, pick(l, 18, 22));
+      l.jumps.push(move);
+      if (pick(l, 0, 1)) l.coins.push(coin(at, BASE - 40));
+      at += pick(l, 42, 46);
+    }
+    const ledge = at + 16, end = ledge + width;
+    ground(l, x, end + 36 - x, BASE, l.turf);
+    ground(l, ledge, width, BASE - rise, 'block', { tint: tint(l) });
+    l.props.push({ kind: 'vent', x: at, lift: true });
+    l.jumps.push(jump(at - 12, at + 28, 10, 'lift'), offEdge(end - 4, end, end + 26, rise, 8));
+    const lifted = timed(l, at - 12, at + 28, 0.6, 'lift');
+    return [end + 36 - x, (end + 36 - x) / SPEED + lifted];
   } },
-  // Over a moat on a drawbridge let down just in time, and in at the gate.
-  drawbridge: { seconds: 2.85, build: (l, x) => {
+  // Over a moat as wide as it rolls on a drawbridge let down just in time, and
+  // in at the gate.
+  drawbridge: { seconds: 3, build: (l, x) => {
+    const w = pick(l, 56, 80), material = tint(l);
     ground(l, x, 40, BASE, l.turf);
-    ground(l, x + 40, 70, BASE, 'wood', { hidden: true });
-    ground(l, x + 110, 60, BASE, 'stone');
-    l.props.push({ kind: 'drawbridge', x: x + 40, w: 70 });
-    return [170, 170 / SPEED];
+    ground(l, x + 40, w, BASE, 'wood', { hidden: true });
+    ground(l, x + 40 + w, 60, BASE, 'stone');
+    l.props.push({ kind: 'drawbridge', x: x + 40, w, paint: paint(l), tint: material });
+    coinsAlong(l, x + 48, x + 32 + w, BASE - 12, 3);
+    return [100 + w, (100 + w) / SPEED];
   } },
-  // Round a loop, upside down at the top of it.
-  loop: { seconds: 3.5, build: (l, x) => {
-    ground(l, x, 120, BASE, l.turf);
-    l.props.push({ kind: 'loop', x: x + 56, r: LOOP_RADIUS });
-    l.jumps.push({ ...jump(x + 50, x + 62, LOOP_RADIUS, 'loop'), from: BASE, to: BASE });
-    const looped = timed(l, x + 50, x + 62, LOOP_PACE, 'loop');
-    l.coins.push(coin(x + 56, BASE - 2 * LOOP_RADIUS + 14));
-    return [120, 120 / SPEED + looped];
+  // Round a loop as big as it rolls, upside down at the top of it.
+  loop: { seconds: 3.85, build: (l, x) => {
+    const r = pick(l, LOOP_LEAST, LOOP_MOST), at = x + pick(l, 50, 60), length = at - x + 64, pace = loopPace(r);
+    ground(l, x, length, BASE, l.turf);
+    l.props.push({ kind: 'loop', x: at, r, paint: paint(l) });
+    l.jumps.push({ ...jump(at - 6, at + 6, r, 'loop'), from: BASE, to: BASE });
+    const looped = timed(l, at - 6, at + 6, pace, 'loop');
+    if (pick(l, 0, 2)) l.coins.push(coin(at, BASE - 2 * r + 14));
+    return [length, length / SPEED + looped];
   } },
   // A small mushroom, and she is small enough for the mouse's door.
   shrink: { seconds: 3.05, build: (l, x) => {
+    const w = 2 * pick(l, 8, 14), at = x + pick(l, 80, 96);
     ground(l, x, 170, BASE, l.turf);
-    l.props.push({ kind: 'mushroom', x: x + 30, big: false }, { kind: 'mousehole', x: x + 86, w: 20, top: BASE - 64 });
+    l.props.push({ kind: 'mushroom', x: x + 30, big: false, paint: paint(l) }, { kind: 'mousehole', x: at, w, top: BASE - pick(l, 48, 72), tint: tint(l) });
     const small = timed(l, x + 30, x + 140, 0.9, 'tiny');
-    l.coins.push(coin(x + 60, BASE - 4), coin(x + 120, BASE - 4));
+    coinsAlong(l, x + 50, x + 130, BASE - 4, 3);
     return [170, 170 / SPEED + small];
   } },
-  // A big mushroom, and she is big enough to flatten what is in her way.
+  // A big mushroom, and she is big enough to flatten what is in her way: one,
+  // two or three things.
   huge: { seconds: 3.55, build: (l, x) => {
     ground(l, x, 180, BASE, l.turf);
-    l.props.push({ kind: 'mushroom', x: x + 24, big: true });
-    for (const at of [x + 70, x + 112]) l.props.push(thing(l, at, BASE, pick(l, 0, 1) ? 'critter' : 'low', { squashAt: at - 14, wiggle: true }));
+    l.props.push({ kind: 'mushroom', x: x + 24, big: true, paint: paint(l) });
+    const count = pick(l, 1, 3), slots = count === 1 ? [pick(l, 70, 112)] : count === 2 ? [pick(l, 64, 76), pick(l, 106, 118)] : [64, 98, 132];
+    for (const u of slots) l.props.push(thing(l, x + u, BASE, pick(l, 0, 1) ? 'critter' : 'low', { squashAt: x + u - 14, wiggle: true }));
     const big = timed(l, x + 24, x + 150, 0.8, 'giant');
     return [180, 180 / SPEED + big];
   } },
-  // In at a door on the ground and out of one on top of the wall.
-  portals: { seconds: 2.5, build: (l, x) => {
+  // In at a door on the ground and out of one on top of a wall as high and as
+  // wide as it rolls.
+  portals: { seconds: 2.65, build: (l, x) => {
+    const up = pick(l, 44, 70), width = pick(l, 40, 70), end = x + 40 + width;
     ground(l, x, 40, BASE, l.turf);
-    ground(l, x + 40, 60, BASE - 60, 'block');
-    ground(l, x + 100, 40, BASE, l.turf);
-    l.props.push({ kind: 'portal', x: x + 32, up: 60 });
+    ground(l, x + 40, width, BASE - up, 'block', { tint: tint(l) });
+    ground(l, end, 40, BASE, l.turf);
+    l.props.push({ kind: 'portal', x: x + 32, up, paint: paint(l) });
     l.holds.push({ x: x + 30, seconds: PORTAL_SECONDS, hidden: true });
-    l.jumps.push({ ...jump(x + 30, x + 44, 0, 'warp'), to: BASE - 60 }, offEdge(x + 96, x + 100, x + 126, 60, 8));
+    l.jumps.push({ ...jump(x + 30, x + 44, 0, 'warp'), to: BASE - up }, offEdge(end - 4, end, end + 26, up, 8));
     const through = timed(l, x + 30, x + 44, 2, 'warp');
-    return [140, 140 / SPEED + PORTAL_SECONDS + through];
+    coinsAlong(l, x + 52, end - 8, BASE - up - 14, 3);
+    return [80 + width, (80 + width) / SPEED + PORTAL_SECONDS + through];
   } },
-  // A crab: three bounces on its shell and it gives up.
-  crab: { seconds: 2.9, build: (l, x) => {
-    ground(l, x, 170, BASE, l.turf);
-    for (const at of [x + 50, x + 80, x + 110]) ground(l, at - 6, 12, BASE - CRAB_TALL, 'wood', { hidden: true });
-    l.props.push({ kind: 'crab', x: x + 50, w: 60 });
-    l.jumps.push(jump(x + 20, x + 50, 20), jump(x + 50, x + 80, 26), jump(x + 80, x + 110, 26), jump(x + 110, x + 150, 16, 'spin'));
-    return [170, 170 / SPEED];
+  // A crab: two to four bounces on its shell and it gives up.
+  crab: { seconds: 3.35, build: (l, x) => {
+    const count = pick(l, 2, 4), last = x + 50 + 30 * (count - 1);
+    ground(l, x, last + 60 - x, BASE, l.turf);
+    for (let i = 0; i < count; i++) ground(l, x + 44 + 30 * i, 12, BASE - CRAB_TALL, 'wood', { hidden: true });
+    l.props.push({ kind: 'crab', x: x + 50, w: 30 * (count - 1), paint: paint(l) });
+    l.jumps.push(jump(x + 20, x + 50, 20));
+    for (let i = 1; i < count; i++) l.jumps.push(jump(x + 20 + 30 * i, x + 50 + 30 * i, pick(l, 24, 28)));
+    l.jumps.push(jump(last, last + 40, 16, 'spin'));
+    return [last + 60 - x, (last + 60 - x) / SPEED];
   } },
-  // A pogo stick, over three beds of spikes.
-  pogo: { seconds: 3.3, build: (l, x) => {
-    ground(l, x, 196, BASE, l.turf);
-    l.props.push({ kind: 'pogo', x: x + 20, w: 156 });
-    const skin = pick(l, 0, 999);
-    for (const at of [x + 46, x + 86, x + 126]) l.props.push({ kind: 'spikes', x: at, w: 20, skin });
-    const stops = [20, 36, 76, 116, 156, 176];
-    for (let i = 0; i < 5; i++) l.jumps.push(jump(x + stops[i], x + stops[i + 1], i && i < 4 ? 20 : 10, 'pogo'));
-    for (const at of [56, 96, 136]) l.coins.push(coin(x + at, BASE - 34));
-    return [196, 196 / SPEED];
+  // A pogo stick, over two to four beds of spikes, fire or brambles, each as
+  // wide as it rolls and each its own.
+  pogo: { seconds: 3.95, build: (l, x) => {
+    const beds = pick(l, 2, 4), last = 56 + 40 * beds, same = pick(l, 0, 1) ? pick(l, 0, 999) : null;
+    ground(l, x, last + 20, BASE, l.turf);
+    l.props.push({ kind: 'pogo', x: x + 20, w: last - 20, paint: paint(l) });
+    // A bed is no wider than the stride over it leaves clear of the stick.
+    for (let i = 0; i < beds; i++) { const w = pick(l, 12, 20); l.props.push({ kind: 'spikes', x: x + 46 + 40 * i + pick(l, 0, 20 - w), w, skin: same ?? pick(l, 0, 999) }); }
+    const stops = [20, 36, ...Array.from({ length: beds }, (_, i) => 76 + 40 * i), last];
+    for (let i = 0; i < stops.length - 1; i++) l.jumps.push(jump(x + stops[i], x + stops[i + 1], i && i < stops.length - 2 ? pick(l, 20, 24) : 10, 'pogo'));
+    for (let i = 0; i < beds; i++) if (pick(l, 0, 2)) l.coins.push(coin(x + 56 + 40 * i, BASE - 34));
+    return [last + 20, (last + 20) / SPEED];
   } },
 
   // Those that belong to one backdrop only.
-  // Over the roofs, from chimney to chimney.
-  chimneys: { theme: 0, seconds: 3.75, build: (l, x) => {
-    const top = BASE - 30;
+  // Over the roofs, from chimney to chimney: a roof as high and as long as it
+  // rolls, with one to three chimneys on it.
+  chimneys: { theme: 0, seconds: 3.9, build: (l, x) => {
+    const rise = pick(l, 24, 36), roof = pick(l, 110, 150), top = BASE - rise, end = x + 30 + roof;
+    const room = Math.floor((roof - 54) / 40) + 1, count = Math.min(pick(l, 1, 3), room), material = tint(l);
     ground(l, x, 30, BASE, l.turf);
-    ground(l, x + 30, 140, top, 'roof');
-    ground(l, x + 170, 36, BASE, l.turf);
+    ground(l, x + 30, roof, top, 'roof', { tint: pick(l, 0, ROOF_TINTS - 1) });
+    ground(l, end, 36, BASE, l.turf);
     const climbed = climb(l, x + 10, x + 30);
-    l.props.push({ kind: 'chimney', x: x + 70, y: top }, { kind: 'chimney', x: x + 130, y: top });
-    l.jumps.push(jump(x + 54, x + 86, 26), jump(x + 114, x + 146, 26), offEdge(x + 166, x + 170, x + 196, 30, 8));
-    l.coins.push(coin(x + 70, top - 36), coin(x + 130, top - 36));
-    return [206, 206 / SPEED + climbed];
-  } },
-  // Bounced from toadstool to toadstool over a stream.
-  toadstools: { theme: 1, seconds: 3.05, build: (l, x) => {
-    ground(l, x, 30, BASE, l.turf);
-    ground(l, x + 140, 40, BASE, l.turf);
-    for (const [at, top] of [[x + 50, BASE - 24], [x + 100, BASE - 36]]) {
-      ground(l, at - 8, 16, top, 'wood', { hidden: true });
-      l.props.push({ kind: 'toadstool', x: at, y: top });
+    const first = x + 50 + pick(l, 0, 10), spread = count > 1 ? (end - 24 - first) / (count - 1) : 0;
+    for (let i = 0; i < count; i++) {
+      const at = Math.round(first + spread * i);
+      l.props.push({ kind: 'chimney', x: at, y: top, tint: pick(l, 0, 2) ? material : tint(l) });
+      const move = jump(at - 16, at + 16, 26);
+      l.jumps.push(move);
+      if (pick(l, 0, 2)) l.coins.push(coin(at, top - 36));
     }
-    l.jumps.push(jump(x + 22, x + 50, 14), jump(x + 50, x + 100, 24), jump(x + 100, x + 150, 22));
-    l.coins.push(coin(x + 75, BASE - 66), coin(x + 125, BASE - 64));
-    return [180, 180 / SPEED];
+    l.jumps.push(offEdge(end - 4, end, end + 26, rise, 8));
+    return [roof + 66, (roof + 66) / SPEED + climbed];
   } },
-  // A beaver fells a tree across the stream just as she gets there.
-  timber: { theme: 1, seconds: 2.85, build: (l, x) => {
+  // Bounced from toadstool to toadstool over a stream: two or three, each as
+  // high as it rolls and each its own colour.
+  toadstools: { theme: 1, seconds: 3.9, build: (l, x) => {
+    const count = pick(l, 2, 3);
+    ground(l, x, 30, BASE, l.turf);
+    let at = x + 22, top = BASE;
+    for (let i = 0; i <= count; i++) {
+      const last = i === count, next = last ? at + 50 : i ? at + pick(l, 44, 52) : x + 50, high = last ? BASE : BASE - pick(l, 18, 40);
+      if (!last) {
+        ground(l, next - 8, 16, high, 'wood', { hidden: true });
+        l.props.push({ kind: 'toadstool', x: next, y: high, paint: paint(l) });
+      }
+      const move = across(at, i ? at + 8 : x + 30, last ? next - 10 : next - 8, next, top, high, 14);
+      l.jumps.push(move);
+      if (pick(l, 0, 1)) coinsOn(l, move, top, high, 1);
+      if (last) {
+        ground(l, next - 10, 40, BASE, l.turf);
+        return [next + 30 - x, (next + 30 - x) / SPEED];
+      }
+      at = next;
+      top = high;
+    }
+    return [0, 0];
+  } },
+  // A beaver fells a tree across a stream as wide as it rolls, just as she gets there.
+  timber: { theme: 1, seconds: 3.3, build: (l, x) => {
+    const w = pick(l, 70, 110);
     ground(l, x, 46, BASE, l.turf);
-    ground(l, x + 46, 84, BASE, 'wood', { hidden: true });
-    ground(l, x + 130, 40, BASE, l.turf);
-    l.props.push({ kind: 'timber', x: x + 40, w: 92 });
-    return [170, 170 / SPEED];
+    ground(l, x + 46, w, BASE, 'wood', { hidden: true });
+    ground(l, x + 46 + w, 40, BASE, l.turf);
+    l.props.push({ kind: 'timber', x: x + 40, w: w + 8, paint: pick(l, 0, TREE_LOOKS - 1) });
+    coinsAlong(l, x + 56, x + 36 + w, BASE - 12, 3);
+    return [86 + w, (86 + w) / SPEED];
   } },
-  // Carried over a building site on a girder hung from a crane.
-  girder: { theme: 2, seconds: 3.7, build: (l, x) => {
-    const deck = BASE - 30;
+  // Carried over a building site on a girder hung from a crane, as high and as
+  // far as it rolls.
+  girder: { theme: 2, seconds: 3.95, build: (l, x) => {
+    const rise = pick(l, 24, 38), w = pick(l, 96, 120), deck = BASE - rise, end = x + 34 + w + 40;
     ground(l, x, 40, BASE, l.turf);
-    ground(l, x + 34, 146, deck, 'wood', { hidden: true });
-    ground(l, x + 180, 40, BASE, l.turf);
-    l.props.push({ kind: 'girder', x: x + 34, w: 106, y: deck });
-    l.jumps.push(jump(x + 14, x + 40, 14), offEdge(x + 166, x + 180, x + 200, 30, 8));
-    timed(l, x + 54, x + 166, 1, 'surf');
-    return [220, 220 / SPEED];
+    ground(l, x + 34, w + 40, deck, 'wood', { hidden: true });
+    ground(l, end, 40, BASE, l.turf);
+    l.props.push({ kind: 'girder', x: x + 34, w, y: deck, paint: paint(l) });
+    l.jumps.push(across(x + 14, x + 20, x + 34, x + 40, BASE, deck, 14), offEdge(end - 14, end, end + 20, rise, 8));
+    timed(l, x + 54, end - 14, 1, 'surf');
+    return [end + 40 - x, (end + 40 - x) / SPEED];
   } },
-  // Over the gap on the letters of a neon sign, each lit as she lands on it.
-  neon: { theme: 2, seconds: 2.9, build: (l, x) => {
-    const word = NEON_WORDS[pick(l, 0, NEON_WORDS.length - 1)];
+  // Over the gap on the letters of a neon sign, each lit as she lands on it:
+  // a word of three to five letters, each box as high as it rolls.
+  neon: { theme: 2, seconds: 3.95, build: (l, x) => {
+    const word = NEON_WORDS[pick(l, 0, NEON_WORDS.length - 1)], step = word.length === 5 ? 34 : pick(l, 34, 38);
     ground(l, x, 30, BASE, l.turf);
-    ground(l, x + 136, 34, BASE, l.turf);
-    [[46, 22], [82, 34], [118, 26]].forEach(([at, top], index) => {
-      ground(l, x + at - 7, 14, BASE - top, 'wood', { hidden: true });
-      l.props.push({ kind: 'neon', x: x + at, y: BASE - top, letter: word[index], skin: index });
-    });
-    l.jumps.push(jump(x + 20, x + 46, 14), jump(x + 46, x + 82, 22), jump(x + 82, x + 118, 14), jump(x + 118, x + 150, 14));
-    return [170, 170 / SPEED];
-  } },
-  // Across the harbour on the backs of swans.
-  swans: { theme: 3, seconds: 3, build: (l, x) => {
-    ground(l, x, 30, BASE, l.turf);
-    ground(l, x + 140, 36, BASE, l.turf);
-    for (const at of [x + 44, x + 80, x + 116]) {
-      ground(l, at - 7, 14, BASE + 2, 'wood', { hidden: true });
-      l.props.push({ kind: 'swan', x: at, y: BASE + 2 });
+    let at = x + 20, top = BASE;
+    for (let i = 0; i <= word.length; i++) {
+      const last = i === word.length, next = last ? at + 32 : x + 46 + step * i, high = last ? BASE : BASE - pick(l, 18, 36);
+      if (!last) {
+        ground(l, next - 7, 14, high, 'wood', { hidden: true });
+        l.props.push({ kind: 'neon', x: next, y: high, letter: word[i], skin: pick(l, 0, 2) });
+      }
+      l.jumps.push(across(at, i ? at + 7 : x + 30, last ? next - 14 : next - 7, next, top, high, 14));
+      if (last) {
+        ground(l, next - 14, 34, BASE, l.turf);
+        return [next + 20 - x, (next + 20 - x) / SPEED];
+      }
+      at = next;
+      top = high;
     }
-    l.jumps.push(jump(x + 20, x + 44, 20), jump(x + 44, x + 80, 20), jump(x + 80, x + 116, 20), jump(x + 116, x + 150, 16));
-    return [176, 176 / SPEED];
+    return [0, 0];
   } },
-  // Over the water hung from a crane's hook.
-  hook: { theme: 3, seconds: 3.55, build: (l, x) => {
-    const y = BASE - 24;
+  // Across the harbour on the backs of two to four swans, white and black.
+  swans: { theme: 3, seconds: 3.75, build: (l, x) => {
+    const count = pick(l, 2, 4), step = count === 4 ? pick(l, 32, 36) : pick(l, 32, 40);
+    const last = x + 44 + step * (count - 1);
+    ground(l, x, 30, BASE, l.turf);
+    ground(l, last + 24, 36, BASE, l.turf);
+    for (let i = 0; i < count; i++) {
+      const at = x + 44 + step * i;
+      ground(l, at - 7, 14, BASE + 2, 'wood', { hidden: true });
+      l.props.push({ kind: 'swan', x: at, y: BASE + 2, paint: pick(l, 0, 3) ? 0 : 1 });
+      l.jumps.push(jump(i ? at - step : x + 20, at, pick(l, 16, 22)));
+    }
+    l.jumps.push(jump(last, last + 34, 16));
+    return [last + 60 - x, (last + 60 - x) / SPEED];
+  } },
+  // Over the water hung from a crane's hook, as high and as far as it rolls.
+  hook: { theme: 3, seconds: 3.7, build: (l, x) => {
+    const y = BASE - pick(l, 20, 30), span = pick(l, 100, 130), end = x + 44 + span;
     ground(l, x, 34, BASE, l.turf);
-    ground(l, x + 176, 34, BASE, l.turf);
-    l.props.push({ kind: 'hook', x: x + 44, w: 120, y: y - HERO_TALL - 4 });
-    l.jumps.push({ ...jump(x + 24, x + 44, 8), to: y }, { ...jump(x + 44, x + 164, -8, 'hang'), from: y, to: y }, { ...jump(x + 164, x + 186, 4), from: y });
-    for (let i = 0; i < 3; i++) l.coins.push(coin(x + 74 + i * 30, y + 2));
-    return [210, 210 / SPEED];
+    ground(l, end + 12, 34, BASE, l.turf);
+    l.props.push({ kind: 'hook', x: x + 44, w: span, y: y - HERO_TALL - 4, paint: paint(l) });
+    l.jumps.push({ ...jump(x + 24, x + 44, 8), to: y }, { ...jump(x + 44, end, -8, 'hang'), from: y, to: y }, { ...jump(end, end + 22, 4), from: y });
+    const n = pick(l, 0, 3);
+    for (let i = 0; i < n; i++) l.coins.push(coin(x + 74 + Math.round((span - 60) * (n === 1 ? 0.5 : i / (n - 1))), y + 2));
+    return [end + 46 - x, (end + 46 - x) / SPEED];
   } },
-  // Running from an avalanche, onto a rock, and it goes by underneath.
+  // Running from an avalanche, onto a rock as high and as wide as it rolls,
+  // and it goes by underneath.
   avalanche: { theme: 4, seconds: 3.35, build: (l, x) => {
+    const rise = pick(l, 22, 32), width = pick(l, 26, 36), end = x + 120 + width;
     ground(l, x, 190, BASE, l.turf);
-    ground(l, x + 120, 30, BASE - 24, 'stone');
+    ground(l, x + 120, width, BASE - rise, 'stone');
     l.props.push({ kind: 'avalanche', x: x + 128, seconds: AVALANCHE_SECONDS });
     const ran = timed(l, x + 10, x + 104, 1.4, 'run');
-    l.jumps.push(jump(x + 104, x + 128, 12));
+    l.jumps.push(across(x + 104, x + 110, x + 120, x + 128, BASE, BASE - rise, 12));
     l.holds.push({ x: x + 128, seconds: AVALANCHE_SECONDS, hidden: false, pose: 'brace' });
-    l.jumps.push(offEdge(x + 146, x + 150, x + 176, 24, 8));
+    l.jumps.push(offEdge(end - 4, end, end + 26, rise, 8));
+    coinsAlong(l, x + 30, x + 96, BASE - 12, 4);
     return [190, 190 / SPEED + ran + AVALANCHE_SECONDS];
   } },
-  // Up the tower, down the in-run, and off the end of it over the lake.
-  skijump: { theme: 4, seconds: 3.5, build: (l, x) => {
-    const low = BASE - 12;
+  // Up the tower, down the in-run, and off the end of it over the lake: the
+  // tower as high and the in-run as long as they roll.
+  skijump: { theme: 4, seconds: 3.6, build: (l, x) => {
+    const rise = pick(l, 34, 48), w = pick(l, 50, 62), low = BASE - 12, end = x + 46 + w;
     ground(l, x, 30, BASE, l.turf);
-    ground(l, x + 30, 18, BASE - 40, 'block');
-    ground(l, x + 48, 56, BASE, l.turf);
-    ground(l, x + 170, 60, BASE, l.turf);
-    l.props.push({ kind: 'skijump', x: x + 46, w: 56, y0: BASE - 40, y1: low });
+    ground(l, x + 30, 18, BASE - rise, 'block', { tint: tint(l) });
+    ground(l, x + 48, w, BASE, l.turf);
+    ground(l, end + 70, 60, BASE, l.turf);
+    l.props.push({ kind: 'skijump', x: x + 46, w, y0: BASE - rise, y1: low, paint: paint(l) });
     const climbed = climb(l, x + 10, x + 30);
-    l.jumps.push({ ...jump(x + 46, x + 100, 0, 'ski'), to: low }, { ...jump(x + 100, x + 190, 24, 'soar'), from: low });
-    const flown = timed(l, x + 46, x + 100, 1.5, 'ski') + timed(l, x + 100, x + 190, 1.3, 'soar');
-    l.coins.push(coin(x + 130, BASE - 44), coin(x + 150, BASE - 40));
-    return [230, 230 / SPEED + climbed + flown];
+    const soar = { ...jump(end, end + 90, pick(l, 20, 28), 'soar'), from: low };
+    l.jumps.push({ ...jump(x + 46, end, 0, 'ski'), to: low }, soar);
+    const flown = timed(l, x + 46, end, 1.5, 'ski') + timed(l, end, end + 90, 1.3, 'soar');
+    coinsOn(l, soar, low, BASE, 3);
+    return [end + 130 - x, (end + 130 - x) / SPEED + climbed + flown];
   } },
-  // Up the valley on a chairlift.
-  chairlift: { theme: 4, seconds: 3.8, build: (l, x) => {
-    const top = BASE - 40;
+  // Up the valley on a chairlift, as far and as high as it rolls.
+  chairlift: { theme: 4, seconds: 3.9, build: (l, x) => {
+    const rise = pick(l, 30, 48), span = pick(l, 140, 160), width = pick(l, 36, 44), top = BASE - rise, end = x + 30 + span + width;
     ground(l, x, 40, BASE, l.turf);
-    ground(l, x + 186, 40, top, 'block');
-    ground(l, x + 226, 36, BASE, l.turf);
-    l.props.push({ kind: 'chairlift', x: x + 30, w: 156, y0: BASE, y1: top });
-    l.jumps.push({ ...jump(x + 30, x + 186, 0, 'ride'), to: top }, offEdge(x + 222, x + 226, x + 252, 40, 8));
-    const rode = timed(l, x + 30, x + 186, 1.3, 'ride');
-    return [262, 262 / SPEED + rode];
+    ground(l, x + 30 + span, width, top, 'block', { tint: tint(l) });
+    ground(l, end, 36, BASE, l.turf);
+    l.props.push({ kind: 'chairlift', x: x + 30, w: span, y0: BASE, y1: top, paint: paint(l) });
+    l.jumps.push({ ...jump(x + 30, x + 30 + span, 0, 'ride'), to: top }, offEdge(end - 4, end, end + 26, rise, 8));
+    const rode = timed(l, x + 30, x + 30 + span, 1.3, 'ride');
+    return [end + 36 - x, (end + 36 - x) / SPEED + rode];
   } },
 };
 const FEATURE_NAMES = Object.keys(FEATURES);
+
+// How long the level remembers what it has laid, and how many times it rolls
+// an obstacle again that would look like one laid in that time.
+export const REMEMBER = 600;
+const REROLLS = 12;
+// What an obstacle laid from `x` looks like, as one string: everything it put
+// down that can be seen -- ground, props, coins and the moves she makes --
+// measured from `x`, so two obstacles with the same string are the same to
+// whoever is watching. A creature or a piece of furniture is the drawing and
+// the ramp it is drawn in, not the numbers that chose them.
+export function lookOf(l: Level, x: number, from: readonly number[]) {
+  const parts: string[] = [];
+  for (const piece of l.grounds.slice(from[0])) if (!piece.hidden) parts.push('g' + (piece.x - x) + ',' + piece.w + ',' + piece.top + piece.skin + piece.tint + (piece.thin ? 't' : ''));
+  for (const prop of l.props.slice(from[1])) {
+    const fields: string[] = [prop.kind];
+    for (const [key, value] of Object.entries(prop)) {
+      if (key === 'kind' || value === null || typeof value === 'object' && !Array.isArray(value)) continue;
+      if (prop.kind === 'thing' && key === 'skin') fields.push(SKINS[prop.cls][prop.skin % SKINS[prop.cls].length].name);
+      else if (prop.kind === 'thing' && key === 'ramp') fields.push(String(prop.ramp % RAMPS.length));
+      else fields.push(typeof value === 'number' && (key === 'x' || key === 'x0' || key === 'x1' || key === 'squashAt') ? String(Math.round(value - x)) : String(value));
+    }
+    parts.push(fields.join(','));
+  }
+  for (const piece of l.coins.slice(from[2])) parts.push('c' + Math.round(piece.x - x) + ',' + Math.round(piece.y));
+  for (const zone of l.zones.slice(from[5])) parts.push(zone.pose + Math.round(zone.x1 - zone.x0));
+  return parts.join('|');
+}
+// Lays obstacle `index` at `x`, `at` seconds into the level, rolling it
+// again while it would look like one laid in the last REMEMBER seconds.
+function lay(l: Level, index: number, x: number, facts: LevelFacts, at: number) {
+  const name = FEATURE_NAMES[index], from = [l.grounds.length, l.props.length, l.coins.length, l.jumps.length, l.holds.length, l.zones.length];
+  if (l.recent.length && l.recent[0].at < at - REMEMBER) l.recent = l.recent.filter(seen => seen.at >= at - REMEMBER);
+  for (let tries = 0; ; tries++) {
+    const made = FEATURES[name].build(l, x, facts), key = name + ':' + lookOf(l, x, from);
+    if (tries < REROLLS && l.recent.some(seen => seen.key === key)) {
+      l.grounds.length = from[0]; l.props.length = from[1]; l.coins.length = from[2];
+      l.jumps.length = from[3]; l.holds.length = from[4]; l.zones.length = from[5];
+      continue;
+    }
+    l.recent.push({ key, at });
+    return made;
+  }
+}
 // The flat ground after an obstacle, and the least of a stretch worth starting
 // another obstacle in.
 const BREATHER = 0.9;
@@ -1614,7 +1897,7 @@ function genStretch(l: Level, seconds: number, facts: LevelFacts) {
     // One wished for comes up wherever it fits, and the bag waits.
     const wished = FEATURE_NAMES.indexOf(l.wish.obstacle ?? '');
     if (wished >= 0 && fits(wished)) {
-      const [length, took] = FEATURES[FEATURE_NAMES[wished]].build(l, x, facts);
+      const [length, took] = lay(l, wished, x, facts, l.genT + seconds - left);
       x += length;
       left -= took;
       breathe();
@@ -1626,7 +1909,7 @@ function genStretch(l: Level, seconds: number, facts: LevelFacts) {
     const others = at >= 0 ? [] : FEATURE_NAMES.map((_, index) => index).filter(fits);
     const drawn = at >= 0 ? l.bag.splice(at, 1)[0] : others.length ? others[pick(l, 0, others.length - 1)] : undefined;
     if (drawn === undefined) break;
-    const [length, took] = FEATURES[FEATURE_NAMES[drawn]].build(l, x, facts);
+    const [length, took] = lay(l, drawn, x, facts, l.genT + seconds - left);
     x += length;
     left -= took;
     breathe();
@@ -1662,14 +1945,20 @@ function habit(l: Level, x: number, left: number, facts: LevelFacts) {
   l.holds.push({ x, seconds: HABIT_SECONDS[kind], hidden: false, pose: kind });
   return HABIT_SECONDS[kind];
 }
-// Something to find at the start of a stretch long enough to enjoy it, about one in four: an umbrella
-// when it rains, otherwise a skateboard, skates or a jetpack.
+// Something to find at the start of a stretch long enough to enjoy it, about
+// one in four, and the first such stretch after five minutes without: an umbrella
+// when it rains, otherwise a skateboard, skates or a jetpack, and not one she
+// has found in the last REMEMBER seconds while there is another to find.
 function gearFor(l: Level, x: number, facts: LevelFacts): Extract<Prop, { kind: 'gear' }> | null {
   const roll = (n: number) => hash(l.origin * 23 + Math.round(x) * 5 + n);
   const wished = GEAR.find(name => name === l.wish.gear);
-  if (!wished && roll(1) >= 0.25) return null;
+  const found = (name: string, since: number) => l.recent.some(seen => seen.key === 'gear:' + name && seen.at >= l.genT - since);
+  if (!wished && roll(1) >= 0.25 && GEAR.some(name => found(name, REMEMBER / 2))) return null;
   const wet = facts.kind !== null && WET_KINDS.includes(facts.kind);
-  const item: Gear = wished ?? (wet ? 'umbrella' : GEAR.filter(name => name !== 'umbrella')[Math.floor(roll(2) * 3)]);
+  const dry = GEAR.filter(name => name !== 'umbrella'), fresh = dry.filter(name => !found(name, REMEMBER));
+  const choice = fresh.length ? fresh : dry;
+  const item: Gear = wished ?? (wet ? 'umbrella' : choice[Math.floor(roll(2) * choice.length)]);
+  l.recent.push({ key: 'gear:' + item, at: l.genT });
   return { kind: 'gear', x, w: 0, item };
 }
 

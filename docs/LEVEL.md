@@ -334,9 +334,9 @@ to going only upward, and a roll to the ground and to a long drop.
 
 Forty-nine obstacles in `FEATURES`. The first twenty-one: a gap, something low in the way (jumped if
 it is a creature, vaulted if it is furniture), something tall to vault, two
-hurdles vaulted one after the other, a creature to land on, a brick ledge to
-climb, run along and step off, a wall to go up the face of and leap from, two
-rooftops over the water with the second higher than the first, two islands, a
+or three hurdles vaulted one after the other, a creature or two to land on, a ledge of one or two
+tiers to climb, run along and step off, a wall to go up the face of and leap from, two
+or three rooftops over the water, two to four islands, a
 bridge that drops behind her, a circus cannon that fires her over steel teeth,
 a bed of fire or brambles, a bus tunnel (a shelter at a stop with the
 departure board on its roof, too low to run under: slid through on her back
@@ -363,23 +363,23 @@ forward, so what looks like going back and forth is drawn, not run:
 | Obstacle | What she does | How the runner does it |
 | --- | --- | --- |
 | `shaft` | Kicks off one wall and then the other up a shaft, onto the top. | Five short `kick` jumps straight up, each with a `dx0`/`dx1`: how far ahead she is drawn, wall to wall. |
-| `swings` | Swings over the water from rope to rope. | Two `rope` moves, each an arc of a circle through both ends (`pathY`); the rope is drawn to her paws. |
+| `swings` | Swings over the water from rope to rope. | Two or three `rope` moves, each an arc of a circle through both ends (`pathY`); the rope is drawn to her paws. |
 | `minecart` | Rides a mine cart, jumps the break in the rails in it, and is thrown out at the buffers. | A hidden deck under the cart's floor; the cart is drawn where she is (`cartX`). |
-| `pipe` | Dives into a pipe and shoots out of the far end. | A `pipe` stretch at twice her pace; she is not drawn and the pipe bulges where she is. |
+| `pipe` | Dives into a pipe that bends up and down, once or twice, and shoots out of the far end. | A `pipe` stretch at twice her pace; she is not drawn and the pipe bulges where she is. Its `bends` say where it rises or falls to which height; `pipeLift` is the S-bend between. |
 | `swim` | Swims across, head and back out of the water. | A hidden ground under the water's surface (`SWIM_DEPTH`). |
 | `boulder` | Sprints from a boulder that rolls off its ledge after her, and jumps the gap it drops into. | The boulder is placed from her (`boulderX`, `boulderY`), always 34 pixels behind. |
 | `wrecking` | Dashes under a wrecking ball as it swings at her. | Its angle comes from how far along she is (`wreckAngle`): at the bottom of its swing as she passes. |
 | `seesaw` | Lands on the low end, a sack drops on the other, and she is thrown onto a ledge. | A `brace` hold while the sack falls, then a spin. |
 | `barrels` | From a barrel on the ground into one in the air, and out over the water. | Two hidden holds, two spins, the second from the air. |
 | `grind` | Grinds down a handrail, sparks flying. | A straight `grind` move along the rail. |
-| `vents` | Hops two steam vents and rides the third up onto a ledge. | The thermal's `lift` path. The first two blow only once she is past them. |
+| `vents` | Hops one or two steam vents and rides the last up onto a ledge. | The thermal's `lift` path. The first two blow only once she is past them. |
 | `drawbridge` | Crosses a moat on a bridge let down just in time, into a gatehouse. | A hidden ground; the bridge is down by the time she is a stride short. |
 | `loop` | Runs round a loop, upside down at the top. | A `loop` move: twelve pixels on while she goes all the way round, drawn round the ring. |
 | `shrink` | Eats a small mushroom and goes through a mouse's door. | A `tiny` stretch, drawn at half size; the wall is drawn over her but for the door. |
 | `huge` | Eats a big mushroom and flattens what is in her way. | A `giant` stretch, drawn at twice the size; what she flattens has its `squashAt`. |
 | `portals` | Into a door on the ground, out of a door on top of the wall. | A hidden hold, then a `warp` move that is at the top at once, not drawn. |
-| `crab` | Bounces three times on a crab's shell; it gives up, dizzy. | Hidden pads at the shell's height; the crab keeps under her (`crabX`). |
-| `pogo` | Over three beds of spikes on a pogo stick. | Five `pogo` jumps; she is drawn ten pixels up, on the stick. |
+| `crab` | Bounces two to four times on a crab's shell; it gives up, dizzy. | Hidden pads at the shell's height; the crab keeps under her (`crabX`). |
+| `pogo` | Over two to four beds of spikes on a pogo stick. | A `pogo` jump between each; she is drawn ten pixels up, on the stick. |
 
 The last ten belong to one backdrop each and come up only under it
 (`theme` on the obstacle): chimneys over the roofs of the town; toadstools to
@@ -397,6 +397,34 @@ she goes into them. The test lays each down on its own for thirty seeds and
 holds it to the same rules as the hour-long play, and to the time it says it
 takes; the wrecking ball, the crab, the boulder, the avalanche, the chimneys,
 the wall and the spikes are boxed every frame like everything else in her way.
+
+### No two alike
+
+Each obstacle rolls its layout when it is laid, inside rules that keep it
+clearable: how many of a thing there are (roofs, islands, ropes, swans, beds of
+spikes, toadstools, chimneys), how far apart and how high, how wide the water
+or the pit is, the word the neon letters spell (`NEON_WORDS`, three to five
+letters), and where a pipe bends and to which height. Every height she has to
+reach is worked out from what she leaves and what she lands on (`across`,
+`climb`), and the tests play the newer ones alone for thirty seeds and every
+one from sixty seeds against the seconds it says it takes, so a roll can never
+make one impossible.
+
+Each also rolls its skin: a paint (`PAINT` in `lib/level-obstacles.ts`, eight
+ramps, for cranes, pipes, carts, flags, caps and the like), a material
+(`MATERIALS`, six: brown brick, grey stone, sandstone, mossy stone, red brick and
+purple brick, for walls, ledges, chimneys and gatehouses), a roof
+(`ROOFS` in `lib/level-draw.ts`) or a tree (`TREES`). `PAINTS`, `TINTS`,
+`ROOF_TINTS` and `TREE_LOOKS` in `lib/level-world.ts` are how many there are
+to roll, and a test holds the two files to the same count.
+
+Last, the level remembers what it laid. `lookOf` fingerprints what an
+obstacle put down, relative to where it starts, and `lay` builds it again,
+up to twelve times, while that fingerprint is one laid in the last
+`REMEMBER` seconds (ten minutes). Gear is remembered the same way. A test
+plays twenty minutes from three seeds and fails if anything is laid looking
+as it did less than ten minutes before; `npm run strip -- --gallery
+--variants pipe` shows one obstacle as six seeds lay it.
 
 What stands in the way is drawn from `lib/level-art.ts`: seven creatures, five
 flyers (a crow, a gull, a bat, a bee, an owl), seven low pieces of street
@@ -560,11 +588,12 @@ hold as long as `HABIT_SECONDS`, laid only where she is on her feet on flat
 ground and only when the stretch has the seconds for it, so the loop keeps its
 length. Which flat gets one is a hash, not a roll of the generator.
 
-About one long stretch in four (six seconds or more) she finds something on
-its first flat ground, glinting, and keeps it to the end of the stretch,
+About one long stretch in four (six seconds or more), and the first after
+five minutes without, she finds something on its first flat ground, glinting, and keeps it to the end of the stretch,
 where she leaves it lying (`GEAR`): a skateboard she rides crouched, roller
 skates she glides on, a jetpack that fires when she is in the air, or, when
-it is raining, an umbrella. The gear is only drawn: she moves exactly as she
+it is raining, an umbrella, and not one she found in the last ten minutes
+while there is another. The gear is only drawn: she moves exactly as she
 would without it, so it cannot make her miss. It shows while she runs and
 jumps, and is put away for any other move. `?wish=yawn` or `?wish=jetpack`
 brings one up every time it can.
@@ -643,6 +672,7 @@ npm run strip -- --wish zip,tunnel,mirror --at 1 --every 9 --width 320 --height 
 npm run strip -- --hours -6:clear,30:clear,8:cloudy --wish cart --near cart --every 3
 npm run strip -- --sprites --only run
 npm run strip -- --gallery --only beams,tunnels
+npm run strip -- --gallery --variants pipe --count 6
 npm run strip -- --full --at 27 --frames 4 --every 50
 ```
 

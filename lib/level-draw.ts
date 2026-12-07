@@ -25,7 +25,7 @@ import {
   eventNow, onTheHour, trailY, HABIT_SECONDS, type Gear, type Habit,
 } from './level-world';
 import { cuckooOut, drawBackEvents, drawSkyEvents, drawTopEvents } from './level-events';
-import { drawObstacle, drawObstacleFront, FRONT_KINDS, OBSTACLE_KINDS } from './level-obstacles';
+import { drawObstacle, drawObstacleFront, FRONT_KINDS, materialOf, OBSTACLE_KINDS, PAINT } from './level-obstacles';
 import { drawLine, drawSprite, drawText, fillEllipse, fillRect, FONT_TEXT, setPixel, textWidth, type Frame, type Rgb, type Sprite } from './pixel';
 import { BUS_ICON, conditionIcon, ICONS, PALETTE } from './tv-art';
 import type { Light } from './tv-script';
@@ -951,7 +951,10 @@ function drawWater(frame: Frame, l: Level) {
 // texture travels with the ground and not with the screen.
 // One column of a kind of ground, `u` along a piece `w` wide, into `out`
 // from its top down, `depth` deep.
-function groundColumn(out: Rgb[], skin: Ground['skin'], u: number, w: number, dark: boolean, thin: boolean, depth: number) {
+// What a roof is tiled in, one for each of ROOF_TINTS: the tiles, the lines
+// between them and the house front under them.
+export const ROOFS = [[P.red, P.wine, P.blush], [P.grey, P.slate, P.cream], [P.green, P.forest, P.cream], [P.amber, P.oak, P.petal]] as const;
+function groundColumn(out: Rgb[], skin: Ground['skin'], u: number, w: number, dark: boolean, thin: boolean, depth: number, tint = 0) {
   const col = (y0: number, y1: number, colour: Rgb) => { for (let y = Math.max(0, y0); y < Math.min(depth, y1); y++) out[y] = colour; };
   switch (skin) {
     case 'grass': {
@@ -1009,16 +1012,18 @@ function groundColumn(out: Rgb[], skin: Ground['skin'], u: number, w: number, da
       break;
     }
     // A tiled roof over a house front, a window in it every so often.
-    case 'roof':
+    case 'roof': {
+      const [tile, line, front] = ROOFS[tint % ROOFS.length];
       col(0, 1, P.ink);
-      col(1, 12, P.red);
-      for (let y = 4; y < 12; y += 4) col(y, y + 1, P.wine);
-      if ((u + (Math.floor(u / 6) % 2) * 3) % 6 === 0) col(1, 12, P.wine);
+      col(1, 12, tile);
+      for (let y = 4; y < 12; y += 4) col(y, y + 1, line);
+      if ((u + (Math.floor(u / 6) % 2) * 3) % 6 === 0) col(1, 12, line);
       col(12, 14, P.ink);
-      col(14, 99, P.blush);
+      col(14, 99, front);
       if (u % 40 >= 12 && u % 40 < 24) { col(18, 30, P.ink); if (u % 40 > 12 && u % 40 < 23) col(19, 29, dark ? P.amber : P.azure); }
       if (u % 40 === 17 || u % 40 === 18) col(19, 29, P.ink);
       break;
+    }
     case 'ice': {
       // Snow lying on it, deeper in places; clear ice under that, darker the
       // further down, with the light caught in it on a slant.
@@ -1053,17 +1058,22 @@ function groundColumn(out: Rgb[], skin: Ground['skin'], u: number, w: number, da
         else if (along === 2 || along === 20) col(y - 4, y - 3, P.oak);
       }
       break;
-    case 'block':
-      col(0, 1, P.cream);
-      col(1, 99, P.oak);
-      // Bricks all the way down, each course half a brick along from the one
-      // above, and the top of every brick catching the light.
-      for (let y = 6, course = 0; y < depth + 6; y += 6, course++) {
-        col(y, y + 1, P.bark);
-        if (u % 12 === (course % 2 ? 6 : 0)) col(y - 5, y, P.bark);
-        else if (course) col(y - 5, y - 4, P.tan);
+    case 'block': {
+      // Of what it is built of: blocks all the way down, each course half a
+      // block along from the one above, and the top of every block catching
+      // the light. Stone is cut longer than brick, and moss grows down from
+      // the top of a mossy wall.
+      const [top, body, mortar, light] = materialOf(tint), long = tint % 3 === 1 ? 16 : 12, course = tint === 5 ? 7 : 6;
+      col(0, 1, top);
+      col(1, 99, body);
+      for (let y = course, row = 0; y < depth + course; y += course, row++) {
+        col(y, y + 1, mortar);
+        if (u % long === (row % 2 ? long / 2 : 0)) col(y - course + 1, y, mortar);
+        else if (row) col(y - course + 1, y - course + 2, light);
       }
+      if (tint === 3) col(1, 2 + Math.max(0, TURF[(u * 3 + 5) % TURF.length] + 1) * 2, P.leaf);
       break;
+    }
     case 'crate':
       // Crates stacked into a stair: planks, a seam between crates, a brace across each.
       for (let y = 0; y < depth; y++) {
@@ -1110,7 +1120,7 @@ function drawGround(frame: Frame, piece: Ground, left: number, time: number, joi
   const from = Math.max(0, left), to = Math.min(W, left + piece.w);
   for (let x = from; x < to; x++) {
     const u = x - left;
-    groundColumn(own, piece.skin, u, piece.w, piece.night, piece.thin, depth);
+    groundColumn(own, piece.skin, u, piece.w, piece.night, piece.thin, depth, piece.tint || 0);
     // A side that stands clear of what is beside it has the outline everything
     // she can touch has, as far down as it stands clear; so has the underside
     // of a plank.
@@ -1118,7 +1128,7 @@ function drawGround(frame: Frame, piece: Ground, left: number, time: number, joi
     for (let y = 1; y < Math.min(depth, side - top); y++) own[y] = P.ink;
     if (piece.thin) own[depth - 1] = P.ink;
     if (joined && u < JOIN) {
-      groundColumn(before, joined.skin, joined.w + u, joined.w, joined.night, joined.thin, depth);
+      groundColumn(before, joined.skin, joined.w + u, joined.w, joined.night, joined.thin, depth, joined.tint || 0);
       for (let y = 0; y < depth; y++) setPixel(frame, x, top + y, u >= seamAt(piece, y) ? own[y] : before[y]);
     } else for (let y = 0; y < depth; y++) setPixel(frame, x, top + y, own[y]);
     // Blades standing up out of the turf, the longer ones leaning one way and then the other.
@@ -1361,8 +1371,9 @@ function drawGantry(frame: Frame, x: number, prop: Extract<Prop, { kind: 'gantry
   post(frame, x + 1, eaves, BASE, 3, P.slate, P.grey);
   post(frame, right - 4, eaves, BASE, 3, P.slate, P.grey);
   // The roof, wider than what stands on it, with a strip of light under its lip.
-  boxed(frame, x - 4, eaves - 5, right + 4, eaves, P.slate);
-  fillRect(frame, x - 3, eaves - 4, right + 3, eaves - 3, P.silver);
+  const [, roofLit, roof] = PAINT[prop.paint % PAINT.length];
+  boxed(frame, x - 4, eaves - 5, right + 4, eaves, roof);
+  fillRect(frame, x - 3, eaves - 4, right + 3, eaves - 3, roofLit);
   for (let u = 6; u < prop.w - 4; u += 12) fillRect(frame, x + u, eaves - 2, x + u + 6, eaves - 1, Math.floor(time * 6 + u) % 23 ? P.cream : P.grey);
   // The board on it, on two brackets.
   const sign = headsignWidth(prop.line, prop.destination), half = Math.ceil(Math.max(sign, wide(prop.clock) + 16) / 2) + 5, mid = Math.round(x + prop.w / 2);
@@ -1609,7 +1620,8 @@ function drawCannon(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kin
     const inset = h === 5 ? 2 : h === 6 ? 1 : 0, flare = h >= 27 ? 1 : 0, lo = left + inset - flare, hi = left + 12 - inset + flare;
     fillRect(frame, lo - 1, y, hi + 1, y + 1, P.ink);
     if (h === 5 || h === 31) continue;
-    const [lit, body, dim] = h >= 27 ? [P.blush, P.red, P.wine] : h === 9 || h === 10 || h === 19 || h === 20 ? [P.cream, P.yellow, P.amber] : [P.azure, P.blue, P.navy];
+    const paint = PAINT[(prop.paint + 2) % PAINT.length], mouth = PAINT[(prop.paint + 3) % PAINT.length];
+    const [lit, body, dim] = h >= 27 ? [mouth[1], mouth[2], mouth[3]] : h === 9 || h === 10 || h === 19 || h === 20 ? [P.cream, P.yellow, P.amber] : [paint[1], paint[2], paint[3]];
     fillRect(frame, lo, y, hi, y + 1, body);
     fillRect(frame, lo, y, lo + 2, y + 1, lit);
     fillRect(frame, hi - 3, y, hi, y + 1, dim);
@@ -2495,8 +2507,9 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number,
       for (let seam = 8; seam < 36; seam += 9) fillRect(frame, rx + seam, BASE + bob, rx + seam + 1, BASE + 5 + bob, P.bark);
       fillRect(frame, rx + 2, BASE - 16 + bob, rx + 3, BASE + bob, P.bark);
       const wave = Math.floor(time * 5) % 2;
-      fillRect(frame, rx + 3, BASE - 16 + bob, rx + 8, BASE - 11 + bob, P.pink);
-      fillRect(frame, rx + 8, BASE - 16 + bob + wave, rx + 10, BASE - 12 + bob + wave, P.blush);
+      const [glint, flag] = PAINT[prop.paint % PAINT.length];
+      fillRect(frame, rx + 3, BASE - 16 + bob, rx + 8, BASE - 11 + bob, flag);
+      fillRect(frame, rx + 8, BASE - 16 + bob + wave, rx + 10, BASE - 12 + bob + wave, glint);
       break;
     }
     case 'zip':
