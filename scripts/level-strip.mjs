@@ -160,9 +160,12 @@ if (args.includes('--sprites')) {
     made.wish = levelWish('?wish=' + flag('wish', ''));
     if (!feature) return made;
     const flat = (x, w) => made.grounds.push({ x, w, top: BASE, skin: 'grass', night: false, hidden: false, thin: false, crumble: false, fall: 0 });
+    // One that belongs to a backdrop is shown under it.
+    if (FEATURES[feature].theme !== undefined) made.theme = FEATURES[feature].theme;
     const [length, seconds] = FEATURES[feature].build(made, 30, facts);
     flat(0, 30);
     flat(30 + length, 50);
+    made.props.push({ kind: 'scenery', x: -400, w: 480 + length, theme: made.theme });
     made.genX = 80 + length;
     made.genT = seconds + 80 / 60;
     return made;

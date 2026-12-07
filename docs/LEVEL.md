@@ -309,7 +309,7 @@ to going only upward, and a roll to the ground and to a long drop.
 
 ## The bag
 
-Twenty-one obstacles in `FEATURES`: a gap, something low in the way (jumped if
+Forty-nine obstacles in `FEATURES`. The first twenty-one: a gap, something low in the way (jumped if
 it is a creature, vaulted if it is furniture), something tall to vault, two
 hurdles vaulted one after the other, a creature to land on, a brick ledge to
 climb, run along and step off, a wall to go up the face of and leap from, two
@@ -325,6 +325,48 @@ shuffled and emptied before it is refilled, so none comes back until all have
 been; when none of those still in it fits what is left of a stretch, any that
 does is drawn at random rather than running on the flat. Two of them carry information again: the low sign and the coin number
 each name a board and its next bus.
+
+The other twenty-eight came with the push to make every glance different.
+Each still lays down the move that clears it, and the runner still only moves
+forward, so what looks like going back and forth is drawn, not run:
+
+| Obstacle | What she does | How the runner does it |
+| --- | --- | --- |
+| `shaft` | Kicks off one wall and then the other up a shaft, onto the top. | Five short `kick` jumps straight up, each with a `dx0`/`dx1`: how far ahead she is drawn, wall to wall. |
+| `swings` | Swings over the water from rope to rope. | Two `rope` moves, each an arc of a circle through both ends (`pathY`); the rope is drawn to her paws. |
+| `minecart` | Rides a mine cart, jumps the break in the rails in it, and is thrown out at the buffers. | A hidden deck under the cart's floor; the cart is drawn where she is (`cartX`). |
+| `pipe` | Dives into a pipe and shoots out of the far end. | A `pipe` stretch at twice her pace; she is not drawn and the pipe bulges where she is. |
+| `swim` | Swims across, head and back out of the water. | A hidden ground under the water's surface (`SWIM_DEPTH`). |
+| `boulder` | Sprints from a boulder that rolls off its ledge after her, and jumps the gap it drops into. | The boulder is placed from her (`boulderX`, `boulderY`), always 34 pixels behind. |
+| `wrecking` | Dashes under a wrecking ball as it swings at her. | Its angle comes from how far along she is (`wreckAngle`): at the bottom of its swing as she passes. |
+| `seesaw` | Lands on the low end, a sack drops on the other, and she is thrown onto a ledge. | A `brace` hold while the sack falls, then a spin. |
+| `barrels` | From a barrel on the ground into one in the air, and out over the water. | Two hidden holds, two spins, the second from the air. |
+| `grind` | Grinds down a handrail, sparks flying. | A straight `grind` move along the rail. |
+| `vents` | Hops two steam vents and rides the third up onto a ledge. | The thermal's `lift` path. The first two blow only once she is past them. |
+| `drawbridge` | Crosses a moat on a bridge let down just in time, into a gatehouse. | A hidden ground; the bridge is down by the time she is a stride short. |
+| `loop` | Runs round a loop, upside down at the top. | A `loop` move: twelve pixels on while she goes all the way round, drawn round the ring. |
+| `shrink` | Eats a small mushroom and goes through a mouse's door. | A `tiny` stretch, drawn at half size; the wall is drawn over her but for the door. |
+| `huge` | Eats a big mushroom and flattens what is in her way. | A `giant` stretch, drawn at twice the size; what she flattens has its `squashAt`. |
+| `portals` | Into a door on the ground, out of a door on top of the wall. | A hidden hold, then a `warp` move that is at the top at once, not drawn. |
+| `crab` | Bounces three times on a crab's shell; it gives up, dizzy. | Hidden pads at the shell's height; the crab keeps under her (`crabX`). |
+| `pogo` | Over three beds of spikes on a pogo stick. | Five `pogo` jumps; she is drawn ten pixels up, on the stick. |
+
+The last ten belong to one backdrop each and come up only under it
+(`theme` on the obstacle): chimneys over the roofs of the town; toadstools to
+bounce across, and a tree a beaver fells across the stream, in the forest; a
+girder carried on a crane, and the letters of a neon sign that light as she
+lands on them, in the city; swans' backs to step across, and a crane's hook to
+ride, in the harbour; an avalanche waited out on a rock, a ski jump, and a
+chairlift up the valley, in the mountains.
+
+Everything they draw is in `lib/level-obstacles.ts`, which level-draw.ts calls
+for every prop of these kinds; where something moves, where it is comes from
+`lib/level-world.ts`, so the tests ask the same question. The pipe, the mine
+cart and the mouse's wall are drawn a second time over her (`FRONT_KINDS`):
+she goes into them. The test lays each down on its own for thirty seeds and
+holds it to the same rules as the hour-long play, and to the time it says it
+takes; the wrecking ball, the crab, the boulder, the avalanche, the chimneys,
+the wall and the spikes are boxed every frame like everything else in her way.
 
 What stands in the way is drawn from `lib/level-art.ts`: seven creatures, five
 flyers (a crow, a gull, a bat, a bee, an owl), seven low pieces of street
@@ -482,7 +524,9 @@ the same URL is the same picture: about 4 for the first bus, 18 for the second,
 `?wish=` asks the generator for things by name instead of rolling them, every
 time they come up, so one thing can be looked at on purpose: any of `ENTRIES`,
 `EXITS`, `MOMENTS` (and `tunnel`), `RIDERS` and `HOURS`, `ski` or
-`thermal` between hours, and `CROSSINGS`, `TALLER` and `glider` for the week, comma-separated (`?wish=zip,tunnel,truck`), all
+`thermal` between hours, `CROSSINGS`, `TALLER` and `glider` for the week, and
+any obstacle of the bag by its name (`?wish=loop`) unless the name is already a
+wish for something else, which brings it up in every stretch it fits; comma-separated (`?wish=zip,tunnel,truck`), all
 listed in `WISHES`. The strip takes the same names with `--wish`, and
 `--hours -6:clear,30:clear,8:cloudy` gives it the hours to go with them, since
 the demo's weather has no hot hour in it; `--days 6:clear,6:clear,20:snow`

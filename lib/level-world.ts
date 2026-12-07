@@ -65,7 +65,7 @@ export function busHeight(rows: number) {
   return 30 + rows * 17;
 }
 
-export type GroundSkin = 'grass' | 'road' | 'stone' | 'ice' | 'wood' | 'block' | 'column' | 'column-hot' | 'sand' | 'cobble' | 'autumn' | 'crate';
+export type GroundSkin = 'grass' | 'road' | 'stone' | 'ice' | 'wood' | 'block' | 'column' | 'column-hot' | 'sand' | 'cobble' | 'autumn' | 'crate' | 'roof';
 export type Ground = { x: number; w: number; top: number; skin: GroundSkin; night: boolean; hidden: boolean; thin: boolean; crumble: boolean; fall: number };
 // 'surf' is riding a moving bus standing up; 'duck' is getting down low on it.
 // 'vault' is over a thing on her paws, 'climb' is the leap to a ledge and the
@@ -75,13 +75,21 @@ export type Ground = { x: number; w: number; top: number; skin: GroundSkin; nigh
 // 'ski' is down a snowy slope into a much colder hour, and 'lift' up a
 // thermal or a whale's spout. 'arch' is running over a sea serpent's back, and
 // 'glide' hanging from a hang-glider.
-export type Pose = 'run' | 'slide' | 'hang' | 'float' | 'spin' | 'dash' | 'surf' | 'duck' | 'vault' | 'climb' | 'roll' | 'wait' | 'swing' | 'ski' | 'lift' | 'arch' | 'glide';
+// The bag's obstacles: 'kick' up a shaft from wall to wall, 'rope' swinging
+// from one, 'pipe' through a pipe (not seen), 'swim', 'grind' down a rail,
+// 'loop' round a loop, 'tiny' and 'giant' after a mushroom, 'pogo' on a pogo
+// stick, 'soar' off a ski jump, 'ride' up on a chairlift, 'warp' between two
+// doors (not seen), and 'brace', crouched, waiting for something to happen.
+export type Pose = 'run' | 'slide' | 'hang' | 'float' | 'spin' | 'dash' | 'surf' | 'duck' | 'vault' | 'climb' | 'roll' | 'wait' | 'swing' | 'ski' | 'lift' | 'arch' | 'glide'
+  | 'kick' | 'rope' | 'pipe' | 'swim' | 'grind' | 'loop' | 'tiny' | 'giant' | 'pogo' | 'soar' | 'ride' | 'warp' | 'brace';
 // `up` and `down` are a vault's: how far she takes to rise to the top of the
 // thing and to come down off it, with the flat of the vault between them.
 // `from` and `to`, when given, are where her feet are at either end instead of
 // the ground there: a move that starts or ends in the air (off a wire, out of a
-// flying saucer, hanging from a mirror).
-export type Jump = { x0: number; x1: number; h: number; pose: Pose; y0: number; y1: number; up: number; down: number; from?: number; to?: number };
+// flying saucer, hanging from a mirror). `dx0` and `dx1` are how far ahead
+// of where she is she is drawn at either end: up a shaft she is seen to go
+// from wall to wall while she climbs straight up it.
+export type Jump = { x0: number; x1: number; h: number; pose: Pose; y0: number; y1: number; up: number; down: number; from?: number; to?: number; dx0?: number; dx1?: number };
 // A hold with a pose is one she is seen to wait out in it.
 export type Hold = { x: number; seconds: number; hidden: boolean; pose?: Pose };
 export type Zone = { x0: number; x1: number; speed: number; pose: Pose };
@@ -110,7 +118,7 @@ const CLIMB_RISE = 16;
 // Where she is on the screen is eased toward this many pixels ahead of her
 // usual place, by what she is doing: a dash surges forward, and the level
 // drifts on past her while she is hauling herself up a ledge.
-const LEAD: Partial<Record<Pose, number>> = { dash: 12, slide: 8, hang: 8, vault: 4, float: -6, climb: -8, ski: 8, lift: -6, glide: 10 };
+const LEAD: Partial<Record<Pose, number>> = { dash: 12, slide: 8, hang: 8, vault: 4, float: -6, climb: -8, ski: 8, lift: -6, glide: 10, grind: 8, soar: 10, giant: -10, kick: -6 };
 const LEAD_RATE = 7;
 // What stands in the way. The class decides how high the jump over it is; the
 // skin and the ramp are numbers the drawing turns into one of many looks.
@@ -206,7 +214,50 @@ export type Prop =
   | { kind: 'serpent'; x: number; w: number; y0: number; y1: number; h: number }
   | { kind: 'whale'; x: number; x0: number; x1: number }
   | { kind: 'bunting'; x: number; w: number; y: number; top0: number; top1: number }
-  | { kind: 'glider'; x: number; y: number; land: number };
+  | { kind: 'glider'; x: number; y: number; land: number }
+  // The bag's obstacles. Each keeps only `x` in the level's coordinates and
+  // the rest as distances from it, so nothing else moves when the level is
+  // brought back toward the origin.
+  // A shaft: its far wall is a block, its near wall this, hung from `top`.
+  | { kind: 'shaft'; x: number; w: number; top: number }
+  // A rope from `y`, swung from `reach` before it to `reach` after; the
+  // first of a pair carries the timber both hang from, `bar` long.
+  | { kind: 'swing'; x: number; y: number; reach: number; length: number; bar: number }
+  // Rails at `y` from `x` for `w`, broken from `gap` for `gapW`.
+  | { kind: 'minecart'; x: number; w: number; y: number; gap: number; gapW: number }
+  | { kind: 'pipe'; x: number; w: number }
+  | { kind: 'pool'; x: number; w: number }
+  // A boulder that rolls after her from `x` and drops into the gap `w` on.
+  | { kind: 'boulder'; x: number; w: number }
+  | { kind: 'wrecking'; x: number; y: number; length: number }
+  // A seesaw on its pivot at `x`, a sack dropped on it for `seconds`.
+  | { kind: 'seesaw'; x: number; seconds: number }
+  // A barrel she is fired from, standing at `y`, pointed `aim` from up.
+  | { kind: 'blaster'; x: number; y: number; aim: number }
+  | { kind: 'rail'; x: number; w: number; y0: number; y1: number }
+  | { kind: 'vent'; x: number; lift: boolean }
+  // A drawbridge over the moat from `x` for `w`, and the gate at its end.
+  | { kind: 'drawbridge'; x: number; w: number }
+  | { kind: 'loop'; x: number; r: number }
+  | { kind: 'mushroom'; x: number; big: boolean }
+  | { kind: 'mousehole'; x: number; w: number; top: number }
+  // A door on the ground at `x`, and the one `up` above it she comes out of.
+  | { kind: 'portal'; x: number; up: number }
+  | { kind: 'crab'; x: number; w: number }
+  | { kind: 'pogo'; x: number; w: number }
+  | { kind: 'chimney'; x: number; y: number }
+  | { kind: 'toadstool'; x: number; y: number }
+  // A tree at `x` felled across the water, `w` long.
+  | { kind: 'timber'; x: number; w: number }
+  // A girder on a crane, from `x` to `x + w` with her on it, at `y`.
+  | { kind: 'girder'; x: number; w: number; y: number }
+  | { kind: 'neon'; x: number; y: number; letter: string; skin: number }
+  | { kind: 'swan'; x: number; y: number }
+  | { kind: 'hook'; x: number; w: number; y: number }
+  // A wall of snow, waited out on a rock at `x` for `seconds`.
+  | { kind: 'avalanche'; x: number; seconds: number }
+  | { kind: 'skijump'; x: number; w: number; y0: number; y1: number }
+  | { kind: 'chairlift'; x: number; w: number; y0: number; y1: number };
 
 // Something crossing the far sky, a few times a minute and never the same.
 // The ghost bus is the one that carries words: a departure that was cancelled.
@@ -932,7 +983,26 @@ function genWeek(l: Level, days: DayFact[]) {
 // Coins set out as a digit, three wide and five tall.
 const DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001001001001', '111101111101111', '111101111001111'];
 
-type Feature = { seconds: number; build: (l: Level, x: number, facts: LevelFacts) => [length: number, seconds: number] };
+// `theme`, when given, is the one backdrop it belongs to: chimneys in the town,
+// toadstools in the forest, a crane in the city, swans in the harbour.
+type Feature = { seconds: number; theme?: number; build: (l: Level, x: number, facts: LevelFacts) => [length: number, seconds: number] };
+
+// A stretch from `x0` to `x1` taken at a pace of its own, in a pose of its own.
+// Returns the seconds it takes over running it.
+function timed(l: Level, x0: number, x1: number, speed: number, pose: Pose) {
+  l.zones.push({ x0, x1, speed, pose });
+  return (x1 - x0) / (SPEED * speed) - (x1 - x0) / SPEED;
+}
+// How high a mine cart's floor is over the ground it rolls on; how deep she
+// swims; how long a seesaw takes to throw her, a door to let her out and an
+// avalanche to go by; a loop's radius, and the pace that takes her round it
+// in as long as it would at a run and a half.
+export const CART_FLOOR = 12, SWIM_DEPTH = WATER_TOP + 4, CRAB_TALL = 18;
+const SEESAW_SECONDS = 0.5, PORTAL_SECONDS = 0.25, AVALANCHE_SECONDS = 0.6;
+export const LOOP_RADIUS = 24;
+const LOOP_PACE = 12 / (2 * Math.PI * LOOP_RADIUS / 1.5);
+export const WRECK_LENGTH = 70;
+const NEON_WORDS = ['BUS', 'EAT', 'JOY', 'POP', 'ZAP', 'FOX', 'YUM', 'HOT', 'SKY', 'WOW'];
 
 // Each lays its own lead-in of flat ground, the obstacle and the move that
 // clears it, and says how long it is and how long it takes. `seconds` is the
@@ -1136,6 +1206,320 @@ export const FEATURES: Record<string, Feature> = {
     l.jumps.push(jump(x + 94, x + 146, 28));
     return [210, (210 - dashed) / SPEED + dashed / (SPEED * DASH_PACE)];
   } },
+  // Up a shaft, kicking off one wall and then the other, and onto the top.
+  shaft: { seconds: 3.4, build: (l, x) => {
+    const rise = 64;
+    ground(l, x, 70, BASE, l.turf);
+    ground(l, x + 70, 34, BASE - rise, 'block');
+    ground(l, x + 104, 40, BASE, l.turf);
+    l.props.push({ kind: 'shaft', x: x + 30, w: 40, top: BASE - rise - 26 });
+    // Where she is along the shaft at each kick, how high, and where she is
+    // seen: against the near wall or the far one, in turn.
+    const along = [44, 48, 52, 56, 60, 64], high = [0, 14, 28, 40, 52, 58], seen = [44, 62, 48, 62, 48, 62];
+    for (let i = 0; i < 5; i++) {
+      l.jumps.push({ ...jump(x + along[i], x + along[i + 1], 4, 'kick'), from: BASE - high[i], to: BASE - high[i + 1], dx0: seen[i] - along[i], dx1: seen[i + 1] - along[i + 1] });
+    }
+    l.jumps.push({ ...jump(x + 64, x + 76, 6, 'kick'), from: BASE - 58, dx0: -2, dx1: 0 });
+    const kicked = timed(l, x + 44, x + 76, 0.35, 'kick');
+    l.jumps.push(offEdge(x + 100, x + 104, x + 130, rise, 8));
+    l.coins.push(coin(x + 86, BASE - rise - 12), coin(x + 116, BASE - rise + 10));
+    return [144, 144 / SPEED + kicked];
+  } },
+  // Over the water from rope to rope.
+  swings: { seconds: 3.1, build: (l, x) => {
+    const sag = 16, reach = 24, y = BASE - 30, length = (reach * reach + sag * sag) / (2 * sag);
+    ground(l, x, 30, BASE, l.turf);
+    ground(l, x + 166, 30, BASE, l.turf);
+    // Each pivot is over the middle of its arc, as far above her paws as the
+    // circle's centre is above her feet.
+    for (const [at, bar] of [[x + 64, 72], [x + 120, 0]]) l.props.push({ kind: 'swing', x: at, y: y + sag - length - HERO_TALL - 4, reach, length, bar });
+    l.jumps.push(
+      { ...jump(x + 24, x + 40, 6), to: y },
+      { ...jump(x + 40, x + 88, sag, 'rope'), from: y, to: y },
+      { ...jump(x + 88, x + 96, 4), from: y, to: y },
+      { ...jump(x + 96, x + 144, sag, 'rope'), from: y, to: y },
+      { ...jump(x + 144, x + 172, 8), from: y },
+    );
+    const swung = timed(l, x + 40, x + 144, 1.2, 'rope');
+    l.coins.push(coin(x + 64, y + sag - 12), coin(x + 120, y + sag - 12));
+    return [196, 196 / SPEED + swung];
+  } },
+  // Into a mine cart, along the rails, over the break in them, and thrown out
+  // at the buffers.
+  minecart: { seconds: 3.2, build: (l, x) => {
+    const deck = BASE - CART_FLOOR;
+    ground(l, x, 130, BASE, l.turf);
+    ground(l, x + 160, 102, BASE, l.turf);
+    ground(l, x + 30, 100, deck, 'wood', { hidden: true });
+    ground(l, x + 160, 62, deck, 'wood', { hidden: true });
+    l.props.push({ kind: 'minecart', x: x + 30, w: 192, y: BASE, gap: 100, gapW: 30 });
+    l.jumps.push(jump(x + 18, x + 40, 10), jump(x + 124, x + 166, 14, 'surf'), jump(x + 210, x + 250, 20, 'spin'));
+    const rode = timed(l, x + 40, x + 210, 1.8, 'surf');
+    l.coins.push(coin(x + 145, deck - 30));
+    return [262, 262 / SPEED + rode];
+  } },
+  // Head first into a pipe, rattling along inside it, and out of the far end.
+  pipe: { seconds: 2.3, build: (l, x) => {
+    ground(l, x, 190, BASE, l.turf);
+    l.props.push({ kind: 'pipe', x: x + 40, w: 110 });
+    const dived = timed(l, x + 28, x + 44, DASH_PACE, 'dash') + timed(l, x + 44, x + 150, 2, 'pipe');
+    l.jumps.push(jump(x + 150, x + 182, 18, 'spin'));
+    return [190, 190 / SPEED + dived];
+  } },
+  // In off the bank, across, and out.
+  swim: { seconds: 3.6, build: (l, x) => {
+    ground(l, x, 40, BASE, l.turf);
+    ground(l, x + 40, 110, SWIM_DEPTH, 'wood', { hidden: true });
+    ground(l, x + 150, 40, BASE, l.turf);
+    l.props.push({ kind: 'pool', x: x + 40, w: 110 });
+    l.jumps.push(jump(x + 24, x + 50, 10), jump(x + 140, x + 166, 16));
+    const swum = timed(l, x + 50, x + 140, 0.8, 'swim');
+    return [190, 190 / SPEED + swum];
+  } },
+  // Running flat out from a boulder that rolls after her, and over the gap it
+  // drops into.
+  // Its ledge is its own, so nothing before it is in the way of it.
+  boulder: { seconds: 3.8, build: (l, x) => {
+    ground(l, x, 190, BASE, l.turf);
+    ground(l, x + 220, 40, BASE, l.turf);
+    l.props.push({ kind: 'boulder', x: x + 40, w: 150 });
+    const ran = timed(l, x + 50, x + 186, 1.4, 'run');
+    l.jumps.push(jump(x + 186, x + 230, 20));
+    return [260, 260 / SPEED + ran];
+  } },
+  // Under a wrecking ball as it swings at her.
+  wrecking: { seconds: 2.25, build: (l, x) => {
+    ground(l, x, 160, BASE, l.turf);
+    l.props.push({ kind: 'wrecking', x: x + 80, y: BASE - 96, length: WRECK_LENGTH });
+    const dashed = dash(l, x + 80);
+    return [160, (160 - dashed) / SPEED + dashed / (SPEED * DASH_PACE)];
+  } },
+  // Onto the low end of a seesaw; a sack drops on the other, and up she goes
+  // onto a ledge.
+  seesaw: { seconds: 3.85, build: (l, x) => {
+    ground(l, x, 120, BASE, l.turf);
+    ground(l, x + 36, 10, BASE - 4, 'wood', { hidden: true });
+    ground(l, x + 120, 40, BASE - 50, 'block');
+    ground(l, x + 160, 40, BASE, l.turf);
+    l.props.push({ kind: 'seesaw', x: x + 60, seconds: SEESAW_SECONDS });
+    l.jumps.push(jump(x + 16, x + 40, 12));
+    l.holds.push({ x: x + 40, seconds: SEESAW_SECONDS, hidden: false, pose: 'brace' });
+    l.jumps.push(jump(x + 40, x + 130, 50, 'spin'), offEdge(x + 156, x + 160, x + 186, 50, 8));
+    for (let i = 0; i < 3; i++) l.coins.push(coin(x + 70 + i * 16, BASE - 78 + Math.abs(i - 1) * 6));
+    return [200, 200 / SPEED + SEESAW_SECONDS];
+  } },
+  // From barrel to barrel: into one on the ground, out of it into one in the
+  // air, and out of that over the water.
+  barrels: { seconds: 4.3, build: (l, x) => {
+    const high = BASE - 50;
+    ground(l, x, 40, BASE, l.turf);
+    ground(l, x + 170, 40, BASE, l.turf);
+    l.props.push({ kind: 'blaster', x: x + 18, y: BASE, aim: 0.75 }, { kind: 'blaster', x: x + 100, y: high + 11, aim: 1.1 });
+    l.holds.push({ x: x + 18, seconds: 0.4, hidden: true }, { x: x + 100, seconds: 0.35, hidden: true });
+    l.jumps.push({ ...jump(x + 18, x + 100, 30, 'spin'), to: high }, { ...jump(x + 100, x + 190, 24, 'spin'), from: high });
+    return [210, 210 / SPEED + 0.75];
+  } },
+  // Up onto a handrail and down it on her feet, sparks flying.
+  grind: { seconds: 2.75, build: (l, x) => {
+    const y0 = BASE - 30, y1 = BASE - 12, w = 118, on = (u: number) => y0 + (y1 - y0) * u / w;
+    ground(l, x, 200, BASE, l.turf);
+    l.props.push({ kind: 'rail', x: x + 36, w, y0, y1 });
+    l.jumps.push(
+      { ...jump(x + 16, x + 40, 10), to: on(4) },
+      { ...jump(x + 40, x + 150, 0, 'grind'), from: on(4), to: on(114) },
+      { ...jump(x + 150, x + 180, 12, 'spin'), from: on(114) },
+    );
+    const railed = timed(l, x + 40, x + 150, 1.5, 'grind');
+    for (let i = 0; i < 3; i++) l.coins.push(coin(x + 66 + i * 30, on(30 + i * 30) - 12));
+    return [200, 200 / SPEED + railed];
+  } },
+  // Over two steam vents, and up on the third onto a ledge.
+  vents: { seconds: 3.9, build: (l, x) => {
+    ground(l, x, 206, BASE, l.turf);
+    ground(l, x + 132, 38, BASE - 40, 'block');
+    l.props.push({ kind: 'vent', x: x + 30, lift: false }, { kind: 'vent', x: x + 74, lift: false }, { kind: 'vent', x: x + 116, lift: true });
+    l.jumps.push(jump(x + 14, x + 46, 20), jump(x + 58, x + 90, 20), jump(x + 104, x + 144, 10, 'lift'), offEdge(x + 166, x + 170, x + 196, 40, 8));
+    const lifted = timed(l, x + 104, x + 144, 0.6, 'lift');
+    l.coins.push(coin(x + 30, BASE - 40), coin(x + 74, BASE - 40));
+    return [206, 206 / SPEED + lifted];
+  } },
+  // Over a moat on a drawbridge let down just in time, and in at the gate.
+  drawbridge: { seconds: 2.85, build: (l, x) => {
+    ground(l, x, 40, BASE, l.turf);
+    ground(l, x + 40, 70, BASE, 'wood', { hidden: true });
+    ground(l, x + 110, 60, BASE, 'stone');
+    l.props.push({ kind: 'drawbridge', x: x + 40, w: 70 });
+    return [170, 170 / SPEED];
+  } },
+  // Round a loop, upside down at the top of it.
+  loop: { seconds: 3.5, build: (l, x) => {
+    ground(l, x, 120, BASE, l.turf);
+    l.props.push({ kind: 'loop', x: x + 56, r: LOOP_RADIUS });
+    l.jumps.push({ ...jump(x + 50, x + 62, LOOP_RADIUS, 'loop'), from: BASE, to: BASE });
+    const looped = timed(l, x + 50, x + 62, LOOP_PACE, 'loop');
+    l.coins.push(coin(x + 56, BASE - 2 * LOOP_RADIUS + 14));
+    return [120, 120 / SPEED + looped];
+  } },
+  // A small mushroom, and she is small enough for the mouse's door.
+  shrink: { seconds: 3.05, build: (l, x) => {
+    ground(l, x, 170, BASE, l.turf);
+    l.props.push({ kind: 'mushroom', x: x + 30, big: false }, { kind: 'mousehole', x: x + 86, w: 20, top: BASE - 64 });
+    const small = timed(l, x + 30, x + 140, 0.9, 'tiny');
+    l.coins.push(coin(x + 60, BASE - 4), coin(x + 120, BASE - 4));
+    return [170, 170 / SPEED + small];
+  } },
+  // A big mushroom, and she is big enough to flatten what is in her way.
+  huge: { seconds: 3.55, build: (l, x) => {
+    ground(l, x, 180, BASE, l.turf);
+    l.props.push({ kind: 'mushroom', x: x + 24, big: true });
+    for (const at of [x + 70, x + 112]) l.props.push(thing(l, at, BASE, pick(l, 0, 1) ? 'critter' : 'low', { squashAt: at - 14, wiggle: true }));
+    const big = timed(l, x + 24, x + 150, 0.8, 'giant');
+    return [180, 180 / SPEED + big];
+  } },
+  // In at a door on the ground and out of one on top of the wall.
+  portals: { seconds: 2.5, build: (l, x) => {
+    ground(l, x, 40, BASE, l.turf);
+    ground(l, x + 40, 60, BASE - 60, 'block');
+    ground(l, x + 100, 40, BASE, l.turf);
+    l.props.push({ kind: 'portal', x: x + 32, up: 60 });
+    l.holds.push({ x: x + 30, seconds: PORTAL_SECONDS, hidden: true });
+    l.jumps.push({ ...jump(x + 30, x + 44, 0, 'warp'), to: BASE - 60 }, offEdge(x + 96, x + 100, x + 126, 60, 8));
+    const through = timed(l, x + 30, x + 44, 2, 'warp');
+    return [140, 140 / SPEED + PORTAL_SECONDS + through];
+  } },
+  // A crab: three bounces on its shell and it gives up.
+  crab: { seconds: 2.9, build: (l, x) => {
+    ground(l, x, 170, BASE, l.turf);
+    for (const at of [x + 50, x + 80, x + 110]) ground(l, at - 6, 12, BASE - CRAB_TALL, 'wood', { hidden: true });
+    l.props.push({ kind: 'crab', x: x + 50, w: 60 });
+    l.jumps.push(jump(x + 20, x + 50, 20), jump(x + 50, x + 80, 26), jump(x + 80, x + 110, 26), jump(x + 110, x + 150, 16, 'spin'));
+    return [170, 170 / SPEED];
+  } },
+  // A pogo stick, over three beds of spikes.
+  pogo: { seconds: 3.3, build: (l, x) => {
+    ground(l, x, 196, BASE, l.turf);
+    l.props.push({ kind: 'pogo', x: x + 20, w: 156 });
+    const skin = pick(l, 0, 999);
+    for (const at of [x + 46, x + 86, x + 126]) l.props.push({ kind: 'spikes', x: at, w: 20, skin });
+    const stops = [20, 36, 76, 116, 156, 176];
+    for (let i = 0; i < 5; i++) l.jumps.push(jump(x + stops[i], x + stops[i + 1], i && i < 4 ? 20 : 10, 'pogo'));
+    for (const at of [56, 96, 136]) l.coins.push(coin(x + at, BASE - 34));
+    return [196, 196 / SPEED];
+  } },
+
+  // Those that belong to one backdrop only.
+  // Over the roofs, from chimney to chimney.
+  chimneys: { theme: 0, seconds: 3.75, build: (l, x) => {
+    const top = BASE - 30;
+    ground(l, x, 30, BASE, l.turf);
+    ground(l, x + 30, 140, top, 'roof');
+    ground(l, x + 170, 36, BASE, l.turf);
+    const climbed = climb(l, x + 10, x + 30);
+    l.props.push({ kind: 'chimney', x: x + 70, y: top }, { kind: 'chimney', x: x + 130, y: top });
+    l.jumps.push(jump(x + 54, x + 86, 26), jump(x + 114, x + 146, 26), offEdge(x + 166, x + 170, x + 196, 30, 8));
+    l.coins.push(coin(x + 70, top - 36), coin(x + 130, top - 36));
+    return [206, 206 / SPEED + climbed];
+  } },
+  // Bounced from toadstool to toadstool over a stream.
+  toadstools: { theme: 1, seconds: 3.05, build: (l, x) => {
+    ground(l, x, 30, BASE, l.turf);
+    ground(l, x + 140, 40, BASE, l.turf);
+    for (const [at, top] of [[x + 50, BASE - 24], [x + 100, BASE - 36]]) {
+      ground(l, at - 8, 16, top, 'wood', { hidden: true });
+      l.props.push({ kind: 'toadstool', x: at, y: top });
+    }
+    l.jumps.push(jump(x + 22, x + 50, 14), jump(x + 50, x + 100, 24), jump(x + 100, x + 150, 22));
+    l.coins.push(coin(x + 75, BASE - 66), coin(x + 125, BASE - 64));
+    return [180, 180 / SPEED];
+  } },
+  // A beaver fells a tree across the stream just as she gets there.
+  timber: { theme: 1, seconds: 2.85, build: (l, x) => {
+    ground(l, x, 46, BASE, l.turf);
+    ground(l, x + 46, 84, BASE, 'wood', { hidden: true });
+    ground(l, x + 130, 40, BASE, l.turf);
+    l.props.push({ kind: 'timber', x: x + 40, w: 92 });
+    return [170, 170 / SPEED];
+  } },
+  // Carried over a building site on a girder hung from a crane.
+  girder: { theme: 2, seconds: 3.7, build: (l, x) => {
+    const deck = BASE - 30;
+    ground(l, x, 40, BASE, l.turf);
+    ground(l, x + 34, 146, deck, 'wood', { hidden: true });
+    ground(l, x + 180, 40, BASE, l.turf);
+    l.props.push({ kind: 'girder', x: x + 34, w: 106, y: deck });
+    l.jumps.push(jump(x + 14, x + 40, 14), offEdge(x + 166, x + 180, x + 200, 30, 8));
+    timed(l, x + 54, x + 166, 1, 'surf');
+    return [220, 220 / SPEED];
+  } },
+  // Over the gap on the letters of a neon sign, each lit as she lands on it.
+  neon: { theme: 2, seconds: 2.9, build: (l, x) => {
+    const word = NEON_WORDS[pick(l, 0, NEON_WORDS.length - 1)];
+    ground(l, x, 30, BASE, l.turf);
+    ground(l, x + 136, 34, BASE, l.turf);
+    [[46, 22], [82, 34], [118, 26]].forEach(([at, top], index) => {
+      ground(l, x + at - 7, 14, BASE - top, 'wood', { hidden: true });
+      l.props.push({ kind: 'neon', x: x + at, y: BASE - top, letter: word[index], skin: index });
+    });
+    l.jumps.push(jump(x + 20, x + 46, 14), jump(x + 46, x + 82, 22), jump(x + 82, x + 118, 14), jump(x + 118, x + 150, 14));
+    return [170, 170 / SPEED];
+  } },
+  // Across the harbour on the backs of swans.
+  swans: { theme: 3, seconds: 3, build: (l, x) => {
+    ground(l, x, 30, BASE, l.turf);
+    ground(l, x + 140, 36, BASE, l.turf);
+    for (const at of [x + 44, x + 80, x + 116]) {
+      ground(l, at - 7, 14, BASE + 2, 'wood', { hidden: true });
+      l.props.push({ kind: 'swan', x: at, y: BASE + 2 });
+    }
+    l.jumps.push(jump(x + 20, x + 44, 20), jump(x + 44, x + 80, 20), jump(x + 80, x + 116, 20), jump(x + 116, x + 150, 16));
+    return [176, 176 / SPEED];
+  } },
+  // Over the water hung from a crane's hook.
+  hook: { theme: 3, seconds: 3.55, build: (l, x) => {
+    const y = BASE - 24;
+    ground(l, x, 34, BASE, l.turf);
+    ground(l, x + 176, 34, BASE, l.turf);
+    l.props.push({ kind: 'hook', x: x + 44, w: 120, y: y - HERO_TALL - 4 });
+    l.jumps.push({ ...jump(x + 24, x + 44, 8), to: y }, { ...jump(x + 44, x + 164, -8, 'hang'), from: y, to: y }, { ...jump(x + 164, x + 186, 4), from: y });
+    for (let i = 0; i < 3; i++) l.coins.push(coin(x + 74 + i * 30, y + 2));
+    return [210, 210 / SPEED];
+  } },
+  // Running from an avalanche, onto a rock, and it goes by underneath.
+  avalanche: { theme: 4, seconds: 3.35, build: (l, x) => {
+    ground(l, x, 190, BASE, l.turf);
+    ground(l, x + 120, 30, BASE - 24, 'stone');
+    l.props.push({ kind: 'avalanche', x: x + 128, seconds: AVALANCHE_SECONDS });
+    const ran = timed(l, x + 10, x + 104, 1.4, 'run');
+    l.jumps.push(jump(x + 104, x + 128, 12));
+    l.holds.push({ x: x + 128, seconds: AVALANCHE_SECONDS, hidden: false, pose: 'brace' });
+    l.jumps.push(offEdge(x + 146, x + 150, x + 176, 24, 8));
+    return [190, 190 / SPEED + ran + AVALANCHE_SECONDS];
+  } },
+  // Up the tower, down the in-run, and off the end of it over the lake.
+  skijump: { theme: 4, seconds: 3.5, build: (l, x) => {
+    const low = BASE - 12;
+    ground(l, x, 30, BASE, l.turf);
+    ground(l, x + 30, 18, BASE - 40, 'block');
+    ground(l, x + 48, 56, BASE, l.turf);
+    ground(l, x + 170, 60, BASE, l.turf);
+    l.props.push({ kind: 'skijump', x: x + 46, w: 56, y0: BASE - 40, y1: low });
+    const climbed = climb(l, x + 10, x + 30);
+    l.jumps.push({ ...jump(x + 46, x + 100, 0, 'ski'), to: low }, { ...jump(x + 100, x + 190, 24, 'soar'), from: low });
+    const flown = timed(l, x + 46, x + 100, 1.5, 'ski') + timed(l, x + 100, x + 190, 1.3, 'soar');
+    l.coins.push(coin(x + 130, BASE - 44), coin(x + 150, BASE - 40));
+    return [230, 230 / SPEED + climbed + flown];
+  } },
+  // Up the valley on a chairlift.
+  chairlift: { theme: 4, seconds: 3.8, build: (l, x) => {
+    const top = BASE - 40;
+    ground(l, x, 40, BASE, l.turf);
+    ground(l, x + 186, 40, top, 'block');
+    ground(l, x + 226, 36, BASE, l.turf);
+    l.props.push({ kind: 'chairlift', x: x + 30, w: 156, y0: BASE, y1: top });
+    l.jumps.push({ ...jump(x + 30, x + 186, 0, 'ride'), to: top }, offEdge(x + 222, x + 226, x + 252, 40, 8));
+    const rode = timed(l, x + 30, x + 186, 1.3, 'ride');
+    return [262, 262 / SPEED + rode];
+  } },
 };
 const FEATURE_NAMES = Object.keys(FEATURES);
 // The flat ground after an obstacle, and the least of a stretch worth starting
@@ -1155,7 +1539,22 @@ function genStretch(l: Level, seconds: number, facts: LevelFacts) {
         [l.bag[i], l.bag[j]] = [l.bag[j], l.bag[i]];
       }
     }
-    const fits = (index: number) => FEATURES[FEATURE_NAMES[index]].seconds + BREATHER <= left;
+    const fits = (index: number) => {
+      const feature = FEATURES[FEATURE_NAMES[index]];
+      return feature.seconds + BREATHER <= left && (feature.theme === undefined || feature.theme === l.theme);
+    };
+    // One wished for comes up wherever it fits, and the bag waits.
+    const wished = FEATURE_NAMES.indexOf(l.wish.obstacle ?? '');
+    if (wished >= 0 && fits(wished)) {
+      const [length, took] = FEATURES[FEATURE_NAMES[wished]].build(l, x, facts);
+      x += length;
+      left -= took;
+      const flat = pick(l, 28, 40);
+      ground(l, x, flat, BASE, l.turf);
+      x += flat;
+      left -= flat / SPEED;
+      continue;
+    }
     const at = l.bag.findIndex(fits);
     // Nothing waiting fits: anything that does is better than running on the
     // flat, and any of them rather than the same one every time.
@@ -1254,8 +1653,17 @@ function pathY(move: Jump, x: number) {
     if (left < GLIDE_DROP) return cruise + (y1 - cruise) * Math.max(0, (GLIDE_DROP - left) / GLIDE_DROP) ** 2;
     return along < GLIDE_RISE ? y0 + (cruise - y0) * Math.sin(Math.PI / 2 * Math.max(0, along) / GLIDE_RISE) : cruise;
   }
-  // Down a slope on skis: straight down it.
-  if (move.pose === 'ski') return y0 + (y1 - y0) * Math.min(1, progress);
+  // Down a slope on skis, down a rail, up on a chairlift: straight along it.
+  if (move.pose === 'ski' || move.pose === 'grind' || move.pose === 'ride') return y0 + (y1 - y0) * Math.min(1, progress);
+  // From a rope: the arc of a circle through both ends, `h` under them.
+  if (move.pose === 'rope') {
+    const half = (x1 - x0) / 2, r = (half * half + h * h) / (2 * h);
+    return y0 + h - r + Math.sqrt(Math.max(0, r * r - (x - x0 - half) ** 2));
+  }
+  // Round a loop of radius `h`, all the way round while she goes a little way on.
+  if (move.pose === 'loop') return y0 - h + h * Math.cos(2 * Math.PI * Math.min(1, progress));
+  // Through a door and out of another: there at once.
+  if (move.pose === 'warp') return progress > 0 ? y1 : y0;
   // Down the front of a bus on her back: steep against it, levelling out on the road.
   if (move.pose === 'slide') return y0 + (y1 - y0) * Math.sin(Math.PI / 2 * Math.min(1, progress));
   return y0 + (y1 - y0) * progress - 4 * h * progress * (1 - progress);
@@ -1304,6 +1712,8 @@ function rebase(l: Level) {
  */
 export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   l.time += dt;
+  // Before anything that can hold her still: dust settles while she waits.
+  l.puffs = l.puffs.filter(puff => l.time - puff.at < PUFF_SECONDS);
   while (l.genX < l.x + LEVEL_WIDTH + 240) nextSection(l, facts);
   if (l.marks.length && l.x >= l.marks[0]) {
     l.marks.shift();
@@ -1408,7 +1818,6 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   l.grounds = l.grounds.filter(piece => piece.x + piece.w > behind && piece.fall < 60);
   l.props = l.props.filter(prop => prop.x + ('w' in prop ? prop.w : 0) + 260 > behind);
   l.coins = l.coins.filter(piece => piece.x > behind && (!piece.taken || l.time - piece.takenAt < COIN_FADE));
-  l.puffs = l.puffs.filter(puff => l.time - puff.at < PUFF_SECONDS);
   l.zones = l.zones.filter(piece => piece.x1 > l.x - 10);
 }
 
@@ -1473,10 +1882,16 @@ export function levelHold(search: string): number | null {
 
 // What can be wished for, by the key the generator asks under. A wish is a
 // name from one of these lists; which list it is in says what it is for.
-export const WISHES: Record<string, readonly string[]> = {
+const SECTION_WISHES: Record<string, readonly string[]> = {
   entry: ENTRIES, exit: EXITS, moment: [...MOMENTS, 'tunnel'], rider: RIDERS,
   hour: HOURS, drop: ['step', 'ski'], rise: ['climb', 'thermal'],
   crossing: CROSSINGS, taller: TALLER, glider: ['glider', 'grounded'],
+};
+// An obstacle of the bag is wished for by its name, unless that name is
+// already a wish for something else (a hop, a bridge, a tunnel, a ledge).
+export const WISHES: Record<string, readonly string[]> = {
+  ...SECTION_WISHES,
+  obstacle: FEATURE_NAMES.filter(name => !Object.values(SECTION_WISHES).some(list => list.includes(name))),
 };
 // How far a column of the week is still down in the water: all the way until
 // she is WEEK_NEAR + WEEK_SPAN short of it, and up by the time she is WEEK_NEAR
@@ -1503,4 +1918,51 @@ export function levelWish(search: string): Record<string, string> {
 export function hatchPop(l: Level, prop: Extract<Prop, { kind: 'hatch' }>) {
   const d = prop.x - l.x;
   return Math.round(12 * Math.max(0, Math.min(1, (80 - d) / 30, (d + 50) / 20)));
+}
+
+// Where the obstacles that move are, from how far along she is: so they are
+// where they should be however fast the frames come, and in a test.
+type Of<K extends Prop['kind']> = Extract<Prop, { kind: K }>;
+const between = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
+// A wrecking ball's angle from straight down: swinging at her, and at the
+// bottom of its swing as she passes under it.
+export function wreckAngle(l: Level, prop: Of<'wrecking'>) {
+  return -0.9 * Math.sin((l.x - prop.x) / 22);
+}
+export const WRECK_BALL = 9;
+// A crab keeps under her while she bounces on it, and stays where it gives up.
+export function crabX(l: Level, prop: Of<'crab'>) {
+  return between(l.x, prop.x, prop.x + prop.w);
+}
+// A boulder rolls this far behind her, and drops into the gap ahead.
+export const BOULDER_RADIUS = 12, BOULDER_BEHIND = 34;
+export function boulderX(l: Level, prop: Of<'boulder'>) {
+  return between(l.x - BOULDER_BEHIND, prop.x - 24, prop.x + prop.w + 15);
+}
+// The middle of it: up on its ledge, rolled off it, on the ground, and down
+// into the gap, where it stays.
+export function boulderY(l: Level, prop: Of<'boulder'>) {
+  const x = boulderX(l, prop), rest = BASE - BOULDER_RADIUS;
+  if (x < prop.x - 4) return rest - 30 + 30 * ((x - prop.x + 24) / 20) ** 2;
+  return rest + Math.max(0, x - prop.x - prop.w) / 15 * 14;
+}
+// The front of an avalanche: on her heels, past her while she waits on her
+// rock, and away ahead of her.
+export const AVALANCHE_TALL = 20;
+export function avalancheFront(l: Level, prop: Of<'avalanche'>) {
+  if (l.x < prop.x) return l.x - 28;
+  if (l.x === prop.x && l.holdLeft > 0) return prop.x - 28 + (1 - l.holdLeft / prop.seconds) * 220;
+  return prop.x + 192 + (l.x - prop.x) * 2;
+}
+// The left end of what she rides along: a girder, a mine cart.
+export function girderX(l: Level, prop: Of<'girder'>) {
+  return between(l.x - 20, prop.x, prop.x + prop.w);
+}
+export const CART_WIDTH_MINE = 24;
+export function cartX(l: Level, prop: Of<'minecart'>) {
+  return between(l.x - 12, prop.x - 2, prop.x + prop.w - CART_WIDTH_MINE);
+}
+// Where a crane's hook is along its jib.
+export function hookX(l: Level, prop: Of<'hook'>) {
+  return between(l.x, prop.x, prop.x + prop.w);
 }

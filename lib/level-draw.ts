@@ -23,6 +23,7 @@ import {
   BUS_FRONT_WHEEL, BUS_REAR_WHEEL, DRONE_LOWER, ZIP_MAST, DUCK_CLEAR, HATCH_AT, hatchPop, RACK, SAUCER_SECONDS, slidOf,
   BOAT_WIDTH, CART_TALL, SNOWBALL_KICK, GLIDE_DROP, GLIDE_UP, PARASOL_TALL, SERPENT_EDGE, weekSink, WEEK_SINK,
 } from './level-world';
+import { drawObstacle, drawObstacleFront, FRONT_KINDS, OBSTACLE_KINDS } from './level-obstacles';
 import { drawLine, drawSprite, drawText, fillEllipse, fillRect, FONT_TEXT, setPixel, textWidth, type Frame, type Rgb, type Sprite } from './pixel';
 import { BUS_ICON, conditionIcon, ICONS, PALETTE } from './tv-art';
 import type { Light } from './tv-script';
@@ -621,6 +622,17 @@ function groundColumn(out: Rgb[], skin: Ground['skin'], u: number, w: number, da
       }
       break;
     }
+    // A tiled roof over a house front, a window in it every so often.
+    case 'roof':
+      col(0, 1, P.ink);
+      col(1, 12, P.red);
+      for (let y = 4; y < 12; y += 4) col(y, y + 1, P.wine);
+      if ((u + (Math.floor(u / 6) % 2) * 3) % 6 === 0) col(1, 12, P.wine);
+      col(12, 14, P.ink);
+      col(14, 99, P.blush);
+      if (u % 40 >= 12 && u % 40 < 24) { col(18, 30, P.ink); if (u % 40 > 12 && u % 40 < 23) col(19, 29, dark ? P.amber : P.azure); }
+      if (u % 40 === 17 || u % 40 === 18) col(19, 29, P.ink);
+      break;
     case 'ice':
       col(0, 2, P.white);
       col(2, 6, P.ice);
@@ -1784,6 +1796,7 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number,
     case 'bunting': drawBunting(frame, l, x, prop); break;
     case 'glider': drawGlider(frame, l, prop, at); break;
     case 'weather': case 'scenery': case 'dark': break;
+    default: drawObstacle(frame, l, prop, at, hx); break;
   }
 }
 
@@ -1893,8 +1906,38 @@ export function wornBy(l: Level, outfit: Outfit, special: SpecialDay | null = nu
 
 // Where her eye was last drawn, for the dark of a tunnel: none in a pose with no face.
 const eye = [-99, 0], NO_EYE = [-99, 0] as const;
+// A drawing turned upside down, as she is at the top of a loop: `x`, `y` is
+// its top left corner as drawn.
+function drawTurned(frame: Frame, art: Sprite, x: number, y: number) {
+  for (let j = 0; j < art.height; j++) for (let i = 0; i < art.width; i++) {
+    const colour = art.pixels[j * art.width + i];
+    if (colour) setPixel(frame, x + art.width - 1 - i, y + art.height - 1 - j, colour);
+  }
+}
+// A drawing at half its size, each pixel the most of the four it stands for:
+// outline where two or more are outline, and nothing where three are nothing.
+function drawHalf(frame: Frame, art: Sprite, x: number, y: number) {
+  for (let j = 0; j + 1 < art.height; j += 2) for (let i = 0; i + 1 < art.width; i += 2) {
+    let filled = 0, inked = 0, colour: Rgb | null = null;
+    for (let k = 0; k < 4; k++) {
+      const c = art.pixels[(j + (k >> 1)) * art.width + i + (k & 1)];
+      if (!c) continue;
+      filled++;
+      if (c === P.ink) inked++;
+      else if (!colour) colour = c;
+    }
+    if (filled >= 2) setPixel(frame, x + i / 2, y + j / 2, inked >= 2 || !colour ? P.ink : colour);
+  }
+}
+const SWIM_WATER = (light: Light) => light === 'night' ? P.navy : P.blue;
+const SWIM_TOP = (light: Light) => light === 'night' ? P.blue : P.sky;
+
 function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, special: SpecialDay | null = null) {
-  if (l.hidden) return;
+  // In a pipe and between two doors she is not seen at all.
+  if (l.hidden || l.pose === 'pipe' || l.pose === 'warp') return;
+  // Up a shaft she is drawn against one wall and then the other.
+  const kick = l.pose === 'kick' && l.jump ? l.jump : null, kicked = kick ? Math.max(0, Math.min(1, (l.x - kick.x0) / (kick.x1 - kick.x0))) : 0;
+  if (kick) hx += Math.round((kick.dx0 ?? 0) + ((kick.dx1 ?? 0) - (kick.dx0 ?? 0)) * kicked);
   const feet = Math.round(l.y), left = hx - HERO_WIDTH / 2, top = feet - HERO_HEIGHT;
   const worn = wornBy(l, outfit, special);
   // Every pose is drawn on the standing fox's grid: this corner is all of
@@ -1941,6 +1984,7 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
     return;
   }
   const hpx = left + HERO_PAWS[0], hpy = top + HERO_PAWS[1];
+  if (drawObstaclePose(frame, l, hx, left, top, feet, kicked, put, draw)) return;
   if (l.pose === 'swing') {
     // From a bus's wing mirror, swaying, before she lets go.
     draw(HERO.up, left + Math.round(Math.sin(l.time * 9) * 2), top, [0, 0]);
@@ -2064,9 +2108,109 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
     draw(surf, left, sy, [0, 2]);
     return;
   }
+  // Back to her own size, in a puff.
+  for (const zone of l.zones) {
+    if ((zone.pose !== 'tiny' && zone.pose !== 'giant') || l.x < zone.x1 || l.x - zone.x1 > 10) continue;
+    const age = (l.x - zone.x1) / 10;
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4 + age;
+      setPixel(frame, Math.round(hx + Math.cos(a) * (6 + age * 10)), Math.round(feet - 11 + Math.sin(a) * (6 + age * 10)), k % 2 ? P.yellow : P.white);
+    }
+  }
   const index = Math.floor(l.travel / RUN_STEP) % HERO_RUN.length, stride = HERO_RUN[index];
   // The last drawing of each step carries her head a pixel lower.
   put(mod(l.time, 3.7) < 0.14 ? stride.blink : stride.art, stride.lift, [0, index % 4 === 3 ? 1 : 0]);
+}
+
+// The poses of the bag's newer obstacles. True when it has drawn her.
+type Put = (art: Sprite, lift?: number, head?: readonly [number, number], box?: Box) => void;
+type Draw = (art: Sprite, x: number, y: number, head: readonly [number, number], box?: Box) => void;
+function drawObstaclePose(frame: Frame, l: Level, hx: number, left: number, top: number, feet: number, kicked: number, put: Put, draw: Draw) {
+  const move = l.jump, progress = move ? Math.max(0, Math.min(1, (l.x - move.x0) / (move.x1 - move.x0))) : 0;
+  switch (l.pose) {
+    // Off a wall: the push, and the dust it leaves on the wall.
+    case 'kick': {
+      put(kicked < 0.3 ? HERO_LAUNCH : HERO.rise);
+      if (move && kicked < 0.45 && move.dx0 !== undefined && move.dx1 !== undefined && move.dx1 !== move.dx0) {
+        const way = Math.sign(move.dx1 - move.dx0), wall = hx - Math.round((move.dx1 - move.dx0) * kicked) - way * 9;
+        setPixel(frame, wall, feet - 3, P.white);
+        setPixel(frame, wall - way, feet - 6, P.silver);
+        setPixel(frame, wall, feet - 9, P.white);
+      }
+      return true;
+    }
+    case 'rope': put(HERO.up); return true;
+    // Head and back out of the water, paddling, the water over the rest of her.
+    case 'swim': {
+      const bob = Math.floor(l.time * 4) % 2, dx = left - 8, dy = feet - DASH_HEIGHT - 2 + bob;
+      draw(HERO_DASH, dx, dy, [10, 0], [5, 8, 99, 12]);
+      for (let x = dx - 4; x < dx + 30; x++) {
+        const wave = mod(x + Math.floor(l.time * 10), 6) < 3 ? 0 : 1;
+        paint(frame, x, WATER_TOP + wave, feet + 3, SWIM_WATER);
+        paint(frame, x, WATER_TOP + wave, WATER_TOP + wave + 1, SWIM_TOP);
+      }
+      const stroke = Math.floor(l.time * 5) % 2;
+      fillRect(frame, hx + 6 + stroke * 3, WATER_TOP - 2 - stroke, hx + 8 + stroke * 3, WATER_TOP, P.orange);
+      for (let k = 1; k <= 3; k++) setPixel(frame, dx - 4 - k * 4 + (Math.floor(l.time * 10) + k) % 2, WATER_TOP - (k % 2), P.white);
+      return true;
+    }
+    // Down a rail on her feet, crouched, sparks off it behind her.
+    case 'grind': {
+      const surf = HERO_SURF[0];
+      draw(surf, left, top + HERO.stand.height - surf.height, [0, 2]);
+      for (let k = 0; k < 5; k++) {
+        const age = mod(l.time * 5 + k / 5, 1);
+        setPixel(frame, hx - 6 - Math.round(age * 16), feet - 1 - Math.round(age * 7) + (k % 2) * 3, k % 3 === 0 ? P.white : k % 2 ? P.yellow : P.orange);
+      }
+      return true;
+    }
+    // Round a loop: on her feet at the bottom, curled up up the sides, and
+    // upside down at the top.
+    case 'loop': {
+      if (!move) return false;
+      const a = 2 * Math.PI * progress, s = Math.sin(a), c = Math.cos(a), fx = hx + Math.round(move.h * s);
+      const stride = HERO_RUN[Math.floor(l.time * 14) % HERO_RUN.length].art;
+      if (c > 0.75) draw(stride, fx - HERO_WIDTH / 2, top, [0, 0]);
+      else if (c < -0.75) drawTurned(frame, stride, fx - Math.ceil(stride.width / 2), feet);
+      else drawSprite(frame, HERO_BALL[Math.floor(progress * 16) % 4], Math.round(fx - 11 * s) - BALL_SIZE / 2, Math.round(feet - 11 * c) - BALL_SIZE / 2);
+      return true;
+    }
+    // Small: half her size, running twice as fast on her little legs.
+    case 'tiny': {
+      const stride = HERO_RUN[Math.floor(l.travel * 2 / RUN_STEP) % HERO_RUN.length];
+      drawHalf(frame, stride.art, hx - HERO_WIDTH / 4, feet - HERO_HEIGHT / 2 - Math.floor(stride.lift / 2));
+      return true;
+    }
+    // Big: twice her size, the ground shaking under each step.
+    case 'giant': {
+      const step = Math.floor(l.travel / (RUN_STEP * 2)), stride = HERO_RUN[step % HERO_RUN.length];
+      drawSprite(frame, stride.art, hx - HERO_WIDTH, feet - HERO_HEIGHT * 2 - stride.lift * 2, 2);
+      if (step % 4 === 0) for (const side of [-1, 1]) setPixel(frame, hx + side * (10 + Math.floor(l.time * 20) % 3), feet - 1, P.silver);
+      return true;
+    }
+    // On a pogo stick, the spring squashed as it lands and takes off.
+    case 'pogo': {
+      const squash = !move || progress < 0.12 || progress > 0.88 ? 3 : 0, lift = 10 - squash, sx = hx - 1;
+      put(move && progress < 0.5 ? HERO.rise : HERO.jump, lift);
+      fillRect(frame, sx - 1, top - lift + 12, sx + 2, feet, P.ink);
+      fillRect(frame, sx, top - lift + 12, sx + 1, feet - 1, P.slate);
+      fillRect(frame, sx - 5, top - lift + 12, sx + 6, top - lift + 14, P.red);
+      fillRect(frame, sx - 4, feet - lift - 1, sx + 5, feet - lift + 1, P.ink);
+      for (let y = feet - 7 + squash; y < feet - 1; y += 2) fillRect(frame, sx - 1, y, sx + 2, y + 1, P.silver);
+      return true;
+    }
+    // Off the end of a ski jump, leaning out over her skis.
+    case 'soar': {
+      put(HERO.jump);
+      drawLine(frame, hx - 10, feet + 1, hx + 11, feet - 3, P.red);
+      setPixel(frame, hx + 12, feet - 4, P.wine);
+      for (let k = 0; k < 3; k++) setPixel(frame, hx - 14 - k * 5 - Math.floor(l.time * 20) % 3, top + 6 + k * 5, P.white);
+      return true;
+    }
+    // Sitting, on a chairlift; braced, for what is about to happen.
+    case 'ride': case 'brace': put(HERO_CROUCH, 0, [0, 3]); return true;
+    default: return false;
+  }
 }
 
 // Dust where she leaves the ground, and a burst either side where she lands.
@@ -2276,7 +2420,7 @@ function drawHud(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
 // The car wash is in two: its frame behind the bus, its roller over it.
 const LAYERS: ReadonlyArray<ReadonlyArray<Prop['kind']>> = [
   ['gate', 'lamp', 'stop', 'zip', 'gantry', 'tunnel', 'day', 'puddle', 'spikes', 'barrel', 'spring', 'tag', 'pylon', 'wire', 'awning', 'wash', 'bump', 'signal', 'overpass',
-    'pond', 'icicles', 'sprinkler', 'cart', 'cloud', 'flood', 'slope', 'thermal', 'summit', 'rope', 'serpent', 'whale', 'bunting'],
+    'pond', 'icicles', 'sprinkler', 'cart', 'cloud', 'flood', 'slope', 'thermal', 'summit', 'rope', 'serpent', 'whale', 'bunting', ...OBSTACLE_KINDS],
   ['bus', 'raft', 'boat'],
   ['thing', 'beam', 'overpass', 'wash', 'hatch', 'saucer', 'truck', 'snowball', 'glider'],
 ];
@@ -2336,6 +2480,12 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
   drawCoins(frame, l, at);
   drawPuffs(frame, l, at);
   drawHero(frame, l, hx, facts.outfit, facts.special);
+  // What she goes into or behind, over her.
+  for (const prop of l.props) {
+    if (!FRONT_KINDS.includes(prop.kind)) continue;
+    const x = at(prop.x);
+    if (x < W + 280 && x > -320 - ('w' in prop ? prop.w : 0)) drawObstacleFront(frame, l, prop, at);
+  }
   drawBubbles(frame, l, hx);
   drawWeather(frame, l, facts);
   for (const prop of l.props) if (prop.kind === 'dark') drawDark(frame, l, prop, at, l.hidden ? NO_EYE : eye);
