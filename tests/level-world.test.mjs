@@ -732,15 +732,16 @@ test('an obstacle wished for comes up wherever it fits, and stays clean', () => 
 
 test('late at night the creatures she meets are asleep, she goes past on her toes, and it is still clean', () => {
   const night = { ...demo(), clock: 23 * 60 + 10 };
-  let asleep = 0, tiptoe = 0;
+  const asleep = new Set();
+  let tiptoe = 0;
   for (const seed of [1, 2, 3, 4, 5]) {
     const { level } = play(night, seed, 3 * CYCLE_SECONDS, 1 / 30, {}, level => {
       if (level.pose === 'tiptoe') tiptoe++;
+      for (const prop of level.props) if (prop.kind === 'thing' && prop.asleep) asleep.add(prop);
     });
     assert.equal(level.faults, 0, 'seed ' + seed);
-    asleep += level.props.filter(prop => prop.kind === 'thing' && prop.asleep).length;
   }
-  assert.ok(asleep > 0, 'some creature asleep');
+  assert.ok(asleep.size > 0, 'some creature asleep');
   assert.ok(tiptoe > 0, 'some of it on her toes');
   // By day nobody sleeps.
   const { level } = play(demo(), 1, 2 * CYCLE_SECONDS);
