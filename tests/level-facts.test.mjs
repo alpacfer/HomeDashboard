@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BUS_TIMES_MAX, busBoards, dayFacts, FOOTER_TIMES, footerCells, footerText, FREEZING_AT, GALE_FROM, HAT_BELOW, headerDate, hourFacts, levelFacts, NO_FACTS, outfitOf, skyFacts, SUNGLASSES_FROM,
-  trainStatus, trainState, windFact,
+  trainStatus, trainState, wallMinute, windFact,
 } from '../lib/level-facts.ts';
 import { demoTransitData } from '../lib/transit-demo.ts';
 import { WARDROBE } from '../lib/level-art.ts';
@@ -191,4 +191,12 @@ test('the facts know the special day in Copenhagen, and nothing without a clock'
   assert.equal(eve.special.kind, 'christmas-eve');
   assert.equal(eve.special.season, false);
   assert.equal(NO_FACTS.special, null);
+});
+
+test('the wall clock is minutes since Copenhagen midnight, and no clock without a time', () => {
+  const at = hour => pinnedNow({ hour, minute: 7 }, new Date(Date.UTC(2026, 11, 7, 12))).getTime();
+  assert.equal(wallMinute(at(0)), 7);
+  assert.equal(wallMinute(at(23)), 23 * 60 + 7);
+  assert.equal(levelFacts({ transit: null, ribbon: null, days: null, now: at(9) }).clock, 9 * 60 + 7);
+  assert.equal(levelFacts({ transit: null, ribbon: null, days: null, now: 0 }).clock, null);
 });

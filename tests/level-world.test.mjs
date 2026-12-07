@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {
   BASE, BUS_WIDTH, busHeight, busRows, createLevel, CYCLE_SECONDS, DUCK_CLEAR, FEATURES, HUD_HEIGHT, LEVEL_WIDTH, levelHold, loopSeconds, NOTHING, riddenX, RIDE_AT, SPRING_HEIGHT,
   COIN_FADE, GRAB, HANG, HANG_SECONDS, PUFF_SECONDS, ROLL_DROP, ROLL_SECONDS, stepLevel, surfaceAt, THEMES, thingLift, thingX, VAULT_PACE,
-  busLag, busX, CAMERA_X, GHOST_BUS, LATE_WAIT, LATE_DRIVE_IN, MAX_CYCLE_SECONDS, SLEIGH, WITCH,
+  busLag, busX, CAMERA_X, GHOST_BUS, LATE_WAIT, LATE_DRIVE_IN, MAX_CYCLE_SECONDS, SLEIGH, WITCH, HATCH_AT, hatchPop, WISHES, levelWish, ENTRIES, EXITS, MOMENTS,
+  HOURS, HOT, CART_TALL, BOAT_WIDTH, COLUMN_WIDTH, weekSink, CROSSINGS, TALLER,
+  wreckAngle, WRECK_BALL, crabX, CRAB_TALL, boulderX, boulderY, BOULDER_RADIUS, avalancheFront, AVALANCHE_TALL,
+  asleepAt, EVENTS, eventNow, onTheHour, rushHour, HABITS, HABIT_SECONDS, habitsFor, GEAR,
 } from '../lib/level-world.ts';
 import { levelFacts, NO_FACTS } from '../lib/level-facts.ts';
 import { DASH_HEIGHT, HERO_HEIGHT, thingGrip, thingSize, VAULT_HEIGHT } from '../lib/level-art.ts';
@@ -29,10 +32,12 @@ const demo = () => {
 // What of her can be hit, in world pixels: the body, not the outline. Low when
 // she dashes or slides, which is the whole point of doing it, and when she is
 // flat out over a thing she vaults or curled up rolling out of a drop.
+// Swimming, only her head and back are out of the water; small, she is half
+// her height.
 function body(level) {
-  const low = ['dash', 'slide', 'duck', 'roll'].includes(level.pose);
-  const reach = level.pose === 'dash' ? [-14, 8] : level.pose === 'slide' ? [-12, 10] : level.pose === 'vault' ? [-5, 8] : [-6, 6];
-  const tall = level.pose === 'vault' ? VAULT_HEIGHT : low ? DASH_HEIGHT : HERO_HEIGHT;
+  const low = ['dash', 'slide', 'duck', 'roll', 'swim'].includes(level.pose);
+  const reach = level.pose === 'dash' ? [-14, 8] : level.pose === 'slide' ? [-12, 10] : level.pose === 'vault' ? [-5, 8] : level.pose === 'tiny' ? [-3, 3] : [-6, 6];
+  const tall = level.pose === 'vault' ? VAULT_HEIGHT : low ? DASH_HEIGHT : level.pose === 'tiny' ? HERO_HEIGHT / 2 : HERO_HEIGHT;
   return { x0: level.x + reach[0], x1: level.x + reach[1], y0: level.y - tall + 1, y1: level.y };
 }
 // What of everything in her way can hit her, as boxes.
@@ -43,8 +48,29 @@ function hazards(level) {
       const size = thingSize(prop.cls, prop.skin), left = thingX(level, prop) - Math.floor(size.width / 2), bottom = prop.y - thingLift(level, prop);
       boxes.push({ what: prop.cls, x0: left, x1: left + size.width, y0: bottom - size.height, y1: bottom });
     }
-    if (prop.kind === 'beam') boxes.push({ what: 'beam', x0: prop.x, x1: prop.x + prop.w, y0: prop.y - 9, y1: prop.y });
+    if (prop.kind === 'beam' || prop.kind === 'overpass' || prop.kind === 'wash' || prop.kind === 'icicles') boxes.push({ what: prop.kind, x0: prop.x, x1: prop.x + prop.w, y0: prop.y - 9, y1: prop.y });
+    // A passenger's head out of the hatch, as high as it pops.
+    if (prop.kind === 'hatch') {
+      const pop = hatchPop(level, prop), cx = busX(level, prop.bus) + HATCH_AT;
+      if (pop > 0) boxes.push({ what: 'passenger', x0: cx - 5, x1: cx + 5, y0: BASE - prop.bus.height - pop, y1: BASE - prop.bus.height });
+    }
+    if (prop.kind === 'sprinkler') boxes.push({ what: 'sprinkler', x0: prop.x - 5, x1: prop.x + 6, y0: prop.y - 7, y1: prop.y });
+    if (prop.kind === 'cart') boxes.push({ what: 'cart', x0: prop.x, x1: prop.x + prop.w, y0: prop.y - CART_TALL, y1: prop.y });
     if (prop.kind === 'tunnel') boxes.push({ what: 'tunnel', x0: prop.x, x1: prop.x + prop.w, y0: BASE - 34, y1: BASE - DUCK_CLEAR });
+    // The bag's newer obstacles: what swings, rolls, snaps or stands in her way.
+    if (prop.kind === 'wrecking') {
+      const angle = wreckAngle(level, prop), cx = prop.x + prop.length * Math.sin(angle), cy = prop.y + prop.length * Math.cos(angle);
+      boxes.push({ what: 'wrecking ball', x0: cx - WRECK_BALL, x1: cx + WRECK_BALL, y0: cy - WRECK_BALL, y1: cy + WRECK_BALL });
+    }
+    if (prop.kind === 'crab') boxes.push({ what: 'crab', x0: crabX(level, prop) - 15, x1: crabX(level, prop) + 15, y0: BASE - CRAB_TALL + 1, y1: BASE });
+    if (prop.kind === 'boulder') {
+      const cx = boulderX(level, prop), cy = boulderY(level, prop);
+      boxes.push({ what: 'boulder', x0: cx - BOULDER_RADIUS, x1: cx + BOULDER_RADIUS, y0: cy - BOULDER_RADIUS, y1: cy + BOULDER_RADIUS });
+    }
+    if (prop.kind === 'avalanche') boxes.push({ what: 'avalanche', x0: avalancheFront(level, prop) - 60, x1: avalancheFront(level, prop), y0: BASE - AVALANCHE_TALL, y1: BASE });
+    if (prop.kind === 'chimney') boxes.push({ what: 'chimney', x0: prop.x - 3, x1: prop.x + 3, y0: prop.y - 14, y1: prop.y });
+    if (prop.kind === 'mousehole') boxes.push({ what: 'wall', x0: prop.x, x1: prop.x + prop.w, y0: prop.top, y1: BASE - 14 });
+    if (prop.kind === 'spikes') boxes.push({ what: 'spikes', x0: prop.x, x1: prop.x + prop.w, y0: BASE - 7, y1: BASE });
   }
   return boxes;
 }
@@ -52,12 +78,14 @@ const overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.
 
 // Run a level for `seconds` at the display's frame rate and report what a
 // viewer would have to see for it to be broken.
-function play(facts, seed, seconds, dt = 1 / 30) {
+function play(facts, seed, seconds, dt = 1 / 30, wish = {}, look = () => {}) {
   const level = createLevel(seed);
+  level.wish = wish;
   const loops = [];
   let started = 0, last = level.cycleStart, far = 0, most = 0, sunk = '', hit = '';
   for (let t = 0; t < seconds; t += dt) {
     stepLevel(level, dt, facts);
+    look(level);
     if (level.cycleStart !== last) {
       if (started++) loops.push(level.cycleStart - last);
       last = level.cycleStart;
@@ -70,7 +98,7 @@ function play(facts, seed, seconds, dt = 1 / 30) {
     if (level.y > under + 2 && !sunk) sunk = 'at ' + (level.time - level.cycleStart).toFixed(1) + ' s into a loop, ' + (level.y - under).toFixed(1) + ' px into the ground';
     assert.ok(level.y - HERO_HEIGHT >= HUD_HEIGHT - 2, 'her head stays under the header: ' + level.y.toFixed(0));
     // Nothing she passes touches her: over it, under it, or it under her.
-    if (!hit && !level.hidden) {
+    if (!hit && !level.hidden && level.pose !== 'pipe' && level.pose !== 'warp') {
       const her = body(level), box = hazards(level).find(candidate => overlap(her, candidate));
       if (box) hit = 'a ' + box.what + ' at ' + (level.time - level.cycleStart).toFixed(1) + ' s into a loop, she ' + level.pose + (level.airborne ? ' in the air' : '');
     }
@@ -83,11 +111,11 @@ function play(facts, seed, seconds, dt = 1 / 30) {
 test('an hour of it never puts a foot wrong, on the demo data', () => {
   const { level, loops } = play(demo(), 7, 3600);
   assert.equal(level.faults, 0);
-  assert.ok(loops.length >= 58, 'about a loop a minute: ' + loops.length);
+  assert.ok(loops.length >= Math.floor(3600 / CYCLE_SECONDS) - 2, 'about a loop every CYCLE_SECONDS: ' + loops.length);
   for (const seconds of loops) assert.ok(Math.abs(seconds - CYCLE_SECONDS) < 0.75, 'a loop of ' + seconds.toFixed(2) + ' s');
 });
 
-test('whatever the data makes of the sections, the loop is still a minute and still clean', () => {
+test('whatever the data makes of the sections, the loop is still CYCLE_SECONDS long and still clean', () => {
   const full = demo();
   const twelve = { clock: '18:46', minutes: 4, late: false, cancelled: false };
   const cases = {
@@ -103,9 +131,9 @@ test('whatever the data makes of the sections, the loop is still a minute and st
   };
   for (const [name, facts] of Object.entries(cases)) {
     for (const seed of [1, 2, 99]) {
-      const { level, loops } = play(facts, seed, 420);
+      const { level, loops } = play(facts, seed, 7 * CYCLE_SECONDS);
       assert.equal(level.faults, 0, name + ', seed ' + seed);
-      assert.ok(loops.length >= 5, name);
+      assert.ok(loops.length >= 4, name);
       // A minute, or longer when a late bus is waited for, and never two.
       const exact = name !== 'every bus late';
       for (const seconds of loops) {
@@ -210,10 +238,10 @@ test('she dashes, and a bus roof always has something on it, and no two sections
   assert.ok(poses.has('dash'), 'a dash');
   for (const kind of ['flyer', 'flyer coming', 'critter coming']) assert.ok(classes.has(kind), 'a ' + kind + ': ' + [...classes].join(', '));
   assert.ok([...classes].some(kind => kind.endsWith('on a bus')), 'something rides a bus');
-  assert.ok(roofs.length >= 25);
+  assert.ok(roofs.length >= 18, roofs.length + ' buses');
   // Section after section, the backdrop is never the one before it, and over
   // ten minutes every one has come round.
-  assert.ok(themes.length >= 70, themes.length + ' sections');
+  assert.ok(themes.length >= 50, themes.length + ' sections');
   for (let i = 1; i < themes.length; i++) assert.notEqual(themes[i], themes[i - 1], 'section ' + i);
   assert.equal(new Set(themes).size, THEMES);
 });
@@ -224,7 +252,8 @@ test('every bus roof has something to jump or dash, whatever the seed', () => {
     stepLevel(level, 1 / 30, demo());
     const bus = level.props.find(prop => prop.kind === 'bus');
     const top = BASE - bus.height;
-    const onRoof = level.props.filter(prop => (prop.kind === 'thing' && (prop.carried === bus || prop.y <= top)) || (prop.kind === 'beam' && prop.y === top - DUCK_CLEAR));
+    const onRoof = level.props.filter(prop => (prop.kind === 'thing' && (prop.carried === bus || prop.y <= top)) || (['beam', 'overpass', 'wash'].includes(prop.kind) && prop.y === top - DUCK_CLEAR)
+      || prop.kind === 'bump' || (prop.kind === 'hatch' && prop.bus === bus));
     assert.ok(onRoof.length >= 1, 'seed ' + seed);
   }
 });
@@ -276,7 +305,8 @@ test('she vaults what she can hold, at the height of the thing and no higher, an
     frames++;
     const move = level.jump;
     // The thing under the middle of the vault is the one it was laid down for.
-    const over = level.props.filter(prop => prop.kind === 'thing' && Math.abs(thingX(level, prop) - (move.x0 + move.x1) / 2) < 6)[0];
+    // A case sliding down a bus roof at her is where it is met, not where it is now.
+    const over = level.props.filter(prop => prop.kind === 'thing' && Math.abs((prop.carried ? prop.x : thingX(level, prop)) - (move.x0 + move.x1) / 2) < 6)[0];
     assert.ok(over, 'a vault is over something');
     assert.ok(thingGrip(over.cls, over.skin), 'and something she can put a paw on: a ' + over.cls);
     vaulted.add(over.cls + (over.carried ? ' on a bus' : ''));
@@ -322,7 +352,7 @@ test('a ledge is leapt at, hung from for a beat and climbed, and she ends up on 
       climbing = null;
     }
   }
-  assert.ok(heights.length >= 40, heights.length + ' climbs in ten minutes');
+  assert.ok(heights.length >= 15, heights.length + ' climbs in ten minutes');
   for (const rise of heights) assert.ok(rise >= 16, 'only what is too high to jump onto: ' + rise);
   assert.ok(hung >= heights.length * 2 && HANG_SECONDS >= 2 / 30, 'a beat hanging from each');
   assert.ok(longest < 1.6, 'and no climb is slow: ' + longest.toFixed(2) + ' s from take-off');
@@ -336,6 +366,8 @@ test('a long drop is rolled out of along the ground, and a short one is not', ()
     const jump = level.jump, wasRolling = level.pose === 'roll';
     stepLevel(level, 1 / 30, facts);
     if (jump && jump.pose === 'run') falling = { top: Math.min(falling?.top ?? Infinity, level.y, jump.y0), to: jump.y1 };
+    // Out of a barrel or off a crab she is thrown, and rolls whatever the drop.
+    else if (jump) falling = null;
     if (level.pose === 'roll') {
       if (!wasRolling) {
         rolls++;
@@ -447,4 +479,361 @@ test('the nisse drives over in December and a witch flies at Halloween, and neit
   assert.ok(halloween.includes(WITCH) && !halloween.includes(SLEIGH));
   const ordinary = crossings(null);
   assert.ok(!ordinary.includes(SLEIGH) && !ordinary.includes(WITCH) && !ordinary.includes(GHOST_BUS), String(ordinary));
+});
+
+test('a wish asks the generator for things by name, and only for names it knows', () => {
+  assert.deepEqual(levelWish('?wish=zip,tunnel,truck'), { entry: 'zip', moment: 'tunnel', exit: 'truck' });
+  assert.deepEqual(levelWish('?wish=hatch,nonsense'), { rider: 'hatch' });
+  assert.deepEqual(levelWish(''), {});
+  for (const [key, names] of Object.entries(WISHES)) assert.ok(names.length > 0 && new Set(names).size === names.length, key);
+});
+
+const BUS_WISHES = ['entry', 'exit', 'moment', 'rider'];
+test('every way onto a bus, every way off it and everything on its roof is clean, and each comes up by itself', () => {
+  for (const [key, names] of Object.entries(WISHES).filter(([key]) => BUS_WISHES.includes(key))) {
+    for (const name of names) {
+      for (const seed of [1, 2, 3]) {
+        // Wished for, every bus has it: three loops of nothing but it.
+        const level = createLevel(seed);
+        level.wish = { [key]: name };
+        let hit = '', sunk = '';
+        for (let t = 0; t < 3 * CYCLE_SECONDS; t += 1 / 30) {
+          stepLevel(level, 1 / 30, demo());
+          if (!sunk && level.y > surfaceAt(level, level.x) + 2) sunk = (level.y - surfaceAt(level, level.x)).toFixed(1) + ' px into the ground, ' + level.pose;
+          if (!hit && !level.hidden) {
+            const box = hazards(level).find(candidate => overlap(body(level), candidate));
+            if (box) hit = 'a ' + box.what + ', she ' + level.pose;
+          }
+        }
+        assert.equal(level.faults, 0, key + ' ' + name + ', seed ' + seed);
+        assert.equal(sunk, '', key + ' ' + name);
+        assert.equal(hit, '', key + ' ' + name);
+      }
+    }
+  }
+  // Left to roll, each comes round in an hour of buses.
+  const level = createLevel(3), seen = new Set();
+  for (let t = 0; t < 3600; t += 1 / 30) {
+    stepLevel(level, 1 / 30, demo());
+    for (const prop of level.props) seen.add(prop.kind + (prop.kind === 'thing' && prop.carried && prop.rush ? (prop.drone ? ' drone' : ' luggage') : ''));
+    seen.add('pose ' + level.pose);
+  }
+  for (const kind of ['pylon', 'wire', 'awning', 'saucer', 'truck', 'overpass', 'wash', 'bump', 'signal', 'dark', 'hatch', 'thing luggage', 'thing drone', 'pose swing', 'pose slide', 'pose hang']) {
+    assert.ok(seen.has(kind), kind + ': ' + [...seen].filter(entry => !entry.startsWith('pose')).join(', '));
+  }
+  assert.ok(ENTRIES.length >= 5 && EXITS.length >= 4 && MOMENTS.length >= 10);
+});
+
+test('a lorry is under her when she lands on its tarp, and a red light holds the bus and her still', () => {
+  const level = createLevel(4);
+  level.wish = { exit: 'truck', moment: 'light' };
+  let landed = 0, stood = 0, wasX = 0, bounce = null;
+  for (let t = 0; t < 12; t += 1 / 30) {
+    stepLevel(level, 1 / 30, demo());
+    const truck = level.props.find(prop => prop.kind === 'truck');
+    // The first frame of the bounce off the tarp: the lorry is right under her.
+    if (truck && level.jump && level.jump.x0 === truck.x && level.jump !== bounce) {
+      bounce = level.jump;
+      landed++;
+      assert.equal(level.jump.y0, truck.y);
+      assert.ok(Math.abs(truck.x + Math.min(truck.reach, (truck.x - level.x) * truck.rush) - level.x) < 6, 'the tarp is where she lands');
+    }
+    const light = level.props.find(prop => prop.kind === 'signal');
+    if (light && level.x === light.x && level.holdLeft > 0) {
+      stood++;
+      const bus = level.props.find(prop => prop.kind === 'bus');
+      assert.equal(busX(level, bus), level.x - RIDE_AT.bus, 'the bus stands with her');
+      if (stood > 1) assert.equal(level.x, wasX);
+      wasX = level.x;
+    }
+  }
+  assert.ok(landed >= 1, 'she lands on the tarp');
+  assert.ok(stood > 30, 'and stands at the light: ' + stood + ' frames');
+});
+
+// Hours that between them have every weather an hour has a look for, and
+// steps between them long enough to ski down and ride up.
+const HOUR_SETS = [
+  [[-6, 'clear'], [-2, 'clear'], [30, 'clear'], [26, 'partly'], [8, 'cloudy'], [4, 'overcast']],
+  [[3, 'heavy-rain'], [1, 'snow'], [-1, 'snow'], [10, 'rain'], [30, 'clear'], [-5, 'clear']],
+  [[24, 'clear'], [-8, 'clear'], [12, 'overcast'], [-3, 'snow'], [28, 'clear'], [5, 'heavy-rain']],
+].map(list => list.map(([temperature, kind], index) => ({ clock: '0' + index + ':00', temperature, kind, night: index > 3 })));
+
+test('every kind of forecast hour is clean, and each comes up by itself in its own weather', () => {
+  const seen = new Set();
+  const look = level => {
+    for (const prop of level.props) seen.add(prop.kind);
+    seen.add('pose ' + level.pose);
+    // In the paper boat, the boat is under her.
+    const boat = level.props.find(prop => prop.kind === 'boat' && level.x >= prop.x0 && level.x < prop.x1 + BOAT_WIDTH);
+    if (boat) {
+      const under = riddenX(level, boat, RIDE_AT.boat);
+      assert.ok(level.x >= under && level.x <= under + BOAT_WIDTH, 'the boat is under her');
+    }
+  };
+  for (const [key, names] of Object.entries(WISHES).filter(([key]) => !BUS_WISHES.includes(key))) {
+    for (const name of names) {
+      for (const [set, hours] of HOUR_SETS.entries()) {
+        for (const seed of [1, 2]) {
+          const { level } = play({ ...demo(), hours }, seed, CYCLE_SECONDS + 5, 1 / 30, { [key]: name }, look);
+          assert.equal(level.faults, 0, key + ' ' + name + ', hours ' + set + ', seed ' + seed);
+        }
+      }
+    }
+  }
+  for (const kind of ['pond', 'icicles', 'snowball', 'sprinkler', 'cart', 'cloud', 'flood', 'boat', 'slope', 'thermal', 'pose ski', 'pose lift']) assert.ok(seen.has(kind), kind);
+  // Left to roll, each comes up on hours with its weather.
+  const rolled = new Set();
+  for (const hours of HOUR_SETS) {
+    for (let seed = 1; seed <= 12; seed++) {
+      const level = createLevel(seed);
+      for (let t = 0; t < CYCLE_SECONDS; t += 1 / 30) {
+        stepLevel(level, 1 / 30, { ...NO_FACTS, hours });
+        for (const prop of level.props) rolled.add(prop.kind);
+      }
+    }
+  }
+  for (const kind of ['pond', 'icicles', 'snowball', 'sprinkler', 'cart', 'cloud', 'boat', 'slope', 'thermal']) assert.ok(rolled.has(kind), kind + ' by itself');
+  assert.ok(HOURS.length >= 12 && HOT === 23);
+});
+
+test('a wish for an hour its weather does not allow is not granted', () => {
+  const hours = [[30, 'clear'], [28, 'clear'], [26, 'clear'], [27, 'clear'], [25, 'clear'], [24, 'clear']].map(([temperature, kind], index) => ({ clock: '0' + index + ':00', temperature, kind, night: false }));
+  const level = createLevel(5);
+  level.wish = { hour: 'pond' };
+  for (let t = 0; t < CYCLE_SECONDS; t += 1 / 30) stepLevel(level, 1 / 30, { ...NO_FACTS, hours });
+  assert.ok(!level.props.some(prop => prop.kind === 'pond'), 'no pond on a hot day');
+});
+
+// Weeks that between them have every weather a column's top has a look for,
+// days alike side by side, and much warmer days to get up to.
+const WEEK_LABELS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+const WEEKS = [
+  [[6, 'clear'], [6, 'clear'], [7, 'snow'], [14, 'rain'], [3, 'clear'], [3, 'clear'], [9, 'cloudy']],
+  [[2, 'snow'], [12, 'clear'], [12, 'clear'], [4, 'snow'], [20, 'clear'], [8, 'rain'], [8, 'partly']],
+  [[10, 'rain'], [10, 'rain'], [25, 'clear'], [9, 'clear'], [9, 'clear'], [15, 'snow'], [1, 'clear']],
+].map(list => list.map(([high, kind], index) => ({ label: WEEK_LABELS[index], high, low: high - 6, kind })));
+
+test('every way across the week is clean, each column is up before she is on it, and each comes up by itself', () => {
+  const seen = new Set();
+  const look = level => {
+    for (const prop of level.props) seen.add(prop.kind + (prop.kind === 'summit' ? ' ' + prop.what : ''));
+    seen.add('pose ' + level.pose);
+    // The column she is on, or coming down onto, has risen out of the water.
+    for (const piece of level.grounds) {
+      if (piece.skin !== 'column') continue;
+      const target = level.jump ? level.jump.x1 : level.x;
+      if ((level.x >= piece.x && level.x < piece.x + piece.w) || (target >= piece.x && target < piece.x + piece.w)) {
+        assert.equal(weekSink(level, piece.x + COLUMN_WIDTH / 2), 0, 'a column still in the water under her');
+      }
+    }
+  };
+  for (const [key, names] of Object.entries(WISHES).filter(([key]) => ['crossing', 'taller', 'glider'].includes(key))) {
+    for (const name of names) {
+      for (const [set, days] of WEEKS.entries()) {
+        for (const seed of [1, 2]) {
+          const { level } = play({ ...demo(), days }, seed, CYCLE_SECONDS + 5, 1 / 30, { [key]: name }, look);
+          assert.equal(level.faults, 0, key + ' ' + name + ', week ' + set + ', seed ' + seed);
+        }
+      }
+    }
+  }
+  for (const kind of ['summit parasol', 'summit snowcap', 'summit waterfall', 'summit picnic', 'summit lighthouse', 'rope', 'serpent', 'whale', 'bunting', 'glider', 'pose arch', 'pose glide', 'pose lift']) {
+    assert.ok(seen.has(kind), kind);
+  }
+  const rolled = new Set();
+  for (const days of WEEKS) {
+    for (let seed = 1; seed <= 12; seed++) {
+      const level = createLevel(seed);
+      for (let t = 0; t < CYCLE_SECONDS; t += 1 / 30) {
+        stepLevel(level, 1 / 30, { ...NO_FACTS, days });
+        for (const prop of level.props) rolled.add(prop.kind);
+      }
+    }
+  }
+  for (const kind of ['rope', 'serpent', 'whale', 'glider']) assert.ok(rolled.has(kind), kind + ' by itself');
+  assert.ok(CROSSINGS.length === 3 && TALLER.length === 2);
+});
+
+// The obstacles of the bag that came with the shaft and the swings, each laid
+// down on its own between two stretches of flat ground, as the strip does.
+const NEWER = ['shaft', 'swings', 'minecart', 'pipe', 'swim', 'boulder', 'wrecking', 'seesaw', 'barrels', 'grind', 'vents', 'drawbridge', 'loop', 'shrink', 'huge', 'portals',
+  'crab', 'pogo', 'chimneys', 'toadstools', 'timber', 'girder', 'neon', 'swans', 'hook', 'avalanche', 'skijump', 'chairlift'];
+function alone(name, seed) {
+  const level = createLevel(seed);
+  level.theme = FEATURES[name].theme ?? 0;
+  const flat = (x, w) => level.grounds.push({ x, w, top: BASE, skin: 'grass', night: false, hidden: false, thin: false, crumble: false, fall: 0 });
+  const [length, seconds] = FEATURES[name].build(level, 30, NO_FACTS);
+  flat(0, 30);
+  flat(30 + length, 4000);
+  level.genX = 4030 + length;
+  return { level, length, seconds };
+}
+
+test('every newer obstacle is cleared on its own, whatever it rolls, in the time it says it takes', () => {
+  for (const name of NEWER) {
+    assert.ok(FEATURES[name], name);
+    for (let seed = 1; seed <= 30; seed++) {
+      const { level, length, seconds } = alone(name, seed);
+      let t = 0, sunk = '', hit = '';
+      for (; level.x < 30 + length && t < 20; t += 1 / 30) {
+        stepLevel(level, 1 / 30, NO_FACTS);
+        if (!sunk && level.y > surfaceAt(level, level.x) + 2) sunk = (level.y - surfaceAt(level, level.x)).toFixed(1) + ' px in, ' + level.pose;
+        if (!hit && !level.hidden && level.pose !== 'pipe' && level.pose !== 'warp') {
+          const box = hazards(level).find(candidate => overlap(body(level), candidate));
+          if (box) hit = 'a ' + box.what + ', she ' + level.pose + ' at ' + (level.x - 30).toFixed(0);
+        }
+        assert.ok(level.y - HERO_HEIGHT >= HUD_HEIGHT - 2, name + ': under the header');
+      }
+      assert.equal(level.faults, 0, name + ', seed ' + seed);
+      assert.equal(sunk, '', name + ', seed ' + seed);
+      assert.equal(hit, '', name + ', seed ' + seed);
+      // From her first step onto it to her last, as long as it said, to a couple of frames.
+      assert.ok(Math.abs(t - 0.5 - seconds) < 0.07, name + ': ' + (t - 0.5).toFixed(2) + ' s, not ' + seconds.toFixed(2));
+    }
+  }
+});
+
+test('an obstacle that belongs to a backdrop only comes up under it, and every newer one comes up in a few hours', () => {
+  const home = { chimney: 0, toadstool: 1, timber: 1, girder: 2, neon: 2, swan: 3, hook: 3, avalanche: 4, skijump: 4, chairlift: 4 };
+  const seen = new Set(), checked = new Set();
+  for (const seed of [5, 6, 7]) {
+    const level = createLevel(seed);
+    for (let t = 0; t < 3600; t += 1 / 30) {
+      stepLevel(level, 1 / 30, demo());
+      for (const prop of level.props) {
+        seen.add('prop ' + prop.kind);
+        if (!(prop.kind in home) || checked.has(prop)) continue;
+        checked.add(prop);
+        const under = level.props.find(other => other.kind === 'scenery' && prop.x >= other.x && prop.x < other.x + other.w);
+        assert.ok(under, prop.kind + ' under a backdrop');
+        assert.equal(under.theme, home[prop.kind], prop.kind + ' under backdrop ' + under.theme);
+      }
+      seen.add('pose ' + level.pose);
+    }
+  }
+  for (const kind of ['shaft', 'swing', 'minecart', 'pipe', 'pool', 'boulder', 'wrecking', 'seesaw', 'blaster', 'rail', 'vent', 'drawbridge', 'loop', 'mushroom', 'mousehole', 'portal', 'crab', 'pogo', ...Object.keys(home)]) {
+    assert.ok(seen.has('prop ' + kind), kind);
+  }
+  for (const pose of ['kick', 'rope', 'pipe', 'swim', 'grind', 'loop', 'tiny', 'giant', 'pogo', 'soar', 'ride', 'warp', 'brace']) assert.ok(seen.has('pose ' + pose), pose);
+});
+
+test('an obstacle wished for comes up wherever it fits, and stays clean', () => {
+  for (const name of ['loop', 'wrecking', 'chimneys']) {
+    const { level } = play(demo(), 4, 2 * CYCLE_SECONDS, 1 / 30, { obstacle: name });
+    assert.equal(level.faults, 0, name);
+  }
+  const level = createLevel(4);
+  level.wish = levelWish('?wish=loop');
+  let loops = 0;
+  const met = new Set();
+  for (let t = 0; t < CYCLE_SECONDS; t += 1 / 30) {
+    stepLevel(level, 1 / 30, demo());
+    for (const prop of level.props) if (prop.kind === 'loop' && !met.has(prop)) { met.add(prop); loops++; }
+  }
+  assert.ok(loops >= 4, loops + ' loops in a loop of the level');
+  assert.ok(WISHES.obstacle.includes('chairlift') && !WISHES.obstacle.includes('hop'), 'a name already wished for elsewhere is not an obstacle wish');
+});
+
+test('late at night the creatures she meets are asleep, she goes past on her toes, and it is still clean', () => {
+  const night = { ...demo(), clock: 23 * 60 + 10 };
+  const asleep = new Set();
+  let tiptoe = 0;
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const { level } = play(night, seed, 3 * CYCLE_SECONDS, 1 / 30, {}, level => {
+      if (level.pose === 'tiptoe') tiptoe++;
+      for (const prop of level.props) if (prop.kind === 'thing' && prop.asleep) asleep.add(prop);
+    });
+    assert.equal(level.faults, 0, 'seed ' + seed);
+  }
+  assert.ok(asleep.size > 0, 'some creature asleep');
+  assert.ok(tiptoe > 0, 'some of it on her toes');
+  // By day nobody sleeps.
+  const { level } = play(demo(), 1, 2 * CYCLE_SECONDS);
+  assert.ok(!level.props.some(prop => prop.asleep));
+});
+
+test('the loop is CYCLE_SECONDS long late at night too', () => {
+  const { loops } = play({ ...demo(), clock: 2 * 60 }, 7, 6 * CYCLE_SECONDS);
+  for (const seconds of loops) assert.ok(Math.abs(seconds - CYCLE_SECONDS) < 0.75, 'a loop of ' + seconds.toFixed(2) + ' s');
+});
+
+test('a rare thing comes about one loop in three, each from a hash and not the generator, and a wished one at once', () => {
+  const seen = new Map();
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    play(demo(), seed, 9 * CYCLE_SECONDS, 1 / 10, {}, level => {
+      const now = eventNow(level);
+      if (now) seen.set(now, (seen.get(now) ?? 0) + 1);
+    });
+  }
+  assert.ok(seen.size >= 3, 'several kinds: ' + [...seen.keys()]);
+  assert.ok(!seen.has('meteors'), 'no shooting stars at 18:42: a golden minute instead');
+  for (const kind of EVENTS) {
+    play({ ...demo(), clock: 23 * 60 }, 3, 6, 1 / 30, { event: kind }, level => {
+      if (level.time > 2.1 && level.time < 5) assert.equal(eventNow(level), kind);
+    });
+  }
+  // Events take no rolls: the same seed lays the same level with and without one.
+  const a = play(demo(), 4, 40).level, b = play(demo(), 4, 40, 1 / 30, { event: 'giant' }).level;
+  assert.deepEqual(a.grounds.map(piece => piece.x), b.grounds.map(piece => piece.x));
+});
+
+test('the times of day', () => {
+  assert.ok(onTheHour(8 * 60) && !onTheHour(8 * 60 + 1) && !onTheHour(null));
+  assert.ok(rushHour(8 * 60) && rushHour(17 * 60) && !rushHour(12 * 60) && !rushHour(null));
+  assert.ok(asleepAt(23 * 60) && asleepAt(3 * 60) && !asleepAt(6 * 60) && !asleepAt(null));
+});
+
+test('a tower goes up in the city and a garden grows in the town and the forest', () => {
+  const kinds = new Set();
+  play(demo(), 7, 1800, 1 / 10, {}, level => {
+    for (const prop of level.props) if (prop.kind === 'tower' || prop.kind === 'garden') kinds.add(prop.kind);
+  });
+  assert.deepEqual([...kinds].sort(), ['garden', 'tower']);
+});
+
+test('each of her habits, wished for, is a stop on the flat that keeps the loop its length and clean', () => {
+  for (const habit of HABITS) {
+    let frames = 0;
+    const { level, loops } = play(demo(), 2, 4 * CYCLE_SECONDS, 1 / 30, { habit }, level => {
+      if (level.pose === habit) {
+        frames++;
+        assert.ok(!level.airborne, habit + ' on her feet');
+        assert.equal(surfaceAt(level, level.x), BASE, habit + ' on the flat');
+      }
+    });
+    assert.equal(level.faults, 0, habit);
+    assert.ok(frames > HABIT_SECONDS[habit] * 30 * 0.8, habit + ': ' + frames + ' frames');
+    for (const seconds of loops) assert.ok(Math.abs(seconds - CYCLE_SECONDS) < 0.75, habit + ': a loop of ' + seconds.toFixed(2) + ' s');
+  }
+});
+
+test('her habits go with the hour and the weather, and come up on their own', () => {
+  assert.deepEqual(habitsFor({ ...NO_FACTS, clock: 6 * 60, temperature: -2, kind: 'rain' }), ['yawn', 'sneeze', 'shake']);
+  assert.deepEqual(habitsFor({ ...NO_FACTS, clock: 14 * 60, temperature: 15, kind: 'clear' }), []);
+  assert.deepEqual(habitsFor({ ...NO_FACTS, clock: 23 * 60, temperature: null, kind: null }), ['yawn']);
+  const seen = new Set();
+  play({ ...demo(), clock: 6 * 60, temperature: -2, kind: 'rain' }, 3, 1200, 1 / 10, {}, level => { if (HABITS.includes(level.pose)) seen.add(level.pose); });
+  assert.ok(seen.size >= 3, [...seen].join());
+});
+
+test('gear is found on the flat at the start of a long stretch and kept to its end, and only drawn', () => {
+  for (const item of GEAR) {
+    const found = new Set();
+    play(demo(), 5, 2 * CYCLE_SECONDS, 1 / 30, { gear: item }, level => {
+      for (const prop of level.props) {
+        if (prop.kind !== 'gear' || found.has(prop)) continue;
+        found.add(prop);
+        assert.equal(prop.item, item);
+        assert.ok(prop.w >= 6 * 60 * 0.5, item + ': kept for ' + prop.w + ' px');
+        assert.equal(surfaceAt(level, prop.x), BASE, item + ' lies on the ground');
+      }
+    });
+    assert.ok(found.size > 0, item);
+  }
+  // Without a wish: an umbrella only in the rain.
+  const items = new Set();
+  play(demo(), 8, 1200, 1 / 10, {}, level => { for (const prop of level.props) if (prop.kind === 'gear') items.add(prop.item); });
+  assert.ok(items.size >= 2, [...items].join());
+  assert.ok(!items.has('umbrella') || ['rain', 'heavy-rain', 'snow'].includes(demo().kind));
 });

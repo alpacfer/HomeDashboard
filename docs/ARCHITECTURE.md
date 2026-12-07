@@ -134,7 +134,7 @@ Home TV replaced a dashboard of DOM panels in October 2026: a painted clock with
 | --- | --- | --- |
 | Anything Home TV draws | `lib/tv-scenes.ts` | `tests/tv-scenes.test.mjs`, `npm run audit`, [HOME_TV.md](HOME_TV.md) |
 | What is on air, what Ramona says, LEAVE NOW | `lib/tv-script.ts` | `tests/tv-script.test.mjs` |
-| Anything the level at `/` shows, generates or draws | `lib/level-facts.ts`, `lib/level-world.ts`, `lib/level-art.ts`, `lib/level-draw.ts` | their tests in `tests/`, `npm run motion`, [LEVEL.md](LEVEL.md) |
+| Anything the level at `/` shows, generates or draws | `lib/level-facts.ts`, `lib/level-world.ts`, `lib/level-art.ts`, `lib/level-draw.ts`, `lib/level-obstacles.ts`, `lib/level-events.ts` | their tests in `tests/`, `npm run motion`, [LEVEL.md](LEVEL.md) |
 | The palette, Ramona, the icons | `lib/tv-art.ts` | `tests/tv-art.test.mjs` |
 | Fonts, shapes, sprites, text wrapping | `lib/pixel.ts` | `tests/pixel.test.mjs` |
 | The frame rate, the scale, the canvas | `components/home-tv.tsx`, `app/globals.css` | `npm run motion`, `npm run audit`, `DEPLOYMENT.md` |

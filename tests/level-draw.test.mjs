@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { drawCoat, drawLevel, HUD_TEXT_HEIGHT, LIVERY, TEXT_HEIGHT, TEXT_SCALE, upright, windDrift, wornBy } from '../lib/level-draw.ts';
-import { BASE, BUS_WIDTH, busHeight, busRows, CAMERA_X, createLevel, DUCK_CLEAR, FOOTER_TOP, GHOST_BUS, GHOST_LOOKS, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel, WATER_TOP } from '../lib/level-world.ts';
+import { BASE, BUS_WIDTH, busHeight, busRows, CAMERA_X, createLevel, CYCLE_SECONDS, DUCK_CLEAR, FOOTER_TOP, GHOST_BUS, GHOST_LOOKS, weekSink, WEEK_SINK, WISHES, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel, WATER_TOP } from '../lib/level-world.ts';
 import { levelFacts, NO_FACTS } from '../lib/level-facts.ts';
 import { createFrame, getPixel } from '../lib/pixel.ts';
 import { PALETTE } from '../lib/tv-art.ts';
@@ -28,8 +28,9 @@ const palette = new Set(Object.values(PALETTE).map(colour => colour.join(',')));
 const key = colour => colour.join(',');
 
 // Play a level and hand every `every`th second's frame to `look`.
-function watch(facts, light, seconds, every, look) {
+function watch(facts, light, seconds, every, look, wish = {}) {
   const level = createLevel(11), frame = createFrame(LEVEL_WIDTH, LEVEL_HEIGHT);
+  level.wish = wish;
   let next = 0;
   for (let t = 0; t < seconds; t += STEP_SECONDS) {
     stepLevel(level, STEP_SECONDS, facts);
@@ -81,28 +82,31 @@ test('the level is written the size of Home TV\'s words, the header and footer a
   });
 });
 
-test('the footer line fills as the minute passes and starts again', () => {
+test('the footer line fills as the loop passes and starts again', () => {
   const filled = [];
-  watch(demo, 'day', 119, 1, (frame, level, t) => {
+  const C = CYCLE_SECONDS;
+  watch(demo, 'day', 2 * C - 1, 1, (frame, level, t) => {
     let n = 0;
     for (let x = 0; x < LEVEL_WIDTH; x++) if (key(getPixel(frame, x, LEVEL_HEIGHT - 1)) === key(PALETTE.pink)) n++;
     filled[Math.round(t)] = n;
   });
-  assert.ok(filled[10] < filled[30] && filled[30] < filled[55]);
-  assert.ok(filled[58] > LEVEL_WIDTH * 0.9);
-  assert.ok(filled[62] < LEVEL_WIDTH * 0.1, 'a new minute');
+  assert.ok(filled[10] < filled[Math.round(C / 2)] && filled[Math.round(C / 2)] < filled[C - 5]);
+  assert.ok(filled[C - 2] > LEVEL_WIDTH * 0.9);
+  assert.ok(filled[C + 2] < LEVEL_WIDTH * 0.1, 'a new loop');
 });
 
 test('a bus carries its times: the deck of windows is on screen while she rides it', () => {
   // Three seconds in she is on the first bus; its windows are navy and its body yellow.
   const count = (frame, colour) => { let n = 0; for (let i = 0; i < frame.data.length; i += 4) if (frame.data[i] === colour[0] && frame.data[i + 1] === colour[1] && frame.data[i + 2] === colour[2]) n++; return n; };
   let navy = 0, yellow = 0, bare = 0;
-  watch(demo, 'dusk', 4, 3, (frame, level, t) => { if (t >= 3) { navy = count(frame, PALETTE.navy); yellow = count(frame, PALETTE.yellow); } });
-  watch(NO_FACTS, 'dusk', 4, 3, (frame, level, t) => { if (t >= 3) bare = count(frame, PALETTE.white); });
+  // An ordinary bus, not one in a tunnel.
+  const plain = { entry: 'spring', moment: 'land' };
+  watch(demo, 'dusk', 4, 3, (frame, level, t) => { if (t >= 3) { navy = count(frame, PALETTE.navy); yellow = count(frame, PALETTE.yellow); } }, plain);
+  watch(NO_FACTS, 'dusk', 4, 3, (frame, level, t) => { if (t >= 3) bare = count(frame, PALETTE.white); }, plain);
   assert.ok(navy > 2000, 'a deck of windows: ' + navy);
   assert.ok(yellow > 1500, 'a yellow bus: ' + yellow);
   let written = 0;
-  watch(demo, 'dusk', 4, 3, (frame, level, t) => { if (t >= 3) written = count(frame, PALETTE.white); });
+  watch(demo, 'dusk', 4, 3, (frame, level, t) => { if (t >= 3) written = count(frame, PALETTE.white); }, plain);
   assert.ok(written > bare + 150, 'times in the windows: ' + written + ' white pixels against ' + bare + ' with no data');
 });
 
@@ -206,6 +210,22 @@ test('on a holiday she wears its hat, every loop on the day and every other loop
     drawSprite(frame, hat.art, 12 + hat.dx, 16 + hat.dy);
     for (let i = 0; i < frame.data.length; i += 4) {
       if (frame.data[i + 3] && !palette.has(frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2])) assert.fail(kind);
+    }
+  }
+});
+
+// Every pixel of a frame is from the palette.
+function paletteOnly(frame, what) {
+  for (let i = 0; i < frame.data.length; i += 4) {
+    const colour = frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2];
+    if (frame.data[i + 3] !== 255 || !palette.has(colour)) assert.fail(what + ': pixel ' + ((i / 4) % LEVEL_WIDTH) + ',' + Math.floor(i / 4 / LEVEL_WIDTH) + ' is ' + colour);
+  }
+}
+
+test('every way on and off a bus and everything on its roof is drawn from the palette', () => {
+  for (const [key, names] of Object.entries(WISHES).filter(([key]) => ['entry', 'exit', 'moment', 'rider'].includes(key))) {
+    for (const name of names) {
+      watch(demo, name === 'tunnel' ? 'night' : 'day', 12, 0.2, (frame, level, t) => paletteOnly(frame, name + ' at ' + t.toFixed(1) + ' s'), { [key]: name });
     }
   }
 });
@@ -417,4 +437,93 @@ test('a ghost bus says which bus it was, where it was going and when, however it
     assert.ok(drawn.every(([, y]) => y < WATER_TOP - 40), 'look ' + look + ' is in the sky');
   }
   assert.equal(sizes.size, GHOST_LOOKS, 'every look is a different drawing');
+});
+
+test('in a tunnel it is dark but for the lit windows with the times, the lamps and her eye', () => {
+  let looked = 0;
+  watch(demo, 'day', 10, 1 / 30, (frame, level) => {
+    const dark = level.props.find(prop => prop.kind === 'dark');
+    const bus = level.props.find(prop => prop.kind === 'bus');
+    if (!dark || level.pose !== 'surf' || level.x < dark.x + 40 || level.x > dark.x + dark.w - 40) return;
+    looked++;
+    // Round her: no bus body, no fox, only black and the white of her eye.
+    let yellow = 0, orange = 0, white = 0, navy = 0;
+    for (let y = dark.y + 1; y < BASE; y++) for (let x = 60; x < 130; x++) {
+      const colour = key(getPixel(frame, x, y));
+      if (colour === key(PALETTE.yellow)) yellow++;
+      if (colour === key(PALETTE.white)) white++;
+      // Her fur, round where she is.
+      if (colour === key(PALETTE.orange) && x >= 84 && x < 110 && y > level.y - 26 && y <= level.y) orange++;
+    }
+    for (let y = BASE - bus.height; y < BASE; y++) for (let x = 0; x < LEVEL_WIDTH; x++) if (key(getPixel(frame, x, y)) === key(PALETTE.navy)) navy++;
+    assert.equal(yellow, 0, 'no bus but its windows');
+    assert.ok(orange <= 2, 'no fox but her eye: ' + orange);
+    assert.ok(white > 3, 'the times and her eye are white: ' + white);
+    assert.ok(navy > 1000, 'the windows are lit: ' + navy);
+  }, { moment: 'tunnel' });
+  assert.ok(looked > 20, looked + ' frames in the tunnel');
+});
+
+test('every kind of forecast hour is drawn from the palette, by day and by night', () => {
+  const sets = [
+    [[-6, 'clear'], [-2, 'clear'], [30, 'clear'], [26, 'partly'], [8, 'cloudy'], [4, 'overcast']],
+    [[3, 'heavy-rain'], [1, 'snow'], [-1, 'snow'], [10, 'rain'], [30, 'clear'], [-5, 'clear']],
+  ].map(list => list.map(([temperature, kind], index) => ({ clock: '0' + index + ':00', temperature, kind, night: index > 3 })));
+  const kinds = new Set();
+  for (const hours of sets) {
+    for (const wish of [{ hour: 'pond', drop: 'ski' }, { hour: 'icicles', rise: 'thermal' }, { hour: 'cart' }, { hour: 'sprinkler' }, { hour: 'clouds' }, { hour: 'boat' }, { hour: 'snowball' }]) {
+      watch({ ...demo, hours }, 'day', CYCLE_SECONDS, 0.25, (frame, level, t) => {
+        // Only while the hours are on screen.
+        if (!level.props.some(prop => prop.kind === 'gate' && Math.abs(prop.x - level.x) < LEVEL_WIDTH)) return;
+        for (const prop of level.props) kinds.add(prop.kind);
+        paletteOnly(frame, JSON.stringify(wish) + ' at ' + t.toFixed(1) + ' s');
+      }, wish);
+    }
+  }
+  for (const kind of ['pond', 'icicles', 'snowball', 'sprinkler', 'cart', 'cloud', 'flood', 'boat', 'slope', 'thermal']) assert.ok(kinds.has(kind), kind);
+});
+
+test('every way across the week is drawn from the palette, its columns rising out of the water', () => {
+  const labels = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+  const weeks = [
+    [[2, 'snow'], [12, 'clear'], [12, 'clear'], [4, 'snow'], [20, 'clear'], [8, 'rain'], [8, 'partly']],
+    [[10, 'rain'], [10, 'rain'], [25, 'clear'], [9, 'clear'], [9, 'clear'], [15, 'snow'], [1, 'clear']],
+  ].map(list => list.map(([high, kind], index) => ({ label: labels[index], high, low: high - 6, kind })));
+  const kinds = new Set();
+  let rising = 0;
+  for (const days of weeks) {
+    for (const wish of [{ crossing: 'rope', taller: 'whale' }, { crossing: 'serpent', glider: 'glider' }, { crossing: 'hop', taller: 'ledge', glider: 'grounded' }]) {
+      watch({ ...demo, days }, 'day', CYCLE_SECONDS, 0.25, (frame, level, t) => {
+        if (!level.props.some(prop => prop.kind === 'day' && Math.abs(prop.x - level.x) < LEVEL_WIDTH)) return;
+        for (const prop of level.props) kinds.add(prop.kind);
+        if (level.props.some(prop => prop.kind === 'day' && weekSink(level, prop.x) > 0 && weekSink(level, prop.x) < WEEK_SINK && prop.x - level.x < LEVEL_WIDTH - CAMERA_X)) rising++;
+        paletteOnly(frame, JSON.stringify(wish) + ' at ' + t.toFixed(1) + ' s');
+      }, wish);
+    }
+  }
+  for (const kind of ['summit', 'rope', 'serpent', 'whale', 'bunting', 'glider']) assert.ok(kinds.has(kind), kind);
+  assert.ok(rising > 0, 'a column is seen coming up out of the water');
+});
+
+test('her habits and her gear are drawn from the palette, and change the picture', () => {
+  const frame = createFrame(LEVEL_WIDTH, LEVEL_HEIGHT);
+  const wishes = [{ habit: 'yawn' }, { habit: 'sneeze' }, { habit: 'shake' }, { habit: 'wave' }, { gear: 'skateboard' }, { gear: 'skates' }, { gear: 'umbrella' }, { gear: 'jetpack' }];
+  for (const wish of wishes) {
+    const name = wish.habit ?? wish.gear, level = createLevel(2);
+    level.wish = wish;
+    let seen = 0;
+    for (let t = 0; t < 2 * CYCLE_SECONDS; t += STEP_SECONDS) {
+      stepLevel(level, STEP_SECONDS, demo);
+      const using = wish.habit ? level.pose === wish.habit : level.props.some(prop => prop.kind === 'gear' && level.x > prop.x + 4 && level.x < prop.x + prop.w - 4) && level.pose === 'run';
+      if (!using || Math.round(t * 30) % 7) continue;
+      seen++;
+      for (const light of ['day', 'night']) {
+        drawLevel(frame, level, demo, { clock: '05:30', date: 'MON 7 DEC', light });
+        for (let i = 0; i < frame.data.length; i += 4) {
+          if (!palette.has(frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2])) assert.fail(name + ' by ' + light + ', she ' + level.pose);
+        }
+      }
+    }
+    assert.ok(seen > 0, name);
+  }
 });

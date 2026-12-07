@@ -50,12 +50,21 @@ export type Outfit = OutfitKind | null;
 // level: positive toward the right of the screen, which is east. Null when
 // the forecast does not say: unknown is never calm.
 export type WindFact = { speed: number; gust: number; across: number };
+// `clock` is the minute of the day on the wall, 0 to 1439, or null with no
+// clock: what the level does at a time of day (a cuckoo on the hour, creatures
+// asleep at night, the rush hour) goes by it.
 export type LevelFacts = {
   boards: BusBoard[]; train: TrainStatus; hours: HourFact[]; days: DayFact[]; kind: ConditionKind | null; temperature: number | null;
-  sky: Sky | null; outfit: Outfit; wind: WindFact | null;
+  sky: Sky | null; outfit: Outfit; wind: WindFact | null; clock: number | null;
   // The holiday or season it is in Copenhagen, if any.
   special: SpecialDay | null;
 };
+
+/** The minute of the day on the wall in Copenhagen. */
+export function wallMinute(at: number) {
+  const [hour, minute] = copenhagenClock(at).split(':').map(Number);
+  return hour * 60 + minute;
+}
 
 // The prevailing wind here is from the west, so a speed with no direction is read as westerly.
 const WESTERLY = 270;
@@ -178,6 +187,7 @@ export function levelFacts(input: { transit: TransitData | null; ribbon: RibbonH
     outfit: outfitOf(kind, temperature, sky, wind?.speed ?? null),
     wind,
     special: input.now > 0 ? specialDay(input.now) : null,
+    clock: input.now > 0 ? wallMinute(input.now) : null,
   };
 }
 
