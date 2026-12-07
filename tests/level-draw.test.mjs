@@ -223,7 +223,7 @@ function paletteOnly(frame, what) {
 }
 
 test('every way on and off a bus and everything on its roof is drawn from the palette', () => {
-  for (const [key, names] of Object.entries(WISHES)) {
+  for (const [key, names] of Object.entries(WISHES).filter(([key]) => ['entry', 'exit', 'moment', 'rider'].includes(key))) {
     for (const name of names) {
       watch(demo, name === 'tunnel' ? 'night' : 'day', 12, 0.2, (frame, level, t) => paletteOnly(frame, name + ' at ' + t.toFixed(1) + ' s'), { [key]: name });
     }
@@ -284,4 +284,23 @@ test('in a tunnel it is dark but for the lit windows with the times, the lamps a
     assert.ok(navy > 1000, 'the windows are lit: ' + navy);
   }, { moment: 'tunnel' });
   assert.ok(looked > 20, looked + ' frames in the tunnel');
+});
+
+test('every kind of forecast hour is drawn from the palette, by day and by night', () => {
+  const sets = [
+    [[-6, 'clear'], [-2, 'clear'], [30, 'clear'], [26, 'partly'], [8, 'cloudy'], [4, 'overcast']],
+    [[3, 'heavy-rain'], [1, 'snow'], [-1, 'snow'], [10, 'rain'], [30, 'clear'], [-5, 'clear']],
+  ].map(list => list.map(([temperature, kind], index) => ({ clock: '0' + index + ':00', temperature, kind, night: index > 3 })));
+  const kinds = new Set();
+  for (const hours of sets) {
+    for (const wish of [{ hour: 'pond', drop: 'ski' }, { hour: 'icicles', rise: 'thermal' }, { hour: 'cart' }, { hour: 'sprinkler' }, { hour: 'clouds' }, { hour: 'boat' }, { hour: 'snowball' }]) {
+      watch({ ...demo, hours }, 'day', CYCLE_SECONDS, 0.25, (frame, level, t) => {
+        // Only while the hours are on screen.
+        if (!level.props.some(prop => prop.kind === 'gate' && Math.abs(prop.x - level.x) < LEVEL_WIDTH)) return;
+        for (const prop of level.props) kinds.add(prop.kind);
+        paletteOnly(frame, JSON.stringify(wish) + ' at ' + t.toFixed(1) + ' s');
+      }, wish);
+    }
+  }
+  for (const kind of ['pond', 'icicles', 'snowball', 'sprinkler', 'cart', 'cloud', 'flood', 'boat', 'slope', 'thermal']) assert.ok(kinds.has(kind), kind);
 });

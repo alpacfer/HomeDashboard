@@ -24,6 +24,11 @@
 //   --at <seconds>    Start at this second instead.
 //   --wish <names>    Ask the generator for these by name, as ?wish= does:
 //                     npm run strip -- --wish zip,tunnel,truck --pose hang
+//   --hours <list>    The forecast hours instead of the demo's, as
+//                     temperature:kind, for the weather that makes an hour:
+//                     npm run strip -- --hours -6:clear,30:clear,8:cloudy --near cart
+//   --near <kind>     Start where a prop of this kind (pond, cart, boat,
+//                     snowball...) first comes within 60 pixels of her.
 //   --feature <name>  Lay this obstacle of FEATURES down at the very start of
 //                     the level, before the first bus, and start there. The
 //                     seed rolls what it is made of: its width, its skins.
@@ -127,11 +132,17 @@ if (args.includes('--sprites')) {
   const KINDS = ['clear', 'rain', 'snow', 'fog', 'heavy-rain', 'partly', 'cloudy'];
   const facts = {
     ...levelFacts({ transit: demoTransitData(AT.getTime()), ribbon: forecastView(demoWeatherHours(AT), AT).ribbon, days: null, now: AT.getTime() }),
+    ...(flag('hours', null) ? {
+      hours: flag('hours').split(',').map((entry, index) => {
+        const [temperature, kind] = entry.split(':');
+        return { clock: String(index * 3).padStart(2, '0') + ':00', temperature: Number(temperature), kind: kind ?? 'clear', night: false };
+      }),
+    } : {}),
     days: Array.from({ length: 7 }, (_, index) => ({ label: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'][index], high: Math.round(6 + Math.sin(index) * 5), low: -2 + index, kind: KINDS[index] })),
   };
   const seed = number('seed', 7), frames = number('frames', 30), every = number('every', 1), before = number('before', 6);
   const width = number('width', 96), height = number('height', 76), columns = number('columns', 5);
-  const pose = flag('pose', null), nth = number('nth', 1);
+  const pose = flag('pose', null), near = flag('near', null), nth = number('nth', 1);
   const poseOf = level => level.pose === 'run' && level.airborne ? 'air' : level.pose;
 
   // A level, with one obstacle of the bag laid down ahead of everything if asked.
@@ -151,16 +162,21 @@ if (args.includes('--sprites')) {
   };
 
   let first = Math.round(number('at', 0) / STEP_SECONDS);
-  if (pose) {
+  if (pose || near) {
     const scout = begin();
     let seen = 0, was = '', step = 0;
+    const met = new Set();
     for (; step < 60 * 60 * 30 && seen < nth; step++) {
       stepLevel(scout, STEP_SECONDS, facts);
+      if (near) {
+        for (const prop of scout.props) if (prop.kind === near && !met.has(prop) && prop.x - scout.x < 60) { met.add(prop); seen++; }
+        continue;
+      }
       const now = poseOf(scout);
       if (now === pose && was !== pose) seen++;
       was = now;
     }
-    if (seen < nth) { console.error('she never takes the pose "' + pose + '" ' + nth + ' time(s) in an hour'); process.exit(1); }
+    if (seen < nth) { console.error(near ? 'no ' + near + ' comes ' + nth + ' time(s) in an hour' : 'she never takes the pose "' + pose + '" ' + nth + ' time(s) in an hour'); process.exit(1); }
     first = Math.max(0, step - 1 - before);
   }
 

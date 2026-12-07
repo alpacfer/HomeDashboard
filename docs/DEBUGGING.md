@@ -42,7 +42,7 @@ can never leave the wall display stuck. They combine:
 | `?time=HH:MM` | The clock reads that Copenhagen time; seconds still tick. Everything that reads the clock follows: the greeting, the window's light, the forecast's window, LEAVE NOW's quiet hours. The departures are moved by the same offset, so their countdowns stay true at the pinned time. |
 | `?sky=night`, `dawn`, `day`, `dusk` | Pins the light in the studio window, which otherwise follows the sun's real elevation. |
 | `/?at=NN` | The level only ([LEVEL.md](LEVEL.md)): runs it NN seconds with a fixed seed and holds it there, so one moment of its loop can be photographed and the same URL is the same picture. Parsed by `levelHold` in `lib/level-world.ts`. |
-| `/?wish=a,b` | The level only: asks its generator for these things by name instead of rolling them, every time they come up (a way onto a bus, a roof moment, a way off, a rider), so one can be looked at on purpose. Unknown names are ignored. Parsed by `levelWish` in `lib/level-world.ts`; `npm run strip -- --wish` takes the same names. |
+| `/?wish=a,b` | The level only: asks its generator for these things by name instead of rolling them, every time they come up (a way onto a bus, a roof moment, a way off, a rider, what a forecast hour is made of; all listed in `WISHES`), so one can be looked at on purpose. Unknown names are ignored. Parsed by `levelWish` in `lib/level-world.ts`; `npm run strip -- --wish` takes the same names. |
 | `?source=google`, `dmi`, `open-meteo`, `met` | Puts that provider's credit link in the page while the weather is a placeholder, so each one can be checked without asking anyone for a forecast. **Ignored when the weather is live**, where the credit names whoever actually answered. |
 
 Use `weather=off` for any capture that is not about the weather, and
@@ -144,6 +144,7 @@ npm run strip -- --pose vault                 # the first vault, from just befor
 npm run strip -- --pose climb --nth 3         # the third ledge she climbs
 npm run strip -- --feature rooftops --at 0.3 --every 6 --width 250   # one obstacle of the bag, on its own
 npm run strip -- --sprites --only climb,kong  # the drawings themselves, large
+npm run strip -- --hours 30:clear,8:cloudy --wish cart --near cart   # hours of your own, from the first cart
 ```
 
 `--pose` takes any pose the level names (`run`, `dash`, `vault`, `climb`,

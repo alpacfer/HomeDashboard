@@ -51,7 +51,7 @@ tolerance; at ninety, with more set pieces, they came to half a second a loop.
 | 2 | Obstacles, 5 s | From the bag, below. |
 | 3 | Bus 184 to Nørreport | As the first. |
 | 4 | Obstacles, 5 s | From the bag. |
-| 5 | Six forecast hours | Six stretches of ground, three hours apart. A gate gives the hour, the icon and the temperature; the ground is as high as the hour is warm; the sky and the weather over that stretch are the hour's own. Frost is slid across, rain is floated through under an umbrella, snow has a snowman to clear, and now and then a bird at head height is dashed under. An hour much warmer than the one before is a ledge she catches and climbs; one much colder is stepped off, and rolled out of if it is far enough down. |
+| 5 | Six forecast hours | Six stretches of ground, three hours apart. A gate gives the hour, the icon and the temperature; the ground is as high as the hour is warm; the sky and the weather over that stretch are the hour's own, and so is what she meets on it: see The hours, below. |
 | 6 | Bus 150S to Nørreport | As the first. |
 | 7 | The week | Seven columns standing in the water, as tall as each day is warm, with the day written down each: the name, the icon, the high in amber and the low in blue. A day much warmer than the one before is a column she catches by its edge. |
 | 8 | Obstacles, the rest of the loop | From the bag: about half a minute. |
@@ -195,6 +195,37 @@ random for each bus from four kinds (a person, a bear, a cat, a frog) in eight
 looks; they bounce as it drives, blink, and wave while it stands. A mirror,
 headlamp, indicator and tail light, bumpers fore and aft, and wheels in their
 arches finish it; five liveries.
+
+## The hours
+
+What a forecast hour is made of follows its weather. `HOURS` in
+`lib/level-world.ts` names each, and `?wish=` asks for one by name; a wish the
+hour's weather does not allow is not granted, so a pond never freezes on a hot
+day.
+
+- **Frost** (at or below zero, dry): slid across on her side; or **a pond**
+  she skates over with a twirl in the middle while three penguins go round
+  behind her, one on its belly; or **icicles** hung from a frosted stone arch
+  at head height, dashed under.
+- **Snow**: a snowman, jumped; or **a snowball** she nudges off, which rolls
+  away at twice her pace, growing, flattens the snowman and bursts, so all
+  she has left to hop is the snowman's hat and scarf.
+- **Rain**: puddles and a creature, jumped, or a long float under the
+  umbrella; and when it pours (`heavy-rain`), mostly **a paper boat**: the
+  street is a river and the boat carries her over it.
+- **A hot hour** (`HOT`, 23° and up, dry): **a sprinkler**, its jet swinging,
+  jumped through with the coins in the spray; or **an ice-cream cart**, hopped
+  up onto its striped canopy and off the far end.
+- **A grey hour** (cloudy or overcast): the ground gives out and **clouds**
+  low enough to stand on are hopped across.
+- Otherwise a gap with a coin over it, a bird at head height dashed under, or
+  furniture vaulted and creatures jumped.
+
+Between two hours the ground steps up or down by the difference in
+temperature. A much warmer hour is a ledge she catches and climbs, or **warm
+air** off a hot grate carries her up it, arms up, turning (the `lift` pose).
+A much colder one is stepped off and rolled out of, or, when the colder hour
+is 2° or less, **skied** down a slope of snow (the `ski` pose).
 
 ## Why she cannot fail
 
@@ -405,6 +436,7 @@ A movement is looked at frame by frame, with no server:
 npm run strip -- --pose vault
 npm run strip -- --feature rooftops --at 0.3 --every 6 --width 250
 npm run strip -- --wish zip,tunnel,mirror --at 1 --every 9 --width 320 --height 150
+npm run strip -- --hours -6:clear,30:clear,8:cloudy --wish cart --near cart --every 3
 npm run strip -- --sprites --only run
 ```
 
@@ -424,8 +456,11 @@ the same URL is the same picture: about 4 for the first bus, 18 for the second,
 33 for the hours, 46 for the third bus, 56 for the week and 70 for the bag.
 `?wish=` asks the generator for things by name instead of rolling them, every
 time they come up, so one thing can be looked at on purpose: any of `ENTRIES`,
-`EXITS`, `MOMENTS` (and `tunnel`) and `RIDERS`, comma-separated
-(`?wish=zip,tunnel,truck`). The strip takes the same names with `--wish`. The other flags in
+`EXITS`, `MOMENTS` (and `tunnel`), `RIDERS` and `HOURS`, and `ski` or
+`thermal` between hours, comma-separated (`?wish=zip,tunnel,truck`), all
+listed in `WISHES`. The strip takes the same names with `--wish`, and
+`--hours -6:clear,30:clear,8:cloudy` gives it the hours to go with them, since
+the demo's weather has no hot hour in it. The other flags in
 [DEBUGGING.md](DEBUGGING.md#url-flags) work as they do on Home TV, apart from
 `?scene=`, which is Home TV's. `npm run audit` covers Home TV's scenes only, and those tools open `/tv`
 unless given `--url`.

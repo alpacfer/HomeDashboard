@@ -72,7 +72,9 @@ export type Ground = { x: number; w: number; top: number; skin: GroundSkin; nigh
 // pull up onto it, and 'roll' is how she takes a long drop.
 // 'wait' is standing at a stop for a late bus, tapping her foot.
 // 'swing' is hanging from a bus's wing mirror, swaying, before she lets go.
-export type Pose = 'run' | 'slide' | 'hang' | 'float' | 'spin' | 'dash' | 'surf' | 'duck' | 'vault' | 'climb' | 'roll' | 'wait' | 'swing';
+// 'ski' is down a snowy slope into a much colder hour, and 'lift' up a
+// thermal into a much warmer one.
+export type Pose = 'run' | 'slide' | 'hang' | 'float' | 'spin' | 'dash' | 'surf' | 'duck' | 'vault' | 'climb' | 'roll' | 'wait' | 'swing' | 'ski' | 'lift';
 // `up` and `down` are a vault's: how far she takes to rise to the top of the
 // thing and to come down off it, with the flat of the vault between them.
 // `from` and `to`, when given, are where her feet are at either end instead of
@@ -107,7 +109,7 @@ const CLIMB_RISE = 16;
 // Where she is on the screen is eased toward this many pixels ahead of her
 // usual place, by what she is doing: a dash surges forward, and the level
 // drifts on past her while she is hauling herself up a ledge.
-const LEAD: Partial<Record<Pose, number>> = { dash: 12, slide: 8, hang: 8, vault: 4, float: -6, climb: -8 };
+const LEAD: Partial<Record<Pose, number>> = { dash: 12, slide: 8, hang: 8, vault: 4, float: -6, climb: -8, ski: 8, lift: -6 };
 const LEAD_RATE = 7;
 // What stands in the way. The class decides how high the jump over it is; the
 // skin and the ramp are numbers the drawing turns into one of many looks.
@@ -175,7 +177,24 @@ export type Prop =
   | { kind: 'bump'; x: number }
   | { kind: 'signal'; x: number; y: number; seconds: number; skin: number }
   | { kind: 'dark'; x: number; w: number; y: number }
-  | { kind: 'hatch'; x: number; bus: BusProp; skin: number };
+  | { kind: 'hatch'; x: number; bus: BusProp; skin: number }
+  // The forecast hours, by their weather. A frozen pond with penguins skating
+  // on it, and icicles hung from a frosted arch at head height. A snowball
+  // kicked off at `x` that rolls `roll` times her pace, growing, flattens the
+  // snowman `reach` on and bursts. A sprinkler; an ice-cream cart whose
+  // canopy she hops across. Clouds she hops from, on a grey hour. A street
+  // flooded from `y` down, crossed in a paper boat. A snowy slope from `y0`
+  // down to `y1`, skied, and warm air rising from `y0` to `y1`, ridden.
+  | { kind: 'pond'; x: number; w: number; y: number }
+  | { kind: 'icicles'; x: number; w: number; y: number }
+  | { kind: 'snowball'; x: number; y: number; reach: number; roll: number }
+  | { kind: 'sprinkler'; x: number; y: number }
+  | { kind: 'cart'; x: number; w: number; y: number }
+  | { kind: 'cloud'; x: number; w: number; y: number }
+  | { kind: 'flood'; x: number; w: number; y: number }
+  | { kind: 'boat'; x: number; x0: number; x1: number; y: number }
+  | { kind: 'slope'; x: number; w: number; y0: number; y1: number }
+  | { kind: 'thermal'; x: number; w: number; y0: number; y1: number };
 
 // Something crossing the far sky, a few times a minute and never the same.
 // The ghost bus is the one that carries words: a departure that was cancelled.
@@ -583,25 +602,59 @@ function roof(l: Level, bus: BusProp, top: number) {
 
 // Six stretches of ground, one per forecast hour, each as high as it is warm
 // and each with that hour's weather falling on it.
+// What a forecast hour is made of, by its weather, by name so a wish can ask
+// for one: a wish for an hour the weather does not allow is not granted.
+// Frost is slid or skated across or has icicles to dash under; snow has a
+// snowman, jumped or flattened; rain has puddles, a float under the umbrella
+// or, when it pours, a paper boat; a hot hour a sprinkler or an ice-cream
+// cart; a grey one clouds to hop. Between hours, a much colder one is skied
+// down to and a much warmer one ridden up to on the warm air.
+export const HOURS = ['glide', 'pond', 'icicles', 'snowman', 'snowball', 'float', 'puddles', 'boat', 'sprinkler', 'cart', 'clouds', 'plain'] as const;
+export const HOT = 23;
+const SKI_COLD = 2, SKI_PACE = 1.5;
+const THERMAL_RUN = 20, THERMAL_PACE = 0.5;
+// How far over the ledge the warm air carries her before it lets her down.
+const THERMAL_OVER = 8;
+export const CART_TALL = 18, CART_WIDTH = 30;
+export const BOAT_WIDTH = 30;
+export const SNOWBALL_KICK = 8;
+// The clouds of a grey hour: where each starts along it and how far above it.
+const CLOUDS = [[50, 12], [72, 22], [94, 12]] as const;
+export const CLOUD_WIDTH = 16;
+
 function genHours(l: Level, hours: HourFact[]) {
   const temperatures = hours.map(hour => hour.temperature);
   const coldest = Math.min(...temperatures);
   const scale = Math.min(5, 30 / Math.max(1, Math.max(...temperatures) - coldest));
   // `free` is where the hour before is done with her: where its own move ends.
   let previous = BASE, free = l.genX - 40;
-  const step = (x: number, top: number) => {
+  const step = (x: number, top: number, cold: boolean) => {
     if (top === previous) return;
-    const from = Math.max(free + 2, x - 26);
-    // A long way up is a ledge: caught and climbed, if there is the run-up for it.
-    if (previous - top >= CLIMB_RISE && x - GRAB - from >= 12) l.genT += climb(l, from, x);
-    // A long way down is stepped off.
-    else if (top - previous >= 12) l.jumps.push(offEdge(x - 2, x, x + 20, top - previous));
+    const from = Math.max(free + 2, x - 26), rise = previous - top, drop = top - previous;
+    // A long way up is ridden up on the warm air, if there is the room, or
+    // caught and climbed, if there is the run-up for it.
+    if (rise >= CLIMB_RISE && x - THERMAL_RUN >= free + 2 && choose(l, 'rise', ['climb', 'thermal']) === 'thermal') {
+      const x0 = x - THERMAL_RUN, x1 = x + 24;
+      l.jumps.push(jump(x0, x1, THERMAL_OVER, 'lift'));
+      l.zones.push({ x0, x1, speed: THERMAL_PACE, pose: 'lift' });
+      l.props.push({ kind: 'thermal', x: x0, w: x1 - x0, y0: previous, y1: top });
+      l.genT += (x1 - x0) / (SPEED * THERMAL_PACE) - (x1 - x0) / SPEED;
+    } else if (rise >= CLIMB_RISE && x - GRAB - from >= 12) l.genT += climb(l, from, x);
+    // A long way down into the cold is a ski run, or stepped off.
+    else if (drop >= 14 && cold && choose(l, 'drop', ['step', 'ski'], [1, 2]) === 'ski') {
+      const w = Math.min(40, Math.max(24, Math.round(drop * 1.6)));
+      l.jumps.push(jump(x, x + w, 0, 'ski'));
+      l.zones.push({ x0: x, x1: x + w, speed: SKI_PACE, pose: 'ski' });
+      l.props.push({ kind: 'slope', x, w, y0: previous, y1: top });
+      l.genT += w / (SPEED * SKI_PACE) - w / SPEED;
+    } else if (drop >= 12) l.jumps.push(offEdge(x - 2, x, x + 20, drop));
     // Up or down, the arc has a corner to clear: the one ahead or the one behind.
-    else l.jumps.push(jump(x - 12, x + 12, Math.max(14, Math.round(Math.abs(previous - top) * 0.6) + 10)));
+    else l.jumps.push(jump(x - 12, x + 12, Math.max(14, Math.round(Math.abs(rise) * 0.6) + 10)));
   };
   hours.forEach((hour, index) => {
     const x = l.genX, top = Math.round(BASE - 4 - (hour.temperature - coldest) * scale);
     const wet = WET_KINDS.includes(hour.kind), snow = hour.kind === 'snow', frozen = hour.temperature <= 0 && !wet && !snow;
+    const hot = hour.temperature >= HOT && !wet && !snow && hour.kind !== 'fog', grey = hour.kind === 'cloudy' || hour.kind === 'overcast';
     const lay = (from: number, to: number) => ground(l, x + from, to - from, top, frozen || snow ? 'ice' : l.turf, { night: hour.night });
     l.props.push({
       kind: 'weather', x, w: ZONE_WIDTH, wet, snow, fog: hour.kind === 'fog', night: hour.night,
@@ -612,16 +665,38 @@ function genHours(l: Level, hours: HourFact[]) {
     if (wet && after && !WET_KINDS.includes(after.kind) && after.kind !== 'snow' && after.kind !== 'fog' && !after.night) {
       l.props.push({ kind: 'rainbow', x: x + 40, w: ZONE_WIDTH + 30 });
     }
-    step(x, top);
+    step(x, top, hour.temperature <= SKI_COLD);
     l.props.push({ kind: 'gate', x: x + 8, top, hour });
     if (hour.night) l.props.push({ kind: 'lamp', x: x + 124, y: top });
-    if (frozen) {
+    const made: string = frozen ? choose(l, 'hour', ['glide', 'pond', 'icicles'], [1, 1.5, 1.5])
+      : snow ? choose(l, 'hour', ['snowman', 'snowball'], [1, 1.5])
+      : wet ? (hour.kind === 'heavy-rain' ? choose(l, 'hour', ['boat', 'float', 'puddles'], [2, 1, 1]) : choose(l, 'hour', ['float', 'puddles']))
+      : hot ? choose(l, 'hour', ['sprinkler', 'cart', 'plain'], [1.5, 1.5, 1])
+      : grey ? choose(l, 'hour', ['clouds', 'plain'], [1.5, 1])
+      : 'plain';
+    if (made === 'glide') {
       lay(0, ZONE_WIDTH);
       l.zones.push({ x0: x + 56, x1: x + 118, speed: 1.5, pose: 'slide' });
       free = x + 118;
       run(l, ZONE_WIDTH - 62);
       run(l, 62, 1.5);
-    } else if (wet && index % 2 === 1) {
+    } else if (made === 'pond') {
+      // Skated across, with a twirl in the middle, while the penguins go round.
+      lay(0, ZONE_WIDTH);
+      l.props.push({ kind: 'pond', x: x + 30, w: 100, y: top });
+      l.zones.push({ x0: x + 44, x1: x + 120, speed: 1.4, pose: 'slide' });
+      l.jumps.push(jump(x + 70, x + 96, 10, 'spin'));
+      free = x + 120;
+      run(l, ZONE_WIDTH - 76);
+      run(l, 76, 1.4);
+    } else if (made === 'icicles') {
+      lay(0, ZONE_WIDTH);
+      l.props.push({ kind: 'icicles', x: x + 66, w: 36, y: top - DUCK_CLEAR });
+      const dashed = dash(l, x + 84);
+      free = x + 84 + DASH_AFTER;
+      run(l, ZONE_WIDTH - dashed);
+      run(l, dashed, DASH_PACE);
+    } else if (made === 'float') {
       // Under an umbrella a jump is a long slow float.
       lay(0, 66);
       lay(120, ZONE_WIDTH);
@@ -631,17 +706,65 @@ function genHours(l: Level, hours: HourFact[]) {
       free = x + 126;
       run(l, ZONE_WIDTH - 66);
       run(l, 66, 0.7);
-    } else if (wet) {
+    } else if (made === 'puddles') {
       lay(0, ZONE_WIDTH);
       l.props.push({ kind: 'puddle', x: x + 46, y: top }, thing(l, x + 84, top, 'critter'), { kind: 'puddle', x: x + 114, y: top });
       l.jumps.push(jump(x + 58, x + 110, 30));
       free = x + 110;
       run(l, ZONE_WIDTH);
-    } else if (snow) {
+    } else if (made === 'boat') {
+      // The street is a river: she steps into a paper boat and it carries her over.
+      lay(0, 40);
+      lay(112, ZONE_WIDTH);
+      ground(l, x + 40, 72, top, 'wood', { hidden: true });
+      l.props.push({ kind: 'flood', x: x + 40, w: 72, y: top + 3 }, { kind: 'boat', x: x + 40, x0: x + 40, x1: x + 112 - BOAT_WIDTH, y: top });
+      l.zones.push({ x0: x + 40, x1: x + 112, speed: 0.8, pose: 'run' });
+      free = x + 112;
+      run(l, ZONE_WIDTH - 72);
+      run(l, 72, 0.8);
+    } else if (made === 'snowman') {
       lay(0, ZONE_WIDTH);
       l.props.push(thing(l, x + 84, top, 'snowman'));
       l.jumps.push(jump(x + 54, x + 114, 40));
       free = x + 114;
+      run(l, ZONE_WIDTH);
+    } else if (made === 'snowball') {
+      // She nudges a snowball off; it rolls away from her, growing, and
+      // flattens the snowman, which she then only has to hop.
+      lay(0, ZONE_WIDTH);
+      const man = thing(l, x + 84, top, 'snowman'), ball = { kind: 'snowball' as const, x: x + 34, y: top, reach: 50, roll: 2 };
+      man.squashAt = ball.x - SNOWBALL_KICK + ball.reach / ball.roll;
+      l.props.push(man, ball);
+      l.jumps.push(jump(x + 72, x + 98, 12));
+      free = x + 98;
+      run(l, ZONE_WIDTH);
+    } else if (made === 'sprinkler') {
+      // Through the spray, and the coins in it.
+      lay(0, ZONE_WIDTH);
+      l.props.push({ kind: 'sprinkler', x: x + 84, y: top });
+      l.jumps.push(jump(x + 62, x + 106, 24));
+      l.coins.push(coin(x + 76, top - 32), coin(x + 84, top - 36), coin(x + 92, top - 32));
+      free = x + 106;
+      run(l, ZONE_WIDTH);
+    } else if (made === 'cart') {
+      // Up onto the cart's canopy and down off the far end of it.
+      lay(0, ZONE_WIDTH);
+      l.props.push({ kind: 'cart', x: x + 70, w: CART_WIDTH, y: top });
+      ground(l, x + 70, CART_WIDTH, top - CART_TALL, 'wood', { hidden: true });
+      l.jumps.push(jump(x + 50, x + 76, 10), jump(x + 96, x + 122, 12));
+      l.coins.push(coin(x + 86, top - CART_TALL - 14));
+      free = x + 122;
+      run(l, ZONE_WIDTH);
+    } else if (made === 'clouds') {
+      // The ground gives out and the clouds are low enough to hop.
+      lay(0, 44);
+      lay(114, ZONE_WIDTH);
+      for (const [at, up] of CLOUDS) {
+        ground(l, x + at, CLOUD_WIDTH, top - up, 'grass', { hidden: true });
+        l.props.push({ kind: 'cloud', x: x + at, w: CLOUD_WIDTH, y: top - up });
+      }
+      l.jumps.push(jump(x + 40, x + 56, 10), jump(x + 62, x + 78, 8), jump(x + 84, x + 100, 6), jump(x + 106, x + 124, 8));
+      free = x + 124;
       run(l, ZONE_WIDTH);
     } else if (index % 3 === 0) {
       lay(0, 70);
@@ -669,7 +792,7 @@ function genHours(l: Level, hours: HourFact[]) {
     previous = top;
     l.genX += ZONE_WIDTH;
   });
-  step(l.genX, BASE);
+  step(l.genX, BASE, false);
   ground(l, l.genX, 30, BASE, l.turf);
   l.genX += 30;
   run(l, 30);
@@ -1021,10 +1144,19 @@ function pathY(move: Jump, x: number) {
     return y0 + (hang - y0) * progress - 4 * lift * progress * (1 - progress);
   }
   const progress = Math.max(0, (x - x0) / (x1 - x0));
+  // Up on warm air: straight up, quickly and then slowly, to `h` over the
+  // higher ground, and let down onto it.
+  if (move.pose === 'lift') {
+    const peak = Math.min(y0, y1) - h, up = Math.min(1, progress / LIFT_TOP);
+    return progress < LIFT_TOP ? y0 + (peak - y0) * (1 - (1 - up) ** 3) : peak + (y1 - peak) * ((progress - LIFT_TOP) / (1 - LIFT_TOP)) ** 2;
+  }
+  // Down a slope on skis: straight down it.
+  if (move.pose === 'ski') return y0 + (y1 - y0) * Math.min(1, progress);
   // Down the front of a bus on her back: steep against it, levelling out on the road.
   if (move.pose === 'slide') return y0 + (y1 - y0) * Math.sin(Math.PI / 2 * Math.min(1, progress));
   return y0 + (y1 - y0) * progress - 4 * h * progress * (1 - progress);
 }
+const LIFT_TOP = 0.55;
 // How far she has fallen by the end of a move, from the highest it took her.
 function fallOf(move: Jump) {
   if (move.pose === 'vault') return move.y1 - move.y0 + move.h;
@@ -1045,7 +1177,7 @@ function rebase(l: Level) {
   for (const piece of l.grounds) piece.x -= by;
   for (const prop of l.props) {
     prop.x -= by;
-    if (prop.kind === 'bus' || prop.kind === 'raft') { prop.x0 -= by; prop.x1 -= by; }
+    if (prop.kind === 'bus' || prop.kind === 'raft' || prop.kind === 'boat') { prop.x0 -= by; prop.x1 -= by; }
     if (prop.kind === 'bus' && prop.waitX !== null) prop.waitX -= by;
     if (prop.kind === 'thing' && prop.squashAt !== null) prop.squashAt -= by;
   }
@@ -1184,7 +1316,7 @@ export function loopSeconds(l: Level) {
 export function riddenX(l: Level, prop: { x0: number; x1: number }, rideAt: number) {
   return Math.max(prop.x0, Math.min(prop.x1, l.x - rideAt));
 }
-export const RIDE_AT = { bus: BUS_RIDE_AT, raft: 18 } as const;
+export const RIDE_AT = { bus: BUS_RIDE_AT, raft: 18, boat: 12 } as const;
 
 // How far short of its stop a late bus still is: all the way off the screen
 // until she is at the stop, then driving in and slowing, and there.
@@ -1238,6 +1370,7 @@ export function levelHold(search: string): number | null {
 // name from one of these lists; which list it is in says what it is for.
 export const WISHES: Record<string, readonly string[]> = {
   entry: ENTRIES, exit: EXITS, moment: [...MOMENTS, 'tunnel'], rider: RIDERS,
+  hour: HOURS, drop: ['step', 'ski'], rise: ['climb', 'thermal'],
 };
 /**
  * `?wish=zip,tunnel,truck`: ask the generator for these by name instead of

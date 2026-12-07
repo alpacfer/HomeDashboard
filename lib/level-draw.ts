@@ -21,6 +21,7 @@ import {
   BASE, BUS_WIDTH, busLag, busX, CAMERA_X, COIN_FADE, COLUMN_WIDTH, CYCLE_SECONDS, FOOTER_TOP, GHOST_BUS, SLEIGH, WITCH, GRAB, HANG_SECONDS, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, loopSeconds, PUFF_SECONDS, riddenX, RIDE_AT,
   ROLL_SECONDS, thingLift, VAULT_PLANT, thingX, VISITOR_SECONDS, WATER_TOP, type Ground, type Level, type Prop,
   BUS_FRONT_WHEEL, BUS_REAR_WHEEL, DRONE_LOWER, ZIP_MAST, DUCK_CLEAR, HATCH_AT, hatchPop, RACK, SAUCER_SECONDS, slidOf,
+  BOAT_WIDTH, CART_TALL, SNOWBALL_KICK,
 } from './level-world';
 import { drawLine, drawSprite, drawText, fillEllipse, fillRect, FONT_TEXT, setPixel, textWidth, type Frame, type Rgb, type Sprite } from './pixel';
 import { BUS_ICON, conditionIcon, ICONS, PALETTE } from './tv-art';
@@ -1248,6 +1249,199 @@ function drawDark(frame: Frame, l: Level, prop: Extract<Prop, { kind: 'dark' }>,
   }
 }
 
+// ---------- the forecast hours, by their weather ----------
+
+// A penguin, standing with its feet at `y` and facing `face` (1 right, -1
+// left), waddling on `step`, or flat on its belly sliding.
+function drawPenguin(frame: Frame, x: number, y: number, face: number, step: number, belly: boolean, scarf: Rgb | null) {
+  if (belly) {
+    fillEllipse(frame, x, y - 3, 6, 3, P.ink);
+    fillRect(frame, x - 4, y - 2, x + 5, y - 1, P.white);
+    setPixel(frame, x + face * 3, y - 5, P.white);
+    setPixel(frame, x + face * 6, y - 3, P.orange);
+    setPixel(frame, x - face * 6, y - 3, P.orange);
+    return;
+  }
+  fillEllipse(frame, x, y - 6, 4, 6, P.ink);
+  fillEllipse(frame, x + face, y - 5, 2, 4, P.white);
+  setPixel(frame, x + face * 2, y - 10, P.white);
+  setPixel(frame, x + face * 4, y - 9, P.orange);
+  setPixel(frame, x + face * 5, y - 9, P.orange);
+  if (scarf) fillRect(frame, x - 3, y - 8, x + 4, y - 7, scarf);
+  setPixel(frame, x - 2 + step, y, P.orange);
+  setPixel(frame, x + 1 + step, y, P.orange);
+}
+// Penguins going round the frozen pond behind her, one on its belly.
+function drawPond(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'pond' }>) {
+  const y = prop.y, time = l.time;
+  // Where the blades have been.
+  for (let u = 6; u < prop.w - 6; u++) if ((u >> 2) % 3 !== 1) setPixel(frame, x + u, y + 2 + Math.round(Math.sin(u / 9)), P.white);
+  for (let i = 0; i < 3; i++) {
+    const span = prop.w - 16, along = (time * (14 + i * 5) + i * 37) % (2 * span), out = along < span;
+    const px = x + 8 + Math.round(out ? along : 2 * span - along);
+    drawPenguin(frame, px, y, out ? 1 : -1, Math.floor(time * 6 + i) % 2, i === 2, i === 0 ? P.red : null);
+  }
+}
+// A frosted stone arch, icicles hanging from it to `y`: dashed under.
+function drawIcicles(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'icicles' }>) {
+  const { y, w } = prop, ground = y + DUCK_CLEAR;
+  for (const post of [x, x + w - 5]) {
+    fillRect(frame, post, y - 9, post + 5, ground, P.ink);
+    fillRect(frame, post + 1, y - 9, post + 4, ground, P.grey);
+    fillRect(frame, post + 1, y - 9, post + 2, ground, P.silver);
+  }
+  fillRect(frame, x - 2, y - 10, x + w + 2, y - 3, P.ink);
+  fillRect(frame, x - 1, y - 9, x + w + 1, y - 4, P.grey);
+  fillRect(frame, x - 1, y - 10, x + w + 1, y - 8, P.white);
+  for (let u = 1; u < w; u += 5) fillRect(frame, x + u, y - 6, x + u + 2, y - 5, P.slate);
+  // The icicles, long and short, and a drop now and then off the longest.
+  for (let u = 1, n = 0; u < w - 1; u += 3, n++) {
+    const long = n % 3 === 1 ? 3 : n % 2 ? 2 : 1;
+    fillRect(frame, x + u, y - 3, x + u + 2, y - 3 + long, P.ice);
+    setPixel(frame, x + u, y - 3 + long, P.white);
+  }
+  const age = mod(l.time * 0.7 + prop.x / 11, 1);
+  if (age < 0.5) setPixel(frame, x + 4 + 9, y + Math.round(age * age * 4 * DUCK_CLEAR), P.sky);
+}
+// The snowball: still until she nudges it, then rolling ahead of her at twice
+// her pace, growing, over the snowman, and to pieces.
+function drawSnowball(frame: Frame, l: Level, prop: Extract<Prop, { kind: 'snowball' }>, at: (x: number) => number) {
+  const travel = Math.max(0, l.x - (prop.x - SNOWBALL_KICK)) * prop.roll, burst = travel - prop.reach - 40;
+  if (burst > 30) return;
+  const r = 3 + Math.min(8, Math.floor(travel / 6)), cx = at(prop.x + Math.min(travel, prop.reach + 40));
+  if (burst > 0) {
+    // Burst: lumps flying apart and down.
+    for (let i = 0; i < 6; i++) {
+      const dx = Math.round((i - 2.5) * burst * 0.5), dy = Math.round(-burst * 0.6 + burst * burst * 0.025 + (i % 2) * 3);
+      fillEllipse(frame, cx + dx, prop.y - r + dy, 2, 2, i % 2 ? P.white : P.silver);
+    }
+    return;
+  }
+  const cy = prop.y - r - 1, turn = travel / Math.max(3, r);
+  fillEllipse(frame, cx, cy, r + 1, r + 1, P.ink);
+  fillEllipse(frame, cx, cy, r, r, P.white);
+  fillEllipse(frame, cx + 1, cy + 2, r - 2, r - 2, P.silver);
+  fillEllipse(frame, cx - 1, cy - 1, r - 2, r - 2, P.white);
+  // A lump of grass rolled up in it, going round.
+  setPixel(frame, cx + Math.round(Math.cos(turn) * (r - 2)), cy + Math.round(Math.sin(turn) * (r - 2)), P.leaf);
+  setPixel(frame, cx - Math.round(Math.cos(turn) * (r - 3)), cy - Math.round(Math.sin(turn) * (r - 3)), P.ice);
+}
+// A garden sprinkler, its jet swinging from side to side.
+function drawSprinkler(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'sprinkler' }>) {
+  const y = prop.y, swing = Math.sin(l.time * 1.6);
+  for (let k = 0; k < 14; k++) {
+    const p = mod(k / 14 + l.time * 0.9, 1), dx = Math.round(swing * 34 * p), dy = Math.round(4 * 24 * p * (1 - p));
+    fillRect(frame, x + dx, y - 7 - dy, x + dx + 2, y - 5 - dy, P.azure);
+    setPixel(frame, x + dx, y - 7 - dy, P.white);
+  }
+  fillRect(frame, x - 5, y - 4, x + 6, y, P.ink);
+  fillRect(frame, x - 4, y - 3, x + 5, y, P.green);
+  fillRect(frame, x - 4, y - 3, x + 5, y - 2, P.leaf);
+  fillRect(frame, x - 1, y - 7, x + 2, y - 3, P.ink);
+  setPixel(frame, x, y - 6, P.silver);
+  // A wet patch, glinting.
+  for (let u = -14; u <= 14; u += 7) setPixel(frame, x + u, y, Math.floor(l.time * 3 + u) % 3 ? P.azure : P.white);
+}
+const SCOOPS = [P.pink, P.cream, P.wood, P.lime];
+// An ice-cream cart on two wheels, its striped canopy the top she hops onto:
+// it dips under her.
+function drawCart(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'cart' }>) {
+  const { y, w } = prop, roof = y - CART_TALL, on = l.x >= prop.x && l.x < prop.x + w && !l.airborne;
+  const dip = on ? 1 : 0;
+  // The body, its sign, the wheels.
+  fillRect(frame, x, y - 12, x + w, y - 3, P.ink);
+  fillRect(frame, x + 1, y - 11, x + w - 1, y - 4, P.cream);
+  fillRect(frame, x + 1, y - 5, x + w - 1, y - 4, P.blush);
+  small(frame, 'ICE', x + Math.round(w / 2) - 8, y - 11, P.red);
+  for (const wheel of [x + 6, x + w - 7]) {
+    fillEllipse(frame, wheel, y - 3, 3, 3, P.ink);
+    fillEllipse(frame, wheel, y - 3, 2, 2, P.grey);
+    setPixel(frame, wheel, y - 3, P.slate);
+  }
+  // Cones on the counter, under the canopy, a scoop each.
+  for (let i = 0; i < 3; i++) {
+    const cx = x + 7 + i * 8;
+    fillRect(frame, cx, y - 14, cx + 2, y - 12, P.amber);
+    fillEllipse(frame, cx + 1, y - 15, 2, 1, SCOOPS[(i + Math.floor(prop.x)) % SCOOPS.length]);
+  }
+  for (const post of [x + 1, x + w - 2]) fillRect(frame, post, roof + 3, post + 1, y - 12, P.slate);
+  fillRect(frame, x - 2, roof - 1 + dip, x + w + 2, roof + 4 + dip, P.ink);
+  for (let u = -1; u < w + 1; u++) {
+    const colour = mod(u, 6) < 3 ? P.pink : P.white;
+    fillRect(frame, x + u, roof + dip, x + u + 1, roof + 3 + dip, colour);
+    if (mod(u, 6) === 1 || mod(u, 6) === 4) setPixel(frame, x + u, roof + 3 + dip, colour);
+  }
+}
+// A cloud low enough to stand on, its top at `y`.
+function drawCloud(frame: Frame, x: number, prop: Extract<Prop, { kind: 'cloud' }>) {
+  const { y, w } = prop, cx = x + Math.round(w / 2);
+  fillEllipse(frame, cx, y + 3, Math.round(w / 2) + 3, 4, P.ink);
+  fillEllipse(frame, cx - 4, y + 1, 4, 3, P.ink);
+  fillEllipse(frame, cx + 3, y + 1, 5, 3, P.ink);
+  fillEllipse(frame, cx, y + 3, Math.round(w / 2) + 2, 3, P.white);
+  fillEllipse(frame, cx - 4, y + 1, 3, 2, P.white);
+  fillEllipse(frame, cx + 3, y + 1, 4, 2, P.white);
+  fillRect(frame, cx - Math.round(w / 2), y + 5, cx + Math.round(w / 2) + 1, y + 6, P.silver);
+}
+// A flooded street: water from `y` down, rippling, the rain ringing on it.
+function drawFlood(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'flood' }>) {
+  const { y, w } = prop;
+  fillRect(frame, x, y, x + w, FOOTER_TOP, P.blue);
+  fillRect(frame, x, y + 4, x + w, FOOTER_TOP, P.navy);
+  for (let u = 0; u < w; u++) {
+    const crest = mod(u + Math.floor(l.time * 8), 10);
+    setPixel(frame, x + u, y, crest < 4 ? P.sky : P.azure);
+    if (crest === 6) setPixel(frame, x + u, y + 2, P.azure);
+  }
+  for (let ring = 0; ring < 3; ring++) {
+    const age = mod(l.time * 1.5 + ring * 0.37, 1), r = 1 + Math.round(age * 4), cx = x + 10 + ((ring * 23 + Math.floor(l.time * 1.5 + ring * 0.37) * 17) % Math.max(1, w - 20));
+    if (age < 0.8) { setPixel(frame, cx - r, y + 1, P.white); setPixel(frame, cx + r, y + 1, P.white); }
+  }
+}
+// A paper boat, folded from a page, its sail behind her.
+function drawBoat(frame: Frame, l: Level, prop: Extract<Prop, { kind: 'boat' }>, at: (x: number) => number) {
+  const bx = at(riddenX(l, prop, RIDE_AT.boat)), y = prop.y + (Math.sin(l.time * 3) > 0 ? 1 : 0), mid = bx + Math.round(BOAT_WIDTH / 2);
+  for (let v = 0; v <= 12; v++) {
+    const half = Math.round(v * 0.55);
+    fillRect(frame, mid - half - 1, y - 13 + v, mid + half + 2, y - 12 + v, P.ink);
+    if (v) fillRect(frame, mid - half, y - 13 + v, mid + half + 1, y - 12 + v, v % 4 === 2 ? P.silver : P.white);
+  }
+  for (let v = 0; v < 7; v++) {
+    const inset = Math.round(v * 0.8);
+    fillRect(frame, bx + inset - 1, y - 1 + v, bx + BOAT_WIDTH - inset + 1, y + v, P.ink);
+    if (v < 6) fillRect(frame, bx + inset, y - 1 + v, bx + BOAT_WIDTH - inset, y + v, v === 0 ? P.white : v < 3 ? P.cream : P.silver);
+  }
+  // A line of the page's writing on the side.
+  for (let u = 6; u < BOAT_WIDTH - 6; u += 2) setPixel(frame, bx + u, y + 2, P.grey);
+}
+// Snow banked into a slope from one hour down to the next, colder one.
+function drawSlope(frame: Frame, x: number, prop: Extract<Prop, { kind: 'slope' }>) {
+  for (let u = 0; u < prop.w; u++) {
+    const top = Math.round(prop.y0 + (prop.y1 - prop.y0) * u / prop.w);
+    fillRect(frame, x + u, top, x + u + 1, prop.y1, P.ice);
+    setPixel(frame, x + u, top, P.white);
+    if (u % 7 === 3) setPixel(frame, x + u, top + 3, P.sky);
+  }
+}
+// Warm air rising off a sunny patch, and the leaves it carries up.
+function drawThermal(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'thermal' }>) {
+  const bottom = prop.y0, top = prop.y1 - 34;
+  // A grate in the ground, hot underneath.
+  fillRect(frame, x + 2, bottom - 1, x + 18, bottom + 3, P.ink);
+  for (let u = 3; u < 17; u += 2) fillRect(frame, x + u, bottom, x + u + 1, bottom + 2, Math.floor(l.time * 4 + u) % 3 ? P.orange : P.amber);
+  for (let lane = 0; lane < 3; lane++) {
+    const lx = x + 4 + lane * 6;
+    for (let y = bottom - 2; y > top; y--) {
+      const wave = Math.round(Math.sin((y + l.time * 40) / 5 + lane) * 2);
+      if (mod(y + Math.floor(l.time * 30) + lane * 4, 9) < 5) fillRect(frame, lx + wave, y, lx + wave + 2, y + 1, (y + lane) % 3 ? P.cream : P.yellow);
+    }
+  }
+  for (let i = 0; i < 3; i++) {
+    const rise = mod(l.time * 18 + i * 17, bottom - top), lx = x + Math.round(prop.w / 2 + Math.sin(l.time * 3 + i * 2) * (prop.w / 3));
+    fillRect(frame, lx, bottom - rise, lx + 2, bottom - rise + 1, i % 2 ? P.orange : P.leaf);
+  }
+}
+
 function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number, layer: number, hx: number) {
   const x = at(prop.x), time = l.time;
   switch (prop.kind) {
@@ -1359,6 +1553,16 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number,
     case 'bump': drawBump(frame, x); break;
     case 'signal': drawSignal(frame, l, x, prop); break;
     case 'hatch': drawHatch(frame, l, prop, at); break;
+    case 'pond': drawPond(frame, l, x, prop); break;
+    case 'icicles': drawIcicles(frame, l, x, prop); break;
+    case 'snowball': drawSnowball(frame, l, prop, at); break;
+    case 'sprinkler': drawSprinkler(frame, l, x, prop); break;
+    case 'cart': drawCart(frame, l, x, prop); break;
+    case 'cloud': drawCloud(frame, x, prop); break;
+    case 'flood': drawFlood(frame, l, x, prop); break;
+    case 'boat': drawBoat(frame, l, prop, at); break;
+    case 'slope': drawSlope(frame, x, prop); break;
+    case 'thermal': drawThermal(frame, l, x, prop); break;
     case 'weather': case 'scenery': case 'dark': break;
   }
 }
@@ -1540,6 +1744,24 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
       }
     }
     put(HERO.up);
+    return;
+  }
+  // Up a thermal, arms up, turning slowly in the warm air.
+  if (l.pose === 'lift') {
+    put(HERO.up, 0);
+    for (let i = 0; i < 3; i++) {
+      const turn = l.time * 5 + i * 2.1;
+      setPixel(frame, hx + Math.round(Math.cos(turn) * 12), top + 12 + Math.round(Math.sin(turn) * 4), i % 2 ? P.cream : P.white);
+    }
+    return;
+  }
+  // Down a slope on skis, crouched, poles back, snow off the tails.
+  if (l.pose === 'ski' && l.jump) {
+    const slope = (l.jump.y1 - l.jump.y0) / (l.jump.x1 - l.jump.x0), surf = HERO_SURF[0];
+    draw(surf, left, top + HERO.stand.height - surf.height, [0, 2]);
+    for (let d = -10; d <= 10; d++) setPixel(frame, hx + d, feet + Math.round(d * slope), d === 10 ? P.wine : P.red);
+    drawLine(frame, hpx + 1, hpy + 2, hpx - 8, feet - 1 - Math.round(8 * slope), P.slate);
+    if (Math.floor(l.time * 12) % 2) { setPixel(frame, hx - 12, feet - 2 - Math.round(10 * slope), P.white); setPixel(frame, hx - 15, feet - 4 - Math.round(12 * slope), P.ice); }
     return;
   }
   const move = l.jump;
@@ -1824,9 +2046,10 @@ function drawHud(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
 // What rides on a bus's roof or flies over it is drawn over the bus.
 // The car wash is in two: its frame behind the bus, its roller over it.
 const LAYERS: ReadonlyArray<ReadonlyArray<Prop['kind']>> = [
-  ['gate', 'lamp', 'stop', 'zip', 'gantry', 'tunnel', 'day', 'puddle', 'spikes', 'barrel', 'spring', 'tag', 'pylon', 'wire', 'awning', 'wash', 'bump', 'signal', 'overpass'],
-  ['bus', 'raft'],
-  ['thing', 'beam', 'overpass', 'wash', 'hatch', 'saucer', 'truck'],
+  ['gate', 'lamp', 'stop', 'zip', 'gantry', 'tunnel', 'day', 'puddle', 'spikes', 'barrel', 'spring', 'tag', 'pylon', 'wire', 'awning', 'wash', 'bump', 'signal', 'overpass',
+    'pond', 'icicles', 'sprinkler', 'cart', 'cloud', 'flood', 'slope', 'thermal'],
+  ['bus', 'raft', 'boat'],
+  ['thing', 'beam', 'overpass', 'wash', 'hatch', 'saucer', 'truck', 'snowball'],
 ];
 
 // Where rain lands in each column: the highest ground drawn there, the roof

@@ -4,6 +4,7 @@ import {
   BASE, BUS_WIDTH, busHeight, busRows, createLevel, CYCLE_SECONDS, DUCK_CLEAR, FEATURES, HUD_HEIGHT, LEVEL_WIDTH, levelHold, loopSeconds, NOTHING, riddenX, RIDE_AT, SPRING_HEIGHT,
   COIN_FADE, GRAB, HANG, HANG_SECONDS, PUFF_SECONDS, ROLL_DROP, ROLL_SECONDS, stepLevel, surfaceAt, THEMES, thingLift, thingX, VAULT_PACE,
   busLag, busX, CAMERA_X, GHOST_BUS, LATE_WAIT, LATE_DRIVE_IN, MAX_CYCLE_SECONDS, SLEIGH, WITCH, HATCH_AT, hatchPop, WISHES, levelWish, ENTRIES, EXITS, MOMENTS,
+  HOURS, HOT, CART_TALL, BOAT_WIDTH,
 } from '../lib/level-world.ts';
 import { levelFacts, NO_FACTS } from '../lib/level-facts.ts';
 import { DASH_HEIGHT, HERO_HEIGHT, thingGrip, thingSize, VAULT_HEIGHT } from '../lib/level-art.ts';
@@ -43,12 +44,14 @@ function hazards(level) {
       const size = thingSize(prop.cls, prop.skin), left = thingX(level, prop) - Math.floor(size.width / 2), bottom = prop.y - thingLift(level, prop);
       boxes.push({ what: prop.cls, x0: left, x1: left + size.width, y0: bottom - size.height, y1: bottom });
     }
-    if (prop.kind === 'beam' || prop.kind === 'overpass' || prop.kind === 'wash') boxes.push({ what: prop.kind, x0: prop.x, x1: prop.x + prop.w, y0: prop.y - 9, y1: prop.y });
+    if (prop.kind === 'beam' || prop.kind === 'overpass' || prop.kind === 'wash' || prop.kind === 'icicles') boxes.push({ what: prop.kind, x0: prop.x, x1: prop.x + prop.w, y0: prop.y - 9, y1: prop.y });
     // A passenger's head out of the hatch, as high as it pops.
     if (prop.kind === 'hatch') {
       const pop = hatchPop(level, prop), cx = busX(level, prop.bus) + HATCH_AT;
       if (pop > 0) boxes.push({ what: 'passenger', x0: cx - 5, x1: cx + 5, y0: BASE - prop.bus.height - pop, y1: BASE - prop.bus.height });
     }
+    if (prop.kind === 'sprinkler') boxes.push({ what: 'sprinkler', x0: prop.x - 5, x1: prop.x + 6, y0: prop.y - 7, y1: prop.y });
+    if (prop.kind === 'cart') boxes.push({ what: 'cart', x0: prop.x, x1: prop.x + prop.w, y0: prop.y - CART_TALL, y1: prop.y });
     if (prop.kind === 'tunnel') boxes.push({ what: 'tunnel', x0: prop.x, x1: prop.x + prop.w, y0: BASE - 34, y1: BASE - DUCK_CLEAR });
   }
   return boxes;
@@ -57,12 +60,14 @@ const overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.
 
 // Run a level for `seconds` at the display's frame rate and report what a
 // viewer would have to see for it to be broken.
-function play(facts, seed, seconds, dt = 1 / 30) {
+function play(facts, seed, seconds, dt = 1 / 30, wish = {}, look = () => {}) {
   const level = createLevel(seed);
+  level.wish = wish;
   const loops = [];
   let started = 0, last = level.cycleStart, far = 0, most = 0, sunk = '', hit = '';
   for (let t = 0; t < seconds; t += dt) {
     stepLevel(level, dt, facts);
+    look(level);
     if (level.cycleStart !== last) {
       if (started++) loops.push(level.cycleStart - last);
       last = level.cycleStart;
@@ -458,8 +463,9 @@ test('a wish asks the generator for things by name, and only for names it knows'
   for (const [key, names] of Object.entries(WISHES)) assert.ok(names.length > 0 && new Set(names).size === names.length, key);
 });
 
+const BUS_WISHES = ['entry', 'exit', 'moment', 'rider'];
 test('every way onto a bus, every way off it and everything on its roof is clean, and each comes up by itself', () => {
-  for (const [key, names] of Object.entries(WISHES)) {
+  for (const [key, names] of Object.entries(WISHES).filter(([key]) => BUS_WISHES.includes(key))) {
     for (const name of names) {
       for (const seed of [1, 2, 3]) {
         // Wished for, every bus has it: three loops of nothing but it.
@@ -518,4 +524,58 @@ test('a lorry is under her when she lands on its tarp, and a red light holds the
   }
   assert.ok(landed >= 1, 'she lands on the tarp');
   assert.ok(stood > 30, 'and stands at the light: ' + stood + ' frames');
+});
+
+// Hours that between them have every weather an hour has a look for, and
+// steps between them long enough to ski down and ride up.
+const HOUR_SETS = [
+  [[-6, 'clear'], [-2, 'clear'], [30, 'clear'], [26, 'partly'], [8, 'cloudy'], [4, 'overcast']],
+  [[3, 'heavy-rain'], [1, 'snow'], [-1, 'snow'], [10, 'rain'], [30, 'clear'], [-5, 'clear']],
+  [[24, 'clear'], [-8, 'clear'], [12, 'overcast'], [-3, 'snow'], [28, 'clear'], [5, 'heavy-rain']],
+].map(list => list.map(([temperature, kind], index) => ({ clock: '0' + index + ':00', temperature, kind, night: index > 3 })));
+
+test('every kind of forecast hour is clean, and each comes up by itself in its own weather', () => {
+  const seen = new Set();
+  const look = level => {
+    for (const prop of level.props) seen.add(prop.kind);
+    seen.add('pose ' + level.pose);
+    // In the paper boat, the boat is under her.
+    const boat = level.props.find(prop => prop.kind === 'boat' && level.x >= prop.x0 && level.x < prop.x1 + BOAT_WIDTH);
+    if (boat) {
+      const under = riddenX(level, boat, RIDE_AT.boat);
+      assert.ok(level.x >= under && level.x <= under + BOAT_WIDTH, 'the boat is under her');
+    }
+  };
+  for (const [key, names] of Object.entries(WISHES).filter(([key]) => !BUS_WISHES.includes(key))) {
+    for (const name of names) {
+      for (const [set, hours] of HOUR_SETS.entries()) {
+        for (const seed of [1, 2]) {
+          const { level } = play({ ...demo(), hours }, seed, CYCLE_SECONDS + 5, 1 / 30, { [key]: name }, look);
+          assert.equal(level.faults, 0, key + ' ' + name + ', hours ' + set + ', seed ' + seed);
+        }
+      }
+    }
+  }
+  for (const kind of ['pond', 'icicles', 'snowball', 'sprinkler', 'cart', 'cloud', 'flood', 'boat', 'slope', 'thermal', 'pose ski', 'pose lift']) assert.ok(seen.has(kind), kind);
+  // Left to roll, each comes up on hours with its weather.
+  const rolled = new Set();
+  for (const hours of HOUR_SETS) {
+    for (let seed = 1; seed <= 12; seed++) {
+      const level = createLevel(seed);
+      for (let t = 0; t < CYCLE_SECONDS; t += 1 / 30) {
+        stepLevel(level, 1 / 30, { ...NO_FACTS, hours });
+        for (const prop of level.props) rolled.add(prop.kind);
+      }
+    }
+  }
+  for (const kind of ['pond', 'icicles', 'snowball', 'sprinkler', 'cart', 'cloud', 'boat', 'slope', 'thermal']) assert.ok(rolled.has(kind), kind + ' by itself');
+  assert.ok(HOURS.length >= 12 && HOT === 23);
+});
+
+test('a wish for an hour its weather does not allow is not granted', () => {
+  const hours = [[30, 'clear'], [28, 'clear'], [26, 'clear'], [27, 'clear'], [25, 'clear'], [24, 'clear']].map(([temperature, kind], index) => ({ clock: '0' + index + ':00', temperature, kind, night: false }));
+  const level = createLevel(5);
+  level.wish = { hour: 'pond' };
+  for (let t = 0; t < CYCLE_SECONDS; t += 1 / 30) stepLevel(level, 1 / 30, { ...NO_FACTS, hours });
+  assert.ok(!level.props.some(prop => prop.kind === 'pond'), 'no pond on a hot day');
 });
