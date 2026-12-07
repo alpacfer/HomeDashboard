@@ -45,7 +45,7 @@
 // would. The three providers behind this one are what covers that.
 // ---------------------------------------------------------------------------
 
-import { type WeatherHour } from './weather';
+import { type WeatherHour, windFields } from './weather';
 
 const GOOGLE_WEATHER_API = 'https://weather.googleapis.com/v1/';
 
@@ -160,6 +160,32 @@ function visibilityMetres(value: unknown) {
   return distance === null ? null : distance * KM;
 }
 
+// Wind arrives as
+//
+//   wind: { direction: { degrees, cardinal }, speed: { value, unit }, gust: { value, unit } }
+//
+// with speeds in KILOMETERS_PER_HOUR under the METRIC system, and the
+// direction the angle the wind comes from. Every other provider here speaks
+// m/s, so km/h is divided by 3.6 here and nowhere else. Wind is optional like
+// everywhere else: a missing block, a speed in an unexpected unit or a
+// non-numeric degree leaves that one reading unknown and the hour stands,
+// because a forecast is still a forecast without it.
+const KMH_PER_MS = 3.6;
+
+type Wind = { direction?: { degrees?: unknown }; speed?: unknown; gust?: unknown };
+
+function metresPerSecond(value: unknown) {
+  const kmh = measured(value, 'value', 'KILOMETERS_PER_HOUR');
+  return kmh === null ? undefined : kmh / KMH_PER_MS;
+}
+
+function googleWind(value: unknown) {
+  if (!value || typeof value !== 'object') return {};
+  const wind = value as Wind;
+  const direction = wind.direction && typeof wind.direction === 'object' ? wind.direction.degrees : undefined;
+  return windFields(metresPerSecond(wind.speed), metresPerSecond(wind.gust), direction);
+}
+
 type Precipitation = { qpf?: unknown; snowQpf?: unknown };
 
 function fell(value: unknown) {
@@ -177,6 +203,7 @@ type ForecastHour = {
   cloudCover?: unknown;
   visibility?: unknown;
   precipitation?: unknown;
+  wind?: unknown;
 };
 type HoursResponse = { forecastHours?: unknown };
 
@@ -195,7 +222,7 @@ export function parseGoogleHours(payload: unknown): WeatherHour[] | null {
     const visibility = visibilityMetres(hour.visibility);
     const amounts = fell(hour.precipitation);
     if (!Number.isFinite(timestamp) || temperature === null || cloud === null || visibility === null || !amounts) return [];
-    return [{ timestamp, temperature, cloud, visibility, ...amounts }];
+    return [{ timestamp, temperature, cloud, visibility, ...amounts, ...googleWind(hour.wind) }];
   });
 }
 

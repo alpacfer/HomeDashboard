@@ -155,3 +155,14 @@ test('names the heaviest hour only for a long run with a real peak', () => {
 test('an empty ribbon has no headline to state', () => {
   assert.equal(rainHeadline([], new Date(START)), null);
 });
+
+test('the ribbon carries each hour\'s wind as it was, and leaves an unknown wind out', () => {
+  const windy = buildRibbon(hours(30, index => index === 1 ? {} : { windSpeed: index, windGust: index * 1.5, windFrom: 200 + index }), new Date(START));
+  assert.equal(windy[0].windSpeed, 0, 'a forecast calm is kept as zero');
+  assert.equal(windy[0].windFrom, 200);
+  assert.equal('windSpeed' in windy[1], false, 'an hour without wind stays unknown in the ribbon');
+  assert.equal(windy[4].windSpeed, 4);
+  assert.equal(windy[4].windGust, 6);
+  assert.equal(windy[4].windFrom, 204);
+  assert.ok(buildRibbon(hours(), new Date(START)).every(entry => !('windSpeed' in entry) && !('windGust' in entry) && !('windFrom' in entry)));
+});

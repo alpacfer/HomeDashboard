@@ -57,3 +57,10 @@ test('two calls at the same time are identical, so captures are comparable', () 
   assert.deepEqual(demoWeatherHours(noon), demoWeatherHours(noon));
   assert.deepEqual(demoDailyPayload(noon), demoDailyPayload(noon));
 });
+
+test('the placeholder wind freshens with the spell, so the demo shows calm-ish, windy and gusty hours', () => {
+  const hours = demoWeatherHours(noon);
+  assert.ok(hours.every(hour => Number.isFinite(hour.windSpeed) && hour.windGust >= hour.windSpeed && hour.windFrom >= 0 && hour.windFrom < 360));
+  const speeds = buildRibbon(hours, noon).map(entry => entry.windSpeed);
+  assert.ok(Math.min(...speeds) <= 3 && Math.max(...speeds) >= 10, 'the window holds both a breeze and a strong wind');
+});

@@ -217,3 +217,33 @@ test('Google leads both chains and carries the credit its policy asks for', () =
   assert.equal(SOURCES[0].url(55.73825, 12.53836), '/api/weather?kind=hours');
   assert.equal(DAILY_SOURCES[0].url(55.73825, 12.53836), '/api/weather?kind=days');
 });
+
+test('Google wind arrives in km/h and is stored in m/s, with the direction it comes from', () => {
+  const windy = { ...hour(), wind: {
+    direction: { degrees: 280, cardinal: 'WEST' },
+    speed: { value: 36, unit: 'KILOMETERS_PER_HOUR' },
+    gust: { value: 54, unit: 'KILOMETERS_PER_HOUR' },
+  } };
+  const [parsed] = parseGoogleHours({ forecastHours: [windy] });
+  assert.equal(parsed.windSpeed, 10);
+  assert.equal(parsed.windGust, 15);
+  assert.equal(parsed.windFrom, 280);
+});
+
+test('a Google hour without wind, or with broken wind, still stands with its wind unknown', () => {
+  const [without] = parseGoogleHours({ forecastHours: [hour()] });
+  assert.equal(without.temperature, 15);
+  assert.equal('windSpeed' in without || 'windGust' in without || 'windFrom' in without, false);
+
+  // Miles per hour read as km/h would understate a gale by a third, so a speed
+  // in the wrong unit is unknown. Unlike rain it does not cost the hour.
+  const broken = { ...hour(), wind: {
+    direction: { degrees: 'W' },
+    speed: { value: 20, unit: 'MILES_PER_HOUR' },
+    gust: { value: NaN, unit: 'KILOMETERS_PER_HOUR' },
+  } };
+  const [parsed] = parseGoogleHours({ forecastHours: [broken] });
+  assert.equal(parsed.temperature, 15);
+  assert.equal('windSpeed' in parsed || 'windGust' in parsed || 'windFrom' in parsed, false);
+  assert.equal(parseGoogleHours({ forecastHours: [{ ...hour(), wind: 'calm' }] }).length, 1);
+});

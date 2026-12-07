@@ -8,7 +8,7 @@
 // "tomorrow" panel on a timer. A fixed count of hours from now has no end hour
 // to argue about and no day to switch.
 
-import { describeHour, precipitationBand, RIBBON_CEILING_MM, WET_MM, type Band, type ConditionKind, type WeatherHour } from './weather';
+import { describeHour, precipitationBand, RIBBON_CEILING_MM, WET_MM, windFields, type Band, type ConditionKind, type WeatherHour, type Wind } from './weather';
 
 import { COPENHAGEN, copenhagenHour } from './copenhagen';
 
@@ -28,7 +28,10 @@ export type RibbonHour = {
   band: Band;
   kind: ConditionKind;
   midnight: boolean;
-};
+  // The hour's wind, carried through unchanged: m/s, and degrees it blows
+  // from. Left out when the provider did not say, which means unknown, not
+  // calm (see Wind in lib/weather.ts).
+} & Wind;
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { timeZone: COPENHAGEN, year: 'numeric', month: '2-digit', day: '2-digit' });
 
@@ -64,6 +67,7 @@ export function buildRibbon(hours: WeatherHour[], now: Date, span = RIBBON_HOURS
       band: condition.band,
       kind: condition.kind,
       midnight: clock === 0,
+      ...windFields(hour.windSpeed, hour.windGust, hour.windFrom),
     };
   });
 }

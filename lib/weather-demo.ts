@@ -40,6 +40,15 @@ const WARMEST_HOUR = 15;
 const SPELL_START = 6;
 const SPELL_MM = [0.4, 1.6, 3.2, 1.1, 0.2];
 
+// The wind rides in with the spell, so one demo window holds a light breeze, a
+// fresh one and a gale-force gust: a south-westerly at 3 m/s, freshening the
+// hour before the rain and veering westerly through it. Gusts run half again
+// above the mean, which is about what DMI forecasts on a squally day.
+const BREEZE_MS = 3;
+const FRESHENING_MS = 6;
+const SPELL_WIND_MS = [8, 11, 14, 10, 7];
+const GUST_FACTOR = 1.5;
+
 
 
 
@@ -63,6 +72,7 @@ export function demoWeatherHours(now: Date): WeatherHour[] {
     // an hour after, so the monitor is not sunny above a downpour.
     const near = index >= SPELL_START - 1 && index <= SPELL_START + SPELL_MM.length;
     const cloud = millimetres > 0 ? 0.95 : near ? 0.7 : 0.3;
+    const windSpeed = SPELL_WIND_MS[index - SPELL_START] ?? (near ? FRESHENING_MS : BREEZE_MS);
     return {
       timestamp,
       temperature: temperatureAt(copenhagenHour(timestamp)),
@@ -71,6 +81,9 @@ export function demoWeatherHours(now: Date): WeatherHour[] {
       rain: millimetres,
       snow: 0,
       precipitation: millimetres,
+      windSpeed,
+      windGust: Math.round(windSpeed * GUST_FACTOR * 10) / 10,
+      windFrom: millimetres > 0 ? 270 : 225,
     };
   });
 }

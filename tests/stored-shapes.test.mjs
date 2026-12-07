@@ -49,3 +49,38 @@ test('a stored hour with no visibility limit is revived as clear, not read as fo
   assert.equal(describeHour(revived).kind, 'clear');
   assert.equal(reviveWeatherHours([{ ...hour, visibility: 400 }])[0].visibility, 400);
 });
+
+test('an hour stored before wind existed still validates, and its wind reads as unknown, not calm', () => {
+  // Exactly what a build from before wind wrote: no wind keys at all.
+  const stored = JSON.parse(JSON.stringify([{ timestamp: 1, temperature: 10, cloud: 0.5, visibility: 20000, rain: 0, snow: 0, precipitation: 0 }]));
+  assert.equal(validWeatherHours(stored), true);
+  const [revived] = reviveWeatherHours(stored);
+  assert.equal('windSpeed' in revived, false, 'a missing speed must stay missing, never become 0');
+  assert.equal('windGust' in revived, false);
+  assert.equal('windFrom' in revived, false);
+});
+
+test('a stored hour with wind round-trips, and null wind is dropped rather than kept as a number', () => {
+  const windy = { ...hour, windSpeed: 8.5, windGust: 14, windFrom: 270 };
+  const stored = JSON.parse(JSON.stringify([windy]));
+  assert.equal(validWeatherHours(stored), true);
+  const [revived] = reviveWeatherHours(stored);
+  assert.equal(revived.windSpeed, 8.5);
+  assert.equal(revived.windGust, 14);
+  assert.equal(revived.windFrom, 270);
+  // NaN is written to JSON as null. null < 1 is true, so keeping it would
+  // read an unknown wind as calm.
+  const nulled = JSON.parse(JSON.stringify([{ ...hour, windSpeed: NaN, windGust: null, windFrom: 90 }]));
+  assert.equal(validWeatherHours(nulled), true);
+  const [cleaned] = reviveWeatherHours(nulled);
+  assert.equal('windSpeed' in cleaned, false);
+  assert.equal('windGust' in cleaned, false);
+  assert.equal(cleaned.windFrom, 90);
+});
+
+test('a stored hour with a wind no build wrote is refused, so the reload fetches afresh', () => {
+  assert.equal(validWeatherHours([{ ...hour, windSpeed: 'breezy' }]), false);
+  assert.equal(validWeatherHours([{ ...hour, windGust: -3 }]), false);
+  assert.equal(validWeatherHours([{ ...hour, windFrom: 400 }]), false);
+  assert.equal(validWeatherHours([{ ...hour, windSpeed: Infinity }]), false);
+});

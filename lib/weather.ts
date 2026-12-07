@@ -27,7 +27,65 @@ export type WeatherHour = {
   rain: number;
   snow: number;
   precipitation: number;
+} & Wind;
+
+// Wind at ten metres. Speeds are in metres per second whatever the provider
+// reported, and `windFrom` is the direction the wind blows from, in degrees
+// clockwise from true north (270 is a westerly), which is how every provider
+// here reports it.
+//
+// All three are optional and independent. An hour from a provider that has no
+// wind, a provider that sent a broken value, and an hour saved on the device
+// by a build from before wind existed all simply lack the field, and a missing
+// field means unknown. It must never be read as calm: zero is a forecast, and
+// a level that went still whenever the wind went unreported would be telling
+// the room something nobody forecast.
+export type Wind = {
+  windSpeed?: number;
+  windGust?: number;
+  windFrom?: number;
 };
+
+const WIND_KEYS = ['windSpeed', 'windGust', 'windFrom'] as const;
+
+// A speed is a finite number of metres per second, never negative. Anything
+// else is unknown.
+export function windSpeedReading(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+// A direction is any finite angle, folded into 0 to 360 so that 360 and 0, or
+// -90 and 270, are the same westerly or easterly to whoever reads it.
+export function windDirectionReading(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  return (value % 360 + 360) % 360;
+}
+
+// The wind fields of one hour, with the unknown ones left out rather than set
+// to undefined, so an hour without wind has exactly the shape it had before
+// wind existed.
+export function windFields(speed: unknown, gust: unknown, from: unknown): Wind {
+  const wind: Wind = {};
+  const windSpeed = windSpeedReading(speed);
+  const windGust = windSpeedReading(gust);
+  const windFrom = windDirectionReading(from);
+  if (windSpeed !== undefined) wind.windSpeed = windSpeed;
+  if (windGust !== undefined) wind.windGust = windGust;
+  if (windFrom !== undefined) wind.windFrom = windFrom;
+  return wind;
+}
+
+// Stored wind is optional, and null is how JSON writes a value that was
+// missing. Present means a usable reading; a string, a negative speed or an
+// angle outside a full turn is a shape no build of this display wrote.
+function validStoredWind(hour: Record<string, unknown>) {
+  return WIND_KEYS.every(key => {
+    const value = hour[key];
+    if (value === undefined || value === null) return true;
+    if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+    return key === 'windFrom' ? value >= 0 && value <= 360 : value >= 0;
+  });
+}
 
 // The boundary for hours read back from device storage. Storage is an external
 // input like any other: a previous build may have written a different shape.
@@ -36,14 +94,21 @@ export function validWeatherHours(value: unknown): value is WeatherHour[] {
   return value.every(hour => hour && typeof hour === 'object'
     && ['timestamp', 'temperature', 'cloud', 'rain', 'snow', 'precipitation'].every(key => Number.isFinite((hour as Record<string, unknown>)[key]))
     // Infinity does not survive JSON, so a missing visibility is read as clear.
-    && ((hour as WeatherHour).visibility === null || (hour as WeatherHour).visibility === undefined || typeof (hour as WeatherHour).visibility === 'number'));
+    && ((hour as WeatherHour).visibility === null || (hour as WeatherHour).visibility === undefined || typeof (hour as WeatherHour).visibility === 'number')
+    && validStoredWind(hour as Record<string, unknown>));
 }
 
 // Infinity does not survive JSON: an hour with no visibility limit comes back
 // from storage as null, and null compares below any number, so without this
-// every clear stored hour would read as fog.
+// every clear stored hour would read as fog. A null wind field is dropped for
+// the same reason: null is not a speed, and `null >= 10` is false while
+// `null < 1` is true, which would read an unknown wind as calm.
 export function reviveWeatherHours(hours: WeatherHour[]): WeatherHour[] {
-  return hours.map(hour => ({ ...hour, visibility: typeof hour.visibility === 'number' ? hour.visibility : Infinity }));
+  return hours.map(({ windSpeed, windGust, windFrom, ...hour }) => ({
+    ...hour,
+    visibility: typeof hour.visibility === 'number' ? hour.visibility : Infinity,
+    ...windFields(windSpeed, windGust, windFrom),
+  }));
 }
 
 export type Band = 'dry' | 'trace' | 'light' | 'moderate' | 'heavy';

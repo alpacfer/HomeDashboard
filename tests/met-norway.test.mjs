@@ -121,3 +121,24 @@ test('precipitation windows are never summed twice and a half-covered day is dro
   assert.equal(parseMetDaily(fixture, new Date('2026-09-06T10:00:00Z')), null);
   assert.equal(parseMetDaily(fixture, new Date('2026-09-05T10:00:00Z')).length, WEEK_DAYS);
 });
+
+test('MET wind comes from the instant details in m/s, and missing or broken wind leaves the hour standing', () => {
+  // The captured fixture was trimmed before wind was read, so it is also the
+  // no-wind case: every hour parses and none claims a wind.
+  const without = parseLocationForecast(fixture);
+  assert.equal(without.length, 15);
+  assert.ok(without.every(hour => !('windSpeed' in hour) && !('windGust' in hour) && !('windFrom' in hour)));
+
+  const payload = clone();
+  const [first, second] = payload.properties.timeseries;
+  Object.assign(first.data.instant.details, { wind_speed: 6.3, wind_speed_of_gust: 11.2, wind_from_direction: 243.5 });
+  Object.assign(second.data.instant.details, { wind_speed: 'strong', wind_speed_of_gust: NaN, wind_from_direction: 361 });
+  const [windy, broken] = parseLocationForecast(payload);
+  assert.equal(windy.windSpeed, 6.3);
+  assert.equal(windy.windGust, 11.2);
+  assert.equal(windy.windFrom, 243.5);
+  assert.equal('windSpeed' in broken, false, 'a string is unknown, not a speed');
+  assert.equal('windGust' in broken, false, 'NaN is unknown, not a speed');
+  assert.equal(broken.windFrom, 1, 'one degree past a full turn is one degree');
+  assert.equal(parseLocationForecast(payload).length, 15, 'no hour is lost to its wind');
+});

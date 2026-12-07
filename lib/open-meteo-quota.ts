@@ -10,8 +10,9 @@
 // where a request under two weeks and ten variables counts as one call: two
 // weeks with fifteen variables is 1.5 calls, four weeks 3.0 (openmeteo.substack
 // .com/p/weather-data-for-multiple-locations). So every point forecast this
-// display makes (one location, three or eight days, six or seven variables)
-// weighs one call. Coordinates are what cost; the number of timesteps does not.
+// display makes (one location, three or eight days, seven to nine variables)
+// weighs one call. The hours carry nine since wind joined them, which leaves
+// one variable before a refresh starts costing more than a call. Coordinates are what cost; the number of timesteps does not.
 // That is why the forecast map, which asked for three hundred coordinates at a
 // time, once spent the whole day's quota from a development machine.
 //
@@ -48,7 +49,7 @@ export function callWeight({ locations, days, variables }: RequestShape) {
 export const EXPECTED_DAY = { hourlyRefreshes: 96, dailyRefreshes: 24 } as const;
 
 export function expectedDailySpend() {
-  const hours = callWeight({ locations: 1, days: 3, variables: 6 }) * EXPECTED_DAY.hourlyRefreshes;
+  const hours = callWeight({ locations: 1, days: 3, variables: 9 }) * EXPECTED_DAY.hourlyRefreshes;
   const week = callWeight({ locations: 1, days: 8, variables: 7 }) * EXPECTED_DAY.dailyRefreshes;
   return { hours, week, total: hours + week };
 }

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dmiUrl, openMeteoUrl, parseCoverage, parseForecast, SOURCES, validCoverage, validForecast } from '../lib/forecast-sources.ts';
+import { dmiUrl, OPEN_METEO_FIELDS, openMeteoUrl, parseCoverage, parseForecast, SOURCES, validCoverage, validForecast } from '../lib/forecast-sources.ts';
+import { callWeight } from '../lib/open-meteo-quota.ts';
 
 // DMI returns accumulated precipitation, so a fixture states totals since the
 // model run started and the parser is expected to difference them.
@@ -194,4 +195,78 @@ test('both parsers agree on a real captured DMI forecast', () => {
   // Whichever provider answers, the shape handed onward is identical.
   const viaDmi = parseCoverage(coverage());
   assert.deepEqual(Object.keys(viaDmi[0]).sort(), Object.keys(hours[0]).sort());
+});
+
+// Wind, provider by provider. Every case is the same three: a payload that
+// carries it, one that does not, and one where it is broken. The last two must
+// both leave the hours standing with the wind unknown, never calm.
+
+const WIND_KEYS = ['windSpeed', 'windGust', 'windFrom'];
+
+function windOf(hour) {
+  return Object.fromEntries(WIND_KEYS.filter(key => key in hour).map(key => [key, hour[key]]));
+}
+
+test('the DMI request asks for wind at ten metres, and the Open-Meteo one for it in m/s', () => {
+  const dmi = (new URL(dmiUrl(55.73825, 12.53836)).searchParams.get('parameter-name') ?? '').split(',');
+  for (const name of ['wind-speed-10m', 'gust-wind-speed-10m', 'wind-dir-10m']) assert.ok(dmi.includes(name), name + ' is missing from the DMI request');
+  const url = new URL(openMeteoUrl(55.73825, 12.53836));
+  assert.equal(url.searchParams.get('wind_speed_unit'), 'ms', 'the default is km/h, and nothing downstream converts it');
+  const hourly = (url.searchParams.get('hourly') ?? '').split(',');
+  for (const field of ['wind_speed_10m', 'wind_gusts_10m', 'wind_direction_10m']) assert.ok(hourly.includes(field), field + ' is missing from the Open-Meteo request');
+});
+
+test('the Open-Meteo hours stay one call: ten variables or fewer', () => {
+  // Open-Meteo weighs a request by nVariables / 10, and the hours refresh
+  // ninety-six times a day on a quota the Fire TV shares with this machine.
+  const hourly = (new URL(openMeteoUrl(55.73825, 12.53836)).searchParams.get('hourly') ?? '').split(',');
+  assert.deepEqual(hourly, [...OPEN_METEO_FIELDS]);
+  assert.equal(hourly.length, 9);
+  assert.equal(callWeight({ locations: 1, days: 3, variables: hourly.length }), 1);
+});
+
+test('DMI wind is read at each step, and missing or broken wind leaves the hours standing', () => {
+  const withWind = coverage();
+  withWind.ranges['wind-speed-10m'] = { values: [4.2, 7, 9] };
+  withWind.ranges['gust-wind-speed-10m'] = { values: [8, 12.5, 15] };
+  withWind.ranges['wind-dir-10m'] = { values: [250, 270, 290] };
+  const hours = parseCoverage(withWind);
+  assert.deepEqual(hours.map(windOf), [{ windSpeed: 4.2, windGust: 8, windFrom: 250 }, { windSpeed: 7, windGust: 12.5, windFrom: 270 }]);
+
+  // An answer without the wind ranges is the shape every capture before this
+  // change has, and it must parse exactly as it did.
+  const without = parseCoverage(coverage());
+  assert.equal(without.length, 2);
+  assert.deepEqual(without.map(windOf), [{}, {}]);
+
+  const broken = coverage();
+  broken.ranges['wind-speed-10m'] = { values: ['gale', NaN, 9] };
+  broken.ranges['gust-wind-speed-10m'] = { values: [8, 12] }; // short: the whole series is unknown
+  broken.ranges['wind-dir-10m'] = 'west';
+  assert.equal(validCoverage(broken), true, 'broken wind must not refuse the forecast');
+  const parsed = parseCoverage(broken);
+  assert.equal(parsed.length, 2);
+  assert.deepEqual(parsed.map(windOf), [{}, {}]);
+  assert.equal(parsed[1].precipitation, 1.5, 'the rest of the hour is untouched');
+});
+
+test('Open-Meteo wind is read as asked, and missing or broken wind leaves the hours standing', () => {
+  const withWind = forecast();
+  Object.assign(withWind.hourly, { wind_speed_10m: [3, 5.5, 11], wind_gusts_10m: [6, 9, 18.4], wind_direction_10m: [180, 225, 360] });
+  assert.deepEqual(parseForecast(withWind).map(windOf), [
+    { windSpeed: 3, windGust: 6, windFrom: 180 },
+    { windSpeed: 5.5, windGust: 9, windFrom: 225 },
+    { windSpeed: 11, windGust: 18.4, windFrom: 0 },
+  ]);
+
+  const without = parseForecast(forecast());
+  assert.equal(without.length, 3);
+  assert.deepEqual(without.map(windOf), [{}, {}, {}]);
+
+  const broken = forecast();
+  Object.assign(broken.hourly, { wind_speed_10m: [3, 'NaN', null], wind_gusts_10m: [NaN, 9, -2], wind_direction_10m: { 0: 180 } });
+  assert.equal(validForecast(broken), true, 'broken wind must not refuse the forecast');
+  const parsed = parseForecast(broken);
+  assert.deepEqual(parsed.map(windOf), [{ windSpeed: 3 }, { windGust: 9 }, {}]);
+  assert.equal(parsed[2].precipitation, 2);
 });

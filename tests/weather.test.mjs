@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeHour, isDaylight, precipitationBand, solarElevation, WET_MM } from '../lib/weather.ts';
+import { describeHour, isDaylight, precipitationBand, solarElevation, WET_MM, windDirectionReading, windFields, windSpeedReading } from '../lib/weather.ts';
 
 function hour(overrides = {}) {
   return { timestamp: 0, temperature: 10, cloud: 1, visibility: 50000, rain: 0, snow: 0, precipitation: 0, ...overrides };
@@ -68,4 +68,17 @@ test('solar elevation puts Copenhagen sunrise and sunset within minutes of the a
   assert.ok(Math.abs(minutesInto(winter, december.sunrise) - 517) <= 6, 'December sunrise off by more than six minutes');
   assert.ok(Math.abs(minutesInto(winter, december.sunset) - 938) <= 6, 'December sunset off by more than six minutes');
   assert.ok(solarElevation(Date.UTC(2026, 5, 21, 10, 0, 0)) > 50, 'midsummer noon should be high');
+});
+
+test('wind readings keep what is usable and leave the rest out, so unknown never reads as calm', () => {
+  assert.deepEqual(windFields(5, 9.5, 225), { windSpeed: 5, windGust: 9.5, windFrom: 225 });
+  // Zero is a forecast of calm and is kept; missing is unknown and is left out.
+  assert.deepEqual(windFields(0, 0, 0), { windSpeed: 0, windGust: 0, windFrom: 0 });
+  assert.deepEqual(windFields(undefined, null, undefined), {});
+  assert.deepEqual(windFields('6', NaN, Infinity), {}, 'a string or NaN is unknown, not a number');
+  assert.deepEqual(windFields(-1, 4, 'west'), { windGust: 4 }, 'a negative speed is not a speed');
+  // Directions fold into one turn: 360 is north again, and -90 is a westerly.
+  assert.equal(windDirectionReading(360), 0);
+  assert.equal(windDirectionReading(-90), 270);
+  assert.equal(windSpeedReading(3.2), 3.2);
 });

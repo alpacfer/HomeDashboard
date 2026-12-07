@@ -34,7 +34,7 @@
 
 import { googleRoutePath, parseGoogleHours } from './google-weather';
 import { metNorwayUrl, parseLocationForecast } from './met-norway';
-import { type WeatherHour } from './weather';
+import { type WeatherHour, windFields } from './weather';
 
 export type SourceName = 'Google' | 'DMI' | 'Open-Meteo' | 'MET Norway';
 
@@ -62,6 +62,14 @@ function samples(value: unknown, length: number) {
   return value.every(sample => sample === null || Number.isFinite(sample)) ? value as (number | null)[] : null;
 }
 
+// Wind is asked for but never required. A forecast with no wind is still a
+// forecast, so a wind series that is missing, the wrong length or not a list
+// leaves wind unknown and the hours stand; and each sample is read on its own,
+// so one bad one (a string, a NaN) is unknown for its hour alone.
+function optionalSeries(value: unknown, length: number): unknown[] {
+  return Array.isArray(value) && value.length === length ? value : [];
+}
+
 // ---------------------------------------------------------------------------
 // DMI Open Data, Harmonie DINI SF, forecast EDR position query.
 //
@@ -81,10 +89,18 @@ function samples(value: unknown, length: number) {
 // is wet, and amount alone already decides that. probability-of-lightning is
 // not requested either, having read 8 to 75 percent across a rain-free
 // overcast day.
+//
+// Wind is read at ten metres in m/s, as the collection's metadata declares it,
+// and the direction in degrees from true north, which is the direction it
+// blows from. The gust is ECMWF parameter 260065, an instantaneous gust speed
+// at the step like the other two, not the "since previous post-processing"
+// maximum DMI publishes only as u and v components. All three are optional:
+// see optionalSeries.
 // ---------------------------------------------------------------------------
 
 const DMI_INSTANT = ['temperature-2m', 'fraction-of-cloud-cover', 'visibility'] as const;
 const DMI_ACCUMULATED = ['rain-precipitation-rate', 'total-snowfall-rate-water-equivalent', 'graupel-precipitation-rate'] as const;
+const DMI_WIND = ['wind-speed-10m', 'gust-wind-speed-10m', 'wind-dir-10m'] as const;
 
 type Coverage = {
   domain: { axes: { t: { values: string[] } } };
@@ -95,7 +111,7 @@ export function dmiUrl(latitude: number, longitude: number) {
   const query = new URLSearchParams({
     coords: 'POINT(' + longitude + ' ' + latitude + ')',
     crs: 'crs84',
-    'parameter-name': [...DMI_INSTANT, ...DMI_ACCUMULATED].join(','),
+    'parameter-name': [...DMI_INSTANT, ...DMI_ACCUMULATED, ...DMI_WIND].join(','),
   });
   return 'https://opendataapi.dmi.dk/v1/forecastedr/collections/harmonie_dini_sf/position?' + query.toString();
 }
@@ -122,12 +138,16 @@ export function parseCoverage(payload: unknown): WeatherHour[] | null {
   if (!validCoverage(payload)) return null;
   const times = payload.domain.axes.t.values;
   const range = (name: string) => payload.ranges[name].values;
+  const wind = (name: string) => optionalSeries(payload.ranges[name]?.values, times.length);
   const temperatures = range('temperature-2m');
   const clouds = range('fraction-of-cloud-cover');
   const visibilities = range('visibility');
   const rains = range('rain-precipitation-rate');
   const snows = range('total-snowfall-rate-water-equivalent');
   const graupels = range('graupel-precipitation-rate');
+  const speeds = wind('wind-speed-10m');
+  const gusts = wind('gust-wind-speed-10m');
+  const directions = wind('wind-dir-10m');
 
   // The final step has no successor to difference against, so it cannot carry
   // an hourly amount and is dropped rather than shown as dry.
@@ -148,6 +168,7 @@ export function parseCoverage(payload: unknown): WeatherHour[] | null {
       visibility: visibilities[index] ?? Infinity,
       rain, snow,
       precipitation: rain + snow,
+      ...windFields(speeds[index], gusts[index], directions[index]),
     }];
   });
 }
@@ -155,9 +176,18 @@ export function parseCoverage(payload: unknown): WeatherHour[] | null {
 // ---------------------------------------------------------------------------
 // Open-Meteo, dmi_seamless. Hourly totals arrive already summed, so there is
 // nothing to difference.
+//
+// Nine variables. Open-Meteo weighs a request by nVariables / 10, so up to ten
+// is one call and an eleventh would make every refresh cost 1.1
+// (lib/open-meteo-quota.ts); the test holds it at ten or fewer. Wind is asked
+// in m/s rather than the km/h default, so nothing here converts it, and its
+// gust is the maximum of the preceding hour, which is how Open-Meteo defines
+// wind_gusts_10m.
 // ---------------------------------------------------------------------------
 
-const OPEN_METEO_FIELDS = ['temperature_2m', 'cloud_cover', 'visibility', 'precipitation', 'rain', 'showers'] as const;
+const OPEN_METEO_REQUIRED = ['temperature_2m', 'cloud_cover', 'visibility', 'precipitation', 'rain', 'showers'] as const;
+const OPEN_METEO_WIND = ['wind_speed_10m', 'wind_gusts_10m', 'wind_direction_10m'] as const;
+export const OPEN_METEO_FIELDS = [...OPEN_METEO_REQUIRED, ...OPEN_METEO_WIND] as const;
 
 type Forecast = { hourly: { time: number[] } & Record<string, (number | null)[]> };
 
@@ -166,6 +196,7 @@ export function openMeteoUrl(latitude: number, longitude: number) {
     latitude: String(latitude),
     longitude: String(longitude),
     hourly: OPEN_METEO_FIELDS.join(','),
+    wind_speed_unit: 'ms',
     forecast_days: '3',
     timeformat: 'unixtime',
     timezone: 'GMT',
@@ -180,12 +211,16 @@ export function validForecast(value: unknown): value is Forecast {
   const time = hourly.time;
   if (!Array.isArray(time) || time.length < 2) return false;
   if (!time.every(stamp => Number.isFinite(stamp) && stamp > 0)) return false;
-  return OPEN_METEO_FIELDS.every(field => samples(hourly[field], time.length));
+  return OPEN_METEO_REQUIRED.every(field => samples(hourly[field], time.length));
 }
 
 export function parseForecast(payload: unknown): WeatherHour[] | null {
   if (!validForecast(payload)) return null;
   const { hourly } = payload;
+  const wind = (field: typeof OPEN_METEO_WIND[number]) => optionalSeries(hourly[field], hourly.time.length);
+  const speeds = wind('wind_speed_10m');
+  const gusts = wind('wind_gusts_10m');
+  const directions = wind('wind_direction_10m');
   return hourly.time.flatMap((stamp, index) => {
     const temperature = hourly.temperature_2m[index];
     const cloud = hourly.cloud_cover[index];
@@ -207,6 +242,7 @@ export function parseForecast(payload: unknown): WeatherHour[] | null {
       // depth in centimetres and is not comparable, so it is not requested.
       snow: Math.max(0, precipitation - liquid),
       precipitation,
+      ...windFields(speeds[index], gusts[index], directions[index]),
     }];
   });
 }

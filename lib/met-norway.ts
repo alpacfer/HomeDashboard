@@ -18,8 +18,13 @@
 // visibility. The frozen share is read from the air temperature instead, and
 // fog from its fog_area_fraction. Both are approximations, documented as such,
 // and only ever on screen when the two DMI routes have already failed.
+//
+// Wind is in the instant details, already in m/s: wind_speed and
+// wind_speed_of_gust at ten metres, and wind_from_direction in degrees, the
+// direction it blows from. Like every provider's wind it is optional; an
+// entry without it is still an hour.
 
-import type { WeatherHour } from './weather';
+import { type WeatherHour, windFields } from './weather';
 
 const MET_LOCATIONFORECAST = 'https://api.met.no/weatherapi/locationforecast/2.0/complete';
 
@@ -87,6 +92,7 @@ export function parseLocationForecast(payload: unknown): WeatherHour[] | null {
       rain: amount - snow,
       snow,
       precipitation: amount,
+      ...windFields(details.wind_speed, details.wind_speed_of_gust, details.wind_from_direction),
     }];
   });
 }
