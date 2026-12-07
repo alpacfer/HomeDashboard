@@ -22,7 +22,7 @@ import {
   ROLL_SECONDS, thingLift, VAULT_PLANT, thingX, VISITOR_SECONDS, WATER_TOP, type Ground, type Level, type Prop,
   BUS_FRONT_WHEEL, BUS_REAR_WHEEL, DRONE_LOWER, ZIP_MAST, DUCK_CLEAR, HATCH_AT, hatchPop, RACK, SAUCER_SECONDS, slidOf,
   BOAT_WIDTH, CART_TALL, SNOWBALL_KICK, GLIDE_DROP, GLIDE_UP, PARASOL_TALL, SERPENT_EDGE, weekSink, WEEK_SINK,
-  eventNow, onTheHour, trailY,
+  eventNow, onTheHour, trailY, HABIT_SECONDS, type Gear, type Habit,
 } from './level-world';
 import { cuckooOut, drawBackEvents, drawSkyEvents, drawTopEvents } from './level-events';
 import { drawObstacle, drawObstacleFront, FRONT_KINDS, OBSTACLE_KINDS } from './level-obstacles';
@@ -1707,6 +1707,10 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number,
       break;
     }
     case 'rainbow': break;
+    case 'gear':
+      if (l.x < prop.x) drawGearItem(frame, prop.item, x, BASE, time);
+      else if (l.x >= prop.x + prop.w) drawGearItem(frame, prop.item, at(prop.x + prop.w), BASE, time);
+      break;
     case 'spring': {
       // It shoots up as she leaves it and wobbles down again.
       const after = l.x - prop.x;
@@ -1985,6 +1989,10 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
     drawLateBubble(frame, l, hx, top);
     return;
   }
+  if (l.pose === 'yawn' || l.pose === 'sneeze' || l.pose === 'shake' || l.pose === 'wave') {
+    drawHabit(frame, l, l.pose, 1 - l.holdLeft / HABIT_SECONDS[l.pose], left, top, put, draw);
+    return;
+  }
   if (l.pose === 'slide') {
     // Down onto her back legs first, and up again off her haunches.
     if (l.zoneIn < EASE_IN) { put(HERO_THROUGH, 0, [0, 4]); return; }
@@ -2149,8 +2157,166 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
   // The last drawing of each step carries her head a pixel lower. On her toes
   // past a creature asleep she is a pixel up, and shushes.
   const toes = l.pose === 'tiptoe' && !l.airborne ? 1 : 0;
-  put(mod(l.time, 3.7) < 0.14 ? stride.blink : stride.art, stride.lift + toes, [0, index % 4 === 3 ? 1 : 0]);
+  // On a board she rides it crouched; on skates she glides a step at a time.
+  const riding = !l.airborne ? gearOn(l) : null;
+  if (riding === 'skateboard') {
+    const surf = HERO_SURF[Math.floor(l.time * 4) % 2];
+    draw(surf, left, top + HERO.stand.height - surf.height - BOARD_LIFT, [0, 2]);
+    return;
+  }
+  const skating = riding === 'skates';
+  put(mod(l.time, 3.7) < 0.14 ? stride.blink : skating ? HERO_RUN[index < 4 ? 1 : 5].art : stride.art, stride.lift + toes + (skating ? SKATE_LIFT : 0), [0, index % 4 === 3 ? 1 : 0]);
   if (toes) for (let k = 0; k < 3; k++) if (mod(l.time * 2, 3) >= k) setPixel(frame, hx + 9 + k * 2, top - 3 - k, P.white);
+}
+
+// Her habits, stopped on the flat for a moment: `p` is how far through it she is.
+function drawHabit(frame: Frame, l: Level, habit: Habit, p: number, left: number, top: number, put: Put, draw: Draw) {
+  const shut = () => setPixel(frame, left + 10, top + 5, P.orange);
+  switch (habit) {
+    // Arms up in a long stretch, eyes shut, mouth wide.
+    case 'yawn': {
+      if (p < 0.15 || p > 0.85) { put(HERO.stand); return; }
+      put(HERO.up);
+      shut();
+      const wide = p > 0.3 && p < 0.7 ? 1 : 0;
+      fillRect(frame, left + 11, top + 7, left + 15, top + 10 + wide, P.ink);
+      fillRect(frame, left + 12, top + 8, left + 14, top + 9 + wide, P.wine);
+      if (p > 0.4) for (let k = 0; k < 3; k++) setPixel(frame, left + 17 + k, top + 2 - k + (k % 2), P.white);
+      return;
+    }
+    // Head back, eyes shut, and then all at once.
+    case 'sneeze': {
+      if (p < 0.55) {
+        put(HERO.stand, 1 + Math.round(p * 2));
+        shut();
+        return;
+      }
+      if (p < 0.75) {
+        put(HERO_CROUCH, 0, [0, 3]);
+        // A spray that fans out the further it goes.
+        const far = Math.round((p - 0.55) * 30);
+        for (let k = 0; k < 9; k++) setPixel(frame, left + 17 + Math.floor(k / 3) * 3 + far, top + 8 + ((k % 3) - 1) * (1 + Math.floor(k / 3)), k % 2 ? P.ice : P.white);
+        return;
+      }
+      put(HERO.stand);
+      return;
+    }
+    // A shake from nose to tail, water flying off both sides.
+    case 'shake': {
+      const shaking = p > 0.1 && p < 0.9, side = shaking ? (Math.floor(l.time * 20) % 2 ? 1 : -1) : 0;
+      draw(HERO.stand, left + side, top, [0, 0]);
+      if (shaking) {
+        for (let k = 0; k < 10; k++) {
+          const a = k * 0.63 + p * 4, r = 10 + ((k * 3 + Math.floor(p * 12)) % 6);
+          setPixel(frame, left + 8 + Math.round(Math.cos(a) * r) + side, top + 12 + Math.round(Math.sin(a) * r * 0.7), k % 2 ? P.white : P.ice);
+        }
+      }
+      return;
+    }
+    // Both paws up to the sofa, swaying, and a heart.
+    case 'wave': {
+      const sway = Math.round(Math.sin(p * Math.PI * 6));
+      if (p < 0.1 || p > 0.9) { put(HERO.stand); return; }
+      put(HERO.stand);
+      // One paw up and going to and fro.
+      const px = left + 16 + sway, py = top + 5;
+      drawLine(frame, left + 11, top + 13, px, py + 2, P.ink);
+      drawLine(frame, left + 12, top + 13, px + 1, py + 2, P.orange);
+      fillRect(frame, px - 1, py - 1, px + 3, py + 3, P.ink);
+      fillRect(frame, px, py, px + 2, py + 2, P.cream);
+      const hy = top - 12 - Math.round(p * 6), hx = left + 6;
+      for (const [dx, dy] of [[0, 0], [1, 0], [3, 0], [4, 0], [0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [1, 2], [2, 2], [3, 2], [2, 3]] as const) setPixel(frame, hx + dx, hy + dy, P.red);
+      setPixel(frame, hx, hy, P.blush);
+      return;
+    }
+  }
+}
+
+// The gear she is using now, if any: found at the start of a stretch and
+// left at its end; only while she runs or jumps, not in another move.
+function gearOn(l: Level): Gear | null {
+  if (l.pose !== 'run' && l.pose !== 'tiptoe') return null;
+  for (const prop of l.props) if (prop.kind === 'gear' && l.x >= prop.x && l.x < prop.x + prop.w) return prop.item;
+  return null;
+}
+const BOARD_LIFT = 3, SKATE_LIFT = 2;
+// What goes under or behind her: the board, the skates, the jetpack.
+function drawGearUnder(frame: Frame, l: Level, hx: number) {
+  const gear = gearOn(l);
+  if (!gear || l.hidden) return;
+  const feet = Math.round(l.y);
+  if (gear === 'skateboard') {
+    const y = l.airborne ? feet : feet - BOARD_LIFT;
+    fillRect(frame, hx - 10, y, hx + 11, y + 2, P.ink);
+    fillRect(frame, hx - 9, y, hx + 10, y + 1, P.red);
+    setPixel(frame, hx - 10, y - 1, P.ink);
+    setPixel(frame, hx + 10, y - 1, P.ink);
+    for (const wheel of [hx - 6, hx + 6]) { fillRect(frame, wheel - 1, y + 2, wheel + 2, y + 3, P.ink); setPixel(frame, wheel, y + 2, P.grey); }
+    if (!l.airborne && Math.floor(l.time * 10) % 2) setPixel(frame, hx - 14, y + 1, P.silver);
+  }
+  if (gear === 'skates') {
+    const y = l.airborne ? feet : feet - SKATE_LIFT;
+    for (const sx of [hx - 6, hx + 1]) {
+      fillRect(frame, sx, y - 1, sx + 5, y + 1, P.white);
+      fillRect(frame, sx, y + 1, sx + 5, y + 2, P.ink);
+      setPixel(frame, sx + 1, y + 1, P.magenta);
+      setPixel(frame, sx + 3, y + 1, P.magenta);
+    }
+  }
+  if (gear === 'jetpack') {
+    const left = hx - HERO_WIDTH / 2, top = feet - HERO_HEIGHT;
+    fillRect(frame, left - 3, top + 10, left + 4, top + 20, P.ink);
+    fillRect(frame, left - 2, top + 11, left, top + 19, P.grey);
+    fillRect(frame, left + 1, top + 11, left + 3, top + 19, P.grey);
+    fillRect(frame, left - 2, top + 11, left + 3, top + 12, P.red);
+    // Fire under it in the air, a pilot light on the ground.
+    const long = l.airborne ? 3 + (Math.floor(l.time * 20) % 3) : 1;
+    for (let k = 0; k < long; k++) {
+      setPixel(frame, left - 1, top + 20 + k, k < 1 ? P.yellow : k < 3 ? P.orange : P.red);
+      setPixel(frame, left + 2, top + 20 + k, k < 1 ? P.yellow : k < 3 ? P.orange : P.red);
+    }
+  }
+}
+// An umbrella over her in the rain.
+function drawGearOver(frame: Frame, l: Level, hx: number) {
+  if (gearOn(l) !== 'umbrella' || l.hidden) return;
+  const left = hx - HERO_WIDTH / 2, top = Math.round(l.y) - HERO_HEIGHT;
+  const hpx = left + 12, hpy = top - 2;
+  drawLine(frame, hpx + 1, hpy, hpx + 1, top + 13, P.slate);
+  drawSprite(frame, UMBRELLA, hpx + 1 - UMBRELLA_GRIP[0], hpy - UMBRELLA_GRIP[1]);
+}
+// What she finds, where she finds it, and where she leaves it.
+function drawGearItem(frame: Frame, item: Gear, x: number, y: number, time: number) {
+  switch (item) {
+    case 'skateboard':
+      fillRect(frame, x - 8, y - 4, x + 9, y - 2, P.ink);
+      fillRect(frame, x - 7, y - 4, x + 8, y - 3, P.red);
+      for (const wheel of [x - 5, x + 5]) fillRect(frame, wheel - 1, y - 2, wheel + 2, y, P.ink);
+      break;
+    case 'skates':
+      for (const sx of [x - 6, x + 1]) {
+        fillRect(frame, sx, y - 7, sx + 4, y - 2, P.ink);
+        fillRect(frame, sx + 1, y - 6, sx + 3, y - 2, P.white);
+        fillRect(frame, sx, y - 2, sx + 6, y, P.ink);
+        setPixel(frame, sx + 1, y - 1, P.magenta);
+        setPixel(frame, sx + 4, y - 1, P.magenta);
+      }
+      break;
+    case 'umbrella':
+      drawLine(frame, x - 6, y - 1, x + 5, y - 9, P.ink);
+      drawLine(frame, x - 5, y - 1, x + 6, y - 9, P.red);
+      drawLine(frame, x - 4, y - 1, x + 6, y - 8, P.red);
+      setPixel(frame, x - 7, y - 2, P.slate);
+      break;
+    case 'jetpack':
+      fillRect(frame, x - 5, y - 11, x + 4, y, P.ink);
+      fillRect(frame, x - 4, y - 10, x - 1, y - 1, P.grey);
+      fillRect(frame, x, y - 10, x + 3, y - 1, P.grey);
+      fillRect(frame, x - 4, y - 10, x + 3, y - 9, P.red);
+      break;
+  }
+  // It glints, to be found.
+  if (Math.floor(time * 3) % 3 === 0) { setPixel(frame, x + 6, y - 12, P.white); setPixel(frame, x + 5, y - 12, P.yellow); setPixel(frame, x + 7, y - 12, P.yellow); setPixel(frame, x + 6, y - 13, P.yellow); setPixel(frame, x + 6, y - 11, P.yellow); }
 }
 
 // The poses of the bag's newer obstacles. True when it has drawn her.
@@ -2451,7 +2617,7 @@ function drawHud(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
 // The car wash is in two: its frame behind the bus, its roller over it.
 const LAYERS: ReadonlyArray<ReadonlyArray<Prop['kind']>> = [
   ['gate', 'lamp', 'stop', 'zip', 'gantry', 'tunnel', 'day', 'puddle', 'spikes', 'barrel', 'spring', 'tag', 'pylon', 'wire', 'awning', 'wash', 'bump', 'signal', 'overpass',
-    'pond', 'icicles', 'sprinkler', 'cart', 'cloud', 'flood', 'slope', 'thermal', 'summit', 'rope', 'serpent', 'whale', 'bunting', ...OBSTACLE_KINDS],
+    'pond', 'icicles', 'sprinkler', 'cart', 'cloud', 'flood', 'slope', 'thermal', 'summit', 'rope', 'serpent', 'whale', 'bunting', 'gear', ...OBSTACLE_KINDS],
   ['bus', 'raft', 'boat'],
   ['thing', 'beam', 'overpass', 'wash', 'hatch', 'saucer', 'truck', 'snowball', 'glider'],
 ];
@@ -2515,7 +2681,9 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
   drawCoins(frame, l, at);
   drawPuffs(frame, l, at);
   if (eventNow(l) === 'cub' && !l.hidden) drawCub(frame, l, hx);
+  drawGearUnder(frame, l, hx);
   drawHero(frame, l, hx, facts.outfit, facts.special);
+  drawGearOver(frame, l, hx);
   // What she goes into or behind, over her.
   for (const prop of l.props) {
     if (!FRONT_KINDS.includes(prop.kind)) continue;

@@ -486,6 +486,26 @@ is decided in `lib/level-world.ts`.
   leaps from the water every few seconds, boats bob at the harbour, and at
   night a shooting star crosses now and then.
 
+## Her habits, and what she finds
+
+She stops on the flat after an obstacle now and then, for a habit
+(`HABITS` in `lib/level-world.ts`): a long yawn with her arms up before
+seven in the morning and after ten at night, a sneeze at 3 °C or colder, a
+shake from nose to tail when it is raining, and, rarely and at any hour, a
+paw waved at the sofa with a heart over her head (`habitsFor`). Each is a
+hold as long as `HABIT_SECONDS`, laid only where she is on her feet on flat
+ground and only when the stretch has the seconds for it, so the loop keeps its
+length. Which flat gets one is a hash, not a roll of the generator.
+
+About one long stretch in four (six seconds or more) she finds something on
+its first flat ground, glinting, and keeps it to the end of the stretch,
+where she leaves it lying (`GEAR`): a skateboard she rides crouched, roller
+skates she glides on, a jetpack that fires when she is in the air, or, when
+it is raining, an umbrella. The gear is only drawn: she moves exactly as she
+would without it, so it cannot make her miss. It shows while she runs and
+jumps, and is put away for any other move. `?wish=yawn` or `?wish=jetpack`
+brings one up every time it can.
+
 ## Rules of the picture
 
 - **The palette.** Every colour is in `PALETTE` (`lib/tv-art.ts`), and
@@ -558,7 +578,7 @@ the same URL is the same picture: about 4 for the first bus, 18 for the second,
 `?wish=` asks the generator for things by name instead of rolling them, every
 time they come up, so one thing can be looked at on purpose: any of `ENTRIES`,
 `EXITS`, `MOMENTS` (and `tunnel`), `RIDERS` and `HOURS`, `ski` or
-`thermal` between hours, `CROSSINGS`, `TALLER` and `glider` for the week, any of `EVENTS`, and
+`thermal` between hours, `CROSSINGS`, `TALLER` and `glider` for the week, any of `EVENTS`, `HABITS` and `GEAR`, and
 any obstacle of the bag by its name (`?wish=loop`) unless the name is already a
 wish for something else, which brings it up in every stretch it fits; comma-separated (`?wish=zip,tunnel,truck`), all
 listed in `WISHES`. The strip takes the same names with `--wish`, and

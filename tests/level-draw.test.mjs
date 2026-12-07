@@ -326,3 +326,26 @@ test('every way across the week is drawn from the palette, its columns rising ou
   for (const kind of ['summit', 'rope', 'serpent', 'whale', 'bunting', 'glider']) assert.ok(kinds.has(kind), kind);
   assert.ok(rising > 0, 'a column is seen coming up out of the water');
 });
+
+test('her habits and her gear are drawn from the palette, and change the picture', () => {
+  const frame = createFrame(LEVEL_WIDTH, LEVEL_HEIGHT);
+  const wishes = [{ habit: 'yawn' }, { habit: 'sneeze' }, { habit: 'shake' }, { habit: 'wave' }, { gear: 'skateboard' }, { gear: 'skates' }, { gear: 'umbrella' }, { gear: 'jetpack' }];
+  for (const wish of wishes) {
+    const name = wish.habit ?? wish.gear, level = createLevel(2);
+    level.wish = wish;
+    let seen = 0;
+    for (let t = 0; t < 2 * CYCLE_SECONDS; t += STEP_SECONDS) {
+      stepLevel(level, STEP_SECONDS, demo);
+      const using = wish.habit ? level.pose === wish.habit : level.props.some(prop => prop.kind === 'gear' && level.x > prop.x + 4 && level.x < prop.x + prop.w - 4) && level.pose === 'run';
+      if (!using || Math.round(t * 30) % 7) continue;
+      seen++;
+      for (const light of ['day', 'night']) {
+        drawLevel(frame, level, demo, { clock: '05:30', date: 'MON 7 DEC', light });
+        for (let i = 0; i < frame.data.length; i += 4) {
+          if (!palette.has(frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2])) assert.fail(name + ' by ' + light + ', she ' + level.pose);
+        }
+      }
+    }
+    assert.ok(seen > 0, name);
+  }
+});

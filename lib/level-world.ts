@@ -83,7 +83,9 @@ export type Ground = { x: number; w: number; top: number; skin: GroundSkin; nigh
 export type Pose = 'run' | 'slide' | 'hang' | 'float' | 'spin' | 'dash' | 'surf' | 'duck' | 'vault' | 'climb' | 'roll' | 'wait' | 'swing' | 'ski' | 'lift' | 'arch' | 'glide'
   | 'kick' | 'rope' | 'pipe' | 'swim' | 'grind' | 'loop' | 'tiny' | 'giant' | 'pogo' | 'soar' | 'ride' | 'warp' | 'brace'
   // On her toes past a creature asleep.
-  | 'tiptoe';
+  | 'tiptoe'
+  // Her habits, stopped for a moment: see HABITS.
+  | 'yawn' | 'sneeze' | 'shake' | 'wave';
 // `up` and `down` are a vault's: how far she takes to rise to the top of the
 // thing and to come down off it, with the flat of the vault between them.
 // `from` and `to`, when given, are where her feet are at either end instead of
@@ -265,7 +267,9 @@ export type Prop =
   // What the day does to the backdrop: a building going up a floor an hour in
   // the city, and a garden growing through the day in the town and the forest.
   | { kind: 'tower'; x: number }
-  | { kind: 'garden'; x: number; w: number };
+  | { kind: 'garden'; x: number; w: number }
+  // Something she finds on the ground and keeps for the rest of a stretch.
+  | { kind: 'gear'; x: number; w: number; item: Gear };
 
 // Something crossing the far sky, a few times a minute and never the same.
 // The ghost bus is the one that carries words: a departure that was cancelled.
@@ -274,6 +278,17 @@ export type Visitor = { kind: number; at: number; y: number; text: string };
 export const EVENTS = ['raccoon', 'cub', 'conga', 'giant', 'golden', 'meteors'] as const;
 export type EventKind = typeof EVENTS[number];
 export const EVENT_SECONDS: Record<EventKind, number> = { raccoon: 24, cub: 40, conga: 24, giant: 24, golden: 60, meteors: 30 };
+// Her habits: a yawn early in the morning and late at night, a sneeze in the
+// cold, a shake when she is wet, and now and then a wave to the sofa. Each is
+// a stop of its own on the flat after an obstacle, as long as HABIT_SECONDS.
+export const HABITS = ['yawn', 'sneeze', 'shake', 'wave'] as const;
+export type Habit = typeof HABITS[number];
+export const HABIT_SECONDS: Record<Habit, number> = { yawn: 1.5, sneeze: 1.1, shake: 1, wave: 1.3 };
+// What she finds and keeps for a stretch: a skateboard, roller skates, an
+// umbrella when it rains, a jetpack. It is only drawn: she moves as she would.
+export const GEAR = ['skateboard', 'skates', 'umbrella', 'jetpack'] as const;
+export type Gear = typeof GEAR[number];
+const GEAR_STRETCH = 6;
 export const VISITORS = 5;
 export const GHOST_BUS = VISITORS;
 // On their days: the nisse's sleigh all December, a witch at Halloween.
@@ -1560,6 +1575,19 @@ const BREATHER = 0.9;
 // one that does not fit what is left of the stretch waits in the bag.
 function genStretch(l: Level, seconds: number, facts: LevelFacts) {
   let x = l.genX, left = seconds;
+  // Found gear lies on the first flat ground of the stretch.
+  const found = seconds >= GEAR_STRETCH ? gearFor(l, x, facts) : null;
+  let placed = false;
+  if (found) l.props.push(found);
+  // After each obstacle, a breather on the flat, and on it now and then a habit.
+  const breathe = () => {
+    const flat = pick(l, 28, 40);
+    ground(l, x, flat, BASE, l.turf);
+    if (found && !placed) { found.x = x + 4; placed = true; }
+    left -= flat / SPEED;
+    left -= habit(l, x + Math.round(flat / 2), left, facts);
+    x += flat;
+  };
   for (;;) {
     if (!l.bag.length) {
       l.bag = FEATURE_NAMES.map((_, index) => index);
@@ -1578,10 +1606,7 @@ function genStretch(l: Level, seconds: number, facts: LevelFacts) {
       const [length, took] = FEATURES[FEATURE_NAMES[wished]].build(l, x, facts);
       x += length;
       left -= took;
-      const flat = pick(l, 28, 40);
-      ground(l, x, flat, BASE, l.turf);
-      x += flat;
-      left -= flat / SPEED;
+      breathe();
       continue;
     }
     const at = l.bag.findIndex(fits);
@@ -1593,15 +1618,48 @@ function genStretch(l: Level, seconds: number, facts: LevelFacts) {
     const [length, took] = FEATURES[FEATURE_NAMES[drawn]].build(l, x, facts);
     x += length;
     left -= took;
-    const flat = pick(l, 28, 40);
-    ground(l, x, flat, BASE, l.turf);
-    x += flat;
-    left -= flat / SPEED;
+    breathe();
   }
   const rest = Math.max(0, Math.round(left * SPEED));
   ground(l, x, rest, BASE, l.turf);
+  if (found && !placed) found.x = x + 4;
   l.genT += seconds - left + rest / SPEED;
   l.genX = x + rest;
+  if (found) found.w = Math.max(0, l.genX - found.x);
+}
+
+// Which habits the weather and the hour allow; a wave is always allowed.
+export function habitsFor(facts: LevelFacts): Habit[] {
+  const allowed: Habit[] = [];
+  if (facts.clock !== null && (facts.clock < 7 * 60 || facts.clock >= 22 * 60)) allowed.push('yawn');
+  if (facts.temperature !== null && facts.temperature <= 3) allowed.push('sneeze');
+  if (facts.kind !== null && WET_KINDS.includes(facts.kind)) allowed.push('shake');
+  return allowed;
+}
+// A habit at `x`, on the flat, if the hash says so and there is time for it:
+// the seconds it takes. Decided by hash, not the generator's rolls, so the
+// level is laid down the same with habits as without them.
+function habit(l: Level, x: number, left: number, facts: LevelFacts) {
+  const roll = (n: number) => hash(l.origin * 17 + Math.round(x) * 3 + n);
+  const wished = HABITS.find(name => name === l.wish.habit);
+  const allowed = habitsFor(facts), h = roll(1);
+  const kind: Habit | undefined = wished ?? (h < 0.05 ? 'wave' : h < 0.2 && allowed.length ? allowed[Math.floor(roll(2) * allowed.length)] : undefined);
+  if (!kind || left < HABIT_SECONDS[kind] + BREATHER) return 0;
+  // Only on her feet: never where a move she is making is still going.
+  const last = l.jumps[l.jumps.length - 1], held = l.holds[l.holds.length - 1], zone = l.zones[l.zones.length - 1];
+  if ((last && last.x1 > x - 4) || (held && held.x >= x) || (zone && zone.x1 > x - 4) || surfaceAt(l, x) !== BASE) return 0;
+  l.holds.push({ x, seconds: HABIT_SECONDS[kind], hidden: false, pose: kind });
+  return HABIT_SECONDS[kind];
+}
+// Something to find at the start of a stretch long enough to enjoy it, about one in four: an umbrella
+// when it rains, otherwise a skateboard, skates or a jetpack.
+function gearFor(l: Level, x: number, facts: LevelFacts): Extract<Prop, { kind: 'gear' }> | null {
+  const roll = (n: number) => hash(l.origin * 23 + Math.round(x) * 5 + n);
+  const wished = GEAR.find(name => name === l.wish.gear);
+  if (!wished && roll(1) >= 0.25) return null;
+  const wet = facts.kind !== null && WET_KINDS.includes(facts.kind);
+  const item: Gear = wished ?? (wet ? 'umbrella' : GEAR.filter(name => name !== 'umbrella')[Math.floor(roll(2) * 3)]);
+  return { kind: 'gear', x, w: 0, item };
 }
 
 // The running order of one minute. The last stretch takes whatever the
@@ -1927,6 +1985,7 @@ const SECTION_WISHES: Record<string, readonly string[]> = {
   entry: ENTRIES, exit: EXITS, moment: [...MOMENTS, 'tunnel'], rider: RIDERS,
   hour: HOURS, drop: ['step', 'ski'], rise: ['climb', 'thermal'],
   crossing: CROSSINGS, taller: TALLER, glider: ['glider', 'grounded'], event: EVENTS,
+  habit: HABITS, gear: GEAR,
 };
 // An obstacle of the bag is wished for by its name, unless that name is
 // already a wish for something else (a hop, a bridge, a tunnel, a ledge).

@@ -6,7 +6,7 @@ import {
   busLag, busX, CAMERA_X, GHOST_BUS, LATE_WAIT, LATE_DRIVE_IN, MAX_CYCLE_SECONDS, SLEIGH, WITCH, HATCH_AT, hatchPop, WISHES, levelWish, ENTRIES, EXITS, MOMENTS,
   HOURS, HOT, CART_TALL, BOAT_WIDTH, COLUMN_WIDTH, weekSink, CROSSINGS, TALLER,
   wreckAngle, WRECK_BALL, crabX, CRAB_TALL, boulderX, boulderY, BOULDER_RADIUS, avalancheFront, AVALANCHE_TALL,
-  asleepAt, EVENTS, eventNow, onTheHour, rushHour,
+  asleepAt, EVENTS, eventNow, onTheHour, rushHour, HABITS, HABIT_SECONDS, habitsFor, GEAR,
 } from '../lib/level-world.ts';
 import { levelFacts, NO_FACTS } from '../lib/level-facts.ts';
 import { DASH_HEIGHT, HERO_HEIGHT, thingGrip, thingSize, VAULT_HEIGHT } from '../lib/level-art.ts';
@@ -784,4 +784,50 @@ test('a tower goes up in the city and a garden grows in the town and the forest'
     for (const prop of level.props) if (prop.kind === 'tower' || prop.kind === 'garden') kinds.add(prop.kind);
   });
   assert.deepEqual([...kinds].sort(), ['garden', 'tower']);
+});
+
+test('each of her habits, wished for, is a stop on the flat that keeps the loop its length and clean', () => {
+  for (const habit of HABITS) {
+    let frames = 0;
+    const { level, loops } = play(demo(), 2, 4 * CYCLE_SECONDS, 1 / 30, { habit }, level => {
+      if (level.pose === habit) {
+        frames++;
+        assert.ok(!level.airborne, habit + ' on her feet');
+        assert.equal(surfaceAt(level, level.x), BASE, habit + ' on the flat');
+      }
+    });
+    assert.equal(level.faults, 0, habit);
+    assert.ok(frames > HABIT_SECONDS[habit] * 30 * 0.8, habit + ': ' + frames + ' frames');
+    for (const seconds of loops) assert.ok(Math.abs(seconds - CYCLE_SECONDS) < 0.75, habit + ': a loop of ' + seconds.toFixed(2) + ' s');
+  }
+});
+
+test('her habits go with the hour and the weather, and come up on their own', () => {
+  assert.deepEqual(habitsFor({ ...NO_FACTS, clock: 6 * 60, temperature: -2, kind: 'rain' }), ['yawn', 'sneeze', 'shake']);
+  assert.deepEqual(habitsFor({ ...NO_FACTS, clock: 14 * 60, temperature: 15, kind: 'clear' }), []);
+  assert.deepEqual(habitsFor({ ...NO_FACTS, clock: 23 * 60, temperature: null, kind: null }), ['yawn']);
+  const seen = new Set();
+  play({ ...demo(), clock: 6 * 60, temperature: -2, kind: 'rain' }, 3, 1200, 1 / 10, {}, level => { if (HABITS.includes(level.pose)) seen.add(level.pose); });
+  assert.ok(seen.size >= 3, [...seen].join());
+});
+
+test('gear is found on the flat at the start of a long stretch and kept to its end, and only drawn', () => {
+  for (const item of GEAR) {
+    const found = new Set();
+    play(demo(), 5, 2 * CYCLE_SECONDS, 1 / 30, { gear: item }, level => {
+      for (const prop of level.props) {
+        if (prop.kind !== 'gear' || found.has(prop)) continue;
+        found.add(prop);
+        assert.equal(prop.item, item);
+        assert.ok(prop.w >= 6 * 60 * 0.5, item + ': kept for ' + prop.w + ' px');
+        assert.equal(surfaceAt(level, prop.x), BASE, item + ' lies on the ground');
+      }
+    });
+    assert.ok(found.size > 0, item);
+  }
+  // Without a wish: an umbrella only in the rain.
+  const items = new Set();
+  play(demo(), 6, 1200, 1 / 10, {}, level => { for (const prop of level.props) if (prop.kind === 'gear') items.add(prop.item); });
+  assert.ok(items.size >= 2, [...items].join());
+  assert.ok(!items.has('umbrella') || ['rain', 'heavy-rain', 'snow'].includes(demo().kind));
 });
