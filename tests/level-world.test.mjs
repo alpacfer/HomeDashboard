@@ -6,6 +6,7 @@ import {
   busLag, busX, CAMERA_X, GHOST_BUS, LATE_WAIT, LATE_DRIVE_IN, MAX_CYCLE_SECONDS, SLEIGH, WITCH, HATCH_AT, hatchPop, WISHES, levelWish, ENTRIES, EXITS, MOMENTS,
   HOURS, HOT, CART_TALL, BOAT_WIDTH, COLUMN_WIDTH, weekSink, CROSSINGS, TALLER,
   wreckAngle, WRECK_BALL, crabX, CRAB_TALL, boulderX, boulderY, BOULDER_RADIUS, avalancheFront, AVALANCHE_TALL,
+  asleepAt, EVENTS, eventNow, onTheHour, rushHour,
 } from '../lib/level-world.ts';
 import { levelFacts, NO_FACTS } from '../lib/level-facts.ts';
 import { DASH_HEIGHT, HERO_HEIGHT, thingGrip, thingSize, VAULT_HEIGHT } from '../lib/level-art.ts';
@@ -727,4 +728,60 @@ test('an obstacle wished for comes up wherever it fits, and stays clean', () => 
   }
   assert.ok(loops >= 4, loops + ' loops in a loop of the level');
   assert.ok(WISHES.obstacle.includes('chairlift') && !WISHES.obstacle.includes('hop'), 'a name already wished for elsewhere is not an obstacle wish');
+});
+
+test('late at night the creatures she meets are asleep, she goes past on her toes, and it is still clean', () => {
+  const night = { ...demo(), clock: 23 * 60 + 10 };
+  let asleep = 0, tiptoe = 0;
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const { level } = play(night, seed, 3 * CYCLE_SECONDS, 1 / 30, {}, level => {
+      if (level.pose === 'tiptoe') tiptoe++;
+    });
+    assert.equal(level.faults, 0, 'seed ' + seed);
+    asleep += level.props.filter(prop => prop.kind === 'thing' && prop.asleep).length;
+  }
+  assert.ok(asleep > 0, 'some creature asleep');
+  assert.ok(tiptoe > 0, 'some of it on her toes');
+  // By day nobody sleeps.
+  const { level } = play(demo(), 1, 2 * CYCLE_SECONDS);
+  assert.ok(!level.props.some(prop => prop.asleep));
+});
+
+test('the loop is CYCLE_SECONDS long late at night too', () => {
+  const { loops } = play({ ...demo(), clock: 2 * 60 }, 7, 6 * CYCLE_SECONDS);
+  for (const seconds of loops) assert.ok(Math.abs(seconds - CYCLE_SECONDS) < 0.75, 'a loop of ' + seconds.toFixed(2) + ' s');
+});
+
+test('a rare thing comes about one loop in three, each from a hash and not the generator, and a wished one at once', () => {
+  const seen = new Map();
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    play(demo(), seed, 9 * CYCLE_SECONDS, 1 / 10, {}, level => {
+      const now = eventNow(level);
+      if (now) seen.set(now, (seen.get(now) ?? 0) + 1);
+    });
+  }
+  assert.ok(seen.size >= 3, 'several kinds: ' + [...seen.keys()]);
+  assert.ok(!seen.has('meteors'), 'no shooting stars at 18:42: a golden minute instead');
+  for (const kind of EVENTS) {
+    play({ ...demo(), clock: 23 * 60 }, 3, 6, 1 / 30, { event: kind }, level => {
+      if (level.time > 2.1 && level.time < 5) assert.equal(eventNow(level), kind);
+    });
+  }
+  // Events take no rolls: the same seed lays the same level with and without one.
+  const a = play(demo(), 4, 40).level, b = play(demo(), 4, 40, 1 / 30, { event: 'giant' }).level;
+  assert.deepEqual(a.grounds.map(piece => piece.x), b.grounds.map(piece => piece.x));
+});
+
+test('the times of day', () => {
+  assert.ok(onTheHour(8 * 60) && !onTheHour(8 * 60 + 1) && !onTheHour(null));
+  assert.ok(rushHour(8 * 60) && rushHour(17 * 60) && !rushHour(12 * 60) && !rushHour(null));
+  assert.ok(asleepAt(23 * 60) && asleepAt(3 * 60) && !asleepAt(6 * 60) && !asleepAt(null));
+});
+
+test('a tower goes up in the city and a garden grows in the town and the forest', () => {
+  const kinds = new Set();
+  play(demo(), 7, 1800, 1 / 10, {}, level => {
+    for (const prop of level.props) if (prop.kind === 'tower' || prop.kind === 'garden') kinds.add(prop.kind);
+  });
+  assert.deepEqual([...kinds].sort(), ['garden', 'tower']);
 });

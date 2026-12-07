@@ -22,7 +22,9 @@ import {
   ROLL_SECONDS, thingLift, VAULT_PLANT, thingX, VISITOR_SECONDS, WATER_TOP, type Ground, type Level, type Prop,
   BUS_FRONT_WHEEL, BUS_REAR_WHEEL, DRONE_LOWER, ZIP_MAST, DUCK_CLEAR, HATCH_AT, hatchPop, RACK, SAUCER_SECONDS, slidOf,
   BOAT_WIDTH, CART_TALL, SNOWBALL_KICK, GLIDE_DROP, GLIDE_UP, PARASOL_TALL, SERPENT_EDGE, weekSink, WEEK_SINK,
+  eventNow, onTheHour, trailY,
 } from './level-world';
+import { cuckooOut, drawBackEvents, drawSkyEvents, drawTopEvents } from './level-events';
 import { drawObstacle, drawObstacleFront, FRONT_KINDS, OBSTACLE_KINDS } from './level-obstacles';
 import { drawLine, drawSprite, drawText, fillEllipse, fillRect, FONT_TEXT, setPixel, textWidth, type Frame, type Rgb, type Sprite } from './pixel';
 import { BUS_ICON, conditionIcon, ICONS, PALETTE } from './tv-art';
@@ -1676,16 +1678,19 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number,
       // Wings beat faster than feet shuffle; a hovering flyer bobs up a pixel.
       const flying = prop.cls === 'flyer';
       // Every few seconds, a blink: each on its own beat.
-      const blink = (prop.wiggle || prop.cls === 'snowman') && mod(time + prop.skin * 0.37, 3.3) < 0.16;
+      // Asleep, eyes shut; bowing on the hour, eyes shut and a pixel down.
+      const bows = bowing && !landed && !prop.rush && !prop.carried;
+      const blink = prop.asleep || bows || (prop.wiggle || prop.cls === 'snowman') && mod(time + prop.skin * 0.37, 3.3) < 0.16;
       const pose: ThingFrame = landed ? 'flat' : blink ? 'blink' : prop.wiggle && Math.floor(time * (flying ? 8 : 3) + prop.skin) % 2 ? 1 : 0;
       const size = thingSize(prop.cls, prop.skin, pose);
-      const lift = Math.round(thingLift(l, prop)) + (flying && !prop.rush && Math.floor(time * 2 + prop.skin) % 2 ? 1 : 0);
+      const lift = Math.round(thingLift(l, prop)) + (flying && !prop.rush && Math.floor(time * 2 + prop.skin) % 2 ? 1 : 0) - (bows ? 1 : 0);
       // A case slid off the back of its bus is gone.
       if (prop.carried && prop.rush && slidOf(l, prop) < -12) break;
       const art = thingSprite(prop.cls, prop.skin, prop.ramp, pose, prop.rush > 0 && !flying);
       const cx = at(thingX(l, prop)), top = Math.round(prop.y) - lift - size.height;
       drawSprite(frame, art, cx - Math.floor(size.width / 2), top);
       if (prop.drone) drawDrone(frame, l, prop, cx, top);
+      if (prop.asleep && !landed) drawSnore(frame, cx + Math.floor(size.width / 2), top, time + prop.skin);
       break;
     }
     case 'beam': drawBeam(frame, x, prop, time); break;
@@ -1932,6 +1937,29 @@ function drawHalf(frame: Frame, art: Sprite, x: number, y: number) {
 const SWIM_WATER = (light: Light) => light === 'night' ? P.navy : P.blue;
 const SWIM_TOP = (light: Light) => light === 'night' ? P.blue : P.sky;
 
+// Whether creatures are bowing this frame: set once a frame by drawLevel.
+let bowing = false;
+
+// Zs going up off a creature asleep, one after another.
+function drawSnore(frame: Frame, x: number, top: number, t: number) {
+  for (let k = 0; k < 2; k++) {
+    const age = mod(t * 0.6 + k * 0.5, 1), zx = x + 1 + Math.round(age * 6), zy = top - 3 - Math.round(age * 10), big = k === 0 && age > 0.5;
+    const s = big ? 4 : 3;
+    fillRect(frame, zx, zy, zx + s + 1, zy + 1, P.white);
+    drawLine(frame, zx + s, zy, zx, zy + s, P.white);
+    fillRect(frame, zx, zy + s, zx + s + 1, zy + s + 1, P.white);
+  }
+}
+
+// A fox cub following her, half her size, a few steps behind, jumping where
+// she jumped a moment ago.
+// Steps of a thirtieth of a second: thirteen of them is her twenty-six pixels.
+const CUB_BEHIND = 26, CUB_LAG = 13;
+function drawCub(frame: Frame, l: Level, hx: number) {
+  const feet = Math.round(trailY(l, CUB_LAG)), art = HERO_RUN[Math.floor(l.travel / RUN_STEP) % HERO_RUN.length].art;
+  drawHalf(frame, art, hx - CUB_BEHIND - Math.floor(art.width / 4), feet - Math.ceil(art.height / 2));
+}
+
 function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, special: SpecialDay | null = null) {
   // In a pipe and between two doors she is not seen at all.
   if (l.hidden || l.pose === 'pipe' || l.pose === 'warp') return;
@@ -2118,8 +2146,11 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
     }
   }
   const index = Math.floor(l.travel / RUN_STEP) % HERO_RUN.length, stride = HERO_RUN[index];
-  // The last drawing of each step carries her head a pixel lower.
-  put(mod(l.time, 3.7) < 0.14 ? stride.blink : stride.art, stride.lift, [0, index % 4 === 3 ? 1 : 0]);
+  // The last drawing of each step carries her head a pixel lower. On her toes
+  // past a creature asleep she is a pixel up, and shushes.
+  const toes = l.pose === 'tiptoe' && !l.airborne ? 1 : 0;
+  put(mod(l.time, 3.7) < 0.14 ? stride.blink : stride.art, stride.lift + toes, [0, index % 4 === 3 ? 1 : 0]);
+  if (toes) for (let k = 0; k < 3; k++) if (mod(l.time * 2, 3) >= k) setPixel(frame, hx + 9 + k * 2, top - 3 - k, P.white);
 }
 
 // The poses of the bag's newer obstacles. True when it has drawn her.
@@ -2462,8 +2493,12 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
   drawSunOrMoon(frame, facts.sky);
   for (const prop of l.props) if (prop.kind === 'rainbow') drawRainbow(frame, at(prop.x), prop.w);
   drawVisitor(frame, l);
+  drawSkyEvents(frame, l, facts, hud.light);
   drawBackdrop(frame, l, facts);
   drawWater(frame, l);
+  drawBackEvents(frame, l, facts, at, hx, hud.light);
+  // On the hour every creature bows, each time the cuckoo comes out.
+  bowing = onTheHour(facts.clock) && cuckooOut(l.time);
   for (const piece of l.grounds) {
     const left = at(piece.x);
     if (!piece.hidden && left < W && left + piece.w > 0) drawGround(frame, piece, left, l.time, joinedTo(l, piece), piece.skin === 'column' ? weekSink(l, piece.x + piece.w / 2) : 0);
@@ -2479,6 +2514,7 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
   });
   drawCoins(frame, l, at);
   drawPuffs(frame, l, at);
+  if (eventNow(l) === 'cub' && !l.hidden) drawCub(frame, l, hx);
   drawHero(frame, l, hx, facts.outfit, facts.special);
   // What she goes into or behind, over her.
   for (const prop of l.props) {
@@ -2488,6 +2524,7 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
   }
   drawBubbles(frame, l, hx);
   drawWeather(frame, l, facts);
+  drawTopEvents(frame, l, facts);
   for (const prop of l.props) if (prop.kind === 'dark') drawDark(frame, l, prop, at, l.hidden ? NO_EYE : eye);
   drawHud(frame, l, facts, hud);
 }

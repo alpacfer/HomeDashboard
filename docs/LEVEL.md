@@ -406,6 +406,40 @@ time: a hot-air balloon, a plane, a skein of geese, an airship or a flying
 saucer (`VISITORS`), and on the days above a ghost bus, the nisse's sleigh or
 a witch (`GHOST_BUS`, `SLEIGH`, `WITCH`).
 
+## The time of day, and now and then
+
+Some of the level is the clock's, not the section's (`LevelFacts.clock`, the
+Copenhagen minute of the day, from `wallMinute` in `lib/level-facts.ts`), and
+some is rare. All of it is drawn by `lib/level-events.ts`; what happens when
+is decided in `lib/level-world.ts`.
+
+- **On the hour** a cuckoo clock hangs under the header for the minute, its
+  bird coming out as many times as the hour, and every creature on screen
+  bows each time it does (`onTheHour`).
+- **From ten at night to six in the morning** (`asleepAt`) the creatures she
+  meets are asleep, eyes shut with Zs going up, and do not run at her; she
+  goes over them on her toes, slower (`TIPTOE_PACE`), and the stretch says so
+  in its seconds.
+- **Traffic** runs the far side of the street the other way, only along road,
+  cobbles and stone: seven cars, bikes and scooters at rush hour (`rushHour`,
+  07:00 to 09:30 and 15:30 to 18:00), two by day, one at night with its lights on.
+- **A building goes up** in the city, a floor an hour since midnight, the next
+  floor's girders rising through the hour and a crane on the roof; and **a
+  garden grows** in the town and the forest from six in the morning, taller
+  when it is raining now, in flower by the afternoon. The garden cannot know
+  how much it has rained today, only whether it rains now.
+- **The northern lights** hang over every clear or partly clear night at 2 °C
+  or colder (`auroraWeather`).
+- **Rarely**, one loop in three or so (`EVENT_ONE_IN`), one of `EVENTS` comes
+  for part of it: a raccoon in a red scarf racing her along the far side, a fox
+  cub half her size following her and jumping where she jumped (from
+  `trailY`), a conga line of creatures, a giant walking behind the hills who
+  stops to wave, a golden minute of gold coming down the screen, or a shower
+  of shooting stars, which by day is a golden minute instead. Which, and
+  when, is a hash of the level's seed and the loop count, so an event takes no
+  rolls from the generator and the level is laid down the same with it as
+  without it. `?wish=giant` brings one two seconds into every loop.
+
 ## How she moves, and what moves around her
 
 - **Her run** is eight drawings, two steps of four: she pushes off, is in the
@@ -524,13 +558,14 @@ the same URL is the same picture: about 4 for the first bus, 18 for the second,
 `?wish=` asks the generator for things by name instead of rolling them, every
 time they come up, so one thing can be looked at on purpose: any of `ENTRIES`,
 `EXITS`, `MOMENTS` (and `tunnel`), `RIDERS` and `HOURS`, `ski` or
-`thermal` between hours, `CROSSINGS`, `TALLER` and `glider` for the week, and
+`thermal` between hours, `CROSSINGS`, `TALLER` and `glider` for the week, any of `EVENTS`, and
 any obstacle of the bag by its name (`?wish=loop`) unless the name is already a
 wish for something else, which brings it up in every stretch it fits; comma-separated (`?wish=zip,tunnel,truck`), all
 listed in `WISHES`. The strip takes the same names with `--wish`, and
 `--hours -6:clear,30:clear,8:cloudy` gives it the hours to go with them, since
 the demo's weather has no hot hour in it; `--days 6:clear,6:clear,20:snow`
-does the same for the week. The other flags in
+does the same for the week, and `--time 23:30` the clock, as `?time=` does
+in the browser. The other flags in
 [DEBUGGING.md](DEBUGGING.md#url-flags) work as they do on Home TV, apart from
 `?scene=`, which is Home TV's. `npm run audit` covers Home TV's scenes only, and those tools open `/tv`
 unless given `--url`.

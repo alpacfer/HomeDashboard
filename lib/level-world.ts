@@ -81,7 +81,9 @@ export type Ground = { x: number; w: number; top: number; skin: GroundSkin; nigh
 // stick, 'soar' off a ski jump, 'ride' up on a chairlift, 'warp' between two
 // doors (not seen), and 'brace', crouched, waiting for something to happen.
 export type Pose = 'run' | 'slide' | 'hang' | 'float' | 'spin' | 'dash' | 'surf' | 'duck' | 'vault' | 'climb' | 'roll' | 'wait' | 'swing' | 'ski' | 'lift' | 'arch' | 'glide'
-  | 'kick' | 'rope' | 'pipe' | 'swim' | 'grind' | 'loop' | 'tiny' | 'giant' | 'pogo' | 'soar' | 'ride' | 'warp' | 'brace';
+  | 'kick' | 'rope' | 'pipe' | 'swim' | 'grind' | 'loop' | 'tiny' | 'giant' | 'pogo' | 'soar' | 'ride' | 'warp' | 'brace'
+  // On her toes past a creature asleep.
+  | 'tiptoe';
 // `up` and `down` are a vault's: how far she takes to rise to the top of the
 // thing and to come down off it, with the flat of the vault between them.
 // `from` and `to`, when given, are where her feet are at either end instead of
@@ -142,6 +144,8 @@ export type Thing = {
   // A thing carried with a `rush` slides along its bus at her from RACK, and
   // one that came by `drone` is lowered onto the roof before it does.
   drone: boolean;
+  // A creature met late at night is asleep, and does not run at her.
+  asleep: boolean;
 };
 export type Prop =
   | Thing
@@ -257,11 +261,19 @@ export type Prop =
   // A wall of snow, waited out on a rock at `x` for `seconds`.
   | { kind: 'avalanche'; x: number; seconds: number }
   | { kind: 'skijump'; x: number; w: number; y0: number; y1: number }
-  | { kind: 'chairlift'; x: number; w: number; y0: number; y1: number };
+  | { kind: 'chairlift'; x: number; w: number; y0: number; y1: number }
+  // What the day does to the backdrop: a building going up a floor an hour in
+  // the city, and a garden growing through the day in the town and the forest.
+  | { kind: 'tower'; x: number }
+  | { kind: 'garden'; x: number; w: number };
 
 // Something crossing the far sky, a few times a minute and never the same.
 // The ghost bus is the one that carries words: a departure that was cancelled.
 export type Visitor = { kind: number; at: number; y: number; text: string };
+// The rare things that happen in a loop: see rollEvent.
+export const EVENTS = ['raccoon', 'cub', 'conga', 'giant', 'golden', 'meteors'] as const;
+export type EventKind = typeof EVENTS[number];
+export const EVENT_SECONDS: Record<EventKind, number> = { raccoon: 24, cub: 40, conga: 24, giant: 24, golden: 60, meteors: 30 };
 export const VISITORS = 5;
 export const GHOST_BUS = VISITORS;
 // On their days: the nisse's sleigh all December, a witch at Halloween.
@@ -303,6 +315,12 @@ export type Level = {
   // What the generator is asked for instead of rolling it, for looking at one
   // thing on purpose (`?wish=`, `npm run strip -- --wish`): see WISHES.
   wish: Record<string, string>;
+  // Something rare that happens in this loop, between two of its seconds; how
+  // many loops there have been, and the seed the level began from, which
+  // decide it without taking rolls from the generator.
+  event: { kind: EventKind; from: number; until: number } | null; loops: number; origin: number;
+  // Where her feet were over the last few frames, for whoever follows her.
+  trail: Float32Array; trailAt: number;
 };
 
 export function createLevel(seed: number): Level {
@@ -313,6 +331,7 @@ export function createLevel(seed: number): Level {
     x: 0, y: BASE, jump: null, holdLeft: 0, holdPose: null, hidden: false, pose: 'run', airborne: false, landedAt: -9, landing: 'squash', chain: 0, puffs: [],
     zoneIn: 0, zoneLeft: 0, lead: 0,
     time: 0, cycleStart: 0, travel: 0, weather: null, visitor: null, faults: 0, wish: {},
+    event: null, loops: 0, origin: seed >>> 0, trail: new Float32Array(TRAIL).fill(BASE), trailAt: 0,
   };
   level.wardrobe = pick(level, 0, 59);
   ground(level, -LEVEL_WIDTH, LEVEL_WIDTH, BASE, 'grass');
@@ -392,7 +411,7 @@ const coin = (x: number, y: number): Coin => ({ x, y, taken: false, takenAt: 0 }
 function thing(l: Level, x: number, y: number, cls: ThingClass, extra: Partial<Thing> = {}): Thing {
   return {
     kind: 'thing', x, y, cls, skin: pick(l, 0, 999), ramp: pick(l, 0, 999), squashAt: null, wiggle: cls === 'critter' || cls === 'flyer',
-    rush: 0, reach: FLYER_REACH, swoop: 0, carried: null, drone: false, ...extra,
+    rush: 0, reach: FLYER_REACH, swoop: 0, carried: null, drone: false, asleep: false, ...extra,
   };
 }
 // How far ahead of where it is met a thing that comes at her starts from.
@@ -1002,6 +1021,10 @@ const SEESAW_SECONDS = 0.5, PORTAL_SECONDS = 0.25, AVALANCHE_SECONDS = 0.6;
 export const LOOP_RADIUS = 24;
 const LOOP_PACE = 12 / (2 * Math.PI * LOOP_RADIUS / 1.5);
 export const WRECK_LENGTH = 70;
+// From ten at night to six in the morning creatures are asleep, and she slows
+// to this on her toes past them.
+const TIPTOE_PACE = 0.8;
+export const asleepAt = (clock: number | null) => clock !== null && (clock >= 22 * 60 || clock < 6 * 60);
 const NEON_WORDS = ['BUS', 'EAT', 'JOY', 'POP', 'ZAP', 'FOX', 'YUM', 'HOT', 'SKY', 'WOW'];
 
 // Each lays its own lead-in of flat ground, the obstacle and the move that
@@ -1016,12 +1039,17 @@ export const FEATURES: Record<string, Feature> = {
     return [24 + gap, (24 + gap) / SPEED];
   } },
   // Something low in the way: a creature is jumped, furniture vaulted.
-  hop: { seconds: 1.05, build: (l, x) => {
+  // Late at night a creature is asleep, and she goes over it on her toes.
+  hop: { seconds: 62 / (SPEED * TIPTOE_PACE) + 0.01, build: (l, x, facts) => {
     const standing = thing(l, x + 30, BASE, pick(l, 0, 1) ? 'critter' : 'low');
     ground(l, x, 62, BASE, l.turf);
     l.props.push(standing);
     l.coins.push(coinOver(standing, 44));
-    return [62, 62 / SPEED + clear(l, standing, x + 4, x + 56, 30)];
+    const cleared = clear(l, standing, x + 4, x + 56, 30);
+    if (standing.cls !== 'critter' || !asleepAt(facts.clock)) return [62, 62 / SPEED + cleared];
+    standing.asleep = true;
+    standing.wiggle = false;
+    return [62, 62 / SPEED + cleared + timed(l, x, x + 62, TIPTOE_PACE, 'tiptoe')];
   } },
   // Something tall: up it and over with her paws on its top.
   vault: { seconds: 1.2, build: (l, x) => {
@@ -1191,12 +1219,13 @@ export const FEATURES: Record<string, Feature> = {
     return [length, (length - dashed) / SPEED + dashed / (SPEED * DASH_PACE)];
   } },
   // A creature that sees her coming and runs at her: jumped as it passes under.
-  charge: { seconds: 1.4, build: (l, x) => {
+  charge: { seconds: 84 / (SPEED * TIPTOE_PACE) + 0.01, build: (l, x, facts) => {
+    const asleep = asleepAt(facts.clock), rush = [0.7, 1.2][pick(l, 0, 1)];
     ground(l, x, 84, BASE, l.turf);
-    l.props.push(thing(l, x + 44, BASE, 'critter', { rush: [0.7, 1.2][pick(l, 0, 1)], reach: 40 }));
+    l.props.push(thing(l, x + 44, BASE, 'critter', { rush: asleep ? 0 : rush, reach: 40, asleep, wiggle: !asleep }));
     l.jumps.push(jump(x + 18, x + 70, 30));
     l.coins.push(coin(x + 44, BASE - 44));
-    return [84, 84 / SPEED];
+    return [84, 84 / SPEED + (asleep ? timed(l, x, x + 84, TIPTOE_PACE, 'tiptoe') : 0)];
   } },
   // A flock: one high, one landing, one high. Dash, jump, dash.
   flock: { seconds: 2.65, build: (l, x) => {
@@ -1605,6 +1634,13 @@ function nextSection(l: Level, facts: LevelFacts) {
     genStretch(l, Math.max(2, CYCLE_SECONDS - (l.genT - l.cycleT)), facts);
     l.cycles += 1;
   }
+  // A building site in a city stretch, and a garden in a town or forest one,
+  // on a piece of flat ground of the section's own.
+  if (slot === 1 || slot === 3 || slot === 7) {
+    const spot = l.grounds.find(piece => piece.x >= start && piece.top === BASE && !piece.hidden && piece.w >= 50);
+    if (spot && l.theme === 2) l.props.push({ kind: 'tower', x: spot.x + 10 });
+    if (spot && (l.theme === 0 || l.theme === 1)) l.props.push({ kind: 'garden', x: spot.x + 6, w: 40 });
+  }
   l.props.push({ kind: 'scenery', x: start, w: l.genX - start, theme: l.theme });
 }
 
@@ -1711,6 +1747,8 @@ function rebase(l: Level) {
  * be the display's whole memory budget in garbage.
  */
 export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
+  // The first loop may have a rare thing in it too, and a wished one starts at once.
+  if (l.time === 0) rollEvent(l, facts);
   l.time += dt;
   // Before anything that can hold her still: dust settles while she waits.
   l.puffs = l.puffs.filter(puff => l.time - puff.at < PUFF_SECONDS);
@@ -1718,6 +1756,7 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   if (l.marks.length && l.x >= l.marks[0]) {
     l.marks.shift();
     l.cycleStart = l.time;
+    rollEvent(l, facts);
     if (!l.jump) rebase(l);
   }
   // Something crosses the far sky every so often, a different one each time.
@@ -1819,6 +1858,8 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   l.props = l.props.filter(prop => prop.x + ('w' in prop ? prop.w : 0) + 260 > behind);
   l.coins = l.coins.filter(piece => piece.x > behind && (!piece.taken || l.time - piece.takenAt < COIN_FADE));
   l.zones = l.zones.filter(piece => piece.x1 > l.x - 10);
+  l.trail[l.trailAt % TRAIL] = l.y;
+  l.trailAt += 1;
 }
 
 /** Seconds into the current minute, for the footer's progress line. */
@@ -1885,7 +1926,7 @@ export function levelHold(search: string): number | null {
 const SECTION_WISHES: Record<string, readonly string[]> = {
   entry: ENTRIES, exit: EXITS, moment: [...MOMENTS, 'tunnel'], rider: RIDERS,
   hour: HOURS, drop: ['step', 'ski'], rise: ['climb', 'thermal'],
-  crossing: CROSSINGS, taller: TALLER, glider: ['glider', 'grounded'],
+  crossing: CROSSINGS, taller: TALLER, glider: ['glider', 'grounded'], event: EVENTS,
 };
 // An obstacle of the bag is wished for by its name, unless that name is
 // already a wish for something else (a hop, a bridge, a tunnel, a ledge).
@@ -1966,3 +2007,51 @@ export function cartX(l: Level, prop: Of<'minecart'>) {
 export function hookX(l: Level, prop: Of<'hook'>) {
   return between(l.x, prop.x, prop.x + prop.w);
 }
+
+// ---------- what happens now and then ----------
+
+// The rare things: a rival raccoon in a red scarf racing her, a fox cub
+// following her, a conga line of creatures, a giant walking past behind the
+// hills, a golden minute, and on a night, a meteor shower. About one loop in
+// three has one, somewhere in it, for its own number of seconds.
+const EVENT_ONE_IN = 3;
+export const TRAIL = 16;
+// A number from 0 to 1 for `n`, the same every time: the events are decided
+// by it so that they take no rolls from the generator, and a level is laid
+// down the same with them as without them.
+function hash(n: number) {
+  let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function rollEvent(l: Level, facts: LevelFacts) {
+  l.loops += 1;
+  const roll = (n: number) => hash(l.origin * 31 + l.loops * 7 + n);
+  const wished = EVENTS.find(kind => kind === l.wish.event);
+  if (!wished && roll(1) * EVENT_ONE_IN >= 1) {
+    l.event = null;
+    return;
+  }
+  let kind: EventKind = wished ?? EVENTS[Math.floor(roll(2) * EVENTS.length)];
+  // Shooting stars only show at night: by day it is a golden minute instead.
+  if (kind === 'meteors' && !wished && !asleepAt(facts.clock)) kind = 'golden';
+  const from = wished ? 2 : 8 + Math.floor(roll(3) * 40);
+  l.event = { kind, from, until: from + EVENT_SECONDS[kind] };
+}
+/** The rare thing happening now, if one is, and how many seconds it has been going. */
+export function eventNow(l: Level): EventKind | null {
+  const now = l.time - l.cycleStart;
+  return l.event && now >= l.event.from && now < l.event.until ? l.event.kind : null;
+}
+export function eventAge(l: Level) {
+  return l.event ? l.time - l.cycleStart - l.event.from : 0;
+}
+// Where her feet were `frames` ago.
+export function trailY(l: Level, frames: number) {
+  return l.trail[(((l.trailAt - 1 - frames) % TRAIL) + TRAIL) % TRAIL];
+}
+// The times of day: on the hour, the rush hours.
+export const onTheHour = (clock: number | null) => clock !== null && clock % 60 === 0;
+export const rushHour = (clock: number | null) => clock !== null && ((clock >= 7 * 60 && clock < 9 * 60 + 30) || (clock >= 15 * 60 + 30 && clock < 18 * 60));

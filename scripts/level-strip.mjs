@@ -29,6 +29,8 @@
 //                     npm run strip -- --hours -6:clear,30:clear,8:cloudy --near cart
 //   --days <list>     The week instead of the demo's, as high:kind, Monday first:
 //                     npm run strip -- --days 6:clear,6:clear,20:snow --near whale
+//   --time <HH:MM>    The Copenhagen time instead of 18:42, as ?time= does:
+//                     npm run strip -- --time 23:30 --pose tiptoe
 //   --near <kind>     Start where a prop of this kind (pond, cart, boat,
 //                     snowball...) first comes within 60 pixels of her.
 //   --feature <name>  Lay this obstacle of FEATURES down at the very start of
@@ -130,7 +132,9 @@ if (args.includes('--sprites')) {
   });
   console.log(shown.length + ' drawings');
 } else {
-  const AT = pinnedNow({ hour: 18, minute: 42 }, new Date(Date.UTC(2026, 9, 4, 12)));
+  const [hour, minute] = String(flag('time', '18:42')).split(':').map(Number);
+  if (!(hour >= 0 && hour < 24 && minute >= 0 && minute < 60)) { console.error('--time takes HH:MM'); process.exit(1); }
+  const AT = pinnedNow({ hour, minute }, new Date(Date.UTC(2026, 9, 4, 12)));
   const KINDS = ['clear', 'rain', 'snow', 'fog', 'heavy-rain', 'partly', 'cloudy'];
   const facts = {
     ...levelFacts({ transit: demoTransitData(AT.getTime()), ribbon: forecastView(demoWeatherHours(AT), AT).ribbon, days: null, now: AT.getTime() }),
