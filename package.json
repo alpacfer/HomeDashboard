@@ -27,7 +27,7 @@
     "audit": "node scripts/audit-ui.mjs"
   },
   "dependencies": {
-    "next": "16.3.4",
+    "next": "16.4.6",
     "react": "19.2.6",
     "react-dom": "19.2.6"
   },
@@ -36,7 +36,7 @@
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "eslint": "9.39.4",
-    "eslint-config-next": "16.3.4",
+    "eslint-config-next": "16.4.6",
     "tsx": "4.23.13",
     "typescript": "5.9.3"
   },
