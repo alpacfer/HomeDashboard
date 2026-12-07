@@ -29,6 +29,14 @@
 //   --every <n>       Keep one frame in n. Default 1: every frame.
 //   --seed <n>        The level. Default 7, which is the level ?at= holds.
 //   --width, --height The crop, in level pixels. Default 96 x 76.
+//   --full            The whole 320 x 180 frame instead of a crop, two to a row.
+//   --gallery         Every asset of the level stood on flat ground, a plate
+//                     of them to a frame: the creatures and furniture, what is
+//                     hung, the tunnels, the cannon, the lamp, the buses, the
+//                     grounds and platforms, every backdrop, where two skies
+//                     or two backdrops meet, fog, the ghost buses and what
+//                     else crosses the sky. --only <name,...> keeps the plates so named,
+//                     --time <seconds> sets the moment, --sky the light.
 //   --columns <n>     Frames to a row. Default 5.
 //   --scale <n>       Output pixels per level pixel. Default 3.
 //   --out <file>      Default screenshots/strip.png.
@@ -40,7 +48,7 @@ import { deflateSync, crc32 } from 'node:zlib';
 import * as art from '../lib/level-art.ts';
 import { drawLevel } from '../lib/level-draw.ts';
 import { levelFacts } from '../lib/level-facts.ts';
-import { BASE, CAMERA_X, createLevel, FEATURES, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../lib/level-world.ts';
+import { BASE, busHeight, busRows, CAMERA_X, createLevel, FEATURES, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../lib/level-world.ts';
 import { createFrame, drawSprite, drawText, fillRect, FONT_SMALL } from '../lib/pixel.ts';
 import { PALETTE } from '../lib/tv-art.ts';
 import { demoTransitData } from '../lib/transit-demo.ts';
@@ -97,15 +105,116 @@ const out = path.resolve(ROOT, flag('out', 'screenshots/strip.png'));
 const scale = number('scale', 3);
 let sheet;
 
-if (args.includes('--sprites')) {
+if (args.includes('--gallery')) {
+  // A plate is a stretch of flat ground with assets stood on it, drawn by the
+  // level's own drawing from a level made by hand: what is seen is what the
+  // display draws, backdrop, ground and all.
+  const AT = pinnedNow({ hour: 18, minute: 42 }, new Date(Date.UTC(2026, 9, 4, 12)));
+  const facts = levelFacts({ transit: demoTransitData(AT.getTime()), ribbon: forecastView(demoWeatherHours(AT), AT).ribbon, days: null, now: AT.getTime() });
+  const thing = (x, cls, skin, ramp, extra = {}) => ({ kind: 'thing', x, y: BASE, cls, skin, ramp, squashAt: null, wiggle: cls === 'critter' || cls === 'flyer', rush: 0, reach: 0, swoop: 0, carried: null, ...extra });
+  const row = (cls, ramp0 = 0, y = BASE, pitch = 40) => art.SKINS[cls].map((_, skin) => thing(24 + skin * pitch, cls, skin, ramp0 + skin, { y }));
+  const times = (count, extra = {}) => Array.from({ length: count }, (_, index) => ({ clock: '19:' + String(1 + index * 4).padStart(2, '0'), minutes: 4 + index * 4, late: index === 1, cancelled: index === 2, delay: 3, ...extra }));
+  const bus = (x, board, livery) => {
+    const rows = busRows(board);
+    return { kind: 'bus', x, x0: x, x1: x, board, rows, height: busHeight(rows), livery, driver: livery * 3, seed: 40 + livery, waitX: null, late: 0 };
+  };
+  const hour = (clock, temperature, kind, night = false) => ({ clock, temperature, kind, night });
+  const scene = (l, theme) => { for (const prop of l.props) if (prop.kind === 'scenery') prop.theme = theme; };
+  const PLATES = {
+    critters: l => l.props.push(...row('critter', 0), ...row('critter', 5).map(prop => ({ ...prop, x: prop.x + 8, y: BASE - 40 }))),
+    low: l => l.props.push(...row('low', 0), ...row('low', 3).map(prop => ({ ...prop, y: BASE - 40 }))),
+    tall: l => l.props.push(...row('tall', 0, BASE, 34), ...row('tall', 6, BASE, 34).map(prop => ({ ...prop, x: prop.x + 170 })), thing(300, 'snowman', 0, 0)),
+    flyers: l => l.props.push(...row('flyer', 0, BASE - 17, 56), ...row('flyer', 4, BASE - 50, 56)),
+    beams: l => [0, 1, 2, 3, 4].forEach(skin => l.props.push({ kind: 'beam', x: 14 + skin * 62, w: 14 + skin * 4, y: BASE - 17, skin })),
+    trees: l => [[4, 12], [9, 20], [14, 30], [19, 26]].forEach(([skin, w], index) => l.props.push({ kind: 'beam', x: 40 + index * 76, w, y: BASE - 17, skin })),
+    tunnels: l => [0, 1, 2].forEach(skin => l.props.push({ kind: 'tunnel', x: 8 + skin * 106, w: 62 + skin * 14, skin })),
+    cannon: l => l.props.push({ kind: 'barrel', x: 30 }, { kind: 'spikes', x: 56, w: 60, skin: 0 }, { kind: 'spikes', x: 136, w: 60, skin: 1 }, { kind: 'spikes', x: 216, w: 60, skin: 2 }),
+    street: l => l.props.push(
+      { kind: 'stop', x: 14, line: '184' }, { kind: 'spring', x: 44, y: BASE }, { kind: 'lamp', x: 76, y: BASE }, { kind: 'puddle', x: 110, y: BASE },
+      { kind: 'gate', x: 136, top: BASE, hour: hour('21:00', 4, 'rain', true) }, { kind: 'gate', x: 210, top: BASE, hour: hour('09:00', -2, 'snow') },
+    ),
+    gantry: l => l.props.push({ kind: 'gantry', x: 70, w: 182, line: '150S', destination: 'NØRREPORT', clock: '18:48', livery: 2 }),
+    gantry2: l => l.props.push({ kind: 'gantry', x: 70, w: 182, line: '184', destination: 'LYNGBY', clock: '18:46', livery: 0 }),
+    water: l => {
+      l.grounds = [{ x: -40, w: 80, top: BASE, skin: 'grass' }, { x: 40, w: 42, top: BASE - 42, skin: 'wood' }, { x: 300, w: 60, top: BASE, skin: 'grass' }].map(piece => ({ night: false, hidden: false, thin: false, crumble: false, fall: 0, ...piece }));
+      for (let i = 0; i < 4; i++) l.grounds.push({ x: 232 + i * 14, w: 14, top: BASE, skin: 'wood', night: false, hidden: false, thin: true, crumble: true, fall: i === 0 ? 5 : 0 });
+      l.props.push({ kind: 'zip', x: 76, w: 100, drop: 42 }, { kind: 'raft', x: 186, x0: 186, x1: 186 });
+    },
+    roof: l => {
+      const ridden = bus(24, { line: '184', destination: 'LYNGBY', times: times(5) }, 0), top = BASE - ridden.height;
+      l.props.push(ridden, { kind: 'beam', x: 70, w: 22, y: top - 17, skin: 2 }, { kind: 'beam', x: 150, w: 26, y: top - 17, skin: 4 }, { kind: 'beam', x: 232, w: 18, y: top - 17, skin: 0 }, thing(200, 'critter', 3, 1, { y: top }));
+    },
+    roof2: l => {
+      const ridden = bus(24, { line: '150S', destination: 'NØRREPORT', times: times(12) }, 2), top = BASE - ridden.height;
+      l.props.push(ridden, { kind: 'beam', x: 70, w: 22, y: top - 17, skin: 1 }, { kind: 'beam', x: 150, w: 26, y: top - 17, skin: 3 }, { kind: 'beam', x: 232, w: 18, y: top - 17, skin: 9 }, thing(200, 'low', 4, 1, { y: top }));
+    },
+    bus: l => l.props.push(bus(24, { line: '184', destination: 'LYNGBY', times: times(3) }, 0)),
+    bus2: l => l.props.push(bus(24, { line: '150S', destination: 'NØRREPORT', times: times(7) }, 2)),
+    bus3: l => l.props.push(bus(24, { line: '184', destination: 'NØRREPORT', times: times(12) }, 1)),
+    busnone: l => l.props.push(bus(24, { line: '184', destination: 'LYNGBY', times: [] }, 3)),
+    grounds: l => {
+      const skins = ['grass', 'autumn', 'cobble', 'sand', 'road', 'stone', 'ice', 'block'];
+      l.grounds = skins.map((skin, index) => ({ x: index * 40, w: 40, top: skin === 'block' ? BASE - 30 : BASE, skin, night: false, hidden: false, thin: false, crumble: false, fall: 0 }));
+    },
+    // A backdrop each, the whole width: with --sky, under every light.
+    town: l => scene(l, 0), forest: l => scene(l, 1), city: l => scene(l, 2), harbour: l => scene(l, 3), mountains: l => scene(l, 4),
+    // Where one sky, one backdrop or one ground gives way to the next, mid-screen.
+    fadesky: l => l.props.push({ kind: 'weather', x: CAMERA_X + 60, w: 600, light: 'night', sun: -20, moon: 30, wet: false, snow: false, fog: false }),
+    fadedusk: l => l.props.push({ kind: 'weather', x: CAMERA_X - 400, w: 460, light: 'dusk', sun: 2, moon: -10, wet: true, snow: false, fog: false }),
+    fadetown: l => { scene(l, 0); l.props.push({ kind: 'scenery', x: CAMERA_X + 60, w: 600, theme: 2 }); },
+    fadesea: l => { scene(l, 3); l.props.push({ kind: 'scenery', x: CAMERA_X + 60, w: 600, theme: 4 }); },
+    fadewood: l => { scene(l, 1); l.props.push({ kind: 'scenery', x: CAMERA_X + 60, w: 600, theme: 3 }); },
+    fog: l => l.props.push({ kind: 'weather', x: CAMERA_X - 40, w: 600, light: 'day', sun: 20, moon: -10, wet: false, snow: false, fog: true }, { kind: 'gate', x: 190, top: BASE, hour: hour('09:00', 3, 'fog') }),
+    // The ghost of a cancelled bus, each way it can leave; and what else crosses the sky.
+    ...Object.fromEntries([0, 1, 2, 3, 4].map(look => ['ghost' + look, l => { l.visitor = { kind: 7, at: l.time - 9 - look, y: 40, text: '184 19:09', line: look % 2 ? '150S' : '184', destination: look % 2 ? 'NØRREPORT' : 'LYNGBY', clock: '19:09', livery: look % 3, look }; }])),
+    ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(kind => ['visitor' + kind, l => { l.visitor = { kind, at: l.time - 10, y: 44, text: '', line: '', destination: '', clock: '', livery: 0, look: 0 }; }])),
+    joins: l => {
+      const skins = ['grass', 'road', 'cobble', 'sand', 'autumn', 'stone'];
+      l.grounds = skins.map((skin, index) => ({ x: -40 + index * 70, w: 70, top: BASE, skin, night: index === 5, hidden: false, thin: false, crumble: false, fall: 0 }));
+    },
+    platforms: l => {
+      l.grounds = [{ x: -40, w: 90, top: BASE, skin: 'grass' }, { x: 70, w: 44, top: BASE - 30, skin: 'block' }, { x: 130, w: 40, top: BASE - 52, skin: 'wood' }, { x: 186, w: 40, top: BASE - 30, skin: 'stone' }, { x: 240, w: 36, top: BASE - 14, skin: 'ice' }, { x: 290, w: 80, top: BASE, skin: 'sand' }].map(piece => ({ night: false, hidden: false, thin: false, crumble: false, fall: 0, ...piece }));
+      for (let i = 0; i < 3; i++) l.grounds.push({ x: 132 + i * 14, w: 14, top: BASE - 86, skin: 'wood', night: false, hidden: false, thin: true, crumble: true, fall: 0 });
+    },
+    week: l => {
+      l.grounds = [];
+      ['clear', 'rain', 'snow', 'fog', 'partly'].forEach((kind, index) => {
+        const top = BASE - 56 - index * 4;
+        l.grounds.push({ x: 20 + index * 56, w: 46, top, skin: 'column', night: false, hidden: false, thin: false, crumble: false, fall: 0 });
+        l.props.push({ kind: 'day', x: 43 + index * 56, top, day: { label: ['MON', 'TUE', 'WED', 'THU', 'FRI'][index], high: 4 + index, low: -3 + index, kind }, hot: index === 4 });
+      });
+    },
+  };
+  const only = flag('only', '').toLowerCase().split(','), names = Object.keys(PLATES).filter(name => only.some(term => name.includes(term)));
+  const columns = number('columns', 2), rows = Math.ceil(names.length / columns), gap = 2, picture = createFrame(LEVEL_WIDTH, LEVEL_HEIGHT);
+  sheet = createFrame(columns * (LEVEL_WIDTH * scale + gap) + gap, rows * (LEVEL_HEIGHT * scale + gap) + gap);
+  fillRect(sheet, 0, 0, sheet.width, sheet.height, PALETTE.ink);
+  names.forEach((name, index) => {
+    const level = createLevel(number('seed', 7));
+    level.grounds = [{ x: -40, w: 400, top: BASE, skin: flag('turf', 'grass'), night: false, hidden: false, thin: false, crumble: false, fall: 0 }];
+    level.x = CAMERA_X;
+    level.travel = 200;
+    level.time = number('time', 1.2);
+    level.cycleStart = level.time;
+    level.hidden = true;
+    level.props.push({ kind: 'scenery', x: -400, w: 1200, theme: number('theme', 0) });
+    PLATES[name](level);
+    drawLevel(picture, level, facts, { clock: '18:42', date: 'SUN 4 OCT', light: flag('sky', 'day') });
+    const x0 = gap + (index % columns) * (LEVEL_WIDTH * scale + gap), y0 = gap + Math.floor(index / columns) * (LEVEL_HEIGHT * scale + gap);
+    blit(sheet, picture, x0, y0, 0, 0, LEVEL_WIDTH, LEVEL_HEIGHT, scale);
+    drawText(sheet, FONT_SMALL, name.toUpperCase(), x0 + 3, y0 + 3, PALETTE.white, { scale: 2, shadow: PALETTE.ink });
+  });
+  console.log(names.length + ' plates: ' + names.join(', '));
+} else if (args.includes('--sprites')) {
   // Every drawing the module exports that is a sprite, or a list or record of them.
   const found = [];
   const collect = (name, value) => {
     if (value && typeof value === 'object' && Array.isArray(value.pixels) && typeof value.originX === 'number') found.push([name, value]);
     else if (Array.isArray(value)) value.forEach((entry, index) => collect(name + ' ' + index, entry));
+    else if (value && typeof value === 'object' && name.startsWith('DRIVERS')) for (const key of ['open', 'shut']) collect(name + ' ' + key, value[key]);
     else if (value && typeof value === 'object' && name.startsWith('HERO')) for (const [key, entry] of Object.entries(value)) collect(name + ' ' + key, entry);
   };
-  for (const [name, value] of Object.entries(art)) if (name.startsWith('HERO') || name === 'DASH_GHOST') collect(name, value);
+  for (const [name, value] of Object.entries(art)) if (name.startsWith('HERO') || name === 'DASH_GHOST' || name === 'DRIVERS') collect(name, value);
   const only = flag('only', '').toLowerCase().split(',');
   const shown = found.filter(([name]) => only.some(term => name.toLowerCase().includes(term)));
   const big = number('scale', 6), cellW = 40, cellH = 40, columns = number('columns', 6), rows = Math.ceil(shown.length / columns);
@@ -128,7 +237,8 @@ if (args.includes('--sprites')) {
     days: Array.from({ length: 7 }, (_, index) => ({ label: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'][index], high: Math.round(6 + Math.sin(index) * 5), low: -2 + index, kind: KINDS[index] })),
   };
   const seed = number('seed', 7), frames = number('frames', 30), every = number('every', 1), before = number('before', 6);
-  const width = number('width', 96), height = number('height', 76), columns = number('columns', 5);
+  const full = args.includes('--full');
+  const width = full ? LEVEL_WIDTH : number('width', 96), height = full ? LEVEL_HEIGHT : number('height', 76), columns = number('columns', full ? 2 : 5);
   const pose = flag('pose', null), nth = number('nth', 1);
   const poseOf = level => level.pose === 'run' && level.airborne ? 'air' : level.pose;
 
@@ -173,7 +283,7 @@ if (args.includes('--sprites')) {
   // One crop for the whole strip, so a rise and a fall are seen as one.
   const ys = shots.map(shot => shot.y).filter(y => y < LEVEL_HEIGHT);
   const middle = Math.round((Math.min(...ys) + Math.max(...ys)) / 2) - 8;
-  const sx = CAMERA_X - Math.round(width * 0.45), sy = Math.max(0, Math.min(LEVEL_HEIGHT - height, middle - Math.round(height / 2)));
+  const sx = full ? 0 : CAMERA_X - Math.round(width * 0.45), sy = Math.max(0, Math.min(LEVEL_HEIGHT - height, middle - Math.round(height / 2)));
   const gap = 2, rows = Math.ceil(shots.length / columns);
   sheet = createFrame(columns * (width * scale + gap) + gap, rows * (height * scale + gap) + gap);
   fillRect(sheet, 0, 0, sheet.width, sheet.height, PALETTE.ink);

@@ -24,7 +24,7 @@ that: at full size they crowded the level and the footer had to turn pages.
 | --- | --- |
 | Header, 11 rows | The clock, the date, the temperature now and its icon. |
 | The level, 147 rows | Everything below. |
-| Footer, 22 rows | Four cells, two by two, always all there: each bus board with as many of its next departures as fit, up to three, and the A train's one word. Nothing in it moves but the line along the bottom edge, which fills as the minute passes. |
+| Footer, 22 rows | Four cells, two by two, always all there: each bus board with as many of its next departures as fit, up to three, and the A train's one word. Each bus has its line's colour beside its name, the one on its bus. Nothing in it moves but the line along the bottom edge, which fills as the minute passes. |
 
 ## The minute
 
@@ -39,7 +39,7 @@ loop comes round.
 
 | Order | Section | How it shows its information |
 | --- | --- | --- |
-| 1 | Bus 184 to Lyngby | One bus. She hops onto a spring, is thrown at the back of it, catches the edge of the roof and pulls herself up, and it carries her. Its blind says the line and destination; its windows hold every departure in the next hour as a clock time, four to a deck, up to three decks. A late departure is orange, a cancelled one red and struck through. The bus holds still on the screen while it drives, which is the time there is to read it. The roof is not quiet: see below. |
+| 1 | Bus 184 to Lyngby | One bus. She hops onto a spring, is thrown at the back of it, catches the edge of the roof and pulls herself up, and it carries her. Its blind says the line's number in a box of the line's own colour, an arrow, and the destination; its windows hold every departure in the next hour as a clock time, four to a deck, up to three decks. A late departure is orange, a cancelled one red and struck through. The bus holds still on the screen while it drives, which is the time there is to read it. The roof is not quiet: see below. |
 | 2 | Obstacles, 3 s | From the bag, below. |
 | 3 | Bus 184 to Nørreport | As the first. |
 | 4 | Obstacles, 3 s | From the bag. |
@@ -90,8 +90,14 @@ Besides what the level reads out, the live data decides how it looks:
   pulls up. Every late bus is waited for; the wait comes out of the last
   stretch first.
 - **A cancelled departure haunts the sky.** Every other thing that crosses the
-  far sky is a ghost bus, wavy-hemmed and with eyes, carrying the line and the
-  time of a departure that will not come.
+  far sky is a ghost bus: pale, facing the way it goes, with the blind every
+  bus has (its number in its line's colour, an arrow, where it was going) and
+  under it, in its window, the time that will not come, struck out in red as
+  a cancelled time is on the bus itself. No two in a row leave the same way
+  (`GHOST_LOOKS`): one is a ghost with a rippling hem for wheels, one has a
+  wing and a halo, one is carried off by a flying saucer, one by balloons, and
+  one has taken off on a rocket. Clouds are drawn behind whatever crosses the
+  sky, so nothing drifts in front of the time.
 - **The wind blows the way it blows** (`windFact` in `lib/level-facts.ts`,
   from the hour ahead). Rain, snow and leaves lean the way it is going, east
   to the right, by as much as it blows (`windDrift`, never more than a
@@ -132,10 +138,27 @@ The bus itself is 272 pixels long: rounded corners, roof hatches, the blind
 over the deck with the livery swept back from it, the departures in the deck
 windows and passengers in the windows that have none, glass doors that fold
 open whenever it stands, and a cab with a driver. The driver is drawn at
-random for each bus from four kinds (a person, a bear, a cat, a frog) in eight
-looks; they bounce as it drives, blink, and wave while it stands. A mirror,
+random for each bus from six kinds (a person, a bear, a cat, a frog, a
+rabbit, a duck) in ten looks (`DRIVERS` in `lib/level-art.ts`), every one
+of them in the cap, an arm out to the wheel over the dashboard; they are
+jogged up by the road as it drives, blink, and wave while it stands. The
+passengers are drawn the same way, from the side (`PASSENGERS`: eighteen of
+them, people with short hair, long hair, a bun, a beanie, headphones or
+glasses, a child, and a cat, a bear and a rabbit), each in a seat with a back
+and a cushion. Everyone on a bus is drawn through its glass
+(`drawBehindGlass`): only what is inside the pane is painted, and a jolt
+lifts them, never drops them, so nobody is ever seen through the bodywork. A mirror,
 headlamp, indicator and tail light, bumpers fore and aft, and wheels in their
-arches finish it; five liveries.
+arches, standing on the road with their tops behind the skirt so they never
+cover a time, finish it.
+
+**A bus is named the same way wherever it is named** (`drawHeadsign` in
+`lib/level-draw.ts`): its number in ink in a box of its line's colour, a white
+arrow, and where it is going in amber. The bus's blind, the board on the
+shelter and the sign over the coins all say it so, the stop's flag carries the
+number, and the footer has the colour beside the name. The colours are
+`LIVERY`, one a watched board in their order, and none of them is a colour a
+departure is written in: a green number is never read as on time.
 
 ## Why she cannot fail
 
@@ -192,17 +215,24 @@ it is a creature, vaulted if it is furniture), something tall to vault, two
 hurdles vaulted one after the other, a creature to land on, a brick ledge to
 climb, run along and step off, a wall to go up the face of and leap from, two
 rooftops over the water with the second higher than the first, two islands, a
-bridge that drops behind her, a barrel that fires her over spikes, a departure
-sign hung too low to run under (slid under on her back or dashed), a raft, a
+bridge that drops behind her, a circus cannon that fires her over steel teeth,
+a bed of fire or brambles, a bus tunnel (a shelter at a stop with the
+departure board on its roof, too low to run under: slid through on her back
+or dashed), a raft, a
 tower to climb and a wire to slide down from it, a spring through the minutes
 to the next bus set out in coins, a
-bunch of balloons, a bird at head height to dash under, something hung across
-the way (a log, a pipe, a hazard bar, bunting, a branch), a low tunnel to dash
-through, a creature that charges at her, and a flock: dash, jump, dash. The bag is
+bunch of balloons, a bird at head height to dash under, something across
+the way at head height (a log slung from a timber frame, a pipe that goes up
+and over, a roadworks height bar on chains, bunting between two poles, a tree
+with its lowest bough out over her), a low tunnel to dash through (a hollow
+log, a culvert, a clipped hedge), a creature that charges at her, and a
+flock: dash, jump, dash. The bag is
 shuffled and emptied before it is refilled, so none comes back until all have
 been; when none of those still in it fits what is left of a stretch, any that
-does is drawn at random rather than running on the flat. Two of them carry information again: the low sign and the coin number
-each name a board and its next bus.
+does is drawn at random rather than running on the flat. Two of them carry
+information again: the bus tunnel's board says a line's number, the way it is
+going and when the next one leaves, and the coin number is the minutes to a
+board's next bus under that bus's sign.
 
 What stands in the way is drawn from `lib/level-art.ts`: seven creatures, five
 flyers (a crow, a gull, a bat, a bee, an owl), seven low pieces of street
@@ -214,23 +244,56 @@ size its jump can clear.
 
 ## The backdrop and the sky
 
-Every section rolls its own backdrop, never the one before it: a town, a
-forest of pines, a city of lit towers, a harbour with boats on the sea, or
-snow-capped mountains (`THEMES` in `lib/level-world.ts`). The bag's ground
-goes with it: grass, autumn leaves, cobbles or sand.
+Every section rolls its own backdrop, never the one before it (`THEMES` in
+`lib/level-world.ts`). The bag's ground goes with it: grass, autumn leaves,
+cobbles or sand. Each is five strips, farthest first, and everything in them
+is two tones, a body and where the light catches it:
 
-Nothing changes at a hard edge. Each screen column knows what it is under and
-what it is fading into, and by how much (`columns` in `lib/level-draw.ts`):
+- **A town**: gabled, step-gabled and flat-roofed houses with a chimney
+  smoking, and now and then the church.
+- **A forest**: pines, and among them a round tree that has turned.
+- **A city**: towers, some with their shoulders set back, their far side in
+  shade, windows that come and go, an aerial here and there.
+- **A harbour**: the sea, with rows of waves and boats at their moorings, and
+  on the quay a crane, a lighthouse, a warehouse and a ship tied up.
+- **Mountains**: peaks with their far side in shade and snow above the snow
+  line, a few short pines and a cabin with its stove lit.
 
-- **Backdrops** ease into each other over about ninety pixels. The far
-  outline morphs from hills to peaks; one backdrop's houses, pines or towers
-  sink as the next one's rise; the harbour's sea rises out of the ground as
-  the hills sink into it.
-- **Skies** of the forecast hours, and **rain, snow and fog**, fade in and out
-  across their edges with an ordered dither: a soft edge drawn in whole
-  pixels from the palette.
+Behind all of them is a pale ridge a long way off, and in front the near
+bank, grass or a beach, with the light along its top.
+
+**Nothing in the picture changes while it is looked at; things only go by.**
+That is the rule the transitions are built on, and it is what keeps them from
+flickering:
+
+- **A backdrop changes at a place, not at a time.** Every strip goes by at
+  its own pace (`DIST_PACE` to `NEAR_PACE`), and the change from one backdrop
+  to the next is a place on that strip (`edgeColumn`, `sceneAt`): a far one
+  is seen coming from a long way off. A house is the same house for as long
+  as it is on screen: as tall as its own place on the strip says
+  (`stature`), shorter toward the edge of town. Hills run down into the
+  harbour's sea as a headland does. The level is laid down `AHEAD` of her so
+  the far strips know what is coming before it is in view, and a backdrop is
+  remembered `SCENERY_BEHIND` her, because a far strip still shows it long
+  after its ground has gone.
+- **Skies** of the forecast hours meet in a halftone: diamonds of the coming
+  sky, eight pixels apart, that grow until they are all there is (`tone`,
+  `cellOf`). The diamonds are fixed to the level, not the screen, so the
+  edge travels as one piece with the ground; a pixel of one sky is never
+  alone in the other. Clouds, the sun and the moon are lit by both skies,
+  each in its own pixels.
 - **Ground** that runs level into another kind of ground (grass into road,
-  road into cobbles) blends across its first eighteen columns.
+  road into cobbles) is let into it: the seam steps back and forth going
+  down, three rows at a time (`seamAt`), cut into the ground itself.
+- **Rain and snow** thin out across the edge of their hour. **Fog** is banks
+  of it lying across the backdrop, long and round-ended, solid in two tones,
+  each drifting at its own pace (`drawFog`); in front of everything there
+  are only a few threads of it, so a time is never hidden.
+
+A raised piece of ground has the outline on any side that stands clear of
+what is beside it (`clearSides`): a wall of brick or stone coursed all the
+way down, a timber tower of boards with a nail by every end, a block of ice
+under snow. A plank is outlined underneath.
 
 Rain falls in three depths, slanted by the wind: far drops short, dim and
 slow, near ones long and bright and quick, each from a new place every time
@@ -238,9 +301,9 @@ round, and the near ones splash where they land, on the ground or on a bus
 roof. Snow drifts in two depths. Leaves come down over a forest.
 
 Something crosses the far sky every half minute or so, a different one each
-time: a hot-air balloon, a plane, a skein of geese, an airship or a flying
-saucer (`VISITORS`), and on the days above a ghost bus, the nisse's sleigh or
-a witch (`GHOST_BUS`, `SLEIGH`, `WITCH`).
+time: a hot-air balloon, a plane, a skein of geese, an airship, a flying
+saucer, a helicopter or a hang glider (`VISITORS`), and on the days above a
+ghost bus, the nisse's sleigh or a witch (`GHOST_BUS`, `SLEIGH`, `WITCH`).
 
 ## How she moves, and what moves around her
 
@@ -292,6 +355,26 @@ a witch (`GHOST_BUS`, `SLEIGH`, `WITCH`).
 
 - **The palette.** Every colour is in `PALETTE` (`lib/tv-art.ts`), and
   `tests/level-draw.test.mjs` fails a frame with any other or an unpainted pixel.
+- **One outline.** Everything she can touch, and every sign, post and frame,
+  has the same one-pixel ink outline the creatures have (`boxed` and `post` in
+  `lib/level-draw.ts`). So has any side of the ground that stands clear. The
+  backdrop has none: that is how the two are told apart.
+- **Nothing changes while it is looked at.** No dither that crawls, no house
+  that grows as it passes, nobody seen through a bus. An edge is drawn in
+  shapes the size everything else is, fixed to what it belongs to, and
+  `tests/level-draw.test.mjs` moves the level on and checks that the sky's
+  edge and the backdrop have only moved.
+- **Nothing hangs from the sky.** What is across her way stands on the
+  ground on its own posts, legs or trunk. On a bus's roof the same thing
+  stands at the roadside and the bus drives in front of it.
+- **Light is the picture a shade lighter.** A lantern's glow and the beam of
+  her lamp in the fog move each pixel they fall on one step up its own ramp
+  (`LIGHTER`), twice close to the lamp. Never a pattern of dots laid over the
+  picture.
+- **Texture is scattered, not ruled.** Turf is deeper in clumps two or three
+  pixels across, never a tooth one pixel wide, with blades standing up out of
+  it; pebbles in the soil come from a hash, so no two columns line up; brick
+  and stone are coursed all the way down a wall.
 - **The road ahead of a bus is clear.** Nothing stands where a bus will drive.
 - **A spring is hopped onto.** She lands on its pad from a short jump; she
   never walks into one.
@@ -339,10 +422,14 @@ A movement is looked at frame by frame, with no server:
 npm run strip -- --pose vault
 npm run strip -- --feature rooftops --at 0.3 --every 6 --width 250
 npm run strip -- --sprites --only run
+npm run strip -- --gallery --only beams,tunnels
+npm run strip -- --full --at 27 --frames 4 --every 50
 ```
 
 `scripts/level-strip.mjs` plays the level in Node and writes consecutive
-frames as one PNG; [DEBUGGING.md](DEBUGGING.md) has the rest of it.
+frames as one PNG. `--gallery` stands every asset on flat ground, a plate of
+them to a frame, drawn by the level's own drawing: look there before and
+after changing how anything is drawn, and add a plate for anything new; [DEBUGGING.md](DEBUGGING.md) has the rest of it.
 
 For the page itself the dev server must be running. No capture should ask a
 weather provider:

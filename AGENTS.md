@@ -77,7 +77,7 @@ index and the two rules that are not negotiable.
 | --- | --- |
 | `npm run audit` | **After any change to what is drawn**, before a screenshot. Nine states in ~25 s, as text: a fractional scale, a canvas that does not fill the screen, an unpainted pixel, a colour off the palette, a console error. `node scripts/audit-ui.mjs --json` for the findings as data. Exits 1 on an error. |
 | `npm run motion` | **After any change that animates something**, and again with `--reduced-motion`. A screenshot cannot show whether the canvas paints evenly or holds still when asked to. Exits 1 on a fault. |
-| `npm run strip` | **After any change to how the fox moves or is drawn in the level.** Consecutive frames of one move as a PNG, played in Node: `--pose vault`, `--feature wall`, `--sprites`. Needs no server. |
+| `npm run strip` | **After any change to how the fox moves or how anything in the level is drawn.** Consecutive frames of one move as a PNG, played in Node: `--pose vault`, `--feature wall`, `--sprites`; `--gallery` for every asset stood on flat ground, `--full` for whole frames. Needs no server. |
 | `npm run shot` | The picture, once the two above are clean. `--scene` and `--time` to fix the moment; `--then` for several states in one browser (about 5 s each, not 35). |
 | `npm run probe` | The studio monitor shows no signal, or its dot is blinking. |
 | `npm run probe:transit` | The ticker shows dashes or says the bus times are off the air. |

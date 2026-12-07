@@ -40,7 +40,16 @@ export function getPixel(frame: Frame, x: number, y: number): Rgb | null {
 export function fillRect(frame: Frame, x0: number, y0: number, x1: number, y1: number, colour: Rgb) {
   const left = Math.max(0, Math.round(x0)), right = Math.min(frame.width, Math.round(x1));
   const top = Math.max(0, Math.round(y0)), bottom = Math.min(frame.height, Math.round(y1));
-  for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) setPixel(frame, x, y, colour);
+  // Already inside the frame: written straight into it, a row at a time.
+  const data = frame.data, stride = frame.width * 4, r = colour[0], g = colour[1], b = colour[2];
+  for (let y = top; y < bottom; y++) {
+    for (let at = y * stride + left * 4, end = y * stride + right * 4; at < end; at += 4) {
+      data[at] = r;
+      data[at + 1] = g;
+      data[at + 2] = b;
+      data[at + 3] = 255;
+    }
+  }
 }
 
 // A pixel belongs to the ellipse when its centre does. Centres sit on .5, so an

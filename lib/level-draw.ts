@@ -11,15 +11,15 @@
 // glance between two buses, and at full size they crowded the level.
 
 import {
-  BALL_SIZE, COIN, DASH_GHOST, DASH_HEIGHT, DRIVER_HEIGHT, DRIVERS, DUCK_HEIGHT, HERO, HERO_BALL, HERO_CLIMB, HERO_CROUCH, HERO_DASH, HERO_DIVE, HERO_DUCK, HERO_HEIGHT, HERO_KONG, HERO_LAUNCH,
+  BALL_SIZE, COIN, DASH_GHOST, DASH_HEIGHT, DRIVER_HEIGHT, DRIVERS, PASSENGER_HEIGHT, PASSENGERS, DUCK_HEIGHT, HERO, HERO_BALL, HERO_CLIMB, HERO_CROUCH, HERO_DASH, HERO_DIVE, HERO_DUCK, HERO_HEIGHT, HERO_KONG, HERO_LAUNCH,
   HERO_PAWS, HERO_RUN, HERO_SLIDE, HERO_SURF, HERO_THROUGH, HERO_WAIT, HERO_WIDTH, RUN_STEP, SLIDE_HEIGHT,
   HOLIDAY_HATS, thingSize, thingSprite, UMBRELLA, UMBRELLA_GRIP, WARDROBE, type Coat, type Look, type Piece, type ThingFrame,
 } from './level-art';
 import type { SpecialDay } from './level-calendar';
 import { footerCells, WET_KINDS, type LevelFacts, type Outfit, type Sky, type Tone } from './level-facts';
 import {
-  BASE, BUS_WIDTH, busLag, busX, CAMERA_X, COIN_FADE, COLUMN_WIDTH, CYCLE_SECONDS, FOOTER_TOP, GHOST_BUS, SLEIGH, WITCH, GRAB, HANG_SECONDS, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, loopSeconds, PUFF_SECONDS, riddenX, RIDE_AT,
-  ROLL_SECONDS, thingLift, VAULT_PLANT, thingX, VISITOR_SECONDS, WATER_TOP, type Ground, type Level, type Prop,
+  AHEAD, BASE, BUS_WIDTH, busLag, busX, CAMERA_X, LIVERY_NONE, COIN_FADE, COLUMN_WIDTH, CYCLE_SECONDS, FOOTER_TOP, GHOST_BUS, GHOST_LOOKS, SLEIGH, WITCH, GRAB, HANG_SECONDS, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, loopSeconds, PUFF_SECONDS, riddenX, RIDE_AT,
+  ROLL_SECONDS, THEMES, thingLift, VAULT_PLANT, thingX, VISITOR_SECONDS, WATER_TOP, type Ground, type Level, type Prop, type Visitor,
 } from './level-world';
 import { drawLine, drawSprite, drawText, fillEllipse, fillRect, FONT_TEXT, setPixel, textWidth, type Frame, type Rgb, type Sprite } from './pixel';
 import { BUS_ICON, conditionIcon, ICONS, PALETTE } from './tv-art';
@@ -52,29 +52,33 @@ const SKY: Record<Light, readonly Rgb[]> = {
   dusk: [P.plum, P.purple, P.magenta, P.orange],
   night: [P.ink, P.night, P.night, P.plum],
 };
-const FAR: Record<Light, Rgb> = { day: P.azure, dawn: P.violet, dusk: P.purple, night: P.purple };
-const TOWN: Record<Light, readonly [Rgb, Rgb]> = { day: [P.lilac, P.ice], dawn: [P.purple, P.cream], dusk: [P.wine, P.amber], night: [P.night, P.yellow] };
-const NEAR: Record<Light, Rgb> = { day: P.green, dawn: P.forest, dusk: P.plum, night: P.ink };
 const CLOUD: Record<Light, readonly [Rgb, Rgb]> = { day: [P.white, P.silver], dawn: [P.white, P.petal], dusk: [P.blush, P.pink], night: [P.purple, P.plum] };
 
 // A forecast hour brings its own sky and weather to the stretch of level it
-// owns, and a section its own backdrop, so each screen column is under one
-// light, one weather and one backdrop. Where one gives way to the next the
-// column is also under the other, by a share that grows across the fade, and
-// each pixel there takes one or the other by an ordered dither: a soft edge
-// drawn in whole pixels from the palette.
+// owns, so each screen column is under one light and one weather. Where one
+// light gives way to the next the two meet in a halftone: diamonds of the
+// coming sky, eight pixels apart, that grow until they are all there is. The
+// diamonds are fixed to the level, not to the screen, so the edge travels as
+// one piece with the ground and no pixel of it ever flickers.
 //
-// The columns are worked out PAD beyond each edge of the screen, so a fade
+// The columns are worked out PAD beyond each edge of the screen, so an edge
 // that is arriving is already under way when it comes into view. The arrays
 // are kept and reused: a frame allocates nothing for them.
 const PAD = 48;
 const SPAN = W + 2 * PAD;
-const BACKDROP_FADE = 44, SKY_FADE = 22, WEATHER_FADE = 30;
+const SKY_FADE = 32, WEATHER_FADE = 30;
 const LIGHT_ORDER: readonly Light[] = ['day', 'dawn', 'dusk', 'night'];
 
 type Columns = {
-  light: Uint8Array; light2: Uint8Array; lightMix: Float32Array;
-  theme: Uint8Array; theme2: Uint8Array; themeMix: Float32Array;
+  // The light of each column, and across an edge the light on its left, the
+  // light on its right, how much of the right-hand one there is, and the
+  // column the edge is at.
+  light: Uint8Array; lightLeft: Uint8Array; lightRight: Uint8Array; lightShare: Float32Array; lightEdge: Int16Array;
+  // For each screen column: whether two lights meet in it, and its light if not.
+  split: Uint8Array; whole: Uint8Array;
+  // The screen as stretches of columns alike: from, to, and the light they
+  // are all under, or -1 where two meet.
+  stretch: Int16Array; stretches: number;
   wet: Float32Array; snow: Float32Array; fog: Float32Array;
   // How high the sun and the moon are over each column, in degrees: the real
   // sky now, or a forecast hour's.
@@ -83,55 +87,81 @@ type Columns = {
   surface: Int16Array;
 };
 const cols: Columns = {
-  light: new Uint8Array(SPAN), light2: new Uint8Array(SPAN), lightMix: new Float32Array(SPAN),
-  theme: new Uint8Array(SPAN), theme2: new Uint8Array(SPAN), themeMix: new Float32Array(SPAN),
+  light: new Uint8Array(SPAN), lightLeft: new Uint8Array(SPAN), lightRight: new Uint8Array(SPAN), lightShare: new Float32Array(SPAN), lightEdge: new Int16Array(SPAN),
+  split: new Uint8Array(W), whole: new Uint8Array(W), stretch: new Int16Array(3 * 64), stretches: 0,
   wet: new Float32Array(SPAN), snow: new Float32Array(SPAN), fog: new Float32Array(SPAN),
   sun: new Float32Array(SPAN), moon: new Float32Array(SPAN),
   surface: new Int16Array(W),
 };
-const raw = { wet: new Uint8Array(SPAN), snow: new Uint8Array(SPAN), fog: new Uint8Array(SPAN), other: new Uint8Array(SPAN), mix: new Float32Array(SPAN) };
+const raw = { wet: new Uint8Array(SPAN), snow: new Uint8Array(SPAN), fog: new Uint8Array(SPAN), left: new Uint8Array(SPAN), right: new Uint8Array(SPAN), share: new Float32Array(SPAN), edge: new Int16Array(SPAN) };
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
-// Thresholds of a 4 x 4 ordered dither: a share of the pixels of a patch, evenly spread.
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(value => (value + 0.5) / 16);
-const bayer = (x: number, y: number) => BAYER[(y & 3) * 4 + (x & 3)];
+// How far along the level the left edge of the screen is: what fixes a
+// pattern to the level. Set for each frame.
+let scroll = 0;
+// The halftone: how late in an edge a pixel goes over to the coming side,
+// from the middle of its diamond, first, to the corners of its cell, last.
+const CELL_SIZE = 8;
+const tone = (x: number, y: number) => (Math.abs(mod(x + scroll, CELL_SIZE) - 3.5) + Math.abs((y & 7) - 3.5) - 0.5) / 7;
+// The column a pixel asks how far the edge has come at: the middle of its
+// cell for the four columns in the middle of it, and the side of the cell
+// for the two at each side, which they share with the two beyond it. So every
+// diamond is whole, and no pixel of one sky is ever alone in the other.
+const cellOf = (x: number) => {
+  const along = mod(x + scroll, CELL_SIZE);
+  return Math.max(0, Math.min(SPAN - 1, x - along + (along < 2 ? 0 : along < 6 ? 4 : 8) + PAD));
+};
 
-// For each column, what is on the other side of the nearest edge within
-// `half` of it, and how much of the other side it takes: a half at the edge,
-// none `half` away.
-function soften(values: Uint8Array, other: Uint8Array, mix: Float32Array, half: number) {
-  other.set(values);
-  mix.fill(0);
+// For each column within `half` of an edge: what is on its left, what is on
+// its right, and how much of the right there is: none `half` before the edge,
+// all of it `half` after.
+function soften(values: Uint8Array, left: Uint8Array, right: Uint8Array, share: Float32Array, edge: Int16Array, half: number) {
+  left.set(values);
+  right.set(values);
+  share.fill(0);
+  edge.fill(-1);
   for (let i = 1; i < SPAN; i++) {
     if (values[i] === values[i - 1]) continue;
-    const left = values[i - 1], right = values[i];
+    const a = values[i - 1], b = values[i];
     for (let j = Math.max(0, i - half); j < Math.min(SPAN, i + half); j++) {
-      const t = smooth((j - (i - half) + 0.5) / (2 * half));
-      if (j < i) { other[j] = right; mix[j] = t; } else { other[j] = left; mix[j] = 1 - t; }
+      left[j] = a;
+      right[j] = b;
+      share[j] = smooth((j - (i - half) + 0.5) / (2 * half));
+      edge[j] = i;
     }
   }
 }
 // How much weather a column has: all of it inside, thinning out across the edge.
 function density(values: Uint8Array, out: Float32Array, half: number) {
-  soften(values, raw.other, raw.mix, half);
-  for (let i = 0; i < SPAN; i++) out[i] = (values[i] ? 1 - raw.mix[i] : 0) + (raw.other[i] ? raw.mix[i] : 0);
+  soften(values, raw.left, raw.right, raw.share, raw.edge, half);
+  for (let i = 0; i < SPAN; i++) out[i] = (raw.left[i] ? 1 - raw.share[i] : 0) + (raw.right[i] ? raw.share[i] : 0);
 }
+
+// The backdrop of each stretch of level, by how far ahead of her it starts:
+// kept for the frame, and read by every layer of the backdrop at its own pace.
+const MAX_SCENES = 16;
+const scenes = { count: 0, ahead: new Float64Array(MAX_SCENES), theme: new Uint8Array(MAX_SCENES) };
 
 function columns(l: Level, facts: LevelFacts, light: Light, at: (x: number) => number) {
   const wetNow = facts.kind !== null && WET_KINDS.includes(facts.kind);
+  scroll = -at(0);
   cols.light.fill(LIGHT_ORDER.indexOf(light));
-  cols.theme.fill(0);
   raw.wet.fill(wetNow ? 1 : 0);
   raw.snow.fill(facts.kind === 'snow' ? 1 : 0);
   raw.fog.fill(facts.kind === 'fog' ? 1 : 0);
   // With no clock yet, the sun and moon stand where they always did.
   cols.sun.fill(facts.sky?.sun ?? NaN);
   cols.moon.fill(facts.sky?.moon ?? NaN);
+  scenes.count = 0;
   const span = (x0: number, x1: number) => [Math.max(0, Math.min(SPAN, at(x0) + PAD)), Math.max(0, Math.min(SPAN, at(x1) + PAD))];
   for (const prop of l.props) {
     if (prop.kind === 'scenery') {
-      const [from, to] = span(prop.x, prop.x + prop.w);
-      cols.theme.fill(prop.theme, from, to);
+      // In order of where they start, whatever order they were laid down in.
+      let slot = Math.min(scenes.count, MAX_SCENES - 1);
+      while (slot > 0 && scenes.ahead[slot - 1] > prop.x - l.x) { scenes.ahead[slot] = scenes.ahead[slot - 1]; scenes.theme[slot] = scenes.theme[slot - 1]; slot--; }
+      scenes.ahead[slot] = prop.x - l.x;
+      scenes.theme[slot] = prop.theme;
+      scenes.count = Math.min(MAX_SCENES, scenes.count + 1);
     } else if (prop.kind === 'weather') {
       const [from, to] = span(prop.x, prop.x + prop.w);
       cols.light.fill(LIGHT_ORDER.indexOf(prop.light), from, to);
@@ -142,35 +172,79 @@ function columns(l: Level, facts: LevelFacts, light: Light, at: (x: number) => n
       raw.fog.fill(prop.fog ? 1 : 0, from, to);
     }
   }
-  soften(cols.theme, cols.theme2, cols.themeMix, BACKDROP_FADE);
-  soften(cols.light, cols.light2, cols.lightMix, SKY_FADE);
+  soften(cols.light, cols.lightLeft, cols.lightRight, cols.lightShare, cols.lightEdge, SKY_FADE);
+  // Asked for every run of every column: worked out once.
+  for (let x = 0; x < W; x++) {
+    const i = cellOf(x);
+    cols.split[x] = cols.lightLeft[i] !== cols.lightRight[i] ? 1 : 0;
+    cols.whole[x] = cols.light[i];
+  }
+  cols.stretches = 0;
+  for (let x = 0, from = 0; x <= W; x++) {
+    const was = cols.split[from] ? -1 : cols.whole[from];
+    if (x < W && (cols.split[x] ? -1 : cols.whole[x]) === was) continue;
+    if (cols.stretches < 64) cols.stretch.set([from, x, was], cols.stretches++ * 3);
+    else cols.stretch[cols.stretches * 3 - 2] = x;
+    from = x;
+  }
   density(raw.wet, cols.wet, WEATHER_FADE);
   density(raw.snow, cols.snow, WEATHER_FADE);
   density(raw.fog, cols.fog, WEATHER_FADE);
   return cols;
 }
 
-// The light of one pixel, and the backdrop of one pixel, inside a fade.
+// The light of one pixel: across an edge, by its diamond.
 const lightAt = (x: number, y: number): Light => {
-  const i = x + PAD;
-  return LIGHT_ORDER[bayer(x, y) < cols.lightMix[i] ? cols.light2[i] : cols.light[i]];
+  const i = cellOf(x);
+  return LIGHT_ORDER[tone(x, y) < cols.lightShare[i] ? cols.lightRight[i] : cols.lightLeft[i]];
 };
-const themeAt = (x: number, y: number) => {
-  const i = x + PAD;
-  return bayer(x + 1, y + 2) < cols.themeMix[i] ? cols.theme2[i] : cols.theme[i];
-};
-// The column's own light: where a fade is, whichever side has more of it.
+// The column's own light: at an edge, whichever side has more of it.
 const columnLight = (x: number): Light => {
   const i = x + PAD;
-  return LIGHT_ORDER[cols.lightMix[i] > 0.5 ? cols.light2[i] : cols.light[i]];
+  return LIGHT_ORDER[cols.lightShare[i] > 0.5 ? cols.lightRight[i] : cols.lightLeft[i]];
 };
 
-// A run of one column in a colour that depends on the light, dithered where
-// the light is fading.
+// A backdrop does not change where the ground does. Every layer of it is a
+// strip of its own, going by at its own pace, and the change from one
+// backdrop to the next is a place on that strip: a far one seen coming from
+// a long way off, a near one late. So nothing in a backdrop ever changes
+// while it is looked at: it only goes by.
+//
+// A layer that goes by at `pace` of the ground's speed has the start of a
+// stretch `ahead` of her at this screen column: off the right edge while the
+// stretch is still being laid down, AHEAD away.
+const edgeColumn = (ahead: number, pace: number) => W + 40 + (ahead - AHEAD) * pace;
+// What a layer is at a column: the backdrop on the left of the nearest change
+// within `half`, the one on its right, and how much of the right one.
+const scene = { left: 0, right: 0, share: 0 };
+function sceneAt(x: number, pace: number, half: number) {
+  let theme = scenes.count ? scenes.theme[0] : 0;
+  scene.share = 0;
+  for (let k = 1; k < scenes.count; k++) {
+    const d = x - edgeColumn(scenes.ahead[k], pace);
+    if (d >= half) { theme = scenes.theme[k]; continue; }
+    if (d > -half) {
+      scene.left = theme;
+      scene.right = scenes.theme[k];
+      scene.share = smooth((d + half) / (2 * half));
+      return scene;
+    }
+    break;
+  }
+  scene.left = scene.right = theme;
+  return scene;
+}
+// How much of one backdrop a layer has at a column.
+const sceneShare = (theme: number, x: number, pace: number, half: number) => {
+  const here = sceneAt(x, pace, half);
+  return (here.left === theme ? 1 - here.share : 0) + (here.right === theme ? here.share : 0);
+};
+
+// A run of one column in a colour that depends on the light, taken pixel by
+// pixel where two lights meet.
 function paint(frame: Frame, x: number, y0: number, y1: number, colourOf: (light: Light) => Rgb) {
-  const i = x + PAD;
-  if (cols.lightMix[i] <= 0 || cols.light[i] === cols.light2[i]) {
-    fillRect(frame, x, y0, x + 1, y1, colourOf(LIGHT_ORDER[cols.light[i]]));
+  if (!cols.split[x]) {
+    fillRect(frame, x, y0, x + 1, y1, colourOf(LIGHT_ORDER[cols.whole[x]]));
     return;
   }
   for (let y = Math.max(HUD_HEIGHT, y0); y < y1; y++) setPixel(frame, x, y, colourOf(lightAt(x, y)));
@@ -182,9 +256,15 @@ function drawSky(frame: Frame) {
     const index = Math.min(bands - 1, Math.floor((y - HUD_HEIGHT) / band));
     // The last rows of a band are a checker of it and the next: a blend in two colours.
     const blend = index < bands - 1 && (index + 1) * band - (y - HUD_HEIGHT) <= 4;
-    for (let x = 0; x < W; x++) {
-      const sky = SKY[lightAt(x, y)];
-      setPixel(frame, x, y, blend && (x + y) % 2 === 0 ? sky[index + 1] : sky[index]);
+    // A stretch of columns under one light is one run of one colour; where
+    // two lights meet, and in the blend, it is taken pixel by pixel.
+    for (let k = 0; k < cols.stretches; k++) {
+      const from = cols.stretch[k * 3], to = cols.stretch[k * 3 + 1], whole = cols.stretch[k * 3 + 2];
+      if (whole >= 0 && !blend) { fillRect(frame, from, y, to, y + 1, SKY[LIGHT_ORDER[whole]][index]); continue; }
+      for (let x = from; x < to; x++) {
+        const sky = SKY[whole >= 0 ? LIGHT_ORDER[whole] : lightAt(x, y)];
+        setPixel(frame, x, y, blend && (x + y) % 2 === 0 ? sky[index + 1] : sky[index]);
+      }
     }
   }
 }
@@ -242,33 +322,43 @@ const SUN_X = 266;
 const HORIZON = WATER_TOP - 24, SKY_TOP = HUD_HEIGHT + 16;
 export const skyY = (degrees: number) => Math.round(Math.max(SKY_TOP, HORIZON - degrees * (HORIZON - SKY_TOP) / 58));
 function drawSunOrMoon(frame: Frame, sky: Sky | null) {
-  const light = columnLight(SUN_X), sun = cols.sun[SUN_X + PAD], moon = cols.moon[SUN_X + PAD];
-  if (light === 'night') {
-    if (!sky || Number.isNaN(moon)) {
-      fillEllipse(frame, SUN_X, 42, 8, 8, P.cream);
-      fillEllipse(frame, SUN_X + 4, 39, 7, 7, SKY.night[0]);
-      return;
-    }
-    // The real moon, if it is up, lit as much as it is and on the side it is.
-    if (moon > -2) drawMoon(frame, SUN_X, skyY(moon), sky.lit, sky.waxing);
-    return;
+  // Where two skies meet over it, each has its own sun or moon, in its own pixels.
+  const ends = [cellOf(SUN_X - 12), cellOf(SUN_X + 12)];
+  const sides = new Map<number, number>();
+  for (const i of ends) {
+    const edge = cols.lightEdge[i];
+    if (edge < 0) sides.set(cols.light[i], i);
+    else { sides.set(cols.light[Math.max(0, edge - 1)], Math.max(0, edge - 1)); sides.set(cols.light[edge], edge); }
   }
-  const y = Number.isNaN(sun) ? (light === 'day' ? 42 : 100) : skyY(sun);
-  fillEllipse(frame, SUN_X, y, 11, 11, light === 'day' ? P.cream : P.amber);
-  fillEllipse(frame, SUN_X, y, 8, 8, P.yellow);
-  fillEllipse(frame, SUN_X - 2, y - 2, 3, 3, P.cream);
+  for (const [index, column] of sides) {
+    const light = LIGHT_ORDER[index], sun = cols.sun[column], moon = cols.moon[column];
+    const clip = sides.size > 1 ? (px: number, py: number) => px >= 0 && px < W && lightAt(px, py) === light : undefined;
+    if (light === 'night') {
+      if (!sky || Number.isNaN(moon)) {
+        fillEllipse(frame, SUN_X, 42, 8, 8, P.cream, clip);
+        fillEllipse(frame, SUN_X + 4, 39, 7, 7, SKY.night[0], clip);
+      } else if (moon > -2) drawMoon(frame, SUN_X, skyY(moon), sky.lit, sky.waxing, clip);
+      // The real moon, if it is up, lit as much as it is and on the side it is.
+      continue;
+    }
+    const y = Number.isNaN(sun) ? (light === 'day' ? 42 : 100) : skyY(sun);
+    fillEllipse(frame, SUN_X, y, 11, 11, light === 'day' ? P.cream : P.amber, clip);
+    fillEllipse(frame, SUN_X, y, 8, 8, P.yellow, clip);
+    fillEllipse(frame, SUN_X - 2, y - 2, 3, 3, P.cream, clip);
+  }
 }
 // A moon `lit` lit, on the right while it waxes and the left as it wanes; the
 // dark of it a shade off the sky, so a thin moon still has its round.
 const MOON_R = 8;
-function drawMoon(frame: Frame, cx: number, cy: number, lit: number, waxing: boolean) {
+function drawMoon(frame: Frame, cx: number, cy: number, lit: number, waxing: boolean, clip?: (x: number, y: number) => boolean) {
   for (let dy = -MOON_R; dy <= MOON_R; dy++) {
     const half = Math.sqrt(Math.max(0, MOON_R * MOON_R - dy * dy) + 0.3);
     for (let dx = -Math.floor(half); dx <= Math.floor(half); dx++) {
+      if (clip && !clip(cx + dx, cy + dy)) continue;
       const across = (waxing ? dx : -dx) / Math.max(1, half);
       const on = across > 1 - 2 * lit;
       if (on) setPixel(frame, cx + dx, cy + dy, (dx - dy) % 5 === 0 && Math.abs(dx) < 4 ? P.silver : P.cream);
-      else if (Math.abs(dx) >= Math.floor(half) - 0 || Math.abs(dy) === MOON_R) setPixel(frame, cx + dx, cy + dy, P.purple);
+      else if (Math.abs(dx) >= Math.floor(half) || Math.abs(dy) === MOON_R) setPixel(frame, cx + dx, cy + dy, P.purple);
     }
   }
 }
@@ -301,121 +391,294 @@ function rnd(n: number) {
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 // The backdrops a section can roll, by number: a town, a forest, a city, a
-// harbour, mountains. Each column is drawn as its own section's.
-const PINE: Record<Light, readonly [Rgb, Rgb]> = { day: [P.forest, P.green], dawn: [P.plum, P.purple], dusk: [P.wine, P.plum], night: [P.ink, P.night] };
-const SEA: Record<Light, readonly [Rgb, Rgb]> = { day: [P.azure, P.ice], dawn: [P.lilac, P.petal], dusk: [P.magenta, P.amber], night: [P.night, P.purple] };
-const SNOWCAP: Record<Light, Rgb> = { day: P.white, dawn: P.petal, dusk: P.blush, night: P.grey };
+// harbour, mountains. Each is five strips, farthest first: a pale ridge, the
+// hills or peaks or sea, what stands in the middle distance, and the bank.
+// Everything in them is two tones: a body and where the light catches it.
+const TOWN: Record<Light, readonly [Rgb, Rgb, Rgb]> = {
+  day: [P.lilac, P.ice, P.violet], dawn: [P.purple, P.cream, P.plum], dusk: [P.wine, P.amber, P.plum], night: [P.night, P.yellow, P.ink],
+};
+const DIST: Record<Light, Rgb> = { day: P.sky, dawn: P.lilac, dusk: P.magenta, night: P.plum };
+const FAR: Record<Light, readonly [Rgb, Rgb]> = { day: [P.azure, P.blue], dawn: [P.violet, P.purple], dusk: [P.purple, P.plum], night: [P.purple, P.plum] };
+const NEAR: Record<Light, readonly [Rgb, Rgb]> = { day: [P.green, P.leaf], dawn: [P.forest, P.green], dusk: [P.plum, P.purple], night: [P.ink, P.night] };
+const SAND: Record<Light, readonly [Rgb, Rgb]> = { day: [P.amber, P.cream], dawn: [P.oak, P.tan], dusk: [P.wood, P.oak], night: [P.bark, P.wood] };
+const PINE: Record<Light, readonly [Rgb, Rgb]> = { day: [P.forest, P.green], dawn: [P.plum, P.purple], dusk: [P.plum, P.wine], night: [P.ink, P.night] };
+const RUSSET: Record<Light, readonly [Rgb, Rgb]> = { day: [P.orange, P.amber], dawn: [P.wine, P.magenta], dusk: [P.wine, P.red], night: [P.night, P.plum] };
+const SEA: Record<Light, readonly [Rgb, Rgb, Rgb]> = {
+  day: [P.azure, P.sky, P.ice], dawn: [P.lilac, P.blush, P.petal], dusk: [P.magenta, P.pink, P.amber], night: [P.night, P.plum, P.purple],
+};
+const SNOWCAP: Record<Light, readonly [Rgb, Rgb]> = { day: [P.white, P.silver], dawn: [P.petal, P.blush], dusk: [P.blush, P.pink], night: [P.grey, P.slate] };
+
+// How fast each strip goes by, as a share of the ground's speed, and how wide
+// the change from one backdrop to the next is on it.
+const DIST_PACE = 0.15, FAR_PACE = 0.25, MID_PACE = 0.4, NEAR_PACE = 0.6;
+const FAR_HALF = 30, MID_HALF = 44, NEAR_HALF = 26;
 
 const saw = (u: number, span: number) => Math.abs(mod(u, span) - span / 2) / (span / 2);
-// The top of the far layer at a point, for each backdrop: hills, a skyline of
-// peaks, or, for the harbour, none at all: its sea is a layer of its own.
+const PEAK = 74;
+// The top of the far strip at a point, for each backdrop: hills, a skyline of
+// peaks, or, for the harbour, none at all: its sea is a strip of its own.
 function farTop(theme: number, far: number) {
-  if (theme === 4) return WATER_TOP - (46 + 30 * (1 - saw(far, 74)) - 10 * saw(far + 19, 31));
+  if (theme === 4) return WATER_TOP - (46 + 30 * (1 - saw(far, PEAK)) - 10 * saw(far + 19, 31));
   if (theme === 3) return WATER_TOP;
   return WATER_TOP - (34 + 9 * Math.sin(far / 41) + 5 * Math.sin(far / 17 + 2));
 }
-const SAND: Record<Light, Rgb> = { day: P.amber, dawn: P.oak, dusk: P.wood, night: P.bark };
+// And of the pale ridge behind it: higher hills, higher peaks, low islands.
+function distTop(theme: number, d: number) {
+  if (theme === 4) return WATER_TOP - (56 + 26 * (1 - saw(d, 97)) - 8 * saw(d + 11, 41));
+  if (theme === 3) return WATER_TOP - 30 - Math.max(0, 9 * Math.sin(d / 37) + 5 * Math.sin(d / 13) - 4);
+  return WATER_TOP - (47 + 8 * Math.sin(d / 53) + 4 * Math.sin(d / 23 + 1));
+}
 
-// The middle layer of one backdrop in one column, grown to `weight` of its
-// height: across a fade one backdrop's buildings sink as the next one's rise.
-function drawMiddle(frame: Frame, l: Level, x: number, theme: number, weight: number) {
-  const street = Math.floor(l.travel * 0.4) + x;
-  if (theme === 0) {
-    // A town of blocks fourteen wide: some lots are empty, the rest are a house.
-    const block = Math.floor(street / 14), within = street % 14, lot = hash(block);
-    if (lot >= 55 || within >= 12) return;
-    const roof = Math.round(WATER_TOP - (18 + (lot % 24)) * weight);
-    paint(frame, x, roof, WATER_TOP, light => TOWN[light][0]);
-    if (within % 4 === 1 && weight > 0.6) {
-      for (let y = roof + 3; y < WATER_TOP - 14; y += 6) if (hash(block * 7 + y + within) < 60) paint(frame, x, y, y + 2, light => TOWN[light][1]);
+// How much of its height something in the middle distance stands to, by how
+// much of its own backdrop there is where it stands: all of it at home, less
+// toward the edge of town, and nothing at all once it would be a stub.
+const stature = (share: number) => {
+  const w = smooth(Math.max(0, Math.min(1, (share - 0.3) / 0.55)));
+  return w < 0.25 ? 0 : w;
+};
+
+// How a run of a column is coloured under each light: made once, not once a column.
+const tinted = <T extends Record<Light, readonly Rgb[]>>(tones: T, k: number) => (light: Light) => tones[light][k];
+const wall = tinted(TOWN, 0), lit = tinted(TOWN, 1), roofing = tinted(TOWN, 2);
+const pineLit = tinted(PINE, 1), pineDark = tinted(PINE, 0), russetLit = tinted(RUSSET, 1), russetDark = tinted(RUSSET, 0);
+const sea = tinted(SEA, 0), wave = tinted(SEA, 1), farBody = tinted(FAR, 0), farShade = tinted(FAR, 1), snowLit = tinted(SNOWCAP, 0), snowShade = tinted(SNOWCAP, 1);
+const distant = (light: Light) => DIST[light];
+
+// The lot each backdrop was last asked about: its number, how far into it the
+// column is, what its number makes of it, how tall it stands, and when.
+const lots: number[][] = Array.from({ length: THEMES }, () => [NaN, 0, 0, 0, NaN]);
+
+// One column of the middle strip of one backdrop. Everything on it is a lot
+// of fixed width, and a lot is one thing or nothing, so a house is the same
+// house for as long as it is on screen: it is as tall as its own place on the
+// strip says, never as tall as the column it is passing.
+function drawMiddle(frame: Frame, l: Level, x: number, theme: number) {
+  const crawl = l.travel * MID_PACE, street = Math.floor(crawl) + x;
+  // A lot is the same lot for every column of it: worked out at its first.
+  const lotOf = (wide: number, salt: number) => {
+    const block = Math.floor(street / wide), kept = lots[theme];
+    if (kept[0] !== block || kept[4] !== crawl) {
+      kept[0] = block;
+      kept[2] = hash(block + salt);
+      kept[3] = stature(sceneShare(theme, block * wide + wide / 2 - crawl, MID_PACE, MID_HALF));
+      kept[4] = crawl;
     }
-    // A chimney on some, and what comes out of it.
-    if (lot % 3 === 0 && (within === 8 || within === 9) && weight > 0.8) {
-      paint(frame, x, roof - 4, roof, light => TOWN[light][0]);
+    kept[1] = street - block * wide;
+    return kept;
+  };
+  if (theme === 0) {
+    // A town of lots fourteen wide: some are empty, most are a house under a
+    // gable, a stepped gable or a flat roof with a chimney, and now and then
+    // one is the church.
+    const [block, within, lot, weight] = lotOf(14, 0);
+    if (!weight || within >= 12) return;
+    if (lot >= 60 && lot < 66) {
+      if (within < 3 || within > 8) return;
+      const top = Math.round(WATER_TOP - 40 * weight), spire = within === 5 || within === 6 ? 12 : within === 4 || within === 7 ? 5 : 0;
+      paint(frame, x, top, WATER_TOP, wall);
+      if (spire) paint(frame, x, top - Math.round(spire * weight), top, roofing);
+      if ((within === 5 || within === 6) && weight > 0.7) paint(frame, x, top + 5, top + 9, lit);
+      return;
+    }
+    if (lot >= 60) return;
+    const kind = lot % 3, top = Math.round(WATER_TOP - (18 + (lot % 24)) * weight);
+    paint(frame, x, top, WATER_TOP, wall);
+    if (kind === 0) paint(frame, x, top - Math.round((5 - Math.floor(Math.abs(within - 5.5))) * weight), top + 1, roofing);
+    else if (kind === 1) paint(frame, x, top - Math.round((within < 2 || within > 9 ? 0 : within < 4 || within > 7 ? 3 : 6) * weight), top, wall);
+    else paint(frame, x, top, top + 1, roofing);
+    if ((within === 2 || within === 3 || within === 8 || within === 9) && weight > 0.6) {
+      for (let y = top + 4, row = 0; y < WATER_TOP - 14; y += 7, row++) if (hash(block * 7 + row * 3 + (within > 5 ? 1 : 0)) < 62) paint(frame, x, y, y + 3, lit);
+    }
+    // A chimney on the flat roofs, and what comes out of it.
+    if (kind === 2 && (within === 8 || within === 9) && weight > 0.8) {
+      paint(frame, x, top - 4, top, wall);
       for (let puff = 0; puff < 3; puff++) {
         const age = mod(l.time * 0.5 + puff / 3 + lot / 7, 1);
-        if (within === 8) setPixel(frame, x + Math.round(age * 6), roof - 6 - Math.round(age * 14), age < 0.5 ? P.silver : P.grey);
+        if (within === 8) setPixel(frame, x + Math.round(age * 6), top - 6 - Math.round(age * 14), age < 0.5 ? P.silver : P.grey);
       }
     }
   } else if (theme === 1) {
-    // A forest: pines, ten apart, as tall as their lot says.
-    const block = Math.floor(street / 10), within = street % 10, lot = hash(block + 500);
-    if (lot >= 80) return;
+    // A forest: pines ten apart, as tall as their lot says, and among them a
+    // round tree that has turned.
+    const [, within, lot, weight] = lotOf(10, 500);
+    if (!weight || lot >= 80) return;
+    if (lot % 5 === 0) {
+      const tall = (17 + (lot % 9)) * weight, across = (within - 4.5) / 5;
+      if (within === 4 || within === 5) paint(frame, x, Math.round(WATER_TOP - tall * 0.5), WATER_TOP, pineDark);
+      if (Math.abs(across) >= 1) return;
+      const half = tall * 0.36 * Math.sqrt(1 - across * across), middle = WATER_TOP - tall * 0.64;
+      paint(frame, x, Math.round(middle - half), Math.round(middle + half), within < 4 ? russetLit : russetDark);
+      return;
+    }
     const tall = (20 + (lot % 26) - Math.abs(within - 5) * 3) * weight;
-    if (tall > 0) paint(frame, x, Math.round(WATER_TOP - tall), WATER_TOP, light => within < 5 ? PINE[light][1] : PINE[light][0]);
+    if (tall > 0) paint(frame, x, Math.round(WATER_TOP - tall), WATER_TOP, within < 5 ? pineLit : pineDark);
   } else if (theme === 2) {
-    // A city: towers, with lit windows that come and go, and an aerial here and there.
-    const block = Math.floor(street / 17), within = street % 17, lot = hash(block + 900);
-    if (lot >= 85 || within >= 15) return;
+    // A city: towers, some with their shoulders set back, their far side in
+    // shade, lit windows that come and go, and an aerial here and there.
+    const [block, within, lot, weight] = lotOf(17, 900);
+    if (!weight || lot >= 85 || within >= 15) return;
     const roof = Math.round(WATER_TOP - (30 + (lot % 38)) * weight);
-    paint(frame, x, roof, WATER_TOP, light => TOWN[light][0]);
+    const top = lot % 3 === 0 && (within < 3 || within > 11) ? roof + Math.round(9 * weight) : roof;
+    paint(frame, x, top, WATER_TOP, within >= 13 ? roofing : wall);
     if (lot % 4 === 0 && within === 7) {
-      paint(frame, x, roof - 7, roof, light => TOWN[light][0]);
+      paint(frame, x, roof - 7, roof, wall);
       if (Math.floor(l.time * 1.5 + lot) % 2) setPixel(frame, x, roof - 8, P.red);
     }
-    if (within % 3 === 1 && weight > 0.6) {
-      for (let y = roof + 3; y < WATER_TOP - 12; y += 5) {
-        const phase = Math.floor(l.time / 3 + hash(block * 5 + y) / 25);
-        if (hash(block * 11 + y + within + phase * 17) < 70) paint(frame, x, y, y + 2, light => TOWN[light][1]);
+    if (within < 12 && within % 4 !== 0 && within % 4 !== 3 && weight > 0.6) {
+      const pane = within >> 2;
+      for (let y = top + 3, row = 0; y < WATER_TOP - 12; y += 5, row++) {
+        const phase = Math.floor(l.time / 3 + hash(block * 5 + row) / 25);
+        if (hash(block * 11 + row * 7 + pane + phase * 17) < 70) paint(frame, x, y, y + 2, lit);
       }
     }
+  } else if (theme === 3) {
+    // A harbour: a crane, a lighthouse, a warehouse, the masts of what is
+    // moored, each on a lot of its own along the quay.
+    const [, within, lot, weight] = lotOf(46, 1300);
+    if (!weight || lot >= 80) return;
+    const kind = lot % 4, up = (tall: number) => Math.round(WATER_TOP - tall * weight);
+    if (kind === 0) {
+      if (within >= 18 && within < 22) paint(frame, x, up(40), WATER_TOP, wall);
+      if (within >= 8 && within < 36) paint(frame, x, up(40), up(40) + 2, wall);
+      if (within >= 16 && within < 24) paint(frame, x, up(40) - 4, up(40), roofing);
+      if (within >= 8 && within < 12) paint(frame, x, up(40) + 2, up(40) + 6, roofing);
+      if (within === 33) paint(frame, x, up(40) + 2, up(40) + 13, roofing);
+      if (within >= 32 && within < 35) paint(frame, x, up(40) + 13, up(40) + 16, wall);
+    } else if (kind === 1) {
+      const taper = within === 19 || within === 26 ? 14 : 0;
+      if (within >= 19 && within < 27) paint(frame, x, up(42) + 6 + taper, WATER_TOP, within >= 24 ? roofing : wall);
+      if (within >= 18 && within < 28) paint(frame, x, up(42) + 2, up(42) + 6, lit);
+      if (within >= 19 && within < 27) paint(frame, x, up(42) - Math.round((4 - Math.abs(within - 22.5)) * 0.8), up(42) + 2, roofing);
+    } else if (kind === 2) {
+      if (within < 6 || within >= 38) return;
+      paint(frame, x, up(15), WATER_TOP, wall);
+      paint(frame, x, up(15) - Math.round((8 - Math.abs(within - 21.5) / 2) * weight * 0.7), up(15) + 1, roofing);
+      if (within >= 18 && within < 26 && weight > 0.7) paint(frame, x, up(15) + 5, WATER_TOP, roofing);
+    } else {
+      // A ship tied up: a long hull, three masts, sails furled along the
+      // middle one, and a pennant at its head.
+      if (within >= 4 && within < 37) paint(frame, x, up(within < 7 || within > 33 ? 7 : 5), WATER_TOP, wall);
+      for (const [mast, tall] of [[10, 25], [20, 34], [30, 22]] as const) if (within === mast) paint(frame, x, up(tall), WATER_TOP, roofing);
+      if (within >= 14 && within < 27) paint(frame, x, up(22), up(22) + 2, wall);
+      if (within > 20 && within < 24 && weight > 0.7) paint(frame, x, up(34), up(34) + 2, lit);
+    }
+  } else {
+    // Under the mountains: a few short pines, and a cabin with its stove lit.
+    const [, within, lot, weight] = lotOf(12, 1700);
+    if (!weight) return;
+    if (lot >= 50 && lot < 58) {
+      if (within < 1 || within > 10) return;
+      const top = Math.round(WATER_TOP - 22 * weight);
+      paint(frame, x, top, WATER_TOP, wall);
+      paint(frame, x, top - Math.round((5 - Math.abs(within - 5.5)) * weight), top + 1, roofing);
+      if ((within === 4 || within === 5) && weight > 0.7) paint(frame, x, top + 3, top + 6, lit);
+      if (within === 8 && weight > 0.8) for (let puff = 0; puff < 3; puff++) {
+        const age = mod(l.time * 0.4 + puff / 3 + lot / 7, 1);
+        setPixel(frame, x + Math.round(age * 5), top - 6 - Math.round(age * 12), age < 0.5 ? P.silver : P.grey);
+      }
+      return;
+    }
+    if (lot >= 50) return;
+    const tall = (26 + (lot % 14) - Math.abs(within - 5) * 3.4) * weight;
+    if (tall > 14 * weight) paint(frame, x, Math.round(WATER_TOP - tall), WATER_TOP, within < 5 ? pineLit : pineDark);
   }
 }
 
-function drawBackdrop(frame: Frame, l: Level, facts: LevelFacts) {
+// Clouds, behind whatever crosses the sky: a ghost bus carries a time, and
+// nothing drifts in front of that.
+function drawClouds(frame: Frame, l: Level, facts: LevelFacts) {
   // More cloud in the sky the more there is in the forecast.
   const cloudy = facts.kind === null || facts.kind === 'clear' ? 2 : facts.kind === 'partly' ? 4 : 7;
   for (let i = 0; i < cloudy; i++) {
     const x = Math.round(mod(i * 97 - l.travel * 0.12 + l.time * (facts.wind?.across ?? 0) * 0.6, W + 120)) - 60, y = 28 + (i * 23) % 44;
-    const [lit, shade] = CLOUD[columnLight(Math.max(0, Math.min(W - 1, x)))];
-    fillEllipse(frame, x, y + 3, 16, 4, shade);
-    fillEllipse(frame, x - 6, y, 8, 5, lit);
-    fillEllipse(frame, x + 5, y - 2, 9, 6, lit);
-    fillEllipse(frame, x + 1, y + 2, 14, 3, lit);
+    // Across an edge of the sky a cloud is lit by both, each in its own pixels.
+    const ends = [cellOf(Math.max(0, x - 18)), cellOf(Math.min(W - 1, x + 18))];
+    const lights = [...new Set(ends.flatMap(i => [cols.lightLeft[i], cols.lightRight[i]]))];
+    for (const index of lights) {
+      const light = LIGHT_ORDER[index], [lit, shade] = CLOUD[light];
+      const clip = lights.length > 1 ? (px: number, py: number) => px >= 0 && px < W && lightAt(px, py) === light : undefined;
+      fillEllipse(frame, x, y + 3, 16, 4, shade, clip);
+      fillEllipse(frame, x - 6, y, 8, 5, lit, clip);
+      fillEllipse(frame, x + 5, y - 2, 9, 6, lit, clip);
+      fillEllipse(frame, x + 1, y + 2, 14, 3, lit, clip);
+    }
   }
+}
+
+function drawBackdrop(frame: Frame, l: Level) {
   for (let x = 0; x < W; x++) {
-    const i = x + PAD, a = cols.theme[i], b = cols.theme2[i], t = cols.themeMix[i];
-    const mixed = t > 0 && a !== b;
-    const far = l.travel * 0.25 + x;
-    // The harbour's sea rises out of the ground as its share grows, behind
-    // the far layer; the hills and peaks of the other side sink into it.
+    const there = sceneAt(x, DIST_PACE, FAR_HALF), d = l.travel * DIST_PACE + x;
+    const ridge = Math.round(lerp(distTop(there.left, d), distTop(there.right, d), there.share));
+    // The harbour's sea, with the hills of whatever is beside it running
+    // down into it: a place on the strip, where the land ends.
+    const here = sceneAt(x, FAR_PACE, FAR_HALF), a = here.left, b = here.right, t = here.share;
+    const far = l.travel * FAR_PACE + x, whole = Math.floor(far);
     const harbour = (a === 3 ? 1 - t : 0) + (b === 3 ? t : 0);
     const horizon = Math.round(WATER_TOP - 34 * smooth(harbour));
-    if (harbour > 0) paint(frame, x, horizon, WATER_TOP, light => SEA[light][0]);
-    // The far layer: its outline eases from one backdrop's to the next.
     const top = Math.round(lerp(farTop(a, far), farTop(b, far), t));
-    if (top < WATER_TOP) paint(frame, x, top, WATER_TOP, light => FAR[light]);
-    if (top < WATER_TOP - 62) paint(frame, x, top, Math.min(WATER_TOP - 62, top + 6), light => SNOWCAP[light]);
-    // A harbour's glints and boats, once there is sea enough to carry them.
-    if (harbour > 0.3 && horizon < top) {
-      const light = columnLight(x);
-      if (mod(far + Math.floor(l.time * 2), 13) < 3 && mod(far, 5) < 2 && rnd(Math.floor(far)) < harbour) setPixel(frame, x, horizon + 4 + mod(Math.floor(far), 3) * 7, SEA[light][1]);
-      const sea = Math.floor(l.travel * 0.3) + x, boat = Math.floor(sea / 46), within = sea % 46;
-      if (hash(boat) < 60 && within < 18) {
-        const bob = Math.sin(l.time * 2 + boat) > 0.3 ? 1 : 0, deck = horizon + bob, mast = 9;
-        fillRect(frame, x, deck - 3, x + 1, deck + 1, within < 2 || within > 15 ? P.bark : P.wood);
-        if (within === mast) fillRect(frame, x, Math.round(deck - 3 - 15 * harbour), x + 1, deck - 3, P.bark);
-        else if (within >= 2 && within < mast) fillRect(frame, x, Math.round(deck - 3 - (within - 1) * 1.6 * harbour), x + 1, deck - 3, hash(boat * 3) < 50 ? P.white : P.blush);
+    // The pale ridge, a long way off: as much of it as shows over what is in front.
+    paint(frame, x, ridge, Math.min(top, horizon), distant);
+    if (harbour > 0) {
+      paint(frame, x, horizon, WATER_TOP, sea);
+      paint(frame, x, horizon, horizon + 1, wave);
+      // Waves, in rows, each a dash long and slow to go by; and a glint here and there.
+      for (let row = 0; row < 4; row++) {
+        const y = horizon + 5 + row * 7;
+        if (y < WATER_TOP - 8 && mod(whole + row * 17 + Math.floor(l.time * (1 + row * 0.5)), 23) < 5 + row) paint(frame, x, y, y + 1, wave);
+      }
+      if (harbour > 0.9 && mod(whole + Math.floor(l.time * 2), 13) < 3 && mod(whole, 5) < 2) setPixel(frame, x, horizon + 3 + mod(whole, 3) * 7, SEA[columnLight(x)][2]);
+    }
+    // The far strip: hills, or peaks with their far side in shade and snow on them.
+    if (top < WATER_TOP) {
+      paint(frame, x, top, WATER_TOP, farBody);
+      const peaks = (a === 4 ? 1 - t : 0) + (b === 4 ? t : 0);
+      if (peaks > 0.5) {
+        // Each peak has a ridge running down from it, a little to the right:
+        // what is right of that is out of the light.
+        const within = mod(far, PEAK), summit = farTop(4, far - within + PEAK / 2), snowline = WATER_TOP - 62 - [0, 1, 2, 3, 2, 1][mod(whole, 6)];
+        const shaded = Math.round(summit + Math.max(0, (within - PEAK / 2) / 0.45));
+        const dark = within > PEAK / 2 ? Math.min(WATER_TOP, Math.max(top, Math.min(shaded, top + 44))) : top;
+        if (within > PEAK / 2 && dark > top) paint(frame, x, top, dark, farShade);
+        if (top < snowline) {
+          paint(frame, x, top, snowline, snowLit);
+          if (within > PEAK / 2) paint(frame, x, top, Math.min(snowline, dark), snowShade);
+        }
       }
     }
-    // The middle layer: the fainter of the two first, so the stronger stands in front.
-    const first = t > 0.5 ? a : b, second = t > 0.5 ? b : a, weak = Math.min(t, 1 - t);
-    if (mixed) drawMiddle(frame, l, x, first, weak);
-    drawMiddle(frame, l, x, second, mixed ? 1 - weak : 1);
-    // The near bank: grass, or at the harbour a low beach. Across a fade one
-    // sinks as the other rises, the bigger drawn in front.
-    const near = l.travel * 0.6 + x;
-    const grassy = (15 + 5 * Math.sin(near / 29) + 3 * Math.sin(near / 11 + 1)) * (1 - harbour);
-    const beach = (9 + 2 * Math.sin(near / 23)) * harbour;
-    const banks: ReadonlyArray<readonly [number, (light: Light) => Rgb]> = [[grassy, light => NEAR[light]], [beach, light => SAND[light]]];
-    for (const [height, colourOf] of grassy > beach ? [banks[1], banks[0]] : banks) {
-      if (height >= 1) paint(frame, x, WATER_TOP - Math.round(height), WATER_TOP, colourOf);
+    // Boats on the sea, where it is all sea: part of its strip, so they keep their moorings.
+    if (harbour > 0) {
+      const boat = Math.floor(whole / 46), within = whole - boat * 46;
+      if (hash(boat) < 60 && within < 18 && sceneShare(3, boat * 46 + 9 - l.travel * FAR_PACE, FAR_PACE, FAR_HALF) > 0.99) {
+        const deck = WATER_TOP - 34 + (Math.sin(l.time * 2 + boat) > 0.3 ? 1 : 0), mast = 9;
+        paint(frame, x, deck - 3, deck + 1, light => light === 'night' ? P.ink : within < 2 || within > 15 ? P.bark : P.wood);
+        if (within === mast) paint(frame, x, deck - 18, deck - 3, light => light === 'night' ? P.ink : P.bark);
+        else if (within >= 2 && within < mast) {
+          const sail = hash(boat * 3) < 50;
+          paint(frame, x, Math.round(deck - 3 - (within - 1) * 1.6), deck - 3, light => light === 'night' ? P.slate : sail ? P.white : P.blush);
+        }
+      }
+    }
+    // The middle strip: what is left of one backdrop, and what there is yet of the next.
+    const middle = sceneAt(x, MID_PACE, MID_HALF), first = middle.left, second = middle.right;
+    drawMiddle(frame, l, x, first);
+    if (second !== first) drawMiddle(frame, l, x, second);
+    // The near bank: grass, or at the harbour a low beach, each with the
+    // light along its top.
+    const bank = sceneAt(x, NEAR_PACE, NEAR_HALF), near = l.travel * NEAR_PACE + x;
+    const sandy = (bank.left === 3 ? 1 - bank.share : 0) + (bank.right === 3 ? bank.share : 0);
+    const grassy = Math.round((15 + 5 * Math.sin(near / 29) + 3 * Math.sin(near / 11 + 1)) * (1 - sandy));
+    const beach = Math.round((9 + 2 * Math.sin(near / 23)) * sandy);
+    const banks: ReadonlyArray<readonly [number, Record<Light, readonly [Rgb, Rgb]>]> = [[grassy, NEAR], [beach, SAND]];
+    for (const [height, tones] of grassy > beach ? [banks[1], banks[0]] : banks) {
+      if (height < 1) continue;
+      paint(frame, x, WATER_TOP - height, WATER_TOP, light => tones[light][0]);
+      paint(frame, x, WATER_TOP - height, WATER_TOP - height + 1, light => tones[light][1]);
     }
   }
 }
 
 // What crosses the far sky: a balloon, a plane, a skein of geese, an airship, a
-// flying saucer. One at a time, behind the hills.
+// helicopter, a hang glider, a flying saucer. One at a time, behind the hills.
 function drawVisitor(frame: Frame, l: Level) {
   const visitor = l.visitor;
   if (!visitor || l.time < visitor.at) return;
@@ -432,11 +695,14 @@ function drawVisitor(frame: Frame, l: Level) {
     fillRect(frame, x - 3, y + 14 + bob, x + 4, y + 18 + bob, P.wood);
   } else if (visitor.kind === 1) {
     for (let trail = 8; trail < 70; trail += 1) if (trail % 9 < 6) setPixel(frame, x + trail, y + 1, P.white);
-    fillRect(frame, x - 6, y, x + 8, y + 3, P.silver);
-    fillRect(frame, x - 7, y + 1, x - 5, y + 3, P.grey);
-    fillRect(frame, x + 5, y - 3, x + 8, y, P.red);
-    fillRect(frame, x - 1, y + 1, x + 3, y + 2, P.grey);
-    for (let window = -3; window < 5; window += 2) setPixel(frame, x + window, y + 1, P.azure);
+    fillRect(frame, x - 8, y - 1, x + 11, y + 4, P.ink);
+    fillRect(frame, x + 6, y - 5, x + 11, y, P.ink);
+    fillRect(frame, x - 1, y + 3, x + 7, y + 7, P.ink);
+    fillRect(frame, x - 6, y, x + 10, y + 3, P.silver);
+    fillRect(frame, x - 7, y + 1, x - 5, y + 3, P.white);
+    fillRect(frame, x + 7, y - 4, x + 10, y, P.red);
+    fillRect(frame, x, y + 2, x + 6, y + 6, P.grey);
+    for (let window = -3; window < 6; window += 2) setPixel(frame, x + window, y + 1, P.azure);
   } else if (visitor.kind === 2) {
     const flap = Math.floor(l.time * 5) % 2;
     for (let goose = 0; goose < 5; goose++) {
@@ -502,20 +768,38 @@ function drawVisitor(frame: Frame, l: Level) {
     setPixel(frame, x + 16, wy - 3, P.ink);
     setPixel(frame, x + 14, wy - 1, P.lime);
   } else if (visitor.kind === GHOST_BUS) {
-    // A ghost of a bus that will not come: its line and time in its windows,
-    // a wavy hem where its wheels should be, and eyes.
-    const bob = Math.round(Math.sin(l.time * 2.2) * 2), width = smallWide(visitor.text) + 14, top = y + bob, bottom = top + 16;
-    fillRect(frame, x - 1, top - 1, x + width + 1, bottom, P.ink);
-    fillRect(frame, x, top, x + width, bottom, P.lilac);
-    fillRect(frame, x + 1, top, x + width - 1, top + 2, P.white);
-    for (let u = 0; u <= width; u++) {
-      const hem = (u + Math.floor(l.time * 6)) % 6 < 3 ? 2 : 0;
-      fillRect(frame, x + u, bottom, x + u + 1, bottom + 1 + hem, P.lilac);
-      setPixel(frame, x + u, bottom + 1 + hem, P.ink);
+    drawGhostBus(frame, l, visitor, x, y);
+  } else if (visitor.kind === 5) {
+    // A helicopter: its rotor a blur one way and then the other, a lamp on its tail.
+    const bob = Math.round(Math.sin(l.time * 2) * 2), hy = y + bob, turn = Math.floor(l.time * 12) % 2;
+    fillRect(frame, x - (turn ? 12 : 5), hy - 8, x + (turn ? 12 : 5), hy - 7, P.slate);
+    fillRect(frame, x - 1, hy - 7, x + 1, hy - 5, P.ink);
+    fillEllipse(frame, x, hy, 8, 5, P.ink);
+    fillEllipse(frame, x, hy, 7, 4, P.red);
+    fillRect(frame, x - 6, hy - 2, x - 1, hy + 1, P.ice);
+    fillRect(frame, x + 6, hy - 2, x + 19, hy + 1, P.ink);
+    fillRect(frame, x + 6, hy - 1, x + 18, hy, P.red);
+    fillRect(frame, x + 16, hy - 5, x + 19, hy - 1, P.ink);
+    fillRect(frame, x + 17, hy - 4, x + 18, hy - 1, P.wine);
+    if (Math.floor(l.time * 2) % 2) setPixel(frame, x + 19, hy - 5, P.yellow);
+    fillRect(frame, x - 6, hy + 6, x + 6, hy + 7, P.ink);
+    setPixel(frame, x - 3, hy + 5, P.ink);
+    setPixel(frame, x + 3, hy + 5, P.ink);
+  } else if (visitor.kind === 6) {
+    // A hang glider: a wing in two colours, and whoever is under it.
+    const bob = Math.round(Math.sin(l.time * 1.2) * 3), gy = y + bob;
+    for (let k = 0; k < 14; k++) {
+      const drop = Math.round(Math.abs(k - 4) * 0.6), deep = k < 2 || k > 11 ? 3 : 5;
+      fillRect(frame, x - 6 + k * 2, gy - 6 + drop, x - 4 + k * 2, gy - 5 + drop + deep, P.ink);
+      fillRect(frame, x - 6 + k * 2, gy - 5 + drop, x - 4 + k * 2, gy - 6 + drop + deep, Math.floor(k / 2) % 2 ? P.yellow : P.red);
     }
-    fillRect(frame, x + 3, top + 4, x + width - 9, top + 13, P.purple);
-    small(frame, visitor.text, x + 5, top + 5, P.white);
-    for (const ex of [x + width - 6, x + width - 3]) fillRect(frame, ex, top + 5, ex + 2, top + 8, P.ink);
+    drawLine(frame, x + 3, gy, x + 7, gy + 8, P.ink);
+    drawLine(frame, x + 14, gy + 2, x + 10, gy + 8, P.ink);
+    fillRect(frame, x + 3, gy + 7, x + 16, gy + 11, P.ink);
+    fillRect(frame, x + 4, gy + 8, x + 15, gy + 10, P.azure);
+    fillRect(frame, x + 1, gy + 6, x + 5, gy + 11, P.ink);
+    fillRect(frame, x + 2, gy + 7, x + 4, gy + 10, P.skin);
+    setPixel(frame, x + 2, gy + 8, P.ink);
   } else {
     const wobble = Math.round(Math.sin(l.time * 3) * 3);
     fillEllipse(frame, x, y + wobble, 12, 3, P.ink);
@@ -524,6 +808,102 @@ function drawVisitor(frame: Frame, l: Level) {
     setPixel(frame, x - 2, y - 5 + wobble, P.ice);
     const lamp = Math.floor(l.time * 4) % 3;
     for (let i = 0; i < 3; i++) setPixel(frame, x - 6 + i * 6, y + 1 + wobble, i === lamp ? P.yellow : P.lime);
+  }
+}
+
+// A bus that will not come, crossing the sky: pale, with the same blind a
+// bus has, its number in its line's colour and where it was going, and in its
+// window its time, struck out the way a cancelled time is on the bus itself.
+// It faces the way it goes. No two in a row leave the same way: one
+// is a ghost with a hem for wheels, one has wings and a halo, one is carried
+// off by a saucer, one by balloons, and one has taken off.
+function drawGhostBus(frame: Frame, l: Level, visitor: Visitor, x: number, y: number) {
+  const look = visitor.look % GHOST_LOOKS, line = visitor.line || visitor.text, box = smallWide(line) + 3;
+  const sign = 13, blind = box + (visitor.destination ? 8 + smallWide(visitor.destination) : 0);
+  const width = sign + Math.max(blind, smallWide(visitor.clock) + 4) + 5, tall = 25;
+  const top = y + Math.round(Math.sin(l.time * 2.2) * 2), bottom = top + tall, right = x + width;
+  // What carries it, behind it.
+  if (look === 1) {
+    const flap = Math.floor(l.time * 4) % 2, wx = x + Math.round(width / 2);
+    // A wing swept back from its roof, a feather over a feather, beating; and a halo.
+    for (const paint of [0, 1]) for (let k = 0; k < 4; k++) {
+      const from = wx - 4 + k * 3, to = from + 15 - k * 2, y0 = top - 3 - k * (flap ? 3 : 2);
+      if (!paint) fillRect(frame, from - 1, y0 - 1, to + 1, y0 + 4, P.ink);
+      else { fillRect(frame, from, y0, to, y0 + 3, P.white); fillRect(frame, from + 2, y0 + 2, to, y0 + 3, P.silver); }
+    }
+    fillRect(frame, x + 2, top - 7, x + 11, top - 4, P.ink);
+    fillRect(frame, x + 3, top - 6, x + 10, top - 5, P.yellow);
+  } else if (look === 2) {
+    const sx = x + Math.round(width / 2), sy = top - 13, lamp = Math.floor(l.time * 4) % 3;
+    for (let row = sy + 3; row < bottom + 2; row++) {
+      const half = 5 + Math.round((row - sy) * 0.55);
+      for (let px = sx - half; px <= sx + half; px++) if ((px + row + Math.floor(l.time * 6)) % 4 === 0 && (row & 1) === 0) setPixel(frame, px, row, P.cream);
+    }
+    fillEllipse(frame, sx, sy, 12, 3, P.ink);
+    fillEllipse(frame, sx, sy, 11, 2, P.grey);
+    fillEllipse(frame, sx, sy - 3, 5, 4, P.sky);
+    setPixel(frame, sx - 2, sy - 5, P.ice);
+    for (let i = 0; i < 3; i++) setPixel(frame, sx - 6 + i * 6, sy + 1, i === lamp ? P.yellow : P.lime);
+  } else if (look === 3) {
+    [P.red, P.yellow, P.azure, P.pink].forEach((colour, index) => {
+      const bx = x + 8 + index * Math.round((width - 16) / 3), by = top - 13 - (index % 2) * 4 + Math.round(Math.sin(l.time * 2 + index) * 1.5);
+      drawLine(frame, bx, by + 4, x + Math.round(width / 2), top, P.slate);
+      fillEllipse(frame, bx, by, 4, 5, P.ink);
+      fillEllipse(frame, bx, by, 3, 4, colour);
+      setPixel(frame, bx - 1, by - 2, P.white);
+    });
+  } else if (look === 4) {
+    for (let k = 0; k < 4; k++) {
+      const age = mod(l.time * 3 + k / 4, 1), size = 3 - Math.round(age * 2);
+      fillEllipse(frame, right + 5 + Math.round(age * 18), top + 15 + Math.round(Math.sin(k * 2.1) * 2), size, size, age < 0.3 ? P.yellow : age < 0.6 ? P.orange : P.grey);
+    }
+    fillRect(frame, right - 1, top + 11, right + 4, top + 20, P.ink);
+    fillRect(frame, right, top + 12, right + 3, top + 19, P.slate);
+    for (let k = 0; k < 3; k++) fillRect(frame, x + width / 2 - 4 + k * 3, top - 3 + k, x + width / 2 - 1 + k * 3, top, P.ink);
+  }
+  // The bus: its corners off, the light along its roof, its underside in shade.
+  fillRect(frame, x + 1, top - 1, right - 1, bottom + 1, P.ink);
+  fillRect(frame, x - 1, top + 2, right + 1, bottom - 1, P.ink);
+  fillRect(frame, x, top + 1, right, bottom, P.ink);
+  fillRect(frame, x + 1, top, right - 1, bottom, P.lilac);
+  fillRect(frame, x, top + 2, right, bottom - 1, P.lilac);
+  fillRect(frame, x + 2, top, right - 2, top + 1, P.white);
+  fillRect(frame, x + 1, bottom - 2, right - 1, bottom, P.violet);
+  // Its windscreen, at the front, with the eyes of it; a door; then the sign.
+  fillRect(frame, x + 1, top + 4, x + 8, top + 15, P.ink);
+  fillRect(frame, x + 1, top + 5, x + 7, top + 14, P.ice);
+  const blink = mod(l.time + visitor.at, 3.3) < 0.15;
+  for (const ex of [x + 2, x + 5]) fillRect(frame, ex, top + (blink ? 10 : 7), ex + 1 + (look === 0 ? 1 : 0), top + 11, P.ink);
+  fillRect(frame, x + 9, top + 4, x + 12, bottom - 2, P.purple);
+  // The blind: number, arrow, destination, as on every sign.
+  fillRect(frame, x + sign - 1, top + 2, right - 2, top + 12, P.ink);
+  fillRect(frame, x + sign, top + 3, x + sign + box, top + 11, liveryOf(visitor.livery));
+  small(frame, line, x + sign + 2, top + 4, P.ink);
+  if (visitor.destination) {
+    const arrow = x + sign + box + 2;
+    for (let k = 0; k < 3; k++) fillRect(frame, arrow + k, top + 5 + k, arrow + k + 1, top + 10 - k, P.white);
+    small(frame, visitor.destination, arrow + 5, top + 4, P.amber);
+  }
+  // The window under it, and the time that is not coming.
+  fillRect(frame, x + sign - 1, top + 13, right - 2, bottom - 2, P.navy);
+  if (visitor.clock) {
+    const cx = x + sign + Math.floor((right - 3 - x - sign - smallWide(visitor.clock)) / 2);
+    small(frame, visitor.clock, cx, top + 14, P.white);
+    fillRect(frame, cx - 2, top + 17, cx + smallWide(visitor.clock) + 2, top + 18, P.red);
+  }
+  if (look === 0) {
+    // A hem that ripples where its wheels should be, and a wisp or two left behind.
+    for (let u = 1; u < width - 1; u++) {
+      const hem = (u + Math.floor(l.time * 6)) % 6 < 3 ? 2 : 0;
+      fillRect(frame, x + u, bottom, x + u + 1, bottom + 1 + hem, P.violet);
+      setPixel(frame, x + u, bottom + 1 + hem, P.ink);
+    }
+    for (let k = 0; k < 3; k++) fillRect(frame, right + 4 + k * 6, top + 8 + ((k + Math.floor(l.time * 3)) % 2) * 6, right + 8 + k * 6 - k, top + 10 + ((k + Math.floor(l.time * 3)) % 2) * 6, P.lilac);
+  } else {
+    for (const wheel of [x + 9, right - 8]) {
+      fillEllipse(frame, wheel, bottom + 1, 3, 3, P.ink);
+      fillRect(frame, wheel - 1, bottom, wheel + 1, bottom + 2, P.grey);
+    }
   }
 }
 
@@ -558,19 +938,16 @@ function drawWater(frame: Frame, l: Level) {
 // texture travels with the ground and not with the screen.
 // One column of a kind of ground, `u` along a piece `w` wide, into `out`
 // from its top down, `depth` deep.
-function groundColumn(out: Rgb[], skin: Ground['skin'], u: number, w: number, dark: boolean, thin: boolean, depth: number, time: number) {
+function groundColumn(out: Rgb[], skin: Ground['skin'], u: number, w: number, dark: boolean, thin: boolean, depth: number) {
   const col = (y0: number, y1: number, colour: Rgb) => { for (let y = Math.max(0, y0); y < Math.min(depth, y1); y++) out[y] = colour; };
-  const sway = Math.floor(time * 1.6 + u / 9) % 2;
   switch (skin) {
-    case 'grass':
-      col(5, 99, dark ? P.bark : P.wood);
+    case 'grass': {
+      const deep = soil(col, u, dark);
       col(0, 1, dark ? P.leaf : P.lime);
-      // The long tufts lean one way and then the other.
-      col(1, u % 9 === 3 + sway ? 6 : 4, dark ? P.green : P.leaf);
-      col(4, 5, dark ? P.forest : P.green);
-      if (u % 11 === 5) col(9, 11, dark ? P.wood : P.oak);
-      if (u % 17 === 2) col(15, 17, dark ? P.wood : P.oak);
+      col(1, deep - 1, dark ? P.green : P.leaf);
+      col(deep - 1, deep, dark ? P.forest : P.green);
       break;
+    }
     case 'road':
       col(0, 1, P.grey);
       col(1, 14, P.slate);
@@ -580,27 +957,34 @@ function groundColumn(out: Rgb[], skin: Ground['skin'], u: number, w: number, da
     case 'stone':
       col(0, 2, P.silver);
       col(2, 99, P.grey);
-      for (let y = 7; y < 30; y += 6) col(y, y + 1, P.slate);
-      if (u % 12 === 0) { col(2, 7, P.slate); col(13, 19, P.slate); }
-      if (u % 12 === 6) col(7, 13, P.slate);
+      // Courses all the way down, each half a stone along from the one above.
+      for (let y = 7, course = 0; y < depth + 6; y += 6, course++) {
+        col(y, y + 1, P.slate);
+        if (u % 12 === (course % 2 ? 6 : 0)) col(y - 5, y, P.slate);
+        else if (course) col(y - 5, y - 4, P.silver);
+      }
       break;
-    case 'autumn':
-      col(5, 99, dark ? P.bark : P.wood);
+    case 'autumn': {
+      const deep = soil(col, u, dark);
       col(0, 1, P.yellow);
-      col(1, u % 9 === 3 + sway ? 6 : 4, dark ? P.wine : P.orange);
-      col(4, 5, P.wine);
-      if (u % 7 === 2) col(1, 2, P.amber);
-      if (u % 11 === 5) col(9, 11, dark ? P.wood : P.oak);
-      if (u % 17 === 2) col(15, 17, P.orange);
+      col(1, deep - 1, dark ? P.wine : P.orange);
+      col(deep - 1, deep, P.wine);
+      if (rnd(u * 7 + 3) < 0.2) col(1, 2, P.amber);
+      if (rnd((u >> 1) * 19 + 2) < 0.05) col(deep + 6, deep + 7, P.orange);
       break;
-    case 'sand':
+    }
+    case 'sand': {
+      // Pale and dry on top, in drifts; damp underneath, with a pebble or a
+      // shell here and there, none of them in a row.
+      const drift = 4 + TURF[(u + 7) % TURF.length], pair = u >> 1;
       col(0, 1, P.cream);
-      col(1, 5, P.yellow);
-      col(5, 99, P.amber);
-      if (u % 7 === 3) col(7, 8, P.oak);
-      if (u % 13 === 8) col(12, 13, P.orange);
-      if (u % 23 === 11) { col(3, 4, P.white); col(2, 3, P.blush); }
+      col(1, drift, P.yellow);
+      col(drift, 99, P.amber);
+      if (rnd(pair * 5 + 1) < 0.14) { const at = drift + 2 + Math.floor(rnd(pair * 5 + 2) * 26); col(at, at + 1, P.oak); }
+      if (rnd(pair * 7 + 3) < 0.06) { const at = drift + 5 + Math.floor(rnd(pair * 7 + 4) * 30); col(at, at + 2, P.orange); }
+      if (rnd(pair * 11 + 5) < 0.04) { col(2, 3, P.white); if (u & 1) col(1, 2, P.blush); }
       break;
+    }
     case 'cobble': {
       col(0, 1, P.silver);
       col(1, 99, P.grey);
@@ -611,27 +995,50 @@ function groundColumn(out: Rgb[], skin: Ground['skin'], u: number, w: number, da
       }
       break;
     }
-    case 'ice':
-      col(0, 2, P.white);
-      col(2, 6, P.ice);
-      col(6, 14, P.sky);
-      col(14, 99, P.azure);
-      if (u % 13 === 4) col(3, 5, P.white);
-      if (u % 19 === 9) col(8, 11, P.ice);
+    case 'ice': {
+      // Snow lying on it, deeper in places; clear ice under that, darker the
+      // further down, with the light caught in it on a slant.
+      const snow = 2 + Math.max(0, TURF[(u + 3) % TURF.length]);
+      col(0, snow, P.white);
+      col(snow, 7, P.ice);
+      col(7, 16, P.sky);
+      col(16, 99, P.azure);
+      for (let k = 0; k < 3; k++) {
+        const streak = Math.floor((u + k * 37) / 31), along = (u + k * 37) % 31;
+        if (rnd(streak * 9 + k) < 0.55 && along < 5) { const at = 9 + k * 9 + Math.floor(rnd(streak * 5 + k) * 6) + along; col(at, at + 2, k ? P.sky : P.ice); }
+      }
       break;
+    }
     case 'wood':
+      if (thin) {
+        // A plank: lit along its top, its grain along its middle.
+        col(0, 1, P.oak);
+        col(1, 99, P.wood);
+        if (u % 5 !== 4) col(2, 3, P.bark);
+        break;
+      }
+      // A deck over boards laid across: each course ends where the one above
+      // does not, with a nail by every end.
       col(0, 2, P.oak);
-      col(2, 99, P.wood);
-      if (u % 14 === 13) col(0, 99, P.bark);
-      if (thin) col(4, 5, P.bark);
+      col(2, 3, P.bark);
+      col(3, 99, P.wood);
+      for (let y = 10, course = 0; y < depth + 7; y += 7, course++) {
+        const along = (u + course * 9) % 22;
+        col(y, y + 1, P.bark);
+        if (along === 0) col(y - 6, y, P.bark);
+        else if (along === 2 || along === 20) col(y - 4, y - 3, P.oak);
+      }
       break;
     case 'block':
       col(0, 1, P.cream);
       col(1, 99, P.oak);
-      for (let y = 6; y < 30; y += 6) col(y, y + 1, P.bark);
-      if (u % 12 === 0) { col(1, 6, P.bark); col(12, 18, P.bark); }
-      if (u % 12 === 6) col(6, 12, P.bark);
-      if (u === 0 || u === w - 1) col(0, 99, P.bark);
+      // Bricks all the way down, each course half a brick along from the one
+      // above, and the top of every brick catching the light.
+      for (let y = 6, course = 0; y < depth + 6; y += 6, course++) {
+        col(y, y + 1, P.bark);
+        if (u % 12 === (course % 2 ? 6 : 0)) col(y - 5, y, P.bark);
+        else if (course) col(y - 5, y - 4, P.tan);
+      }
       break;
     default:
       // A day's column, plain so the day can be written down it.
@@ -640,26 +1047,55 @@ function groundColumn(out: Rgb[], skin: Ground['skin'], u: number, w: number, da
   }
 }
 
-// The columns of a piece that meet the piece before it are a dither of the
-// two, the share of its own growing across JOIN: grass runs into road, road
-// into cobbles, without a seam.
+// How deep the turf is over the soil at each column: in clumps two or three
+// across, never a row of teeth.
+const TURF = [0, 0, 1, 1, 1, 0, 0, -1, -1, 0, 1, 1, 0, 0, 0, 1, 1, 0, -1, -1, -1, 0, 0];
+// The soil under turf, into a column: a dark line where the turf shades it,
+// and pebbles scattered so that no two columns line up. Returns how deep the
+// turf over it is.
+function soil(col: (y0: number, y1: number, colour: Rgb) => void, u: number, dark: boolean) {
+  const deep = 4 + TURF[u % TURF.length], pair = u >> 1;
+  col(deep, 99, dark ? P.bark : P.wood);
+  col(deep, deep + 1, dark ? P.ink : P.bark);
+  if (rnd(pair * 3 + 1) < 0.13) { const at = deep + 4 + Math.floor(rnd(pair * 3 + 2) * 24); col(at, at + 1, dark ? P.wood : P.oak); }
+  if (rnd(pair * 5 + 9) < 0.07) { const at = deep + 7 + Math.floor(rnd(pair * 5 + 4) * 30); col(at, at + 2, dark ? P.ink : P.bark); }
+  if (rnd(u * 11 + 6) < 0.05) { const at = deep + 3 + Math.floor(rnd(u * 11 + 8) * 40); col(at, at + 1, dark ? P.wood : P.oak); }
+  return deep;
+}
+
+// Where a piece meets the piece before it the two are let into each other:
+// the seam between them steps back and forth going down, three rows at a
+// time, the way one kind of ground runs out into another. It is cut into the
+// ground itself, so it goes by with it.
 const JOIN = 18;
+const seamAt = (piece: Ground, y: number) => y < 2 ? JOIN / 2 : 3 + Math.floor(rnd(Math.floor(y / 3) * 31 + piece.w * 7 + piece.top) * 13);
 const own: Rgb[] = new Array(FOOTER_TOP).fill(P.ink), before: Rgb[] = new Array(FOOTER_TOP).fill(P.ink);
 const FLOWERS = [P.pink, P.yellow, P.white, P.sky];
 
 // Drawn a column at a time, by how far along the piece the column is, so the
 // texture travels with the ground and not with the screen.
-function drawGround(frame: Frame, piece: Ground, left: number, time: number, joined: Ground | null) {
+function drawGround(frame: Frame, piece: Ground, left: number, time: number, joined: Ground | null, sides: readonly [number, number]) {
   const top = Math.round(piece.top + piece.fall), bottom = piece.thin ? top + 5 : FOOTER_TOP, depth = bottom - top;
   const from = Math.max(0, left), to = Math.min(W, left + piece.w);
   for (let x = from; x < to; x++) {
     const u = x - left;
-    groundColumn(own, piece.skin, u, piece.w, piece.night, piece.thin, depth, time);
+    groundColumn(own, piece.skin, u, piece.w, piece.night, piece.thin, depth);
+    // A side that stands clear of what is beside it has the outline everything
+    // she can touch has, as far down as it stands clear; so has the underside
+    // of a plank.
+    const side = u === 0 ? sides[0] : u === piece.w - 1 ? sides[1] : 0;
+    for (let y = 1; y < Math.min(depth, side - top); y++) own[y] = P.ink;
+    if (piece.thin) own[depth - 1] = P.ink;
     if (joined && u < JOIN) {
-      groundColumn(before, joined.skin, joined.w + u, joined.w, joined.night, joined.thin, depth, time);
-      const share = smooth((u + 0.5) / JOIN);
-      for (let y = 0; y < depth; y++) setPixel(frame, x, top + y, bayer(x, top + y) < share ? own[y] : before[y]);
+      groundColumn(before, joined.skin, joined.w + u, joined.w, joined.night, joined.thin, depth);
+      for (let y = 0; y < depth; y++) setPixel(frame, x, top + y, u >= seamAt(piece, y) ? own[y] : before[y]);
     } else for (let y = 0; y < depth; y++) setPixel(frame, x, top + y, own[y]);
+    // Blades standing up out of the turf, the longer ones leaning one way and then the other.
+    if ((piece.skin === 'grass' || piece.skin === 'autumn') && !piece.thin && u > 1 && u < piece.w - 2) {
+      const blade = rnd(u * 11 + 5), leaf = piece.skin === 'autumn' ? P.orange : piece.night ? P.green : P.leaf, tip = piece.skin === 'autumn' ? P.yellow : piece.night ? P.leaf : P.lime;
+      if (blade < 0.2) setPixel(frame, x, top - 1, blade < 0.08 ? leaf : tip);
+      if (blade < 0.08) setPixel(frame, x + Math.floor(time * 1.6 + u / 9) % 2, top - 2, tip);
+    }
     // Flowers in the grass, nodding.
     if (piece.skin === 'grass' && !piece.thin && u % 29 === 13 && u > 2 && u < piece.w - 3) {
       setPixel(frame, x, top - 1, piece.night ? P.green : P.leaf);
@@ -670,11 +1106,47 @@ function drawGround(frame: Frame, piece: Ground, left: number, time: number, joi
 
 // ---------- the things that carry the information ----------
 
-const LIVERY = [P.orange, P.leaf, P.azure, P.red, P.magenta];
-// Who sits in the windows that have no time in them.
-const FACES = [P.skin, P.tan, P.oak, P.wood];
-const HAIR = [P.bark, P.ink, P.amber, P.grey, P.red, P.wine, P.yellow];
-const CLOTHES = [P.red, P.leaf, P.azure, P.pink, P.purple, P.orange, P.slate];
+// A line's own colour: the stripe along its bus, the box its number is in on
+// every sign, and the mark beside its name in the footer. None of them is a
+// colour a departure is written in, so a green number is never read as on time.
+export const LIVERY = [P.leaf, P.pink, P.azure, P.violet, P.silver];
+const liveryOf = (index: number) => LIVERY[mod(index, LIVERY.length)];
+
+// How every sign in the level names a bus: its number in a box of its line's
+// colour, an arrow, and where it is going. The bus's blind, the shelter's
+// board and the stop's flag all say it this way.
+const SIGN_HEIGHT = TEXT_HEIGHT + 2;
+const headsignWidth = (line: string, destination: string) => wide(line) + 6 + (destination ? 14 + wide(destination) : 0);
+function drawHeadsign(frame: Frame, x: number, y: number, line: string, destination: string, colour: Rgb) {
+  const box = wide(line) + 6;
+  fillRect(frame, x, y, x + box, y + SIGN_HEIGHT, colour);
+  words(frame, line, x + 3, y + 1, P.ink);
+  if (!destination) return;
+  const arrow = x + box + 4;
+  for (let k = 0; k < 3; k++) fillRect(frame, arrow + k * 2, y + 3 + k * 2, arrow + k * 2 + 2, y + 13 - k * 2, P.white);
+  words(frame, destination, arrow + 10, y + 1, P.amber);
+}
+
+// The one outline everything she can touch has, round a box.
+function boxed(frame: Frame, x0: number, y0: number, x1: number, y1: number, fill: Rgb) {
+  fillRect(frame, x0, y0, x1, y1, P.ink);
+  fillRect(frame, x0 + 1, y0 + 1, x1 - 1, y1 - 1, fill);
+}
+// A post standing on `foot`, `w` across inside its outline, lit down its left.
+function post(frame: Frame, x: number, top: number, foot: number, w: number, base: Rgb, lit: Rgb) {
+  fillRect(frame, x - 1, top - 1, x + w + 1, foot, P.ink);
+  fillRect(frame, x, top, x + w, foot, base);
+  fillRect(frame, x, top, x + 1, foot, lit);
+}
+// A sprite seen through a pane: only what of it is inside the pane is drawn,
+// so whoever rides a bus can bob in their seat without ever being seen
+// through its bodywork.
+function drawBehindGlass(frame: Frame, art: Sprite, x: number, y: number, x0: number, y0: number, x1: number, y1: number) {
+  for (let j = 0; j < art.height; j++) for (let i = 0; i < art.width; i++) {
+    const colour = art.pixels[j * art.width + i], px = x + i - art.originX, py = y + j - art.originY;
+    if (colour && px >= x0 && px < x1 && py >= y0 && py < y1) setPixel(frame, px, py, colour);
+  }
+}
 
 // The bus, from the back on the left to the cab on the right: four windows a
 // deck with the times in them, a door, and a windscreen with its driver at
@@ -682,7 +1154,7 @@ const CLOTHES = [P.red, P.leaf, P.azure, P.pink, P.purple, P.orange, P.slate];
 // clear, because she runs along it.
 const CELL = 58, DECK_LEFT = 4, DOOR = DECK_LEFT + 4 * CELL + 2, CAB = DOOR + 16;
 function drawBus(frame: Frame, x: number, prop: Extract<Prop, { kind: 'bus' }>, driven: number, time: number, arriving = false) {
-  const top = BASE - prop.height, right = x + BUS_WIDTH, stripe = LIVERY[prop.livery % LIVERY.length];
+  const top = BASE - prop.height, right = x + BUS_WIDTH, stripe = liveryOf(prop.livery);
   const moving = arriving || (driven > prop.x0 && driven < prop.x1), waiting = !arriving && driven <= prop.x0;
   // The body, its corners rounded, the back in shade and a highlight along the roof.
   fillRect(frame, x, top + 2, right, BASE - 4, P.ink);
@@ -694,7 +1166,7 @@ function drawBus(frame: Frame, x: number, prop: Extract<Prop, { kind: 'bus' }>, 
   for (const hatch of [70, 150]) fillRect(frame, x + hatch, top + 1, x + hatch + 16, top + 2, P.amber);
   // The destination blind, amber on black, over the windows by the door;
   // the livery sweeps back from it.
-  const blind = prop.board.line + ' ' + prop.board.destination, blindRight = x + DOOR - 2, blindLeft = blindRight - wide(blind) - 8;
+  const blindRight = x + DOOR - 2, blindLeft = blindRight - headsignWidth(prop.board.line, prop.board.destination) - 3;
   if (blindLeft - 8 > x + 6) {
     fillRect(frame, x + 6, top + 7, blindLeft - 4, top + 11, stripe);
     fillRect(frame, x + 6, top + 13, blindLeft - 10, top + 15, stripe);
@@ -702,34 +1174,40 @@ function drawBus(frame: Frame, x: number, prop: Extract<Prop, { kind: 'bus' }>, 
   }
   fillRect(frame, blindLeft - 1, top + 2, blindRight + 1, top + 20, P.slate);
   fillRect(frame, blindLeft, top + 3, blindRight, top + 19, P.ink);
-  words(frame, blind, blindLeft + 4, top + 4, P.amber);
+  drawHeadsign(frame, blindLeft, top + 3, prop.board.line, prop.board.destination, stripe);
   // A deck of windows for every four departures, and the times in the windows;
   // the windows with no time in them have passengers.
   for (let row = 0; row < prop.rows; row++) {
     const y = top + 20 + row * 17, times = prop.board.times.slice(row * 4, row * 4 + 4);
     fillRect(frame, x + DECK_LEFT, y, x + DOOR - 2, y + 16, P.navy);
     for (let cell = 0; cell < 4; cell++) {
-      const cx = x + DECK_LEFT + cell * CELL;
+      const cx = x + DECK_LEFT + cell * CELL, end = cell < 3 ? cx + CELL - 2 : x + DOOR - 3;
       if (cell) fillRect(frame, cx - 1, y, cx, y + 16, P.yellow);
+      // Every pane has its corners rounded.
+      for (const [px, py] of [[cx, y], [end, y], [cx, y + 15], [end, y + 15]] as const) setPixel(frame, px, py, P.yellow);
       if (cell < times.length || (!prop.board.times.length && row === 0 && cell < 2)) continue;
       for (let seat = 0; seat < 2; seat++) {
-        const who = Math.floor(rnd(prop.seed + row * 97 + cell * 13 + seat) * 1000);
-        fillRect(frame, cx + 6 + seat * 26, y + 11, cx + 22 + seat * 26, y + 16, P.blue);
+        // A seat from the side: its back, with a rounded head to it, and its
+        // cushion. One in three is empty; in the others somebody sits, and
+        // is jogged up off the cushion now and then while the bus moves.
+        const who = Math.floor(rnd(prop.seed + row * 97 + cell * 13 + seat) * 1000), sx = cx + 5 + seat * 26;
+        fillRect(frame, sx, y + 6, sx + 3, y + 16, P.blue);
+        fillRect(frame, sx + 1, y + 5, sx + 3, y + 6, P.blue);
+        fillRect(frame, sx, y + 6, sx + 1, y + 16, P.azure);
+        fillRect(frame, sx + 3, y + 13, sx + 15, y + 16, P.blue);
+        fillRect(frame, sx + 3, y + 13, sx + 15, y + 14, P.azure);
         if (who % 3 === 0) continue;
-        const px = cx + 13 + seat * 26 + (who % 5), bob = moving && Math.floor(time * 3 + who) % 4 === 0 ? 1 : 0;
-        fillRect(frame, px - 5, y + 11 + bob, px + 6, y + 16, CLOTHES[who % CLOTHES.length]);
-        fillEllipse(frame, px, y + 7 + bob, 3, 3, FACES[(who >> 2) % FACES.length]);
-        fillRect(frame, px - 3, y + 3 + bob, px + 3, y + 6 + bob, HAIR[(who >> 4) % HAIR.length]);
-        setPixel(frame, px + 2, y + 7 + bob, P.ink);
+        const rider = PASSENGERS[(who >> 2) % PASSENGERS.length], bob = moving && Math.floor(time * 3 + who) % 4 === 0 ? 1 : 0;
+        drawBehindGlass(frame, rider.art, sx + 4, y + 17 - PASSENGER_HEIGHT - bob, cx, y, end + 1, y + 16);
       }
     }
     times.forEach((departure, cell) => {
-      const tx = x + 8 + cell * CELL;
+      const tx = x + DECK_LEFT + cell * CELL + Math.floor((CELL - 1 - wide(departure.clock)) / 2);
       words(frame, departure.clock, tx, y + 1, departure.cancelled ? P.red : departure.late ? P.orange : P.white);
       if (departure.cancelled) fillRect(frame, tx - 2, y + 7, tx + wide(departure.clock) + 2, y + 9, P.red);
     });
   }
-  if (!prop.board.times.length) words(frame, 'NO TIMES', x + 8, top + 21, P.grey);
+  if (!prop.board.times.length) words(frame, 'NO TIMES', x + DECK_LEFT + 6, top + 21, P.grey);
   // The door: two glass leaves that fold open while it waits at the stop.
   const open = moving ? 0 : 3, door = x + DOOR;
   fillRect(frame, door, top + 4, door + 14, BASE - 5, P.ink);
@@ -744,13 +1222,23 @@ function drawBus(frame: Frame, x: number, prop: Extract<Prop, { kind: 'bus' }>, 
   fillRect(frame, cab - 1, top + 3, right - 1, screen + 1, P.ink);
   fillRect(frame, cab, top + 4, right - 2, screen, P.sky);
   fillRect(frame, cab, top + 4, right - 2, top + 6, P.slate);
+  // The driver sits a pixel lower than the glass shows, and is jogged up
+  // that pixel by the road: never down into the bodywork.
   const driver = DRIVERS[prop.driver % DRIVERS.length];
   const bump = moving && Math.floor(time * 5 + prop.driver) % 3 === 0 ? 1 : 0;
   const shut = mod(time + prop.driver * 0.29, 3.1) < 0.15;
-  drawSprite(frame, shut ? driver.shut : driver.open, cab + 1, screen - DRIVER_HEIGHT + bump);
-  // A wave from the driver whenever the bus stands.
-  if (!moving && Math.floor(time * 3) % 2) fillRect(frame, cab + 9, screen - DRIVER_HEIGHT - 2, cab + 11, screen - DRIVER_HEIGHT + 2, driver.hand);
-  drawLine(frame, cab + 10, screen - 1, cab + 13, screen - 5, P.ink);
+  drawBehindGlass(frame, shut ? driver.shut : driver.open, cab + 1, screen + 1 - DRIVER_HEIGHT - bump, cab, top + 6, right - 2, screen);
+  // The dashboard and the wheel, and a wave from the driver whenever the
+  // bus stands: an arm up, the hand going from side to side.
+  fillRect(frame, cab + 11, screen - 3, right - 2, screen, P.slate);
+  fillRect(frame, cab + 11, screen - 3, right - 2, screen - 2, P.grey);
+  drawLine(frame, cab + 11, screen - 3, cab + 12, screen - 7, P.ink);
+  if (!moving) {
+    const side = Math.floor(time * 3) % 2;
+    fillRect(frame, cab + 9, screen - 9, cab + 11, screen - 6, driver.sleeve);
+    fillRect(frame, cab + 10 + side, screen - 11, cab + 12 + side, screen - 9, driver.sleeve);
+    fillRect(frame, cab + 11 + side * 2, screen - 14, cab + 13 + side * 2, screen - 11, driver.hand);
+  }
   for (let k = 0; k < 4; k++) setPixel(frame, right - 3 - k, top + 8 + k * 2, P.ice);
   // The mirror, and the lights: a headlamp, an indicator that blinks while it
   // waits to pull out, the tail light, and bumpers fore and aft.
@@ -768,15 +1256,19 @@ function drawBus(frame: Frame, x: number, prop: Extract<Prop, { kind: 'bus' }>, 
   fillRect(frame, right - 6, BASE - 8, right + 1, BASE - 7, P.grey);
   fillRect(frame, x - 1, BASE - 8, x + 5, BASE - 4, P.slate);
   fillRect(frame, x - 1, BASE - 8, x + 5, BASE - 7, P.grey);
-  // Wheels in their arches; they turn by as far as it has driven.
+  // Wheels in their arches, standing on the road; they turn by as far as it
+  // has driven.
   for (const wheel of [x + 42, right - 40]) {
-    fillEllipse(frame, wheel, BASE - 4, 8, 8, P.ink);
-    fillEllipse(frame, wheel, BASE - 4, 6, 6, P.night);
-    fillEllipse(frame, wheel, BASE - 4, 3, 3, P.grey);
-    setPixel(frame, wheel, BASE - 4, P.silver);
+    const axle = BASE - 7;
+    // Their tops are behind the skirt, so they never cover a time.
+    const under = (_: number, py: number) => py >= BASE - 11;
+    fillEllipse(frame, wheel, axle, 8, 8, P.ink, under);
+    fillEllipse(frame, wheel, axle, 6, 6, P.night, under);
+    fillEllipse(frame, wheel, axle, 3, 3, P.grey);
+    fillRect(frame, wheel - 1, axle - 1, wheel + 1, axle + 1, P.silver);
     for (let nut = 0; nut < 3; nut++) {
-      const angle = driven / 6 + nut * Math.PI * 2 / 3;
-      setPixel(frame, wheel + Math.round(Math.cos(angle) * 2), BASE - 4 + Math.round(Math.sin(angle) * 2), P.slate);
+      const angle = driven / 7 + nut * Math.PI * 2 / 3;
+      setPixel(frame, wheel + Math.round(Math.cos(angle) * 2.4 - 0.5), axle + Math.round(Math.sin(angle) * 2.4 - 0.5), P.slate);
     }
   }
   if (moving) {
@@ -790,9 +1282,13 @@ function drawBus(frame: Frame, x: number, prop: Extract<Prop, { kind: 'bus' }>, 
 function drawGate(frame: Frame, x: number, prop: Extract<Prop, { kind: 'gate' }>) {
   const temperature = degrees(prop.hour.temperature);
   const width = Math.max(wide(prop.hour.clock), 18 + wide(temperature)) + 8, y = prop.top - 70;
-  fillRect(frame, x + Math.round(width / 2) - 1, y + 36, x + Math.round(width / 2) + 2, prop.top, P.bark);
+  post(frame, x + Math.round(width / 2) - 1, y + 36, prop.top, 3, P.wood, P.oak);
+  // The board: one outline, a cream edge with its corners off, and the night inside.
+  fillRect(frame, x, y - 1, x + width, y + 37, P.ink);
+  fillRect(frame, x - 1, y, x + width + 1, y + 36, P.ink);
   fillRect(frame, x, y, x + width, y + 36, P.cream);
   fillRect(frame, x + 1, y + 1, x + width - 1, y + 35, P.night);
+  for (const [cx, cy] of [[x, y], [x + width - 1, y], [x, y + 35], [x + width - 1, y + 35]] as const) setPixel(frame, cx, cy, P.ink);
   words(frame, prop.hour.clock, x + 4, y + 3, P.white);
   drawSprite(frame, ICONS[conditionIcon(prop.hour.kind, prop.hour.night)], x + 4, y + 20, TEXT_SCALE);
   words(frame, temperature, x + 22, y + 19, prop.hour.temperature <= 0 ? P.sky : P.amber);
@@ -807,43 +1303,100 @@ function drawDay(frame: Frame, x: number, prop: Extract<Prop, { kind: 'day' }>) 
   centred(frame, degrees(prop.day.low), x + 1, prop.top + 52, P.sky);
 }
 
-function drawGantry(frame: Frame, x: number, prop: Extract<Prop, { kind: 'gantry' }>) {
-  const top = BASE - 56, bottom = BASE - 20;
-  fillRect(frame, x, top, x + 3, BASE, P.slate);
-  fillRect(frame, x + prop.w - 3, top, x + prop.w, BASE, P.slate);
-  fillRect(frame, x, top, x + prop.w, bottom, P.amber);
-  fillRect(frame, x + 1, top + 1, x + prop.w - 1, bottom - 1, P.ink);
-  centred(frame, prop.line + ' ' + prop.destination, x + prop.w / 2, top + 3, P.amber);
-  centred(frame, prop.clock, x + prop.w / 2, top + 19, P.white);
+// The bus tunnel: a shelter at a stop, its roof too low to run under, and on
+// the roof the stop's departure board: the line's number in its box, the way
+// it is going, and when the next one leaves. Glass at the back, a post between
+// the panes, and she goes through it on her back or in a dash.
+const SHELTER_CLEAR = 20;
+function drawGantry(frame: Frame, x: number, prop: Extract<Prop, { kind: 'gantry' }>, time: number) {
+  const right = x + prop.w, eaves = BASE - SHELTER_CLEAR, board = eaves - 39;
+  // The glass: a rail along its foot, a glint down each pane.
+  const panes = 4, pane = (prop.w - 6) / panes;
+  fillRect(frame, x + 3, BASE - 5, right - 3, BASE - 4, P.slate);
+  fillRect(frame, x + 3, eaves, right - 3, eaves + 1, P.slate);
+  for (let k = 0; k < panes; k++) {
+    const px = Math.round(x + 3 + k * pane);
+    for (const [dx, length] of [[7, 9], [11, 5]] as const) for (let d = 0; d < length; d++) setPixel(frame, px + dx + length - d, eaves + 3 + d, P.ice);
+    if (k) post(frame, px - 1, eaves, BASE, 2, P.slate, P.grey);
+  }
+  post(frame, x + 1, eaves, BASE, 3, P.slate, P.grey);
+  post(frame, right - 4, eaves, BASE, 3, P.slate, P.grey);
+  // The roof, wider than what stands on it, with a strip of light under its lip.
+  boxed(frame, x - 4, eaves - 5, right + 4, eaves, P.slate);
+  fillRect(frame, x - 3, eaves - 4, right + 3, eaves - 3, P.silver);
+  for (let u = 6; u < prop.w - 4; u += 12) fillRect(frame, x + u, eaves - 2, x + u + 6, eaves - 1, Math.floor(time * 6 + u) % 23 ? P.cream : P.grey);
+  // The board on it, on two brackets.
+  const sign = headsignWidth(prop.line, prop.destination), half = Math.ceil(Math.max(sign, wide(prop.clock) + 16) / 2) + 5, mid = Math.round(x + prop.w / 2);
+  boxed(frame, mid - half - 1, board - 3, mid + half + 1, board + 35, P.slate);
+  fillRect(frame, mid - half + 1, board - 1, mid + half - 1, board + 33, P.ink);
+  drawHeadsign(frame, Math.round(x + prop.w / 2 - sign / 2), board + 1, prop.line, prop.destination, liveryOf(prop.livery));
+  // The next one: a clock's face, and the time.
+  const clock = wide(prop.clock) + 16, cx = Math.round(x + prop.w / 2 - clock / 2), cy = board + 26;
+  fillEllipse(frame, cx + 5.5, cy + 0.5, 5.5, 5.5, P.white);
+  fillEllipse(frame, cx + 5.5, cy + 0.5, 3.5, 3.5, P.ink);
+  fillRect(frame, cx + 5, cy - 2, cx + 6, cy + 1, P.white);
+  fillRect(frame, cx + 5, cy, cx + 8, cy + 1, P.white);
+  words(frame, prop.clock, cx + 16, board + 19, P.white);
 }
 
+// What the cannon throws her over: steel teeth on a plate, a bed of fire, or brambles.
 function drawSpikes(frame: Frame, x: number, prop: Extract<Prop, { kind: 'spikes' }>, time: number) {
   const kind = prop.skin % 3;
   for (let u = 0; u < prop.w; u++) {
+    const px = x + u;
     if (kind === 0) {
-      const height = 7 - Math.abs((u % 8) - 4) * 1.5;
-      fillRect(frame, x + u, BASE - height, x + u + 1, BASE, u % 8 < 4 ? P.silver : P.grey);
-      if (u % 8 === 4) setPixel(frame, x + u, BASE - 7, P.white);
+      const height = 3 + Math.round(6 - Math.abs((u % 8) - 3.5) * 1.6);
+      setPixel(frame, px, BASE - height - 1, P.ink);
+      fillRect(frame, px, BASE - height, px + 1, BASE - 2, u % 8 < 4 ? P.silver : P.grey);
+      if (u % 8 === 3) setPixel(frame, px, BASE - height, P.white);
+      fillRect(frame, px, BASE - 2, px + 1, BASE, P.slate);
     } else if (kind === 1) {
-      const height = 4 + (u * 7 + Math.floor(time * 8) * 3) % 6;
-      fillRect(frame, x + u, BASE - height, x + u + 1, BASE, P.orange);
-      fillRect(frame, x + u, BASE - Math.max(1, height - 3), x + u + 1, BASE, u % 3 === 1 ? P.cream : P.yellow);
+      // Tongues of flame seven across, each leaping on its own beat over a bed of coals.
+      const tongue = Math.floor(u / 7), within = u % 7, beat = Math.floor(time * 7 + tongue * 3);
+      const reach = 6 + Math.floor(rnd(tongue * 31 + beat * 17) * 5), lean = (beat + tongue) % 2;
+      const height = Math.max(2, Math.round(reach * (1 - Math.abs(within - 3 - lean) / 4)));
+      fillRect(frame, px, BASE - height, px + 1, BASE, P.red);
+      fillRect(frame, px, BASE - height + 1, px + 1, BASE, P.orange);
+      if (height > 4) fillRect(frame, px, BASE - height + 3, px + 1, BASE, P.yellow);
+      if (height > 7) fillRect(frame, px, BASE - height + 6, px + 1, BASE, P.cream);
+      setPixel(frame, px, BASE - 1, u % 3 ? P.wine : P.bark);
+      // An ember goes up from every other tongue.
+      const age = mod(time * 1.1 + rnd(tongue * 7), 1);
+      if (within === 3 && tongue % 2 === 0) setPixel(frame, px + Math.round(Math.sin(age * 9 + tongue) * 2), BASE - 12 - Math.round(age * 14), age < 0.5 ? P.yellow : P.orange);
     } else {
-      const height = 8 - Math.abs((u % 6) - 3) * 2;
-      fillRect(frame, x + u, BASE - height, x + u + 1, BASE, u % 6 < 3 ? P.leaf : P.green);
-      if (u % 6 === 3) setPixel(frame, x + u, BASE - 8, P.lime);
+      // Brambles: lumps of thorn bush, a thorn every few pixels and a berry here and there.
+      const lump = 5 + Math.round(3 * Math.abs(Math.sin((u + prop.skin % 7) * Math.PI / 11)));
+      setPixel(frame, px, BASE - lump - 1, P.ink);
+      fillRect(frame, px, BASE - lump, px + 1, BASE, P.green);
+      setPixel(frame, px, BASE - lump, P.leaf);
+      fillRect(frame, px, BASE - 2, px + 1, BASE, P.forest);
+      if (u % 5 === 2) { setPixel(frame, px, BASE - lump - 1, P.cream); setPixel(frame, px, BASE - lump - 2, P.ink); }
+      if (rnd(u * 7 + prop.skin) < 0.12) setPixel(frame, px, BASE - 3 - Math.floor(rnd(u + prop.skin) * 2), P.red);
     }
   }
+  if (kind !== 1) for (const end of [x - 1, x + prop.w]) fillRect(frame, end, BASE - (kind ? 6 : 4), end + 1, BASE, P.ink);
 }
 
-// Hung across the way at head height, its underside at `y`: a log on ropes, a
-// pipe on a rod, a hazard bar on chains, bunting, a leafy branch.
+// Across her way at head height, its underside at `y`, and standing on the
+// ground: a log slung from a timber frame, a pipe that goes up and over, a
+// roadworks height bar on chains from a steel one, bunting between two poles,
+// a tree with a branch out over the way. Nothing hangs from the sky. Over a
+// bus the same thing stands at the roadside, and the bus drives in front of
+// its legs.
 function drawBeam(frame: Frame, x0: number, prop: Extract<Prop, { kind: 'beam' }>, time: number) {
   const { w, y } = prop, kind = prop.skin % 5;
-  // A log or a sign on ropes sways a pixel either way; the rest hang still.
+  // What is slung on ropes or chains sways a pixel either way; its frame does not.
   const x = x0 + (kind === 0 || kind === 2 ? Math.round(Math.sin(time * 1.7 + prop.skin) * 1.2) : 0), right = x + w;
+  const near = x0 - 6, far = x0 + w + 4, head = y - 24;
+  if (kind === 0 || kind === 2) {
+    const [base, lit] = kind ? [P.slate, P.grey] : [P.wood, P.oak];
+    post(frame, near, head, BASE, 2, base, lit);
+    post(frame, far, head, BASE, 2, base, lit);
+    boxed(frame, near - 3, head - 3, far + 5, head + 1, base);
+    fillRect(frame, near - 2, head - 2, far + 4, head - 1, lit);
+  }
   if (kind === 0) {
-    for (const rope of [x + 3, right - 4]) fillRect(frame, rope, HUD_HEIGHT, rope + 1, y - 7, P.oak);
+    for (const rope of [x + 3, right - 4]) fillRect(frame, rope, head + 1, rope + 1, y - 7, P.tan);
     fillRect(frame, x, y - 8, right, y, P.ink);
     fillRect(frame, x + 1, y - 7, right - 1, y - 1, P.wood);
     fillRect(frame, x + 1, y - 7, right - 1, y - 6, P.oak);
@@ -851,22 +1404,40 @@ function drawBeam(frame: Frame, x0: number, prop: Extract<Prop, { kind: 'beam' }
     fillEllipse(frame, right - 1, y - 4, 2, 3, P.oak);
     setPixel(frame, right - 1, y - 4, P.bark);
   } else if (kind === 1) {
-    const rod = x + Math.floor(w / 2);
-    fillRect(frame, rod - 1, HUD_HEIGHT, rod + 1, y - 6, P.slate);
-    fillRect(frame, x, y - 7, right, y, P.ink);
-    fillRect(frame, x + 1, y - 6, right - 1, y - 1, P.grey);
-    fillRect(frame, x + 1, y - 6, right - 1, y - 5, P.silver);
-    for (let u = 3; u < w - 1; u += 6) setPixel(frame, x + u, y - 3, P.slate);
-    fillRect(frame, rod - 2, y - 8, rod + 2, y - 6, P.slate);
+    // One pipe, up out of the ground, across and down again, with a valve on top.
+    const legs = [x0 - 8, x0 + w + 2];
+    for (const leg of legs) {
+      boxed(frame, leg, y - 8, leg + 6, BASE, P.grey);
+      fillRect(frame, leg + 1, y - 7, leg + 2, BASE, P.silver);
+      fillRect(frame, leg + 4, y - 7, leg + 5, BASE, P.slate);
+      boxed(frame, leg - 1, BASE - 4, leg + 7, BASE, P.slate);
+    }
+    boxed(frame, legs[0], y - 8, legs[1] + 6, y, P.grey);
+    fillRect(frame, legs[0] + 1, y - 7, legs[1] + 5, y - 6, P.silver);
+    fillRect(frame, legs[0] + 5, y - 2, legs[1] + 1, y - 1, P.slate);
+    for (const leg of legs) fillRect(frame, leg + 2, y - 2, leg + 4, y + 1, P.grey);
+    fillRect(frame, legs[0] + 1, y - 2, legs[0] + 2, y + 1, P.silver);
+    fillRect(frame, legs[1] + 4, y - 6, legs[1] + 5, y + 1, P.slate);
+    for (const collar of [x0 - 1, x0 + w - 1]) boxed(frame, collar, y - 9, collar + 3, y + 1, P.slate);
+    const valve = x0 + Math.floor(w / 2);
+    fillRect(frame, valve, y - 11, valve + 1, y - 8, P.ink);
+    boxed(frame, valve - 3, y - 13, valve + 4, y - 10, P.red);
   } else if (kind === 2) {
-    for (const chain of [x + 2, right - 3]) for (let cy = HUD_HEIGHT; cy < y - 8; cy += 2) setPixel(frame, chain, cy, P.grey);
+    for (const chain of [x + 2, right - 3]) for (let cy = head + 1; cy < y - 9; cy++) setPixel(frame, chain, cy, (cy - head) % 2 ? P.silver : P.slate);
     fillRect(frame, x, y - 9, right, y, P.ink);
     for (let u = 1; u < w - 1; u++) for (let v = 1; v < 8; v++) setPixel(frame, x + u, y - 9 + v, mod(u + v, 8) < 4 ? P.yellow : P.ink);
+    // A warning lamp at each end of the frame, one and then the other.
+    const lit = Math.floor(time * 2.5) % 2;
+    for (const [lamp, on] of [[near - 1, lit === 0], [far - 1, lit === 1]] as const) boxed(frame, lamp, head - 7, lamp + 4, head - 3, on ? P.orange : P.wine);
   } else if (kind === 3) {
-    // A string of flags across, held up at both ends.
-    const string = y - 9;
-    for (const end of [x - 2, right + 1]) fillRect(frame, end, HUD_HEIGHT, end + 1, string + 1, P.slate);
-    drawLine(frame, x - 2, string, right + 1, string, P.slate);
+    // A string of flags between two striped poles.
+    const string = y - 9, poles = [x - 5, right + 2];
+    for (const pole of poles) {
+      post(frame, pole, string - 4, BASE, 2, P.white, P.white);
+      for (let cy = string - 2; cy < BASE - 2; cy += 6) fillRect(frame, pole, cy, pole + 2, cy + 3, P.red);
+      boxed(frame, pole - 1, string - 8, pole + 3, string - 4, P.yellow);
+    }
+    drawLine(frame, poles[0] + 2, string, poles[1] - 1, string, P.ink);
     const flags = [P.red, P.yellow, P.azure, P.leaf, P.pink];
     for (let u = 0, flag = 0; u + 5 <= w; u += 6, flag++) {
       for (let v = 0; v < 8; v++) {
@@ -876,42 +1447,198 @@ function drawBeam(frame: Frame, x0: number, prop: Extract<Prop, { kind: 'beam' }
       }
     }
   } else {
-    // A branch reaching in from above, leaves hanging to its underside.
-    drawLine(frame, x - 6, HUD_HEIGHT, x + Math.floor(w / 2), y - 9, P.bark);
-    drawLine(frame, x - 5, HUD_HEIGHT, x + Math.floor(w / 2) + 1, y - 9, P.wood);
-    for (let u = 0; u < w; u += 7) {
-      // The leaves stir, a cluster at a time.
-      const lx = x + u + 3 + (Math.floor(time * 2.5 + u) % 3 === 0 ? 1 : 0);
-      fillEllipse(frame, lx, y - 5, 5, 4, P.ink);
-      fillEllipse(frame, lx, y - 5, 4, 3, prop.skin % 2 ? P.green : P.orange);
-      fillRect(frame, lx - 2, y - 7, lx, y - 6, prop.skin % 2 ? P.leaf : P.amber);
+    // A tree at the side of the way, and its lowest bough out over her head:
+    // one crown of leaves in three tones, a limb off the trunk, and the bough
+    // a mass of the same leaves, never a string of them.
+    const [dim, leaf, lit] = prop.skin % 2 ? [P.forest, P.green, P.leaf] : [P.wine, P.orange, P.amber];
+    const trunk = x0 - 18, fork = y - 15, middle = trunk + 2.5;
+    const foliage = (blobs: ReadonlyArray<readonly [number, number, number, number]>) => {
+      for (const [cx, cy, rx, ry] of blobs) fillEllipse(frame, cx, cy, rx + 1, ry + 1, P.ink);
+      for (const [cx, cy, rx, ry] of blobs) fillEllipse(frame, cx, cy, rx, ry, dim);
+      for (const [cx, cy, rx, ry] of blobs) fillEllipse(frame, cx - 0.5, cy - 1, rx - 0.5, ry - 1, leaf);
+      for (const [cx, cy, rx, ry] of blobs) fillEllipse(frame, cx - rx * 0.3, cy - ry * 0.4, rx * 0.4, ry * 0.3, lit);
+    };
+    post(frame, trunk, y - 28, BASE, 5, P.wood, P.oak);
+    fillRect(frame, trunk + 3, y - 28, trunk + 5, BASE, P.bark);
+    for (let cy = y - 4; cy < BASE - 6; cy += 9) fillRect(frame, trunk + 1, cy, trunk + 3, cy + 1, P.bark);
+    boxed(frame, trunk - 3, BASE - 3, trunk + 8, BASE, P.wood);
+    fillRect(frame, trunk + 4, BASE - 2, trunk + 7, BASE - 1, P.bark);
+    // The limb, thick where it leaves the trunk, down into the bough.
+    const out = x0 + 3 - (trunk + 5);
+    for (let u = 0; u <= out; u++) {
+      const ly = fork + Math.round(u * 7 / out), thick = u < out / 2 ? 3 : 2;
+      fillRect(frame, trunk + 5 + u, ly - 1, trunk + 6 + u, ly + thick + 1, P.ink);
+      fillRect(frame, trunk + 5 + u, ly, trunk + 6 + u, ly + thick, P.wood);
+      setPixel(frame, trunk + 5 + u, ly + thick - 1, P.bark);
     }
+    foliage([[middle, y - 39, 13, 9], [middle - 11, y - 32, 8, 7], [middle + 12, y - 33, 9, 7], [middle + 1, y - 28, 13, 6]]);
+    // The bough: a few rounds of leaves run together, stirring one at a time.
+    const rounds: [number, number, number, number][] = [];
+    for (let u = 1, round = 0; u < w + 4; u += 6, round++) {
+      rounds.push([x + u + (Math.floor(time * 2.5 + round) % 4 === 0 ? 1 : 0), y - (round % 2 ? 6.5 : 5.5), round % 2 ? 6 : 5, round % 2 ? 5 : 4]);
+    }
+    foliage(rounds);
   }
 }
 
-// A low roof over a stretch of ground: a hollow log, a drain, a hedge.
+// A low roof over a stretch of ground, dashed through, cut away along its near
+// side so she is seen inside: a hollow log with moss and a toadstool on it, a
+// concrete culvert with a collar at each end, a hedge clipped into a tunnel.
 const TUNNELS: ReadonlyArray<readonly [Rgb, Rgb, Rgb, Rgb]> = [
   [P.bark, P.wood, P.oak, P.bark],
   [P.slate, P.grey, P.silver, P.night],
   [P.forest, P.green, P.leaf, P.forest],
 ];
 function drawTunnel(frame: Frame, x: number, prop: Extract<Prop, { kind: 'tunnel' }>, time: number) {
-  const [shade, base, light, inside] = TUNNELS[prop.skin % TUNNELS.length], right = x + prop.w;
-  const roof = BASE - 34, under = BASE - 17;
-  fillRect(frame, x, under, right, BASE, inside);
-  fillRect(frame, x, roof, right, under, P.ink);
-  fillRect(frame, x, roof + 1, right, under - 1, base);
-  fillRect(frame, x, roof + 1, right, roof + 3, light);
-  fillRect(frame, x, under - 3, right, under - 1, shade);
-  for (let u = 6; u < prop.w; u += prop.skin % 3 === 1 ? 16 : 9) fillRect(frame, x + u, roof + 4, x + u + (prop.skin % 3 === 2 ? 3 : 1), under - 4, prop.skin % 3 === 2 ? P.leaf : shade);
-  for (const end of [x, right - 4]) {
-    fillRect(frame, end, roof - 2, end + 4, BASE, P.ink);
-    fillRect(frame, end + 1, roof - 1, end + 3, BASE, light);
+  const kind = prop.skin % TUNNELS.length, [shade, base, light, inside] = TUNNELS[kind], w = prop.w, right = x + w;
+  const roof = BASE - 34, under = BASE - 17, wall = kind === 1 ? 5 : 4;
+  // The hedge's top is clipped into a row of rounds; the others have their corners off.
+  if (kind === 2) for (let u = 5; u < w; u += 10) fillEllipse(frame, Math.min(x + u, right - 5), roof + 4, 7, 7, P.ink);
+  fillRect(frame, x + 2, roof - 1, right - 2, roof, P.ink);
+  fillRect(frame, x - 1, roof + 2, right + 1, BASE, P.ink);
+  fillRect(frame, x, roof + 1, right, BASE, P.ink);
+  fillRect(frame, x + 1, roof, right - 1, roof + 1, P.ink);
+  // Inside, and the roof over it.
+  fillRect(frame, x + wall, under, right - wall, BASE, inside);
+  fillRect(frame, x, roof + 2, right, under - 1, base);
+  fillRect(frame, x + 2, roof, right - 2, roof + 1, light);
+  fillRect(frame, x + 1, roof + 1, right - 1, roof + 3, light);
+  fillRect(frame, x, under - 4, right, under - 1, shade);
+  // Its two ends, which are its walls, and the mouth rounded at each.
+  for (const end of [x, right - wall]) {
+    fillRect(frame, end, roof + 3, end + wall, BASE, base);
+    fillRect(frame, end, roof + 3, end + 1, BASE, light);
+    fillRect(frame, end + wall - 1, under - 1, end + wall, BASE, shade);
+  }
+  for (const [corner, way] of [[x + wall, 1], [right - wall - 1, -1]] as const) {
+    fillRect(frame, Math.min(corner, corner + way), under - 1, Math.max(corner, corner + way) + 1, under, P.ink);
+    setPixel(frame, corner, under, P.ink);
+  }
+  fillRect(frame, x + wall, under - 1, right - wall, under, P.ink);
+  if (kind === 0) {
+    // Bark in broken lines, a knot, moss along the top and a toadstool in it.
+    for (let u = 6; u < w - 8; u += 9) fillRect(frame, x + u, roof + 5 + (u % 2) * 4, x + u + 5, roof + 6 + (u % 2) * 4, shade);
+    const knot = x + Math.round(w * 0.62);
+    fillEllipse(frame, knot, roof + 8, 3, 3, shade);
+    fillEllipse(frame, knot, roof + 8, 1.5, 1.5, base);
+    for (let u = 8; u < w - 12; u += 27) {
+      fillRect(frame, x + u, roof - 1, x + u + 11, roof + 1, P.leaf);
+      fillRect(frame, x + u + 1, roof + 1, x + u + 9, roof + 2, P.green);
+      setPixel(frame, x + u + 3, roof - 2, P.leaf);
+    }
+    const cap = x + Math.round(w * 0.3);
+    fillRect(frame, cap + 1, roof - 4, cap + 3, roof - 1, P.white);
+    boxed(frame, cap - 2, roof - 8, cap + 6, roof - 3, P.red);
+    setPixel(frame, cap, roof - 6, P.white);
+    setPixel(frame, cap + 3, roof - 7, P.white);
+  } else if (kind === 1) {
+    // Cast in lengths, a collar at each end, a stain under one of the joints.
+    for (let u = 22; u < w - 12; u += 22) fillRect(frame, x + u, roof + 1, x + u + 1, under - 1, shade);
+    for (const collar of [x - 2, right - 5]) {
+      boxed(frame, collar, roof - 3, collar + 7, BASE, base);
+      fillRect(frame, collar + 1, roof - 2, collar + 2, BASE, light);
+      fillRect(frame, collar + 5, roof - 2, collar + 6, BASE, shade);
+    }
+    for (let k = 0; k < 4; k++) setPixel(frame, x + 23 + (k % 2), roof + 4 + k * 2, P.slate);
+    for (let u = 12; u < w - 10; u += 14) setPixel(frame, x + u, under + 3 + (u % 3) * 4, P.plum);
+  } else {
+    // Leaves catching the light, and a flower here and there.
+    for (let u = 2; u < w - 2; u++) {
+      const at = rnd(u * 13 + prop.skin);
+      if (at < 0.3) setPixel(frame, x + u, roof - 1 + Math.floor(at * 40), at < 0.06 ? P.lime : light);
+      else if (at > 0.94) setPixel(frame, x + u, roof + 2 + Math.floor((at - 0.94) * 150), u % 2 ? P.pink : P.white);
+    }
   }
   // Water drips from the roof inside.
   const age = mod(time * 0.8 + prop.skin / 7, 1), drip = x + 10 + (prop.skin % Math.max(1, prop.w - 20));
   if (age < 0.6) setPixel(frame, drip, under + Math.round(age * age * 46), P.sky);
   else if (age < 0.7) { setPixel(frame, drip - 1, BASE - 1, P.sky); setPixel(frame, drip + 1, BASE - 1, P.sky); }
+}
+
+// A circus cannon, leaning the way it throws her: a blue barrel with brass
+// bands and a red mouth on a wooden carriage, its fuse alight while she is
+// inside, and smoke at its mouth as she leaves.
+function drawCannon(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'barrel' }>) {
+  const away = l.x - prop.x, fired = l.jump?.pose === 'spin' && away < 30 && l.holdLeft <= 0, loaded = l.hidden && l.holdLeft > 0 && Math.abs(away) < 1;
+  // It kicks back as it fires.
+  const kick = fired && away < 10 ? 1 : 0;
+  boxed(frame, x - 16, BASE - 8, x + 3, BASE - 2, P.wood);
+  fillRect(frame, x - 15, BASE - 7, x + 2, BASE - 6, P.oak);
+  fillRect(frame, x - 16, BASE - 2, x - 12, BASE, P.ink);
+  for (let h = 5; h <= 31; h++) {
+    const y = BASE - 1 - h + kick, left = x - 8 + Math.floor((h - 5) / 2) - kick;
+    const inset = h === 5 ? 2 : h === 6 ? 1 : 0, flare = h >= 27 ? 1 : 0, lo = left + inset - flare, hi = left + 12 - inset + flare;
+    fillRect(frame, lo - 1, y, hi + 1, y + 1, P.ink);
+    if (h === 5 || h === 31) continue;
+    const [lit, body, dim] = h >= 27 ? [P.blush, P.red, P.wine] : h === 9 || h === 10 || h === 19 || h === 20 ? [P.cream, P.yellow, P.amber] : [P.azure, P.blue, P.navy];
+    fillRect(frame, lo, y, hi, y + 1, body);
+    fillRect(frame, lo, y, lo + 2, y + 1, lit);
+    fillRect(frame, hi - 3, y, hi, y + 1, dim);
+    // The dark of its mouth, and a star on its side.
+    if (h === 30) fillRect(frame, lo + 2, y, hi - 2, y + 1, P.ink);
+    if (h === 14 || h === 16) setPixel(frame, left + 5, y, P.yellow);
+    if (h === 15) fillRect(frame, left + 4, y, left + 7, y + 1, P.yellow);
+  }
+  // The wheel, in front of the barrel.
+  const wheel = x - 4, axle = BASE - 6;
+  fillEllipse(frame, wheel, axle, 6, 6, P.ink);
+  fillEllipse(frame, wheel, axle, 5, 5, P.oak);
+  fillEllipse(frame, wheel, axle, 3.5, 3.5, P.bark);
+  fillRect(frame, wheel - 4, axle - 1, wheel + 4, axle + 1, P.oak);
+  fillRect(frame, wheel - 1, axle - 4, wheel + 1, axle + 4, P.oak);
+  fillRect(frame, wheel - 1, axle - 1, wheel + 1, axle + 1, P.silver);
+  // The fuse at its breech, and the spark on it.
+  for (const [dx, dy] of [[-10, -10], [-11, -11], [-11, -12]] as const) setPixel(frame, x + dx - kick, BASE + dy + kick, P.tan);
+  if (loaded) {
+    const spark = Math.floor(l.time * 14) % 2, sx = x - 11, sy = BASE - 14;
+    setPixel(frame, sx, sy, P.white);
+    for (const [dx, dy] of spark ? [[1, 0], [-1, 0], [0, 1], [0, -1]] as const : [[1, 1], [-1, -1], [1, -1], [-1, 1]] as const) setPixel(frame, sx + dx * (1 + spark), sy + dy * (1 + spark), spark ? P.yellow : P.orange);
+  }
+  if (fired) {
+    const mx = x + 12, my = BASE - 35;
+    if (away < 8) { fillEllipse(frame, mx, my, 6, 6, P.yellow); fillEllipse(frame, mx, my, 3, 3, P.cream); }
+    fillEllipse(frame, mx + 5 + Math.round(away / 4), my - 2 - Math.round(away / 5), 6, 4, P.white);
+    fillEllipse(frame, mx - 5, my + 2 - Math.round(away / 6), 4, 3, P.silver);
+  }
+}
+
+// One step lighter up its own ramp, for every colour: light falling on a thing
+// is the thing a shade lighter, and still a colour of the palette. A lamp's
+// glow is made of this and never of a pattern of dots laid over the picture.
+const LIGHTER = new Map<number, Rgb>(([
+  [P.ink, P.night], [P.night, P.plum], [P.plum, P.purple], [P.purple, P.violet], [P.violet, P.lilac], [P.lilac, P.silver],
+  [P.wine, P.magenta], [P.magenta, P.pink], [P.pink, P.blush], [P.blush, P.petal], [P.petal, P.white],
+  [P.red, P.orange], [P.orange, P.amber], [P.amber, P.yellow], [P.yellow, P.cream], [P.cream, P.white],
+  [P.forest, P.green], [P.green, P.leaf], [P.leaf, P.lime], [P.lime, P.cream],
+  [P.navy, P.blue], [P.blue, P.azure], [P.azure, P.sky], [P.sky, P.ice], [P.ice, P.white],
+  [P.tan, P.skin], [P.skin, P.cream], [P.bark, P.wood], [P.wood, P.oak], [P.oak, P.tan],
+  [P.slate, P.grey], [P.grey, P.silver], [P.silver, P.white],
+] as ReadonlyArray<readonly [Rgb, Rgb]>).map(([from, to]) => [(from[0] << 16) | (from[1] << 8) | from[2], to]));
+function lighten(frame: Frame, x: number, y: number) {
+  if (x < 0 || x >= W || y < HUD_HEIGHT || y >= FOOTER_TOP) return;
+  const at = (y * frame.width + x) * 4, to = LIGHTER.get((frame.data[at] << 16) | (frame.data[at + 1] << 8) | frame.data[at + 2]);
+  if (to) setPixel(frame, x, y, to);
+}
+
+// A street lantern on a post. Its light is what is round it made lighter:
+// twice over close to the glass, once further out, and a pool on the ground
+// at its foot. It gutters now and then.
+function drawLamp(frame: Frame, x: number, foot: number, time: number, seed: number) {
+  const head = foot - 34, reach = Math.floor(time * 9 + seed) % 17 === 0 ? 7 : 11;
+  for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach + 1; dx++) {
+    const from = (dx - 0.5) * (dx - 0.5) + dy * dy;
+    if (from > reach * reach) continue;
+    lighten(frame, x + dx, head + dy);
+    if (from <= 30) lighten(frame, x + dx, head + dy);
+  }
+  for (const [row, half] of [[0, 14], [1, 11], [2, 7]] as const) for (let dx = -half; dx <= half + 1; dx++) lighten(frame, x + dx, foot + row);
+  post(frame, x, foot - 29, foot - 2, 2, P.slate, P.grey);
+  boxed(frame, x - 2, foot - 4, x + 4, foot, P.slate);
+  fillRect(frame, x - 1, head - 6, x + 3, head - 5, P.ink);
+  fillRect(frame, x - 3, head - 5, x + 5, head - 3, P.ink);
+  boxed(frame, x - 2, head - 4, x + 4, head + 4, P.cream);
+  fillRect(frame, x - 1, head, x + 3, head + 3, P.yellow);
+  setPixel(frame, x, head - 2, P.white);
 }
 
 function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number) {
@@ -932,12 +1659,15 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number)
     }
     case 'beam': drawBeam(frame, x, prop, time); break;
     case 'tunnel': drawTunnel(frame, x, prop, time); break;
-    case 'stop':
-      fillRect(frame, x, BASE - 34, x + 2, BASE, P.grey);
-      fillRect(frame, x - 7, BASE - 47, x + 9, BASE - 34, P.ink);
-      fillRect(frame, x - 6, BASE - 46, x + 8, BASE - 35, P.yellow);
-      drawSprite(frame, BUS_ICON, x - 4, BASE - 43);
+    case 'stop': {
+      // The stop's flag: a bus, and the line that calls here.
+      const half = Math.max(8, Math.ceil(smallWide(prop.line) / 2) + 3);
+      post(frame, x, BASE - 30, BASE, 2, P.grey, P.silver);
+      boxed(frame, x + 1 - half - 1, BASE - 53, x + 1 + half + 1, BASE - 31, P.yellow);
+      drawSprite(frame, BUS_ICON, x - 4, BASE - 50);
+      small(frame, prop.line, x + 1 - smallWide(prop.line) / 2, BASE - 42, P.ink);
       break;
+    }
     case 'bus': {
       const driven = busX(l, prop);
       drawBus(frame, at(driven), prop, driven, time, busLag(l, prop) > 0);
@@ -948,23 +1678,17 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number)
       // It shoots up as she leaves it and wobbles down again.
       const after = l.x - prop.x;
       const sprung = after > 0 && after < 60 ? Math.max(0, Math.round((4 * Math.cos(after / 4) + 1) * (1 - after / 60))) : 0;
-      fillRect(frame, x - 6, prop.y - 2, x + 6, prop.y, P.slate);
-      for (let coil = 0; coil < 2 + sprung / 2; coil++) fillRect(frame, x - 3 + (coil % 2) * 2, prop.y - 3 - coil * 2, x + 2 + (coil % 2) * 2, prop.y - 2 - coil * 2, P.grey);
-      fillRect(frame, x - 7, prop.y - 7 - sprung, x + 7, prop.y - 5 - sprung, P.red);
+      boxed(frame, x - 7, prop.y - 3, x + 7, prop.y, P.slate);
+      for (let coil = 0; coil < 2 + sprung / 2; coil++) {
+        fillRect(frame, x - 4 + (coil % 2) * 2, prop.y - 4 - coil * 2, x + 3 + (coil % 2) * 2, prop.y - 3 - coil * 2, P.silver);
+        fillRect(frame, x - 4 + (coil % 2) * 2, prop.y - 5 - coil * 2, x + 3 + (coil % 2) * 2, prop.y - 4 - coil * 2, P.slate);
+      }
+      boxed(frame, x - 8, prop.y - 8 - sprung, x + 8, prop.y - 4 - sprung, P.red);
       fillRect(frame, x - 7, prop.y - 7 - sprung, x + 7, prop.y - 6 - sprung, P.blush);
       break;
     }
     case 'gate': drawGate(frame, x, prop); break;
-    case 'lamp':
-      fillRect(frame, x, prop.y - 30, x + 2, prop.y, P.slate);
-      fillRect(frame, x - 3, prop.y - 35, x + 5, prop.y - 30, P.ink);
-      // Its glow gutters now and then.
-      for (let dy = -10; dy <= 10; dy++) for (let dx = -10; dx <= 10; dx++) {
-        if (Math.floor(time * 9 + prop.x) % 17 === 0) break;
-        if (dx * dx + dy * dy <= 100 && (dx + dy) % 2 === 0 && (dx * dx + dy * dy > 30 || (dx + dy) % 4 === 0)) setPixel(frame, x + 1 + dx, prop.y - 27 + dy, P.yellow);
-      }
-      fillRect(frame, x - 2, prop.y - 30, x + 4, prop.y - 27, P.cream);
-      break;
+    case 'lamp': drawLamp(frame, x, prop.y, time, prop.x); break;
     case 'puddle':
       fillRect(frame, x - 8, prop.y, x + 8, prop.y + 2, P.azure);
       fillRect(frame, x - 5, prop.y, x - 1, prop.y + 1, P.sky);
@@ -977,22 +1701,9 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number)
       }
       break;
     case 'day': drawDay(frame, x, prop); break;
-    case 'barrel': {
-      fillRect(frame, x - 11, BASE - 23, x + 11, BASE, P.ink);
-      fillRect(frame, x - 10, BASE - 22, x + 10, BASE, P.wood);
-      fillRect(frame, x - 10, BASE - 22, x - 7, BASE, P.oak);
-      fillRect(frame, x - 10, BASE - 17, x + 10, BASE - 15, P.silver);
-      fillRect(frame, x - 10, BASE - 7, x + 10, BASE - 5, P.silver);
-      fillEllipse(frame, x, BASE - 22, 8, 3, P.ink);
-      // The shot: a puff out of the mouth as she leaves it.
-      if (l.jump?.pose === 'spin' && l.x - prop.x < 26 && l.holdLeft <= 0) {
-        fillEllipse(frame, x + 4, BASE - 30, 7, 5, P.white);
-        fillEllipse(frame, x - 4, BASE - 27, 5, 4, P.silver);
-      }
-      break;
-    }
+    case 'barrel': drawCannon(frame, l, x, prop); break;
     case 'spikes': drawSpikes(frame, x, prop, time); break;
-    case 'gantry': drawGantry(frame, x, prop); break;
+    case 'gantry': drawGantry(frame, x, prop, time); break;
     case 'raft': {
       const rx = at(riddenX(l, prop, RIDE_AT.raft)), bob = Math.sin(time * 4) > 0 ? 1 : 0;
       fillRect(frame, rx - 1, BASE + bob, rx + 37, BASE + 6 + bob, P.ink);
@@ -1006,11 +1717,21 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number)
       break;
     }
     case 'zip':
-      fillRect(frame, x - 1, BASE - prop.drop - 30, x + 1, BASE - prop.drop, P.bark);
-      fillRect(frame, x + prop.w, BASE - 30, x + prop.w + 2, BASE, P.bark);
+      for (const [pole, foot] of [[x - 1, BASE - prop.drop], [x + prop.w, BASE]] as const) {
+        post(frame, pole, foot - 30, foot, 2, P.wood, P.oak);
+        boxed(frame, pole - 2, foot - 33, pole + 4, foot - 29, P.oak);
+      }
       drawLine(frame, x, BASE - prop.drop - HERO_HEIGHT + HERO_PAWS[1], x + prop.w, BASE - HERO_HEIGHT + HERO_PAWS[1], P.slate);
       break;
-    case 'tag': centred(frame, prop.text, x, prop.y, P.white, P.ink); break;
+    case 'tag':
+      if (prop.line) {
+        // A bus's sign, as its blind has it.
+        const half = Math.ceil(headsignWidth(prop.line, prop.text) / 2) + 3;
+        boxed(frame, x - half - 1, prop.y - 3, x + half + 1, prop.y + SIGN_HEIGHT + 3, P.slate);
+        fillRect(frame, x - half + 1, prop.y - 1, x + half - 1, prop.y + SIGN_HEIGHT + 1, P.ink);
+        drawHeadsign(frame, x - half + 3, prop.y, prop.line, prop.text, liveryOf(prop.livery ?? LIVERY_NONE));
+      } else centred(frame, prop.text, x, prop.y, P.white, P.ink);
+      break;
     case 'weather': case 'scenery': break;
   }
 }
@@ -1028,12 +1749,12 @@ const EASE_IN = 7, EASE_OUT = 6;
 function drawOutfit(frame: Frame, worn: Look | null, gx: number, gy: number, time: number) {
   if (!worn) return;
   if (worn.beam) {
-    // A cone of light, every other pixel, thinning out with distance.
-    for (let k = 1; k < 34; k++) {
-      const half = 1 + Math.floor(k / 4);
+    // A cone of light: what it falls on a shade lighter, and two near the lamp.
+    for (let k = 1; k < 36; k++) {
+      const half = 1 + Math.floor(k / 5);
       for (let dy = -half; dy <= half; dy++) {
-        const x = gx + 15 + k, y = gy + 3 + dy;
-        if ((x + y) % 2 === 0 && bayer(x, y) > k / 40) setPixel(frame, x, y, k < 12 ? P.cream : P.yellow);
+        lighten(frame, gx + 15 + k, gy + 3 + dy);
+        if (k < 16 && Math.abs(dy) < half) lighten(frame, gx + 15 + k, gy + 3 + dy);
       }
     }
   }
@@ -1372,7 +2093,7 @@ function drawLeaves(frame: Frame, l: Level, drift: number) {
     const fall = l.time * (16 + rnd(i) * 10) + rnd(i * 9) * span, round = Math.floor(fall / span), y = HUD_HEIGHT + Math.floor(fall - round * span);
     const seed = i * 53 + round * 331;
     const x = Math.floor(mod(rnd(seed) * (W + 40) - l.travel * 0.8 + (y - HUD_HEIGHT) * (drift + 0.3) * 2, W + 40)) - 20 + Math.round(Math.sin(l.time * 2 + i) * 5);
-    if (x < 0 || x >= W || themeAt(x, y) !== 1 || y >= cols.surface[x]) continue;
+    if (x < 0 || x >= W || y >= cols.surface[x] || rnd(seed + 1) >= sceneShare(1, x, MID_PACE, MID_HALF)) continue;
     const colour = [P.orange, P.amber, P.red, P.yellow][i % 4];
     const flat = Math.floor(l.time * 3 + i) % 2;
     setPixel(frame, x, y, colour);
@@ -1407,14 +2128,33 @@ function drawWeather(frame: Frame, l: Level, facts: LevelFacts) {
   drawLeaves(frame, l, drift);
   drawRain(frame, l, drift);
   drawSnow(frame, l, drift);
+  // Fog in front of everything is only a few threads of it: what carries
+  // the times is never hidden.
+  drawFog(frame, l, FOG_FRONT, 1);
+}
+
+// Fog: banks of it lying across the backdrop, long and round-ended, each
+// drifting at its own pace, thick where the fog is and thinning to nothing
+// across its edge. Drawn solid, in two tones: nothing in it flickers.
+const FOG: Record<'day' | 'night', readonly [Rgb, Rgb]> = { day: [P.silver, P.white], night: [P.slate, P.grey] };
+type Bank = readonly [y: number, deep: number, pace: number, period: number];
+const FOG_BEHIND: readonly Bank[] = [[58, 5, 0.2, 150], [78, 7, 0.3, 190], [98, 8, 0.45, 170], [120, 10, 0.6, 230], [136, 8, 0.8, 200]];
+const FOG_FRONT: readonly Bank[] = [[70, 1, 1.1, 130], [104, 1, 1.25, 170]];
+function drawFog(frame: Frame, l: Level, banks: readonly Bank[], salt: number) {
   for (let x = 0; x < W; x++) {
     const fog = cols.fog[x + PAD];
     if (fog <= 0) continue;
-    for (const [y, deep] of [[66, 5], [92, 7], [118, 9]] as const) {
-      for (let row = 0; row < deep; row++) {
-        if ((x + row + Math.floor(l.time * 3)) % 3 !== 0 && (x + row) % 2 === 0 && bayer(x, y + row) < fog) setPixel(frame, x, y + row, P.silver);
-      }
-    }
+    const [body, lit] = FOG[columnLight(x) === 'night' ? 'night' : 'day'];
+    banks.forEach(([y, deep, pace, period], k) => {
+      const u = x + l.travel * pace + l.time * (3 + k * 2) + k * 61, bank = Math.floor(u / period), within = u - bank * period;
+      const length = period * (0.45 + 0.4 * rnd(bank * 13 + k + salt * 100));
+      if (within >= length) return;
+      const rows = Math.round(deep * Math.min(1, Math.sin(Math.PI * within / length) * 1.8) * fog);
+      if (rows < 1) return;
+      const top = y + Math.floor((deep - rows) / 2) + Math.floor(rnd(bank * 7 + k) * 5);
+      fillRect(frame, x, top, x + 1, top + rows, body);
+      if (rows > 1) setPixel(frame, x, top, lit);
+    });
   }
 }
 
@@ -1443,6 +2183,8 @@ function drawHud(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
   footerCells(facts).forEach((cell, index) => {
     const left = 4 + (index % 2) * (W / 2), y = FOOTER_TOP + 2 + Math.floor(index / 2) * FOOTER_ROW;
     small(frame, cell.label, left, y, P.white);
+    // A bus's line has its colour beside its name, the one on its bus.
+    if (index < facts.boards.length) fillRect(frame, left - 3, y, left - 1, y + HUD_TEXT_HEIGHT, liveryOf(index));
     const room = W / 2 - 8 - smallWide(cell.label) - 6;
     let fit = 0, used = 0;
     for (const value of cell.values) {
@@ -1463,11 +2205,12 @@ function drawHud(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
 
 // Behind her, in this order; the things she rides are drawn over the street
 // furniture they drive past.
-// What rides on a bus's roof or flies over it is drawn over the bus.
+// What rides on a bus's roof or flies over it is drawn over the bus; what is
+// hung across the road stands behind it.
 const LAYERS: ReadonlyArray<ReadonlyArray<Prop['kind']>> = [
-  ['gate', 'lamp', 'stop', 'zip', 'gantry', 'tunnel', 'day', 'puddle', 'spikes', 'barrel', 'spring', 'tag'],
+  ['gate', 'lamp', 'stop', 'zip', 'gantry', 'tunnel', 'day', 'puddle', 'spikes', 'barrel', 'spring', 'tag', 'beam'],
   ['bus', 'raft'],
-  ['thing', 'beam'],
+  ['thing'],
 ];
 
 // Where rain lands in each column: the highest ground drawn there, the roof
@@ -1492,6 +2235,31 @@ function joinedTo(l: Level, piece: Ground): Ground | null {
   return null;
 }
 
+// How far down each side of a piece stands clear: to the top of the ground
+// that meets it there, or all the way where there is none; nowhere at all
+// where its neighbour is as high as it is.
+const clear: [number, number] = [0, 0];
+function clearSides(l: Level, piece: Ground): readonly [number, number] {
+  if (piece.thin) {
+    // Planks laid end to end are one plank: only its two ends are ends.
+    clear[0] = clear[1] = FOOTER_TOP;
+    for (const other of l.grounds) {
+      if (other === piece || !other.thin || other.hidden || other.fall || piece.fall || other.top !== piece.top) continue;
+      if (other.x + other.w === piece.x) clear[0] = 0;
+      if (piece.x + piece.w === other.x) clear[1] = 0;
+    }
+    return clear;
+  }
+  clear[0] = clear[1] = FOOTER_TOP;
+  for (const other of l.grounds) {
+    if (other === piece || other.hidden || other.thin) continue;
+    const beside = Math.round(other.top + other.fall);
+    if (Math.abs(other.x + other.w - piece.x) < 1) clear[0] = Math.min(clear[0], beside);
+    if (Math.abs(piece.x + piece.w - other.x) < 1) clear[1] = Math.min(clear[1], beside);
+  }
+  return clear;
+}
+
 export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
   // Whole pixels from her, not from the origin: everything that stands still
   // moves by the same step, and what she rides does not move at all.
@@ -1506,12 +2274,14 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
   if (facts.special?.kind === 'new-years-eve' || facts.special?.kind === 'new-years-day') drawFireworks(frame, l.time);
   drawSunOrMoon(frame, facts.sky);
   for (const prop of l.props) if (prop.kind === 'rainbow') drawRainbow(frame, at(prop.x), prop.w);
+  drawClouds(frame, l, facts);
   drawVisitor(frame, l);
-  drawBackdrop(frame, l, facts);
+  drawBackdrop(frame, l);
   drawWater(frame, l);
+  drawFog(frame, l, FOG_BEHIND, 0);
   for (const piece of l.grounds) {
     const left = at(piece.x);
-    if (!piece.hidden && left < W && left + piece.w > 0) drawGround(frame, piece, left, l.time, joinedTo(l, piece));
+    if (!piece.hidden && left < W && left + piece.w > 0) drawGround(frame, piece, left, l.time, joinedTo(l, piece), clearSides(l, piece));
   }
   for (const layer of LAYERS) {
     for (const prop of l.props) {
@@ -1525,6 +2295,8 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
   drawCoins(frame, l, at);
   drawPuffs(frame, l, at);
   drawHero(frame, l, hx, facts.outfit, facts.special);
+  // She goes into the cannon behind it, and comes out of its mouth.
+  for (const prop of l.props) if (prop.kind === 'barrel' && l.x > prop.x - 16 && l.x < prop.x + 9) drawProp(frame, l, prop, at);
   drawWeather(frame, l, facts);
   drawHud(frame, l, facts, hud);
 }

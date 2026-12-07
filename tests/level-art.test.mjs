@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BALL_SIZE, COIN, DASH_GHOST, DASH_HEIGHT, DRIVER_HEIGHT, DRIVERS, DUCK_HEIGHT, HERO, HERO_DUCK, HERO_SURF, HERO_BALL, HERO_CLIMB, HERO_CROUCH, HERO_DASH, HERO_DIVE, HERO_HEIGHT, HERO_KONG, HERO_LAUNCH,
+  BALL_SIZE, COIN, DASH_GHOST, DASH_HEIGHT, DRIVER_HEIGHT, DRIVERS, PASSENGER_HEIGHT, PASSENGERS, DUCK_HEIGHT, HERO, HERO_DUCK, HERO_SURF, HERO_BALL, HERO_CLIMB, HERO_CROUCH, HERO_DASH, HERO_DIVE, HERO_HEIGHT, HERO_KONG, HERO_LAUNCH,
   HERO_PAWS, HERO_RUN, HERO_SLIDE, HERO_THROUGH, HERO_WIDTH, RAMPS, RUN_STEP, SKINS, SLIDE_HEIGHT, THING_LIMITS, thingGrip, thingSize, thingSprite, UMBRELLA, UMBRELLA_GRIP, VAULT_HEIGHT,
 } from '../lib/level-art.ts';
 import { DUCK_CLEAR, HANG } from '../lib/level-world.ts';
@@ -208,5 +208,12 @@ test('she surfs a bus with her scarf flying, ducks under what comes, and every b
     assert.ok(driver.open.height <= DRIVER_HEIGHT + 2 && driver.open.width <= 12, 'fits the windscreen');
     assert.notDeepEqual(driver.open.pixels, driver.shut.pixels, driver.kind + ' blinks');
     for (const colour of [...colours(driver.open), ...colours(driver.shut)]) assert.ok(palette.has(colour));
+  }
+  // And whoever rides: a crowd, not all of them people, each small enough for a seat.
+  assert.ok(PASSENGERS.length >= 12);
+  assert.ok(new Set(PASSENGERS.map(rider => rider.kind)).size >= 6, 'not the same passenger over and over');
+  for (const rider of PASSENGERS) {
+    assert.ok(rider.art.height <= PASSENGER_HEIGHT + 2 && rider.art.width <= 13, rider.kind + ' fits a seat');
+    for (const colour of colours(rider.art)) assert.ok(palette.has(colour));
   }
 });

@@ -41,6 +41,8 @@ export const MAX_CYCLE_SECONDS = 120;
 
 // Long enough for four times to a deck, then a door and a cab with its driver.
 export const BUS_WIDTH = 272;
+// The colour of a sign for no line in particular: past the three the boards have.
+export const LIVERY_NONE = 4;
 export const COLUMN_WIDTH = 46;
 // Where on a vehicle she rides: far enough along that all of it is on screen.
 // A bus then holds still on the screen for BUS_DRIVE at its pace, which is the
@@ -139,10 +141,14 @@ export type Prop =
   | { kind: 'day'; x: number; top: number; day: DayFact; hot: boolean }
   | { kind: 'barrel'; x: number }
   | { kind: 'spikes'; x: number; w: number; skin: number }
-  | { kind: 'gantry'; x: number; w: number; line: string; destination: string; clock: string }
+  // A shelter with a departure board on its roof, too low to run under.
+  // `livery` is which of the watched boards it is, for its line's colour.
+  | { kind: 'gantry'; x: number; w: number; line: string; destination: string; clock: string; livery: number }
   | { kind: 'raft'; x: number; x0: number; x1: number }
   | { kind: 'zip'; x: number; w: number; drop: number }
-  | { kind: 'tag'; x: number; y: number; text: string }
+  // Words in the air over an obstacle. With a `line` it is a sign for that
+  // bus: its number in its colour, and `text` is where it is going.
+  | { kind: 'tag'; x: number; y: number; text: string; line?: string; livery?: number }
   // Hung across her way at head height: dashed under. `y` is its underside.
   | { kind: 'beam'; x: number; w: number; y: number; skin: number }
   // A low roof over a stretch of ground, dashed through.
@@ -152,8 +158,11 @@ export type Prop =
 
 // Something crossing the far sky, a few times a minute and never the same.
 // The ghost bus is the one that carries words: a departure that was cancelled.
-export type Visitor = { kind: number; at: number; y: number; text: string };
-export const VISITORS = 5;
+// A ghost bus also says which bus it was, each part for its own place on the
+// sign, and which of the ways a bus can be taken from the world it went by.
+export type Visitor = { kind: number; at: number; y: number; text: string; line: string; destination: string; clock: string; livery: number; look: number };
+export const VISITORS = 7;
+export const GHOST_LOOKS = 5;
 export const GHOST_BUS = VISITORS;
 // On their days: the nisse's sleigh all December, a witch at Halloween.
 export const SLEIGH = VISITORS + 1;
@@ -189,6 +198,8 @@ export type Level = {
   // The weather of the forecast hour she is standing in, or null between them.
   weather: { wet: boolean; snow: boolean; fog: boolean; night: boolean } | null;
   visitor: Visitor | null;
+  // How many ghost buses have crossed: each goes a different way from the last.
+  ghosts: number;
   // Counted, never expected: a step onto nothing, or a jump that began late.
   faults: number;
 };
@@ -200,7 +211,7 @@ export function createLevel(seed: number): Level {
     genX: 0, genT: 0, cycleT: 0, section: 0, cycles: 0, bag: [], wardrobe: 0, turf: 'grass', theme: 0,
     x: 0, y: BASE, jump: null, holdLeft: 0, holdPose: null, hidden: false, pose: 'run', airborne: false, landedAt: -9, landing: 'squash', chain: 0, puffs: [],
     zoneIn: 0, zoneLeft: 0, lead: 0,
-    time: 0, cycleStart: 0, travel: 0, weather: null, visitor: null, faults: 0,
+    time: 0, cycleStart: 0, travel: 0, weather: null, visitor: null, ghosts: seed % GHOST_LOOKS, faults: 0,
   };
   level.wardrobe = pick(level, 0, 59);
   ground(level, -LEVEL_WIDTH, LEVEL_WIDTH, BASE, 'grass');
@@ -613,18 +624,18 @@ export const FEATURES: Record<string, Feature> = {
     return [176, 176 / SPEED + 0.5];
   } },
   // A departure sign hung too low to run under.
-  gantry: { seconds: 2.65, build: (l, x, facts) => {
+  gantry: { seconds: 2.8, build: (l, x, facts) => {
     const boards = facts.boards.filter(board => board.times.some(time => !time.cancelled));
     const board = boards.length ? boards[pick(l, 0, boards.length - 1)] : null;
-    ground(l, x, 190, BASE, l.turf);
+    ground(l, x, 206, BASE, l.turf);
     l.props.push({
-      kind: 'gantry', x: x + 10, w: 172, line: board?.line ?? 'BUS', destination: board?.destination ?? 'TIMES',
+      kind: 'gantry', x: x + 12, w: 182, line: board?.line ?? 'BUS', destination: board?.destination ?? '', livery: board ? facts.boards.indexOf(board) : LIVERY_NONE,
       clock: board?.times.find(time => !time.cancelled)?.clock ?? '--:--',
     });
     // Under it on her back, or in one low dash.
     const pace = pick(l, 0, 1) ? 1.25 : DASH_PACE;
-    l.zones.push({ x0: x + 8, x1: x + 182, speed: pace, pose: pace === DASH_PACE ? 'dash' : 'slide' });
-    return [190, 16 / SPEED + 174 / (SPEED * pace)];
+    l.zones.push({ x0: x + 6, x1: x + 200, speed: pace, pose: pace === DASH_PACE ? 'dash' : 'slide' });
+    return [206, 12 / SPEED + 194 / (SPEED * pace)];
   } },
   raft: { seconds: 3.6, build: (l, x) => {
     ground(l, x, 26, BASE, l.turf);
@@ -651,7 +662,7 @@ export const FEATURES: Record<string, Feature> = {
     const next = board?.times.find(time => !time.cancelled);
     ground(l, x, 122, BASE, l.turf);
     spring(l, x + 30, BASE);
-    if (board) l.props.push({ kind: 'tag', x: x + 70, y: BASE - 108, text: board.line + ' ' + board.destination }, { kind: 'tag', x: x + 70, y: BASE - 22, text: 'MIN' });
+    if (board) l.props.push({ kind: 'tag', x: x + 70, y: BASE - 112, text: board.destination, line: board.line, livery: facts.boards.indexOf(board) }, { kind: 'tag', x: x + 70, y: BASE - 42, text: 'MIN' });
     l.jumps.push(jump(x + 30, x + 110, 58));
     const digits = next ? String(Math.min(99, next.minutes)) : '';
     [...digits].forEach((digit, index) => {
@@ -758,6 +769,11 @@ function genStretch(l: Level, seconds: number, facts: LevelFacts) {
 // a forest, a city, a harbour, mountains. The bag's obstacles stand on the
 // ground that goes with it.
 export const THEMES = 5;
+// How far ahead of her the level is always laid down, and how far behind her
+// the backdrop of a stretch is remembered: the far layers of a backdrop go by
+// slowly, and still show one long after its ground has gone.
+export const AHEAD = LEVEL_WIDTH + 240;
+export const SCENERY_BEHIND = 2300;
 export const THEME_TURF: readonly GroundSkin[] = ['grass', 'autumn', 'cobble', 'sand', 'grass'];
 
 function nextSection(l: Level, facts: LevelFacts) {
@@ -857,7 +873,7 @@ function rebase(l: Level) {
  */
 export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   l.time += dt;
-  while (l.genX < l.x + LEVEL_WIDTH + 240) nextSection(l, facts);
+  while (l.genX < l.x + AHEAD) nextSection(l, facts);
   if (l.marks.length && l.x >= l.marks[0]) {
     l.marks.shift();
     l.cycleStart = l.time;
@@ -868,14 +884,14 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
     // Every other crossing is a special one, when there is one: a cancelled
     // departure haunts the sky as a ghost bus, the nisse drives over in
     // December and a witch flies at Halloween.
-    const gone = facts.boards.flatMap(board => board.times.filter(time => time.cancelled).map(time => board.line + ' ' + time.clock));
+    const gone = facts.boards.flatMap((board, livery) => board.times.filter(time => time.cancelled).map(time => ({ text: board.line + ' ' + time.clock, line: board.line, destination: board.destination, clock: time.clock, livery })));
     const special = facts.special?.kind ?? '';
     const due = [...(gone.length ? [GHOST_BUS] : []), ...(DECEMBER.includes(special) ? [SLEIGH] : []), ...(special === 'halloween' ? [WITCH] : [])];
     const kind = due.length && !SPECIAL_VISITORS.includes(l.visitor?.kind ?? -1) ? due[pick(l, 0, due.length - 1)] : pick(l, 0, VISITORS - 1);
-    l.visitor = {
-      kind, at: l.time + pick(l, 3, 12), y: HUD_HEIGHT + pick(l, 10, kind === GHOST_BUS ? 36 : 46),
-      text: kind === GHOST_BUS ? gone[pick(l, 0, gone.length - 1)] : '',
-    };
+    const at = l.time + pick(l, 3, 12), y = HUD_HEIGHT + pick(l, kind === GHOST_BUS ? 22 : 10, kind === GHOST_BUS ? 40 : 46);
+    const ghost = kind === GHOST_BUS ? gone[pick(l, 0, gone.length - 1)] : { text: '', line: '', destination: '', clock: '', livery: 0 };
+    if (kind === GHOST_BUS) l.ghosts += 1;
+    l.visitor = { kind, at, y, ...ghost, look: l.ghosts % GHOST_LOOKS };
   }
   l.weather = null;
   for (const prop of l.props) {
@@ -938,7 +954,7 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   // Behind the left edge of the screen there is nothing left to see.
   const behind = l.x - CAMERA_X - 60;
   l.grounds = l.grounds.filter(piece => piece.x + piece.w > behind && piece.fall < 60);
-  l.props = l.props.filter(prop => prop.x + ('w' in prop ? prop.w : 0) + 260 > behind);
+  l.props = l.props.filter(prop => prop.x + ('w' in prop ? prop.w : 0) + (prop.kind === 'scenery' ? SCENERY_BEHIND : 260) > behind);
   l.coins = l.coins.filter(piece => piece.x > behind && (!piece.taken || l.time - piece.takenAt < COIN_FADE));
   l.puffs = l.puffs.filter(puff => l.time - puff.at < PUFF_SECONDS);
   l.zones = l.zones.filter(piece => piece.x1 > l.x - 10);

@@ -420,6 +420,11 @@ test('rain that gives way to a dry day hour leaves a rainbow; a cancelled depart
   }
   assert.deepEqual([...ghosts], ['184 ' + demo().boards[1].times.find(time => time.cancelled).clock]);
   for (let i = 1; i < kinds.length; i++) assert.ok(kinds[i].kind !== GHOST_BUS || kinds[i - 1].kind !== GHOST_BUS, 'never two ghosts in a row');
+  // Each says where it was going, and leaves a different way from the one before.
+  const gone = kinds.filter(visitor => visitor.kind === GHOST_BUS);
+  assert.ok(gone.length >= 3, 'ghosts: ' + gone.length);
+  for (const ghost of gone) assert.deepEqual([ghost.line, ghost.destination], ['184', demo().boards[1].destination]);
+  for (let i = 1; i < gone.length; i++) assert.notEqual(gone[i].look, gone[i - 1].look, 'two ghosts in a row leave the same way');
   const calm = createLevel(8), clear = { ...demo(), boards: demo().boards.map(board => ({ ...board, times: board.times.filter(time => !time.cancelled) })) };
   for (let t = 0; t < 300; t += 1 / 30) { stepLevel(calm, 1 / 30, clear); assert.notEqual(calm.visitor?.kind, GHOST_BUS); }
 });

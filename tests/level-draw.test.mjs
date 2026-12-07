@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawCoat, drawLevel, HUD_TEXT_HEIGHT, TEXT_HEIGHT, TEXT_SCALE, upright, windDrift, wornBy } from '../lib/level-draw.ts';
-import { createLevel, FOOTER_TOP, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../lib/level-world.ts';
+import { drawCoat, drawLevel, HUD_TEXT_HEIGHT, LIVERY, TEXT_HEIGHT, TEXT_SCALE, upright, windDrift, wornBy } from '../lib/level-draw.ts';
+import { BASE, BUS_WIDTH, busHeight, busRows, CAMERA_X, createLevel, DUCK_CLEAR, FOOTER_TOP, GHOST_BUS, GHOST_LOOKS, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel, WATER_TOP } from '../lib/level-world.ts';
 import { levelFacts, NO_FACTS } from '../lib/level-facts.ts';
 import { createFrame, getPixel } from '../lib/pixel.ts';
 import { PALETTE } from '../lib/tv-art.ts';
-import { COATS, HERO, HERO_RUN, HOLIDAY_HATS, WARDROBE } from '../lib/level-art.ts';
+import { COATS, DRIVERS, HERO, HERO_RUN, HOLIDAY_HATS, WARDROBE } from '../lib/level-art.ts';
 import { drawSprite } from '../lib/pixel.ts';
 import { demoTransitData } from '../lib/transit-demo.ts';
 import { demoWeatherHours } from '../lib/weather-demo.ts';
@@ -239,4 +239,182 @@ test('fireworks on New Year\'s Eve, in the night sky only, from the palette', ()
   let differ = 0;
   lit.forEach((frame, index) => { for (let i = 0; i < frame.length; i += 4) if (frame[i] !== plain[index][i] || frame[i + 1] !== plain[index][i + 1]) differ++; });
   assert.ok(differ > 100, 'sparks are seen: ' + differ);
+});
+
+// One asset on flat grass with nobody about, drawn by the level's own drawing:
+// what `npm run strip -- --gallery` shows, for a test to read back.
+function plate(props, light = 'day') {
+  const level = createLevel(7), frame = createFrame(LEVEL_WIDTH, LEVEL_HEIGHT);
+  level.grounds = [{ x: -40, w: 400, top: BASE, skin: 'grass', night: false, hidden: false, thin: false, crumble: false, fall: 0 }];
+  level.x = CAMERA_X;
+  level.time = 1.2;
+  level.cycleStart = level.time;
+  level.hidden = true;
+  level.props.push(...props);
+  drawLevel(frame, level, demo, hud(light));
+  return frame;
+}
+// The pixels of one plate that another does not have, as [x, y] pairs.
+function changed(a, b) {
+  const out = [];
+  for (let y = HUD_HEIGHT; y < FOOTER_TOP; y++) for (let x = 0; x < LEVEL_WIDTH; x++) if (key(getPixel(a, x, y)) !== key(getPixel(b, x, y))) out.push([x, y]);
+  return out;
+}
+
+test('whatever is hung across her way stands on the ground: nothing hangs from the sky', () => {
+  const empty = plate([]);
+  for (let skin = 0; skin < 5; skin++) {
+    const y = BASE - DUCK_CLEAR, drawn = changed(plate([{ kind: 'beam', x: 150, w: 24, y, skin }]), empty);
+    assert.ok(drawn.length > 100, 'skin ' + skin + ' is drawn');
+    assert.ok(drawn.every(([, py]) => py > y - 56), 'skin ' + skin + ' reaches no higher than a tree: ' + Math.min(...drawn.map(([, py]) => py)));
+    assert.ok(drawn.some(([, py]) => py === BASE - 1), 'skin ' + skin + ' has a foot on the ground');
+    // And it leaves her the room she is promised under it.
+    assert.ok(!drawn.some(([px, py]) => px >= 150 && px < 174 && py > y && py < BASE - 1), 'skin ' + skin + ' is clear underneath');
+  }
+});
+
+test('every sign names a bus the same way: its number in its line\'s colour, and never a colour a time is written in', () => {
+  const tones = [PALETTE.amber, PALETTE.lilac, PALETTE.lime, PALETTE.orange, PALETTE.red, PALETTE.grey, PALETTE.white].map(key);
+  for (const colour of LIVERY) assert.ok(!tones.includes(key(colour)), key(colour) + ' is a departure\'s colour');
+  assert.equal(new Set(LIVERY.slice(0, demo.boards.length).map(key)).size, demo.boards.length, 'one colour a board');
+  const count = (frame, colour, x0, y0, x1, y1) => { let n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (key(getPixel(frame, x, y)) === key(colour)) n++; return n; };
+  demo.boards.forEach((board, livery) => {
+    const others = LIVERY.filter((_, index) => index !== livery && index < demo.boards.length);
+    // The shelter's board, the sign over the coins, and the bus's own blind.
+    const shelter = plate([{ kind: 'gantry', x: 70, w: 182, line: board.line, destination: board.destination, clock: '18:46', livery }]);
+    const sign = plate([{ kind: 'tag', x: 160, y: 40, text: board.destination, line: board.line, livery }]);
+    const bus = plate([{ kind: 'bus', x: 24, x0: 24, x1: 24, board, rows: 1, height: 47, livery, driver: 0, seed: 1, waitX: null, late: 0 }]);
+    // Read inside each sign only: the sky round it is blue too.
+    for (const [name, frame, x0, x1, y0, y1] of [['shelter', shelter, 106, 216, BASE - 60, BASE - 44], ['sign', sign, 105, 215, 40, 56], ['bus', bus, 30, 258, BASE - 44, BASE - 28]]) {
+      assert.ok(count(frame, LIVERY[livery], x0, y0, x1, y1) > 100, name + ' of ' + board.line + ': a box of its colour');
+      for (const other of others) assert.equal(count(frame, other, x0, y0, x1, y1), 0, name + ' of ' + board.line + ': nobody else\'s colour');
+      assert.ok(count(frame, PALETTE.amber, x0, y0, x1, y1) > 100, name + ' of ' + board.line + ': where it is going, in amber');
+    }
+    // The shelter's roof leaves her the room to slide: nothing of it below its eaves but its posts and glass.
+    assert.equal(count(shelter, PALETTE.amber, 0, BASE - 20, LEVEL_WIDTH, BASE), 0);
+  });
+  // The footer marks each bus with the same colour.
+  const footer = plate([]);
+  demo.boards.forEach((_, index) => {
+    const x = 1 + (index % 2) * (LEVEL_WIDTH / 2), y = FOOTER_TOP + 2 + Math.floor(index / 2) * 9;
+    assert.deepEqual(getPixel(footer, x, y + 3), LIVERY[index]);
+  });
+});
+
+test('a lamp\'s light is the picture a shade lighter, never a pattern laid over it', () => {
+  // At 164 it is not guttering at the moment the plate is drawn.
+  const dark = plate([], 'night'), lit = plate([{ kind: 'lamp', x: 164, y: BASE }], 'night');
+  const glow = changed(lit, dark);
+  assert.ok(glow.length > 200, 'a glow: ' + glow.length);
+  assert.ok(glow.every(([px, py]) => Math.abs(px - 164) <= 16 && py >= BASE - 46 && py <= BASE + 2), 'and only round the lamp');
+  // No checkerboard: across the glow, a lit pixel's neighbour is lit too.
+  const row = BASE - 34 - 8, on = glow.filter(([, py]) => py === row).map(([px]) => px).sort((a, b) => a - b);
+  assert.ok(on.length > 8, 'lit across: ' + on.length);
+  assert.equal(on[on.length - 1] - on[0] + 1, on.length, 'one unbroken run');
+  // The only yellow is its glass.
+  let yellow = 0;
+  for (const [px, py] of glow) if (key(getPixel(lit, px, py)) === key(PALETTE.yellow)) yellow++;
+  assert.ok(yellow > 0 && yellow <= 16, 'yellow pixels: ' + yellow);
+});
+
+test('grass has no row of teeth: the turf\'s lower edge never drops for a single column', () => {
+  const frame = plate([]);
+  const depth = x => { let d = 0; while (['lime', 'leaf', 'green'].some(name => key(getPixel(frame, x, BASE + d)) === key(PALETTE[name]))) d++; return d; };
+  let teeth = 0;
+  for (let x = 20; x < 300; x++) if (depth(x) > depth(x - 1) && depth(x) > depth(x + 1)) teeth++;
+  assert.equal(teeth, 0);
+});
+
+test('a wall is brick from top to bottom', () => {
+  const level = createLevel(7), frame = createFrame(LEVEL_WIDTH, LEVEL_HEIGHT);
+  level.grounds = [{ x: -40, w: 400, top: BASE - 60, skin: 'block', night: false, hidden: false, thin: false, crumble: false, fall: 0 }];
+  level.x = CAMERA_X;
+  level.time = 1.2;
+  level.hidden = true;
+  drawLevel(frame, level, demo, hud('day'));
+  // A mortar line every six rows all the way down to the footer.
+  for (let y = BASE - 60 + 6; y < FOOTER_TOP; y += 6) assert.deepEqual(getPixel(frame, 100, y), PALETTE.bark, 'row ' + y);
+  const joints = y => { let n = 0; for (let x = 60; x < 180; x++) if (key(getPixel(frame, x, y)) === key(PALETTE.bark)) n++; return n; };
+  assert.ok(joints(FOOTER_TOP - 9) >= 8, 'upright joints in the lowest course');
+});
+
+// A plate with the level moved on by `shift`, and whatever `setup` does to it.
+function passing(shift, setup, light = 'day') {
+  const level = createLevel(7), frame = createFrame(LEVEL_WIDTH, LEVEL_HEIGHT);
+  level.grounds = [{ x: -400, w: 1200, top: BASE, skin: 'grass', night: false, hidden: false, thin: false, crumble: false, fall: 0 }];
+  level.x = CAMERA_X + shift;
+  level.travel = 200 + shift;
+  level.time = 1.2;
+  level.cycleStart = level.time;
+  level.hidden = true;
+  setup(level);
+  drawLevel(frame, level, { ...demo, kind: 'clear', wind: null }, hud(light));
+  return frame;
+}
+
+test('where two skies meet, the edge goes by in one piece with the ground: no pixel of it flickers', () => {
+  const dusk = level => level.props.push({ kind: 'weather', x: CAMERA_X + 70, w: 900, light: 'dusk', night: false, sun: 2, moon: -10, wet: false, snow: false, fog: false });
+  const before = passing(0, dusk), after = passing(3, dusk);
+  for (let y = HUD_HEIGHT + 1; y < HUD_HEIGHT + 5; y++) {
+    const row = Array.from({ length: LEVEL_WIDTH }, (_, x) => key(getPixel(before, x, y)));
+    assert.equal(new Set(row).size, 2, 'both skies are in the row');
+    // Three pixels on, the same row is the same row three pixels to the left.
+    for (let x = 3; x < LEVEL_WIDTH; x++) assert.equal(key(getPixel(after, x - 3, y)), row[x], 'the edge moved as one at ' + x + ',' + y);
+    // And it is drawn in the size everything is: no pixel of one sky alone in the other.
+    for (let x = 1; x < LEVEL_WIDTH - 1; x++) assert.ok(row[x] === row[x - 1] || row[x] === row[x + 1], 'a lone pixel at ' + x + ',' + y);
+  }
+});
+
+test('nothing in a backdrop changes while it goes by: a town gives way to a city at a place, not at a time', () => {
+  const change = level => level.props.push({ kind: 'scenery', x: -400, w: 500, theme: 0 }, { kind: 'scenery', x: CAMERA_X + 60, w: 900, theme: 2 });
+  // Five pixels of ground is two of the middle distance.
+  const before = passing(0, change), after = passing(5, change);
+  const walls = [key(PALETTE.lilac), key(PALETTE.violet)];
+  let seen = 0, tall = 0;
+  for (let y = HUD_HEIGHT; y < WATER_TOP - 25; y++) for (let x = 2; x < LEVEL_WIDTH; x++) {
+    const here = walls.includes(key(getPixel(before, x, y)));
+    assert.equal(walls.includes(key(getPixel(after, x - 2, y))), here, 'a building changed at ' + x + ',' + y);
+    if (here) { seen++; if (y < WATER_TOP - 50) tall++; }
+  }
+  assert.ok(seen > 300, 'there is a town to see: ' + seen);
+  assert.ok(tall > 20, 'and a city rising behind it: ' + tall);
+});
+
+test('whoever is on a moving bus stays behind its glass, whatever the road does', () => {
+  const board = { ...demo.boards[0], times: [] }, rows = busRows(board), height = busHeight(rows);
+  const top = BASE - height, screen = Math.min(top + 29, BASE - 16), left = 36, cab = left + 254, right = left + BUS_WIDTH;
+  for (let driver = 0; driver < DRIVERS.length; driver++) {
+    for (let tick = 0; tick < 24; tick++) {
+      const frame = passing(0, level => {
+        level.time = 1 + tick / 12;
+        level.props.push({ kind: 'bus', x: left, x0: -100, x1: 300, board, rows, height, livery: 0, driver, seed: driver * 7 + 3, waitX: null, late: 0 });
+      });
+      for (let x = cab; x < right - 4; x++) {
+        assert.equal(key(getPixel(frame, x, screen)), key(PALETTE.ink), 'the sill under driver ' + driver + ' at ' + x);
+        assert.equal(key(getPixel(frame, x, screen + 1)), key(PALETTE.yellow), 'the body under driver ' + driver + ' at ' + x);
+      }
+      // And the passengers: the body under their windows is the body.
+      const sill = top + 20 + 16;
+      for (let x = left + 4; x < left + 234; x++) {
+        if (Math.abs(x - (left + 42)) < 10 || Math.abs(x - (right - 40)) < 10) continue;
+        assert.equal(key(getPixel(frame, x, sill)), key(PALETTE.yellow), 'under the windows at ' + x);
+      }
+    }
+  }
+});
+
+test('a ghost bus says which bus it was, where it was going and when, however it leaves', () => {
+  const empty = passing(0, () => {});
+  const sizes = new Set();
+  for (let look = 0; look < GHOST_LOOKS; look++) {
+    const ghost = passing(0, level => { level.visitor = { kind: GHOST_BUS, at: level.time - 10, y: 44, text: '184 19:09', line: '184', destination: 'LYNGBY', clock: '19:09', livery: 1, look }; });
+    const drawn = changed(ghost, empty);
+    sizes.add(drawn.length);
+    const count = colour => drawn.filter(([x, y]) => key(getPixel(ghost, x, y)) === key(colour)).length;
+    assert.ok(count(LIVERY[1]) > 40, 'look ' + look + ': its number is in its line\'s colour');
+    assert.ok(count(PALETTE.amber) > 40, 'look ' + look + ': its destination is written');
+    assert.ok(count(PALETTE.red) >= 20, 'look ' + look + ': its time is struck out');
+    assert.ok(drawn.every(([, y]) => y < WATER_TOP - 40), 'look ' + look + ' is in the sky');
+  }
+  assert.equal(sizes.size, GHOST_LOOKS, 'every look is a different drawing');
 });

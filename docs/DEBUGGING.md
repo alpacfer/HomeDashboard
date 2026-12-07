@@ -143,6 +143,11 @@ npm run strip -- --pose vault                 # the first vault, from just befor
 npm run strip -- --pose climb --nth 3         # the third ledge she climbs
 npm run strip -- --feature rooftops --at 0.3 --every 6 --width 250   # one obstacle of the bag, on its own
 npm run strip -- --sprites --only climb,kong  # the drawings themselves, large
+npm run strip -- --gallery --only beams,bus   # every asset stood on flat ground, a plate to a frame
+npm run strip -- --gallery --only town,forest,city,harbour,mountains --sky night   # every backdrop, under one light
+npm run strip -- --gallery --only fade,joins,fog,ghost,visitor,platforms           # edges, seams, fog, what crosses the sky
+npm run strip -- --sprites --only drivers     # everyone who drives a bus, eyes open and shut
+npm run strip -- --full --at 27 --frames 4 --every 50   # whole frames instead of a crop round her
 ```
 
 `--pose` takes any pose the level names (`run`, `dash`, `vault`, `climb`,
