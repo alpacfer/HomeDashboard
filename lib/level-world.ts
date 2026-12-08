@@ -16,6 +16,7 @@ import { RAMPS, SKINS, thingGrip, thingSize } from './level-art';
 import { WET_KINDS, type BusBoard, type DayFact, type HourFact, type LevelFacts, type Outfit } from './level-facts';
 import type { SpecialDay } from './level-calendar';
 import { WARDROBE_STATIONS, type WardrobeStation } from './level-wardrobe';
+import { EGG_HEIGHT, HATCH_PAUSE, PET_COLORS, PET_ROUTES, PET_TRAIL, PETS, petLag, type PetEncounter, type PetPose } from './level-pets';
 import type { Light } from './tv-script';
 
 export const LEVEL_WIDTH = 320;
@@ -71,7 +72,7 @@ export function busHeight(rows: number) {
 
 export type GroundSkin = 'grass' | 'road' | 'stone' | 'ice' | 'wood' | 'block' | 'column' | 'column-hot' | 'sand' | 'cobble' | 'autumn' | 'crate' | 'roof';
 // `tint` is what a block or a roof is built of: see TINTS and ROOF_TINTS.
-export type Ground = { x: number; w: number; top: number; skin: GroundSkin; night: boolean; hidden: boolean; thin: boolean; crumble: boolean; fall: number; tint: number };
+export type Ground = { x: number; w: number; top: number; skin: GroundSkin; night: boolean; hidden: boolean; thin: boolean; crumble: boolean; petSafe?: true; fall: number; tint: number };
 // 'surf' is riding a moving bus standing up; 'duck' is getting down low on it.
 // 'vault' is over a thing on her paws, 'climb' is the leap to a ledge and the
 // pull up onto it, and 'roll' is how she takes a long drop.
@@ -98,7 +99,7 @@ export type Pose = 'run' | 'slide' | 'hang' | 'float' | 'spin' | 'dash' | 'surf'
 // flying saucer, hanging from a mirror). `dx0` and `dx1` are how far ahead
 // of where she is she is drawn at either end: up a shaft she is seen to go
 // from wall to wall while she climbs straight up it.
-export type Jump = { x0: number; x1: number; h: number; pose: Pose; y0: number; y1: number; up: number; down: number; from?: number; to?: number; dx0?: number; dx1?: number };
+export type Jump = { x0: number; x1: number; h: number; pose: Pose; y0: number; y1: number; up: number; down: number; from?: number; to?: number; hatch?: PetEncounter; dx0?: number; dx1?: number };
 // A hold with a pose is one she is seen to wait out in it.
 export type Hold = { x: number; seconds: number; hidden: boolean; pose?: Pose; wardrobe?: true };
 export type Zone = { x0: number; x1: number; speed: number; pose: Pose };
@@ -285,6 +286,8 @@ export type Prop =
   | { kind: 'garden'; x: number; w: number }
   // Something she finds on the ground and keeps for the rest of a stretch.
   | { kind: 'gear'; x: number; w: number; item: Gear }
+  | { kind: 'pet-nest'; x: number; encounter: PetEncounter; toShelter: number }
+  | { kind: 'pet-shelter'; x: number; encounter: PetEncounter }
   | { kind: 'wardrobe'; x: number; w: number; station: WardrobeStation; trim: number };
 
 // Something crossing the far sky, a few times a minute and never the same.
@@ -361,6 +364,8 @@ export type Level = {
   event: { kind: EventKind; from: number; until: number } | null; loops: number; origin: number;
   // Where her feet were over the last few frames, for whoever follows her.
   trail: Float32Array; trailAt: number;
+  // Fixed-size history for the pet. Travel is monotonic across world rebases.
+  petTrail: Float64Array; petTrailAt: number;
 };
 
 export function createLevel(seed: number): Level {
@@ -372,6 +377,7 @@ export function createLevel(seed: number): Level {
     zoneIn: 0, zoneLeft: 0, lead: 0,
     time: 0, cycleStart: 0, travel: 0, weather: null, visitor: null, ghosts: seed % GHOST_LOOKS, faults: 0, recent: [], wish: {},
     event: null, loops: 0, origin: seed >>> 0, trail: new Float32Array(TRAIL).fill(BASE), trailAt: 0,
+    petTrail: new Float64Array(PET_TRAIL * 3), petTrailAt: 0,
   };
   level.wardrobe = pick(level, 0, 59);
   ground(level, -LEVEL_WIDTH, LEVEL_WIDTH, BASE, 'grass');
@@ -1135,6 +1141,30 @@ export const NEON_WORDS = [
 // most it can take, whatever it rolls, for deciding whether it still fits.
 export const WARDROBE_SECONDS = 0.8;
 export const FEATURES: Record<string, Feature> = {
+  'pet-nest': { seconds: 6.25, build: (l, x, facts) => {
+    const pet = choose(l, 'pet', PETS), color = pick(l, 0, PET_COLORS - 1);
+    const encounter: PetEncounter = { pet, color, hatchedAt: null };
+    const nest = x + 37, lead = 82, tail = 72;
+    ground(l, x, lead, BASE, l.turf);
+    const egg = { kind: 'pet-nest' as const, x: nest, encounter, toShelter: 0 };
+    l.props.push(egg);
+    l.jumps.push({ ...jump(nest - 24, nest, 12), to: BASE - EGG_HEIGHT, hatch: encounter });
+    l.holds.push({ x: nest, seconds: HATCH_PAUSE, hidden: false });
+    l.jumps.push({ ...jump(nest + 2, nest + 32, 8), from: BASE });
+    const requested = PET_ROUTES.find(route => 'pet-' + route === l.wish.petRoute);
+    const route = requested ?? PET_ROUTES[pick(l, 0, PET_ROUTES.length - 1)];
+    const first = l.grounds.length;
+    const [length, seconds] = FEATURES[route].build(l, x + lead, facts);
+    // Let the little one clear the plank before it gives way.
+    for (let i = first; i < l.grounds.length; i++) {
+      if (l.grounds[i].crumble) l.grounds[i].petSafe = true;
+    }
+    const end = x + lead + length;
+    ground(l, end, tail, BASE, l.turf);
+    egg.toShelter = end + 37 - nest;
+    l.props.push({ kind: 'pet-shelter', x: end + 37, encounter });
+    return [lead + length + tail, (lead + tail) / SPEED + HATCH_PAUSE + seconds];
+  } },
   wardrobe: { seconds: 2.85, build: (l, x) => {
     const length = pick(l, 104, 120), centre = x + Math.floor(length / 2);
     const station = choose(l, 'wardrobe', WARDROBE_STATIONS);
@@ -1846,6 +1876,7 @@ export function lookOf(l: Level, x: number, from: readonly number[]) {
   for (const piece of l.grounds.slice(from[0])) if (!piece.hidden) parts.push('g' + (piece.x - x) + ',' + piece.w + ',' + piece.top + piece.skin + piece.tint + (piece.thin ? 't' : ''));
   for (const prop of l.props.slice(from[1])) {
     const fields: string[] = [prop.kind];
+    if (prop.kind === 'pet-nest') fields.push(prop.encounter.pet, String(prop.encounter.color));
     for (const [key, value] of Object.entries(prop)) {
       if (key === 'kind' || value === null || typeof value === 'object' && !Array.isArray(value)) continue;
       if (prop.kind === 'thing' && key === 'skin') fields.push(SKINS[prop.cls][prop.skin % SKINS[prop.cls].length].name);
@@ -1909,7 +1940,7 @@ function genStretch(l: Level, seconds: number, facts: LevelFacts) {
       return feature.seconds + BREATHER <= left && (feature.theme === undefined || feature.theme === l.theme);
     };
     // One wished for comes up wherever it fits, and the bag waits.
-    const wished = FEATURE_NAMES.indexOf(l.wish.wardrobe ? 'wardrobe' : l.wish.obstacle ?? '');
+    const wished = FEATURE_NAMES.indexOf(l.wish.pet || l.wish.petRoute ? 'pet-nest' : l.wish.wardrobe ? 'wardrobe' : l.wish.obstacle ?? '');
     if (wished >= 0 && fits(wished)) {
       const [length, took] = lay(l, wished, x, facts, l.genT + seconds - left);
       x += length;
@@ -2155,7 +2186,7 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   for (const prop of l.props) {
     if (prop.kind === 'weather' && l.x >= prop.x && l.x < prop.x + prop.w) l.weather = { wet: prop.wet, snow: prop.snow, fog: prop.fog, night: prop.night };
   }
-  for (const piece of l.grounds) if (piece.crumble && l.x > piece.x + piece.w + 4) piece.fall += dt * 90;
+  for (const piece of l.grounds) if (piece.crumble && l.x > piece.x + piece.w + (piece.petSafe ? PET_TRAIL * SPEED * STEP_SECONDS + 4 : 4)) piece.fall += dt * 90;
   // A hold that ends part way through a step gives her the rest of it.
   let left = dt;
   if (l.holdLeft > 0) {
@@ -2166,6 +2197,7 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
         l.coins = l.coins.filter(piece => !piece.taken || l.time - piece.takenAt < COIN_FADE);
       }
       ease(l, dt);
+      recordPetTrail(l);
       return;
     }
     left = -l.holdLeft;
@@ -2209,6 +2241,7 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
     const done = l.jump, room = l.jumps.length ? l.jumps[0].x0 - l.x : ROLL_ROOM;
     if (done.pose === 'run' || done.pose === 'spin' || done.pose === 'vault') l.puffs.push({ x: done.x1, y: done.y1, at: l.time, landing: true });
     l.landing = (done.pose === 'spin' || (done.pose === 'run' && fallOf(done) >= ROLL_DROP)) && room >= ROLL_ROOM ? 'roll' : 'squash';
+    if (done.hatch) done.hatch.hatchedAt = l.time;
     l.jump = null;
     l.landedAt = l.time;
   }
@@ -2246,6 +2279,39 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   l.zones = l.zones.filter(piece => piece.x1 > l.x - 10);
   l.trail[l.trailAt % TRAIL] = l.y;
   l.trailAt += 1;
+  recordPetTrail(l);
+}
+
+// Record the route the fox actually took through a gap, over a wall or under
+// a roof, without stepping either runner twice or allocating per frame.
+function recordPetTrail(l: Level) {
+  const offset = (l.petTrailAt++ % PET_TRAIL) * 3;
+  l.petTrail[offset] = l.travel;
+  l.petTrail[offset + 1] = l.y;
+  l.petTrail[offset + 2] = l.pose === 'climb' ? 3 : l.pose === 'dash' || l.pose === 'slide' || l.pose === 'duck' ? 2 : l.airborne ? 1 : 0;
+}
+
+type PetProp = Extract<Prop, { encounter: PetEncounter }>;
+const PET_POSES: readonly PetPose[] = ['walk', 'air', 'low', 'climb'];
+
+/** The baby emerges at the shell, follows recorded footing, then stays in its hut. */
+export function petPosition(l: Level, prop: PetProp) {
+  const { encounter } = prop;
+  if (encounter.hatchedAt === null) return null;
+  const offset = ((l.petTrailAt - 1 - petLag(encounter.pet) + PET_TRAIL) % PET_TRAIL) * 3;
+  const x = l.x - (l.travel - l.petTrail[offset]);
+  if (prop.kind === 'pet-shelter') {
+    if (x < prop.x - 4) return null;
+    const pose: PetPose = (l.time - encounter.hatchedAt) % 4 < 0.9 ? 'peek' : 'sleep';
+    return { x: prop.x, y: BASE - 1, pose };
+  }
+  if (x >= prop.x + prop.toShelter - 4) return null;
+  const age = l.time - encounter.hatchedAt;
+  if (age < 0.12) return null;
+  // The hatch pause is part of the recorded path. A little pop from the
+  // nest, on its own beat, keeps that pause lively for the newly hatched pet.
+  if (x <= prop.x) return { x: prop.x + Math.min(7, Math.floor(age * 20)), y: BASE - Math.max(0, Math.round(7 * Math.sin(Math.PI * Math.min(1, age / 0.48)))), pose: 'air' as const };
+  return { x, y: l.petTrail[offset + 1], pose: PET_POSES[l.petTrail[offset + 2]] };
 }
 
 /** Seconds into the current minute, for the footer's progress line. */
@@ -2313,7 +2379,7 @@ const SECTION_WISHES: Record<string, readonly string[]> = {
   entry: ENTRIES, exit: EXITS, moment: [...MOMENTS, 'tunnel'], rider: RIDERS,
   hour: HOURS, drop: ['step', 'ski'], rise: ['climb', 'thermal'],
   crossing: CROSSINGS, taller: TALLER, glider: ['glider', 'grounded'], event: EVENTS,
-  habit: HABITS, gear: GEAR, wardrobe: WARDROBE_STATIONS,
+  habit: HABITS, gear: GEAR, wardrobe: WARDROBE_STATIONS, pet: PETS, petRoute: PET_ROUTES.map(route => 'pet-' + route),
 };
 // An obstacle of the bag is wished for by its name, unless that name is
 // already a wish for something else (a hop, a bridge, a tunnel, a ledge).

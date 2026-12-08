@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { drawPet, drawPetNest, drawPetShelter, PETS, PET_COLORS, PET_ROUTES } from '../lib/level-pets.ts';
+import { NO_FACTS } from '../lib/level-facts.ts';
+import { BASE, createLevel, FEATURES, levelWish, NOTHING, petPosition, STEP_SECONDS, stepLevel, surfaceAt } from '../lib/level-world.ts';
+import { createFrame } from '../lib/pixel.ts';
+import { PALETTE } from '../lib/tv-art.ts';
+
+test('five silhouettes, all 15 colorways and all pet poses use the existing palette', () => {
+  const palette = new Set(Object.values(PALETTE).map(color => color.join(',')));
+  const silhouettes = new Set();
+  for (const pet of PETS) {
+    const colors = new Set();
+    for (let color = 0; color < PET_COLORS; color++) {
+      const encounter = { pet, color, hatchedAt: null };
+      for (const pose of ['walk', 'air', 'climb', 'low', 'sleep', 'peek']) {
+        const f = createFrame(64, 64);
+        drawPet(f, 32, 45, encounter, pose, 1.2);
+        if (pose === 'walk') {
+          if (!color) silhouettes.add(f.data.filter((_, i) => i % 4 === 3).join(','));
+          colors.add(f.data.join(','));
+        }
+        drawPetNest(f, 12, 55, encounter, 1.2);
+        drawPetNest(f, 12, 25, { ...encounter, hatchedAt: 1.1 }, 1.2);
+        drawPetShelter(f, 45, 50, encounter, 1.2, true);
+        for (let i = 0; i < f.data.length; i += 4) {
+          if (f.data[i + 3]) assert.ok(palette.has(f.data.slice(i, i + 3).join(',')));
+        }
+      }
+    }
+    assert.equal(colors.size, PET_COLORS);
+  }
+  assert.equal(silhouettes.size, PETS.length);
+});
+
+for (const route of PET_ROUTES) test('all five pets hatch, cross ' + route + ', and stay home', () => {
+  for (const [seed, pet] of PETS.entries()) {
+    const l = createLevel(seed + 11);
+    const facts = { ...NO_FACTS, clock: seed % 2 ? 23 * 60 : 8 * 60 };
+    l.wish = levelWish('?wish=' + pet + ',pet-' + route);
+    const [length, seconds] = FEATURES['pet-nest'].build(l, 0, facts);
+    assert.ok(seconds <= FEATURES['pet-nest'].seconds);
+    l.genX = length;
+    l.genT = seconds;
+    const nest = l.props.find(p => p.kind === 'pet-nest');
+    const shelter = l.props.find(p => p.kind === 'pet-shelter');
+    assert.equal(nest.encounter.pet, pet);
+    assert.equal(nest.encounter, shelter.encounter);
+    assert.equal(petPosition(l, nest), null);
+    let visited = 0, shelterFrames = 0, special = false, previous = null;
+    while (l.x < shelter.x + 123) {
+      stepLevel(l, STEP_SECONDS, facts);
+      const follower = petPosition(l, nest);
+      const resident = petPosition(l, shelter);
+      assert.ok(!follower || !resident, 'only one instance is drawn');
+      if (follower) {
+        visited++;
+        assert.ok(follower.x <= l.x || follower.x <= nest.x + 7);
+        if (previous) assert.ok(Math.abs(follower.x - previous.x) <= 8);
+        previous = follower;
+        const surface = surfaceAt(l, follower.x);
+        if (route === 'gap' && follower.x > nest.x + 52 && surface === NOTHING) {
+          assert.equal(follower.pose, 'air');
+          special = true;
+        }
+        if (route === 'wall' && follower.pose === 'climb') special = true;
+        if (route === 'tunnel' && follower.pose === 'low') special = true;
+        if (route === 'hurdles' && follower.x > nest.x + 52 && follower.pose === 'air') special = true;
+        if (route === 'bridge') {
+          const plank = l.grounds.find(p => p.crumble && p.x <= follower.x && p.x + p.w > follower.x);
+          if (plank) {
+            assert.equal(plank.fall, 0, 'bridge waits for the pet');
+            special = true;
+          }
+        }
+      }
+      if (resident) {
+        shelterFrames++;
+        assert.equal(resident.x, shelter.x);
+        assert.equal(resident.y, BASE - 1);
+      }
+    }
+    assert.ok(nest.encounter.hatchedAt > 0);
+    assert.ok(visited > 45 && shelterFrames > 24 && special, [pet, route, visited, shelterFrames, special].join(' '));
+    assert.equal(l.faults, 0);
+  }
+});

@@ -24,6 +24,8 @@ import {
   BOAT_WIDTH, CART_TALL, SNOWBALL_KICK, GLIDE_DROP, GLIDE_UP, PARASOL_TALL, SERPENT_EDGE, weekSink, WEEK_SINK,
   eventNow, onTheHour, trailY, HABIT_SECONDS, WARDROBE_SECONDS, type Gear, type Habit,
 } from './level-world';
+import { drawPet, drawPetNest, drawPetShelter } from './level-pets';
+import { petPosition } from './level-world';
 import { drawWardrobeStation } from './level-wardrobe';
 import { cuckooOut, drawBackEvents, drawSkyEvents, drawTopEvents } from './level-events';
 import { drawObstacle, drawObstacleFront, FRONT_KINDS, materialOf, OBSTACLE_KINDS, PAINT } from './level-obstacles';
@@ -2466,6 +2468,12 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number,
       break;
     }
     case 'rainbow': break;
+    case 'pet-nest':
+      drawPetNest(frame, x, BASE, prop.encounter, time);
+      break;
+    case 'pet-shelter':
+      drawPetShelter(frame, x, BASE, prop.encounter, time, petPosition(l, prop) !== null);
+      break;
     case 'wardrobe': {
       const distance = l.x - prop.x, inside = distance === 0 && l.hidden && l.holdLeft > 0;
       const closed = inside && l.holdLeft > 0.16;
@@ -3398,7 +3406,7 @@ function drawHud(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
 // The car wash is in two: its frame behind the bus, its roller over it.
 const LAYERS: ReadonlyArray<ReadonlyArray<Prop['kind']>> = [
   ['gate', 'lamp', 'stop', 'zip', 'gantry', 'tunnel', 'day', 'puddle', 'spikes', 'barrel', 'spring', 'tag', 'beam', 'pylon', 'wire', 'awning', 'wash', 'bump', 'signal', 'overpass',
-    'pond', 'icicles', 'sprinkler', 'cart', 'cloud', 'flood', 'slope', 'thermal', 'summit', 'rope', 'serpent', 'whale', 'bunting', 'gear', 'wardrobe', ...OBSTACLE_KINDS],
+    'pond', 'icicles', 'sprinkler', 'cart', 'cloud', 'flood', 'slope', 'thermal', 'summit', 'rope', 'serpent', 'whale', 'bunting', 'gear', 'wardrobe', 'pet-nest', 'pet-shelter', ...OBSTACLE_KINDS],
   ['bus', 'raft', 'boat'],
   ['thing', 'overpass', 'wash', 'hatch', 'saucer', 'truck', 'snowball', 'glider'],
 ];
@@ -3489,6 +3497,13 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
   drawCoins(frame, l, at);
   drawPuffs(frame, l, at);
   if (eventNow(l) === 'cub' && !l.hidden) drawCub(frame, l, hx);
+  for (const prop of l.props) {
+    if (prop.kind !== 'pet-nest' && prop.kind !== 'pet-shelter') continue;
+    const position = petPosition(l, prop);
+    if (!position) continue;
+    const px = at(position.x);
+    if (px >= -12 && px <= W + 12) drawPet(frame, px, position.y, prop.encounter, position.pose, l.time);
+  }
   drawGearUnder(frame, l, hx);
   drawHero(frame, l, hx, facts.outfit, facts.special);
   drawGearOver(frame, l, hx);
