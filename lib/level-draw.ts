@@ -22,8 +22,9 @@ import {
   ROLL_SECONDS, THEMES, thingLift, VAULT_PLANT, thingX, VISITOR_SECONDS, WATER_TOP, type Ground, type Level, type Prop, type Visitor,
   BUS_FRONT_WHEEL, BUS_REAR_WHEEL, DRONE_LOWER, ZIP_MAST, DUCK_CLEAR, HATCH_AT, hatchPop, RACK, SAUCER_SECONDS, slidOf,
   BOAT_WIDTH, CART_TALL, SNOWBALL_KICK, GLIDE_DROP, GLIDE_UP, PARASOL_TALL, SERPENT_EDGE, weekSink, WEEK_SINK,
-  eventNow, onTheHour, trailY, HABIT_SECONDS, type Gear, type Habit,
+  eventNow, onTheHour, trailY, HABIT_SECONDS, WARDROBE_SECONDS, type Gear, type Habit,
 } from './level-world';
+import { drawWardrobeStation } from './level-wardrobe';
 import { cuckooOut, drawBackEvents, drawSkyEvents, drawTopEvents } from './level-events';
 import { drawObstacle, drawObstacleFront, FRONT_KINDS, materialOf, OBSTACLE_KINDS, PAINT } from './level-obstacles';
 import { drawLine, drawSprite, drawText, fillEllipse, fillRect, FONT_TEXT, setPixel, textWidth, type Frame, type Rgb, type Sprite } from './pixel';
@@ -2465,6 +2466,13 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number,
       break;
     }
     case 'rainbow': break;
+    case 'wardrobe': {
+      const distance = l.x - prop.x, inside = distance === 0 && l.hidden && l.holdLeft > 0;
+      const closed = inside && l.holdLeft > 0.16;
+      const flash = inside ? Math.abs(l.holdLeft - WARDROBE_SECONDS / 2) < 0.14 : distance > 0 && distance < 20;
+      drawWardrobeStation(frame, x, BASE, prop.station, prop.w, prop.trim, closed, flash);
+      break;
+    }
     case 'gear':
       if (l.x < prop.x) drawGearItem(frame, prop.item, x, BASE, time);
       else if (l.x >= prop.x + prop.w) drawGearItem(frame, prop.item, at(prop.x + prop.w), BASE, time);
@@ -2644,17 +2652,18 @@ function drawLateBubble(frame: Frame, l: Level, hx: number, top: number) {
   words(frame, text, x + 4, y + 2, P.orange);
 }
 
-// What she is wearing now: a new look every loop, from a place of its own in
-// the wardrobe for every level.
-// On a holiday its hat goes on instead of hers: every loop on a named day,
-// every other loop in a season. The looks with a holiday hat are made once
+// What she is wearing now stays the same until the next station. On a
+// holiday its hat replaces hers: every look on a named day and every other
+// look in a season. The looks with a holiday hat are made once
 // and kept, so a frame makes nothing.
 const festive = new Map<Look, Map<Piece, Look>>();
 const BARE: Look = { pieces: [], coat: null, breath: false, drips: false, beam: false };
 export function wornBy(l: Level, outfit: Outfit, special: SpecialDay | null = null): Look | null {
-  const looks = outfit ? WARDROBE[outfit] : null, worn = looks ? looks[mod(l.cycles + l.wardrobe, looks.length)] : null;
-  const hat = special ? HOLIDAY_HATS[special.kind] : null;
-  if (!hat || (special?.season && l.cycles % 2 === 1)) return worn;
+  const wornOutfit = l.dressed ? l.dressed.outfit : outfit, wornDay = l.dressed ? l.dressed.special : special;
+  const looks = wornOutfit ? WARDROBE[wornOutfit] : null;
+  const worn = looks ? looks[mod(l.wardrobeChanges + l.wardrobe, looks.length)] : null;
+  const hat = wornDay ? HOLIDAY_HATS[wornDay.kind] : null;
+  if (!hat || (wornDay?.season && mod(l.wardrobeChanges, 2) === 1)) return worn;
   const base = worn ?? BARE;
   let made = festive.get(base);
   if (!made) festive.set(base, made = new Map());
@@ -3389,7 +3398,7 @@ function drawHud(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
 // The car wash is in two: its frame behind the bus, its roller over it.
 const LAYERS: ReadonlyArray<ReadonlyArray<Prop['kind']>> = [
   ['gate', 'lamp', 'stop', 'zip', 'gantry', 'tunnel', 'day', 'puddle', 'spikes', 'barrel', 'spring', 'tag', 'beam', 'pylon', 'wire', 'awning', 'wash', 'bump', 'signal', 'overpass',
-    'pond', 'icicles', 'sprinkler', 'cart', 'cloud', 'flood', 'slope', 'thermal', 'summit', 'rope', 'serpent', 'whale', 'bunting', 'gear', ...OBSTACLE_KINDS],
+    'pond', 'icicles', 'sprinkler', 'cart', 'cloud', 'flood', 'slope', 'thermal', 'summit', 'rope', 'serpent', 'whale', 'bunting', 'gear', 'wardrobe', ...OBSTACLE_KINDS],
   ['bus', 'raft', 'boat'],
   ['thing', 'overpass', 'wash', 'hatch', 'saucer', 'truck', 'snowball', 'glider'],
 ];

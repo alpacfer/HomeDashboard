@@ -13,7 +13,9 @@
 // running it for an hour (tests/level-world.test.mjs). See docs/LEVEL.md.
 
 import { RAMPS, SKINS, thingGrip, thingSize } from './level-art';
-import { WET_KINDS, type BusBoard, type DayFact, type HourFact, type LevelFacts } from './level-facts';
+import { WET_KINDS, type BusBoard, type DayFact, type HourFact, type LevelFacts, type Outfit } from './level-facts';
+import type { SpecialDay } from './level-calendar';
+import { WARDROBE_STATIONS, type WardrobeStation } from './level-wardrobe';
 import type { Light } from './tv-script';
 
 export const LEVEL_WIDTH = 320;
@@ -98,7 +100,7 @@ export type Pose = 'run' | 'slide' | 'hang' | 'float' | 'spin' | 'dash' | 'surf'
 // from wall to wall while she climbs straight up it.
 export type Jump = { x0: number; x1: number; h: number; pose: Pose; y0: number; y1: number; up: number; down: number; from?: number; to?: number; dx0?: number; dx1?: number };
 // A hold with a pose is one she is seen to wait out in it.
-export type Hold = { x: number; seconds: number; hidden: boolean; pose?: Pose };
+export type Hold = { x: number; seconds: number; hidden: boolean; pose?: Pose; wardrobe?: true };
 export type Zone = { x0: number; x1: number; speed: number; pose: Pose };
 // A coin taken is kept a moment, for the drawing to fly it up and sparkle it out.
 export type Coin = { x: number; y: number; taken: boolean; takenAt: number };
@@ -282,7 +284,8 @@ export type Prop =
   | { kind: 'tower'; x: number }
   | { kind: 'garden'; x: number; w: number }
   // Something she finds on the ground and keeps for the rest of a stretch.
-  | { kind: 'gear'; x: number; w: number; item: Gear };
+  | { kind: 'gear'; x: number; w: number; item: Gear }
+  | { kind: 'wardrobe'; x: number; w: number; station: WardrobeStation; trim: number };
 
 // Something crossing the far sky, a few times a minute and never the same.
 // The ghost bus is the one that carries words: a departure that was cancelled.
@@ -321,8 +324,9 @@ export type Level = {
   // The generator's cursor: where the next section starts, how many seconds
   // of running have been laid down, and where in the running order it is.
   genX: number; genT: number; cycleT: number; section: number; cycles: number; bag: number[];
-  // Where in the wardrobe this level starts: her look is this plus the loop.
-  wardrobe: number;
+  // A seeded starting look, held until she steps inside a station.
+  wardrobe: number; wardrobeChanges: number;
+  dressed: { outfit: Outfit; special: SpecialDay | null } | null;
   // The ground the bag's obstacles stand on, and the backdrop last rolled.
   turf: GroundSkin; theme: number;
   // The runner.
@@ -363,7 +367,7 @@ export function createLevel(seed: number): Level {
   const level: Level = {
     seed: seed >>> 0,
     grounds: [], props: [], coins: [], jumps: [], holds: [], zones: [], marks: [],
-    genX: 0, genT: 0, cycleT: 0, section: 0, cycles: 0, bag: [], wardrobe: 0, turf: 'grass', theme: 0,
+    genX: 0, genT: 0, cycleT: 0, section: 0, cycles: 0, bag: [], wardrobe: 0, wardrobeChanges: 0, dressed: null, turf: 'grass', theme: 0,
     x: 0, y: BASE, jump: null, holdLeft: 0, holdPose: null, hidden: false, pose: 'run', airborne: false, landedAt: -9, landing: 'squash', chain: 0, puffs: [],
     zoneIn: 0, zoneLeft: 0, lead: 0,
     time: 0, cycleStart: 0, travel: 0, weather: null, visitor: null, ghosts: seed % GHOST_LOOKS, faults: 0, recent: [], wish: {},
@@ -1129,7 +1133,17 @@ export const NEON_WORDS = [
 // Each lays its own lead-in of flat ground, the obstacle and the move that
 // clears it, and says how long it is and how long it takes. `seconds` is the
 // most it can take, whatever it rolls, for deciding whether it still fits.
+export const WARDROBE_SECONDS = 0.8;
 export const FEATURES: Record<string, Feature> = {
+  wardrobe: { seconds: 2.85, build: (l, x) => {
+    const length = pick(l, 104, 120), centre = x + Math.floor(length / 2);
+    const station = choose(l, 'wardrobe', WARDROBE_STATIONS);
+    ground(l, x, length, BASE, l.turf);
+    l.props.push({ kind: 'wardrobe', x: centre, w: pick(l, 42, 48), station, trim: pick(l, 0, 5) });
+    l.jumps.push(jump(centre - 30, centre, 9), jump(centre + 2, centre + 30, 8));
+    l.holds.push({ x: centre, seconds: WARDROBE_SECONDS, hidden: true, wardrobe: true });
+    return [length, length / SPEED + WARDROBE_SECONDS];
+  } },
   // A gap, as wide as it rolls, jumped as high as it rolls.
   gap: { seconds: 1.15, build: (l, x) => {
     const lead = pick(l, 18, 28), gap = pick(l, 24, 40), move = jump(x + lead - 4, x + lead + 6 + gap, pick(l, 14, 22));
@@ -1895,7 +1909,7 @@ function genStretch(l: Level, seconds: number, facts: LevelFacts) {
       return feature.seconds + BREATHER <= left && (feature.theme === undefined || feature.theme === l.theme);
     };
     // One wished for comes up wherever it fits, and the bag waits.
-    const wished = FEATURE_NAMES.indexOf(l.wish.obstacle ?? '');
+    const wished = FEATURE_NAMES.indexOf(l.wish.wardrobe ? 'wardrobe' : l.wish.obstacle ?? '');
     if (wished >= 0 && fits(wished)) {
       const [length, took] = lay(l, wished, x, facts, l.genT + seconds - left);
       x += length;
@@ -2112,6 +2126,7 @@ function rebase(l: Level) {
 export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   // The first loop may have a rare thing in it too, and a wished one starts at once.
   if (l.time === 0) rollEvent(l, facts);
+  l.dressed ??= { outfit: facts.outfit, special: facts.special };
   l.time += dt;
   // Before anything that can hold her still: dust settles while she waits.
   l.puffs = l.puffs.filter(puff => l.time - puff.at < PUFF_SECONDS);
@@ -2146,6 +2161,10 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   if (l.holdLeft > 0) {
     l.holdLeft -= dt;
     if (l.holdLeft > 0) {
+      // A coin's sparkle keeps aging while she is inside a station or waiting.
+      if (l.coins.some(piece => piece.taken && l.time - piece.takenAt >= COIN_FADE)) {
+        l.coins = l.coins.filter(piece => !piece.taken || l.time - piece.takenAt < COIN_FADE);
+      }
       ease(l, dt);
       return;
     }
@@ -2179,6 +2198,10 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
     l.holdLeft = hold.seconds - Math.max(0, left);
     l.hidden = hold.hidden;
     l.holdPose = hold.pose ?? null;
+    if (hold.wardrobe) {
+      l.wardrobeChanges += 1;
+      l.dressed = { outfit: facts.outfit ?? 'mild', special: facts.special };
+    }
   }
   // A jump that has landed ends before the next is looked for, so one that
   // lands on a spring leaves it again in the same step.
@@ -2290,7 +2313,7 @@ const SECTION_WISHES: Record<string, readonly string[]> = {
   entry: ENTRIES, exit: EXITS, moment: [...MOMENTS, 'tunnel'], rider: RIDERS,
   hour: HOURS, drop: ['step', 'ski'], rise: ['climb', 'thermal'],
   crossing: CROSSINGS, taller: TALLER, glider: ['glider', 'grounded'], event: EVENTS,
-  habit: HABITS, gear: GEAR,
+  habit: HABITS, gear: GEAR, wardrobe: WARDROBE_STATIONS,
 };
 // An obstacle of the bag is wished for by its name, unless that name is
 // already a wish for something else (a hop, a bridge, a tunnel, a ledge).

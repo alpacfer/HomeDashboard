@@ -13,6 +13,8 @@ It was built in December 2026 as a redesign of Home TV, which was judged
 confusing and boring, and took the main address the same month. Home TV is
 kept whole at `/tv`; nothing in it was changed for this.
 
+For drawing new props or sprites, see the [pixel-art asset guide](ASSET_GUIDE.md).
+
 ## What is on screen
 
 One 320 x 180 canvas, scaled by exactly four to 1280 x 720. Words in the level
@@ -82,8 +84,12 @@ Besides what the level reads out, the live data decides how it looks:
   body's own fur and cream drawn over in its colours and pattern, so it fits
   every pose, and her head, tail and legs stay hers. No hat or coat is
   orange: on her it would not be seen. In the cold her breath puffs from her nose. Each kind has two to six
-  looks and she changes into the next every loop, from a place in the list
-  each level rolls, so a week of rain is not one hat.
+  looks. She dresses for the current weather at the start, then keeps that
+  outfit until a changing station appears in the obstacle bag. She hops in,
+  changes out of sight and hops out in the next look for the current weather.
+  There are five stations: a phone booth, an oak wardrobe, a washing machine,
+  a UFO and a mimic chest. The station rolls its type, width and trim. Use
+  a station name in `?wish=` to see it on purpose.
 - **The sun and the moon are where they are.** `skyFacts` works out how high
   each is now, and `hourFacts` for every forecast hour, and the sun stands that
   high over the hills: near the header at midsummer noon, barely clear of the

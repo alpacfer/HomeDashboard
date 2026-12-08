@@ -143,6 +143,7 @@ seed is one level, so a strip can be taken again after a change and compared.
 npm run strip -- --pose vault                 # the first vault, from just before it
 npm run strip -- --pose climb --nth 3         # the third ledge she climbs
 npm run strip -- --feature rooftops --at 0.3 --every 6 --width 250   # one obstacle of the bag, on its own
+npm run strip -- --feature wardrobe --wish phone-booth --at 1.1 --every 18 --frames 3  # in, doors shut, out
 npm run strip -- --sprites --only climb,kong  # the drawings themselves, large
 npm run strip -- --gallery --only beams,bus   # every asset stood on flat ground, a plate to a frame
 npm run strip -- --gallery --variants neon    # one obstacle as six seeds lay it: its layouts and skins side by side
