@@ -16,7 +16,7 @@ import { RAMPS, SKINS, thingGrip, thingSize } from './level-art';
 import { WET_KINDS, type BusBoard, type DayFact, type HourFact, type LevelFacts, type Outfit } from './level-facts';
 import type { SpecialDay } from './level-calendar';
 import { WARDROBE_STATIONS, type WardrobeStation } from './level-wardrobe';
-import { EGG_HEIGHT, HATCH_PAUSE, PET_COLORS, PET_ROUTES, PET_TRAIL, PETS, petLag, type PetEncounter, type PetPose } from './level-pets';
+import { eggFootLift, EGG_HEIGHT, HATCH_PAUSE, HATCH_REVEAL, PET_COLORS, PET_ROUTES, PET_TRAIL, PETS, petLag, type PetEncounter, type PetPose } from './level-pets';
 import type { Light } from './tv-script';
 
 export const LEVEL_WIDTH = 320;
@@ -101,7 +101,7 @@ export type Pose = 'run' | 'slide' | 'hang' | 'float' | 'spin' | 'dash' | 'surf'
 // from wall to wall while she climbs straight up it.
 export type Jump = { x0: number; x1: number; h: number; pose: Pose; y0: number; y1: number; up: number; down: number; from?: number; to?: number; hatch?: PetEncounter; dx0?: number; dx1?: number };
 // A hold with a pose is one she is seen to wait out in it.
-export type Hold = { x: number; seconds: number; hidden: boolean; pose?: Pose; wardrobe?: true };
+export type Hold = { x: number; seconds: number; hidden: boolean; pose?: Pose; wardrobe?: true; egg?: PetEncounter };
 export type Zone = { x0: number; x1: number; speed: number; pose: Pose };
 // A coin taken is kept a moment, for the drawing to fly it up and sparkle it out.
 export type Coin = { x: number; y: number; taken: boolean; takenAt: number };
@@ -333,7 +333,7 @@ export type Level = {
   // The ground the bag's obstacles stand on, and the backdrop last rolled.
   turf: GroundSkin; theme: number;
   // The runner.
-  x: number; y: number; jump: Jump | null; holdLeft: number; holdPose: Pose | null; hidden: boolean; pose: Pose; airborne: boolean;
+  x: number; y: number; jump: Jump | null; holdLeft: number; holdPose: Pose | null; holdEgg: PetEncounter | null; hidden: boolean; pose: Pose; airborne: boolean;
   // When she last came down and how she took it, and how many jumps in a row
   // this one is (0 for the first).
   landedAt: number; landing: 'squash' | 'roll'; chain: number; puffs: Puff[];
@@ -373,7 +373,7 @@ export function createLevel(seed: number): Level {
     seed: seed >>> 0,
     grounds: [], props: [], coins: [], jumps: [], holds: [], zones: [], marks: [],
     genX: 0, genT: 0, cycleT: 0, section: 0, cycles: 0, bag: [], wardrobe: 0, wardrobeChanges: 0, dressed: null, turf: 'grass', theme: 0,
-    x: 0, y: BASE, jump: null, holdLeft: 0, holdPose: null, hidden: false, pose: 'run', airborne: false, landedAt: -9, landing: 'squash', chain: 0, puffs: [],
+    x: 0, y: BASE, jump: null, holdLeft: 0, holdPose: null, holdEgg: null, hidden: false, pose: 'run', airborne: false, landedAt: -9, landing: 'squash', chain: 0, puffs: [],
     zoneIn: 0, zoneLeft: 0, lead: 0,
     time: 0, cycleStart: 0, travel: 0, weather: null, visitor: null, ghosts: seed % GHOST_LOOKS, faults: 0, recent: [], wish: {},
     event: null, loops: 0, origin: seed >>> 0, trail: new Float32Array(TRAIL).fill(BASE), trailAt: 0,
@@ -1141,15 +1141,15 @@ export const NEON_WORDS = [
 // most it can take, whatever it rolls, for deciding whether it still fits.
 export const WARDROBE_SECONDS = 0.8;
 export const FEATURES: Record<string, Feature> = {
-  'pet-nest': { seconds: 6.25, build: (l, x, facts) => {
+  'pet-nest': { seconds: 6.5, build: (l, x, facts) => {
     const pet = choose(l, 'pet', PETS), color = pick(l, 0, PET_COLORS - 1);
     const encounter: PetEncounter = { pet, color, hatchedAt: null };
     const nest = x + 37, lead = 82, tail = 72;
     ground(l, x, lead, BASE, l.turf);
     const egg = { kind: 'pet-nest' as const, x: nest, encounter, toShelter: 0 };
     l.props.push(egg);
-    l.jumps.push({ ...jump(nest - 24, nest, 12), to: BASE - EGG_HEIGHT, hatch: encounter });
-    l.holds.push({ x: nest, seconds: HATCH_PAUSE, hidden: false });
+    l.jumps.push({ ...jump(nest - 34, nest, 23), to: BASE - EGG_HEIGHT, hatch: encounter });
+    l.holds.push({ x: nest, seconds: HATCH_PAUSE, hidden: false, pose: 'brace', egg: encounter });
     l.jumps.push({ ...jump(nest + 2, nest + 32, 8), from: BASE });
     const requested = PET_ROUTES.find(route => 'pet-' + route === l.wish.petRoute);
     const route = requested ?? PET_ROUTES[pick(l, 0, PET_ROUTES.length - 1)];
@@ -2197,11 +2197,13 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
         l.coins = l.coins.filter(piece => !piece.taken || l.time - piece.takenAt < COIN_FADE);
       }
       ease(l, dt);
+      if (l.holdEgg?.hatchedAt != null) l.y = BASE - eggFootLift(l.time - l.holdEgg.hatchedAt);
       recordPetTrail(l);
       return;
     }
     left = -l.holdLeft;
     l.holdLeft = 0;
+    l.holdEgg = null;
     l.hidden = false;
   }
   // Across the edge of a stretch with a pace of its own, the rest of the step
@@ -2230,6 +2232,7 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
     l.holdLeft = hold.seconds - Math.max(0, left);
     l.hidden = hold.hidden;
     l.holdPose = hold.pose ?? null;
+    l.holdEgg = hold.egg ?? null;
     if (hold.wardrobe) {
       l.wardrobeChanges += 1;
       l.dressed = { outfit: facts.outfit ?? 'mild', special: facts.special };
@@ -2239,7 +2242,7 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   // lands on a spring leaves it again in the same step.
   if (l.jump && l.x >= l.jump.x1) {
     const done = l.jump, room = l.jumps.length ? l.jumps[0].x0 - l.x : ROLL_ROOM;
-    if (done.pose === 'run' || done.pose === 'spin' || done.pose === 'vault') l.puffs.push({ x: done.x1, y: done.y1, at: l.time, landing: true });
+    if (!done.hatch && (done.pose === 'run' || done.pose === 'spin' || done.pose === 'vault')) l.puffs.push({ x: done.x1, y: done.y1, at: l.time, landing: true });
     l.landing = (done.pose === 'spin' || (done.pose === 'run' && fallOf(done) >= ROLL_DROP)) && room >= ROLL_ROOM ? 'roll' : 'squash';
     if (done.hatch) done.hatch.hatchedAt = l.time;
     l.jump = null;
@@ -2256,6 +2259,7 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
     l.jump = next;
   }
   if (l.jump) l.y = pathY(l.jump, l.x);
+  else if (l.holdEgg?.hatchedAt != null) l.y = BASE - eggFootLift(l.time - l.holdEgg.hatchedAt);
   else l.y = surfaceAt(l, l.x);
   if (!l.jump && l.y >= NOTHING) l.faults += 1;
   l.airborne = l.jump !== null;
@@ -2307,10 +2311,19 @@ export function petPosition(l: Level, prop: PetProp) {
   }
   if (x >= prop.x + prop.toShelter - 4) return null;
   const age = l.time - encounter.hatchedAt;
-  if (age < 0.12) return null;
-  // The hatch pause is part of the recorded path. A little pop from the
-  // nest, on its own beat, keeps that pause lively for the newly hatched pet.
-  if (x <= prop.x) return { x: prop.x + Math.min(7, Math.floor(age * 20)), y: BASE - Math.max(0, Math.round(7 * Math.sin(Math.PI * Math.min(1, age / 0.48)))), pose: 'air' as const };
+  if (age < HATCH_REVEAL) return null;
+  // The newborn peeks out at the nest lip, hops back clear of the fox,
+  // then catches the recorded trail as it begins to move again.
+  if (x <= prop.x) {
+    const sinceReveal = age - HATCH_REVEAL, retreat = 0.22;
+    const runup = HATCH_PAUSE + (petLag(encounter.pet) - 1) * STEP_SECONDS - HATCH_REVEAL;
+    const rise = Math.min(1, sinceReveal / retreat);
+    const follow = Math.min(1, Math.max(0, (sinceReveal - retreat) / (runup - retreat)));
+    const hop = encounter.pet === 'lantern-bat' ? 12 : 7;
+    const drift = sinceReveal < retreat ? 7 + 16 * Math.sin(rise * Math.PI / 2) : 23 * (1 - follow) ** 2;
+    const lift = Math.round(sinceReveal < retreat ? 3 + hop * Math.sin(rise * Math.PI / 2) : (3 + hop) * (1 - follow) ** 2);
+    return { x: prop.x - Math.round(drift), y: BASE - lift, pose: (sinceReveal < 0.075 ? 'low' : 'air') as PetPose };
+  }
   return { x, y: l.petTrail[offset + 1], pose: PET_POSES[l.petTrail[offset + 2]] };
 }
 

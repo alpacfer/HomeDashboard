@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawPet, drawPetNest, drawPetShelter, PETS, PET_COLORS, PET_ROUTES } from '../lib/level-pets.ts';
+import { drawPet, drawPetNest, drawPetShelter, eggFootLift, EGG_HEIGHT, HATCH_REVEAL, SHELL_BREAK, PETS, PET_COLORS, PET_ROUTES } from '../lib/level-pets.ts';
 import { NO_FACTS } from '../lib/level-facts.ts';
 import { BASE, createLevel, FEATURES, levelWish, NOTHING, petPosition, STEP_SECONDS, stepLevel, surfaceAt } from '../lib/level-world.ts';
 import { createFrame } from '../lib/pixel.ts';
@@ -84,4 +84,45 @@ for (const route of PET_ROUTES) test('all five pets hatch, cross ' + route + ', 
     assert.ok(visited > 45 && shelterFrames > 24 && special, [pet, route, visited, shelterFrames, special].join(' '));
     assert.equal(l.faults, 0);
   }
+});
+
+test('egg stomp plants the fox on the crown, then settles before she hops out', () => {
+  const l = createLevel(2);
+  l.wish = levelWish('?wish=lantern-bat,pet-gap');
+  const [length, seconds] = FEATURES['pet-nest'].build(l, 0, NO_FACTS);
+  l.genX = length;
+  l.genT = seconds;
+  const nest = l.props.find(p => p.kind === 'pet-nest');
+  while (nest.encounter.hatchedAt === null) stepLevel(l, STEP_SECONDS, NO_FACTS);
+  assert.equal(l.x, nest.x);
+  assert.equal(l.y, BASE - EGG_HEIGHT);
+  assert.equal(l.airborne, false);
+  assert.equal(l.pose, 'brace');
+  assert.equal(petPosition(l, nest), null);
+  const pictures = [];
+  for (const age of [-0.01, 0.13, SHELL_BREAK + 0.06, 0.8]) {
+    const frame = createFrame(64, 64);
+    drawPetNest(frame, 32, 54, nest.encounter, nest.encounter.hatchedAt + age);
+    pictures.push(frame.data.join(','));
+  }
+  assert.equal(new Set(pictures).size, 4, 'intact, cracked, bursting and spent shell');
+  let previousY = l.y, sawNewborn = false, compressed = false;
+  while (l.holdEgg) {
+    const age = l.time - nest.encounter.hatchedAt;
+    assert.equal(l.x, nest.x, 'fox holds on the crown and does not slide off');
+    assert.equal(l.y, BASE - eggFootLift(age));
+    assert.ok(l.y >= previousY);
+    compressed ||= l.y > BASE - EGG_HEIGHT && age < SHELL_BREAK;
+    const newborn = petPosition(l, nest);
+    if (age < HATCH_REVEAL) assert.equal(newborn, null);
+    else if (!sawNewborn) {
+      assert.ok(newborn && Math.abs(newborn.x - nest.x) <= 12, 'first seen at the shell');
+      sawNewborn = true;
+    }
+    previousY = l.y;
+    stepLevel(l, STEP_SECONDS, NO_FACTS);
+  }
+  assert.ok(compressed && sawNewborn);
+  assert.equal(previousY, BASE);
+  assert.equal(l.faults, 0);
 });

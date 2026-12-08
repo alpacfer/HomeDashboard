@@ -715,8 +715,9 @@ unless given `--url`.
 
 ## Nest encounters
 
-An occasional obstacle starts with a speckled egg. The fox lands on it, the
-shell flies apart, and one of five little companions follows: mushroom frog,
+An occasional obstacle starts with a speckled egg. The fox lands on the crown
+of the egg and settles as the shell buckles, cracks and bursts. A little
+companion peeks out, hops away from the broken shell, then follows: mushroom frog,
 teacup octopus, lantern bat, pocket dragon, or slime rabbit. Each comes in
 three palette ramps. The run takes them through a gap, wall, low tunnel,
 falling bridge, or set of hurdles before the pet ducks into its own shelter.
