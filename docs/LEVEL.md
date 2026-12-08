@@ -719,8 +719,9 @@ An occasional obstacle starts with a speckled egg. The fox lands on the crown
 of the egg and settles as the shell buckles, cracks and bursts. A little
 companion peeks out, hops away from the broken shell, then follows: mushroom frog,
 teacup octopus, lantern bat, pocket dragon, or slime rabbit. Each comes in
-three palette ramps. The run takes them through a gap, wall, low tunnel,
-falling bridge, or set of hurdles before the pet ducks into its own shelter.
+three palette ramps. They run together for roughly 18 to 21 seconds through
+five obstacles in a shuffled order: a gap, wall, low tunnel, falling bridge,
+and hurdles. After the last crossing, the pet ducks into its own shelter.
 It stays behind, alternating between peeking and napping, until its shelter
 scrolls out of view. This does not change the existing cub event or the
 creatures that populate the level.
@@ -733,7 +734,7 @@ and props live in [level-pets.ts](../lib/level-pets.ts).
 
 To force an encounter for testing, combine a pet and a route:
 `/?wish=lantern-bat,pet-tunnel&transit=demo&weather=demo`.
-Route names are `pet-gap`, `pet-wall`, `pet-tunnel`, `pet-bridge`, and
+The route wish picks the first crossing. Names are `pet-gap`, `pet-wall`, `pet-tunnel`, `pet-bridge`, and
 `pet-hurdles`. To inspect just the encounter, without waiting for a bus:
 
 ```sh

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { drawPet, drawPetNest, drawPetShelter, eggFootLift, EGG_HEIGHT, HATCH_REVEAL, SHELL_BREAK, PETS, PET_COLORS, PET_ROUTES } from '../lib/level-pets.ts';
 import { NO_FACTS } from '../lib/level-facts.ts';
-import { BASE, createLevel, FEATURES, levelWish, NOTHING, petPosition, STEP_SECONDS, stepLevel, surfaceAt } from '../lib/level-world.ts';
+import { BASE, createLevel, FEATURES, levelWish, NOTHING, PET_FOLLOW_MIN, petPosition, STEP_SECONDS, stepLevel, surfaceAt } from '../lib/level-world.ts';
 import { createFrame } from '../lib/pixel.ts';
 import { PALETTE } from '../lib/tv-art.ts';
 
@@ -33,7 +33,7 @@ test('five silhouettes, all 15 colorways and all pet poses use the existing pale
   assert.equal(silhouettes.size, PETS.length);
 });
 
-for (const route of PET_ROUTES) test('all five pets hatch, cross ' + route + ', and stay home', () => {
+for (const route of PET_ROUTES) test('all five pets get a long outing starting with ' + route + ' and stay home', () => {
   for (const [seed, pet] of PETS.entries()) {
     const l = createLevel(seed + 11);
     const facts = { ...NO_FACTS, clock: seed % 2 ? 23 * 60 : 8 * 60 };
@@ -47,18 +47,29 @@ for (const route of PET_ROUTES) test('all five pets hatch, cross ' + route + ', 
     assert.equal(nest.encounter.pet, pet);
     assert.equal(nest.encounter, shelter.encounter);
     assert.equal(petPosition(l, nest), null);
-    let visited = 0, shelterFrames = 0, special = false, previous = null;
+    let visited = 0, shelterFrames = 0, special = false, previous = null, firstSeen = null, duration = null;
+    const seen = new Set();
     while (l.x < shelter.x + 123) {
       stepLevel(l, STEP_SECONDS, facts);
       const follower = petPosition(l, nest);
       const resident = petPosition(l, shelter);
       assert.ok(!follower || !resident, 'only one instance is drawn');
       if (follower) {
+        assert.ok(l.props.includes(nest), 'the running pet is drawable after the old nest scrolls away');
         visited++;
+        firstSeen ??= l.time;
         assert.ok(follower.x <= l.x || follower.x <= nest.x + 7);
         if (previous) assert.ok(Math.abs(follower.x - previous.x) <= 8);
         previous = follower;
         const surface = surfaceAt(l, follower.x);
+        if (follower.pose === 'climb') seen.add('wall');
+        if (follower.pose === 'low') seen.add('tunnel');
+        if (follower.pose === 'air' && surface === NOTHING) seen.add('gap');
+        const plankUnderfoot = l.grounds.find(p => p.crumble && p.x <= follower.x && p.x + p.w > follower.x);
+        if (plankUnderfoot) {
+          assert.equal(plankUnderfoot.fall, 0, 'bridge waits for the pet');
+          seen.add('bridge');
+        }
         if (route === 'gap' && follower.x > nest.x + 52 && surface === NOTHING) {
           assert.equal(follower.pose, 'air');
           special = true;
@@ -75,13 +86,18 @@ for (const route of PET_ROUTES) test('all five pets hatch, cross ' + route + ', 
         }
       }
       if (resident) {
+        duration ??= l.time - firstSeen;
         shelterFrames++;
         assert.equal(resident.x, shelter.x);
         assert.equal(resident.y, BASE - 1);
       }
     }
     assert.ok(nest.encounter.hatchedAt > 0);
-    assert.ok(visited > 45 && shelterFrames > 24 && special, [pet, route, visited, shelterFrames, special].join(' '));
+    assert.ok(duration >= PET_FOLLOW_MIN - STEP_SECONDS && duration < 22, [pet, route, duration].join(' '));
+    assert.ok(visited >= Math.floor(duration / STEP_SECONDS) - 1, 'follower was never dropped in the middle');
+    assert.ok(shelterFrames > 24 && special, [pet, route, visited, shelterFrames, special].join(' '));
+    assert.deepEqual([...seen].sort(), ['bridge', 'gap', 'tunnel', 'wall']);
+    assert.ok(!l.props.includes(nest), 'the completed encounter releases its old nest');
     assert.equal(l.faults, 0);
   }
 });

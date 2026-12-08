@@ -1140,11 +1140,12 @@ export const NEON_WORDS = [
 // clears it, and says how long it is and how long it takes. `seconds` is the
 // most it can take, whatever it rolls, for deciding whether it still fits.
 export const WARDROBE_SECONDS = 0.8;
+export const PET_FOLLOW_MIN = 18, PET_FOLLOW_MAX = 20;
 export const FEATURES: Record<string, Feature> = {
-  'pet-nest': { seconds: 6.5, build: (l, x, facts) => {
+  'pet-nest': { seconds: 22, build: (l, x, facts) => {
     const pet = choose(l, 'pet', PETS), color = pick(l, 0, PET_COLORS - 1);
     const encounter: PetEncounter = { pet, color, hatchedAt: null };
-    const nest = x + 37, lead = 82, tail = 72;
+    const nest = x + 37, lead = 82;
     ground(l, x, lead, BASE, l.turf);
     const egg = { kind: 'pet-nest' as const, x: nest, encounter, toShelter: 0 };
     l.props.push(egg);
@@ -1152,18 +1153,38 @@ export const FEATURES: Record<string, Feature> = {
     l.holds.push({ x: nest, seconds: HATCH_PAUSE, hidden: false, pose: 'brace', egg: encounter });
     l.jumps.push({ ...jump(nest + 2, nest + 32, 8), from: BASE });
     const requested = PET_ROUTES.find(route => 'pet-' + route === l.wish.petRoute);
-    const route = requested ?? PET_ROUTES[pick(l, 0, PET_ROUTES.length - 1)];
-    const first = l.grounds.length;
-    const [length, seconds] = FEATURES[route].build(l, x + lead, facts);
-    // Let the little one clear the plank before it gives way.
-    for (let i = first; i < l.grounds.length; i++) {
-      if (l.grounds[i].crumble) l.grounds[i].petSafe = true;
+    const routes = [...PET_ROUTES];
+    for (let i = routes.length - 1; i > 0; i--) {
+      const j = pick(l, 0, i);
+      [routes[i], routes[j]] = [routes[j], routes[i]];
     }
-    const end = x + lead + length;
+    // A debug wish pins the first crossing without shortening the outing.
+    if (requested) routes.unshift(...routes.splice(routes.indexOf(requested), 1));
+    let end = x + lead, elapsed = lead / SPEED + HATCH_PAUSE;
+    for (const [index, route] of routes.entries()) {
+      const first = l.grounds.length;
+      const [length, seconds] = FEATURES[route].build(l, end, facts);
+      // Let the little one clear the plank before it gives way.
+      for (let i = first; i < l.grounds.length; i++) {
+        if (l.grounds[i].crumble) l.grounds[i].petSafe = true;
+      }
+      end += length;
+      elapsed += seconds;
+      if (index < routes.length - 1) {
+        const flat = pick(l, 78, 104);
+        ground(l, end, flat, BASE, l.turf);
+        end += flat;
+        elapsed += flat / SPEED;
+      }
+    }
+    const ageAtEnd = elapsed - (nest - x) / SPEED;
+    const target = pick(l, PET_FOLLOW_MIN, PET_FOLLOW_MAX);
+    const shelterOffset = Math.max(37, Math.ceil((target - ageAtEnd) * SPEED));
+    const tail = shelterOffset + 35;
     ground(l, end, tail, BASE, l.turf);
-    egg.toShelter = end + 37 - nest;
-    l.props.push({ kind: 'pet-shelter', x: end + 37, encounter });
-    return [lead + length + tail, (lead + tail) / SPEED + HATCH_PAUSE + seconds];
+    egg.toShelter = end + shelterOffset - nest;
+    l.props.push({ kind: 'pet-shelter', x: end + shelterOffset, encounter });
+    return [end - x + tail, elapsed + tail / SPEED];
   } },
   wardrobe: { seconds: 2.85, build: (l, x) => {
     const length = pick(l, 104, 120), centre = x + Math.floor(length / 2);
@@ -2278,7 +2299,12 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   // Behind the left edge of the screen there is nothing left to see.
   const behind = l.x - CAMERA_X - 60;
   l.grounds = l.grounds.filter(piece => piece.x + piece.w > behind && piece.fall < 60);
-  l.props = l.props.filter(prop => prop.x + ('w' in prop ? prop.w : 0) + (prop.kind === 'scenery' ? SCENERY_BEHIND : 260) > behind);
+  l.props = l.props.filter(prop => {
+    // The nest owns the follower. Keep the encounter, not its art, until
+    // the delayed path has reached the shelter far past the original nest.
+    if (prop.kind === 'pet-nest') return prop.x + prop.toShelter + PET_TRAIL * SPEED * STEP_SECONDS > l.x;
+    return prop.x + ('w' in prop ? prop.w : 0) + (prop.kind === 'scenery' ? SCENERY_BEHIND : 260) > behind;
+  });
   l.coins = l.coins.filter(piece => piece.x > behind && (!piece.taken || l.time - piece.takenAt < COIN_FADE));
   l.zones = l.zones.filter(piece => piece.x1 > l.x - 10);
   l.trail[l.trailAt % TRAIL] = l.y;
