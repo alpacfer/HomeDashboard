@@ -26,6 +26,7 @@ import {
 } from './level-world';
 import { drawPet, drawPetNest, drawPetShelter } from './level-pets';
 import { petPosition } from './level-world';
+import { drawDepartureSet } from './level-departure-scenes';
 import { drawWardrobeStation } from './level-wardrobe';
 import { cuckooOut, drawBackEvents, drawSkyEvents, drawTopEvents } from './level-events';
 import { drawObstacle, drawObstacleFront, FRONT_KINDS, materialOf, OBSTACLE_KINDS, PAINT } from './level-obstacles';
@@ -1171,6 +1172,31 @@ function drawHeadsign(frame: Frame, x: number, y: number, line: string, destinat
   words(frame, destination, arrow + 10, y + 1, P.amber);
 }
 
+// The set piece carries the same full board as a bus. Keep it within the
+// view while the action moves underneath, like the bus's own steady windows.
+function drawDepartureBoard(frame: Frame, prop: Extract<Prop, { kind: 'departure-set' }>) {
+  const { line, destination, times } = prop.board;
+  const count = Math.min(12, times.length);
+  const width = Math.max(168, headsignWidth(line, destination) + 10);
+  const x = Math.floor((W - width) / 2);
+  const top = HUD_HEIGHT + 5, rows = Math.max(1, Math.ceil(count / 4));
+  const h = 22 + rows * 11;
+  fillRect(frame, x - 1, top - 1, x + width + 1, top + h + 1, P.ink);
+  fillRect(frame, x, top, x + width, top + h, P.slate);
+  fillRect(frame, x + 2, top + 2, x + width - 2, top + h - 2, P.night);
+  drawHeadsign(frame, x + 5, top + 3, line, destination, liveryOf(prop.livery));
+  if (!count) small(frame, 'NO TIMES', x + 5, top + 23, P.silver);
+  for (let i = 0; i < count; i++) {
+    const departure = times[i], tx = x + 6 + i % 4 * 39, y = top + 23 + Math.floor(i / 4) * 11;
+    small(frame, departure.clock, tx, y, departure.cancelled ? P.red : departure.late ? P.orange : P.white);
+    if (departure.cancelled) fillRect(frame, tx - 1, y + 3, tx + smallWide(departure.clock) + 1, y + 4, P.red);
+  }
+  for (const u of [x + 1, x + width - 2]) {
+    setPixel(frame, u, top + 1, P.silver);
+    setPixel(frame, u, top + h - 2, P.grey);
+  }
+}
+
 // The one outline everything she can touch has, round a box.
 function boxed(frame: Frame, x0: number, y0: number, x1: number, y1: number, fill: Rgb) {
   fillRect(frame, x0, y0, x1, y1, P.ink);
@@ -1201,14 +1227,15 @@ function drawBus(frame: Frame, x: number, prop: Extract<Prop, { kind: 'bus' }>, 
   // Lifted off the road a pixel or two as a wheel goes over a speed bump.
   const B = BASE - lift;
   const top = B - prop.height, right = x + BUS_WIDTH, stripe = liveryOf(prop.livery);
+  const body = prop.night ? P.plum : P.yellow, trim = prop.night ? P.lilac : P.cream;
   const moving = arriving || (driven > prop.x0 && driven < prop.x1), waiting = !arriving && driven <= prop.x0;
   // The body, its corners rounded, the back in shade and a highlight along the roof.
   fillRect(frame, x, top + 2, right, B - 4, P.ink);
   fillRect(frame, x + 1, top + 1, right - 2, top + 2, P.ink);
   fillRect(frame, x + 2, top, right - 4, top + 1, P.ink);
-  fillRect(frame, x + 1, top + 2, right - 1, B - 5, P.yellow);
-  fillRect(frame, x + 2, top + 1, right - 3, top + 3, P.cream);
-  fillRect(frame, x + 1, top + 3, x + 3, B - 5, P.amber);
+  fillRect(frame, x + 1, top + 2, right - 1, B - 5, body);
+  fillRect(frame, x + 2, top + 1, right - 3, top + 3, trim);
+  fillRect(frame, x + 1, top + 3, x + 3, B - 5, prop.night ? P.purple : P.amber);
   for (const hatch of [70, 150]) fillRect(frame, x + hatch, top + 1, x + hatch + 16, top + 2, P.amber);
   // The destination blind, amber on black, over the windows by the door;
   // the livery sweeps back from it.
@@ -1228,9 +1255,9 @@ function drawBus(frame: Frame, x: number, prop: Extract<Prop, { kind: 'bus' }>, 
     fillRect(frame, x + DECK_LEFT, y, x + DOOR - 2, y + 16, P.navy);
     for (let cell = 0; cell < 4; cell++) {
       const cx = x + DECK_LEFT + cell * CELL, end = cell < 3 ? cx + CELL - 2 : x + DOOR - 3;
-      if (cell) fillRect(frame, cx - 1, y, cx, y + 16, P.yellow);
+      if (cell) fillRect(frame, cx - 1, y, cx, y + 16, body);
       // Every pane has its corners rounded.
-      for (const [px, py] of [[cx, y], [end, y], [cx, y + 15], [end, y + 15]] as const) setPixel(frame, px, py, P.yellow);
+      for (const [px, py] of [[cx, y], [end, y], [cx, y + 15], [end, y + 15]] as const) setPixel(frame, px, py, body);
       if (cell < times.length || (!prop.board.times.length && row === 0 && cell < 2)) continue;
       for (let seat = 0; seat < 2; seat++) {
         // A seat from the side: its back, with a rounded head to it, and its
@@ -2652,8 +2679,11 @@ export const upright = (art: Sprite, hx: number, hy: number): Box => [hx + 4, hy
 // A bubble over her head while she waits for a late bus: how late it is.
 function drawLateBubble(frame: Frame, l: Level, hx: number, top: number) {
   const bus = l.props.find(prop => prop.kind === 'bus' && prop.waitX === l.x);
-  if (!bus || bus.kind !== 'bus') return;
-  const text = '+' + bus.late + ' MIN', width = wide(text) + 8, x = hx - 4, y = top - 26;
+  const scene = l.props.find(prop => prop.kind === 'departure-set' && prop.x + 20 === l.x);
+  const first = scene?.kind === 'departure-set' ? scene.board.times.find(time => !time.cancelled) : undefined;
+  const delay = bus?.kind === 'bus' ? bus.late : first?.late ? Math.max(1, first.delay ?? 0) : 0;
+  if (!delay) return;
+  const text = '+' + delay + ' MIN', width = wide(text) + 8, x = hx - 4, y = top - 26;
   fillRect(frame, x - 1, y - 1, x + width + 1, y + TEXT_HEIGHT + 5, P.ink);
   fillRect(frame, x, y, x + width, y + TEXT_HEIGHT + 4, P.cream);
   for (let k = 0; k < 3; k++) fillRect(frame, x + 3 + k, y + TEXT_HEIGHT + 4 + k, x + 7 - k, y + TEXT_HEIGHT + 5 + k, k === 2 ? P.ink : P.cream);
@@ -2782,7 +2812,7 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
     return;
   }
   // Down flat on a bus roof, under what comes at her head.
-  if (l.pose === 'duck' && !l.airborne) {
+  if (l.pose === 'duck' && (!l.airborne || l.jump?.pose === 'duck')) {
     draw(HERO_DUCK, left, feet - DUCK_HEIGHT, [0, 0], [2, 6, 99, 8]);
     return;
   }
@@ -3494,6 +3524,12 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
       drawProp(frame, l, prop, at, index, hx);
     }
   });
+  for (const prop of l.props) {
+    if (prop.kind !== 'departure-set') continue;
+    const left = at(prop.x), local = l.x - prop.x;
+    if (left < W && left + prop.w > 0) drawDepartureSet(frame, prop.scene, left, local, l.time, l.holdLeft);
+    if (local >= 14 && local < prop.w - 8) drawDepartureBoard(frame, prop);
+  }
   drawCoins(frame, l, at);
   drawPuffs(frame, l, at);
   if (eventNow(l) === 'cub' && !l.hidden) drawCub(frame, l, hx);

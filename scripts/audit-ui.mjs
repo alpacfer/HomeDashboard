@@ -129,7 +129,10 @@ function judge(facts, colours, options) {
   const problems = [];
   const add = (level, kind, detail) => problems.push({ level, kind, detail });
   if (facts.missing) { add('error', 'missing', 'no .tv-screen canvas on the page'); return problems; }
-  if (facts.width !== 160 || facts.height !== 90) add('error', 'grid', 'the canvas is ' + facts.width + ' x ' + facts.height + ', not the 160 x 90 every scene is drawn for');
+  const [canvasWidth, canvasHeight] = options.level ? [320, 180] : [160, 90];
+  if (facts.width !== canvasWidth || facts.height !== canvasHeight) {
+    add('error', 'grid', 'the canvas is ' + facts.width + ' x ' + facts.height + ', expected ' + canvasWidth + ' x ' + canvasHeight);
+  }
   const sx = facts.box.width / facts.width, sy = facts.box.height / facts.height;
   if (options.width === 1280 && options.height === 720) {
     if (Math.abs(sx - Math.round(sx)) > 0.01 || Math.abs(sy - Math.round(sy)) > 0.01 || Math.abs(sx - sy) > 0.01) {
@@ -146,7 +149,7 @@ function judge(facts, colours, options) {
   if (off.length) add('error', 'palette', off.length + ' colours off the palette: ' + off.slice(0, 6).map(hex => '#' + hex + ' (' + facts.colours[hex] + ' px)').join(', '));
   const used = Object.keys(facts.colours).length;
   if (used < 6) add('error', 'blank', 'only ' + used + ' colours on screen; the scene did not draw');
-  if (!facts.label.startsWith('Home TV')) add('warning', 'label', 'the canvas has no spoken summary for a screen reader');
+  if (options.level ? !facts.label.trim() : !facts.label.startsWith('Home TV')) add('warning', 'label', 'the canvas has no spoken summary for a screen reader');
   add('note', 'colours', used + ' of ' + colours.length + ' palette colours in use');
   return problems;
 }
@@ -175,7 +178,7 @@ async function main() {
     for (const state of states) {
       const url = pageUrl({ url: options.url, ...state.args });
       const { send, evaluate, logged } = await openPage(devtools, { url, width, height, reducedMotion: !!state.reducedMotion, wait: options.wait ?? 2500 });
-      const problems = judge(await evaluate(INSPECT), colours, { width, height });
+      const problems = judge(await evaluate(INSPECT), colours, { width, height, level: new URL(url).pathname === '/' });
       for (const entry of logged) {
         if (state.expected?.test(entry.text)) problems.push({ level: 'note', kind: 'console', detail: 'expected: ' + entry.text });
         else if (entry.level === 'error' || entry.level === 'exception') problems.push({ level: 'error', kind: 'console', detail: entry.text });

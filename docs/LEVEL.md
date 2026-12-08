@@ -49,12 +49,12 @@ tolerance; at ninety, with more set pieces, they came to half a second a loop.
 
 | Order | Section | How it shows its information |
 | --- | --- | --- |
-| 1 | Bus 184 to Lyngby | One bus. She gets onto its roof one of five ways (below), and it carries her. Its blind says the line's number in a box of the line's own colour, an arrow, and the destination; its windows hold every departure in the next hour as a clock time, four to a deck, up to three decks. A late departure is orange, a cancelled one red and struck through. The bus holds still on the screen while it drives, which is the time there is to read it. The roof is not quiet: see below. |
+| 1 | Departures, 184 to Lyngby | A set piece from the departure rotation below. Its board shows the line, destination, and up to twelve departure times. Late times are orange. Cancelled ones are red and struck through. |
 | 2 | Obstacles, 5 s | From the bag, below. |
-| 3 | Bus 184 to Nørreport | As the first. |
+| 3 | Departures, 184 to Nørreport | The rotation draws the next set piece. |
 | 4 | Obstacles, 5 s | From the bag. |
 | 5 | Six forecast hours | Six stretches of ground, three hours apart. A gate gives the hour, the icon and the temperature; the ground is as high as the hour is warm; the sky and the weather over that stretch are the hour's own, and so is what she meets on it: see The hours, below. |
-| 6 | Bus 150S to Nørreport | As the first. |
+| 6 | Departures, 150S to Nørreport | The rotation draws the next set piece. |
 | 7 | The week | Seven columns standing in the water, as tall as each day is warm, with the day written down each: the name, the icon, the high in amber and the low in blue. Each rises out of the water as she comes; see The week, below. |
 | 8 | Obstacles, the rest of the loop | From the bag: about half a minute. |
 
@@ -132,6 +132,33 @@ Besides what the level reads out, the live data decides how it looks:
   other crossing as the ghost bus does; on New Year's Eve and Day fireworks
   burst wherever the sky is night.
 
+## Departure scenes
+
+The three watched routes keep their places in the running order. What carries
+the timetable draws from a shuffled bag of five scenes across loop boundaries.
+Each scene is shown once before a refill, and the same scene cannot appear
+on both sides of a refill. The footer keeps showing every route.
+
+- **Harbour lock.** She hops onto the tender, the lower gate closes, and the
+  water lifts her to the upper quay. The high gate lowers and a walkway drops
+  before she hops ashore.
+- **Fox-sized subway.** She waits in a recess while a maintenance cart draws
+  up, hops aboard, ducks under a hanging pipe, and climbs a ladder to the
+  street. The cutaway keeps the cart and the fox visible under the ceiling.
+- **Clockwork station.** The counterweight rises alongside the turning gears.
+  She leaps onto the broad clock hand and off again to the balcony.
+- **Rooftop post office.** A tube sends out a parcel. She takes the sloping
+  mail chute and hands it off to a pigeon, which flies away with it.
+- **Night bus.** A dark purple bus with lit departure windows, a zip-wire
+  entrance and a mirror-swing exit. The rotation also plays the other bus
+  moves described below.
+
+For a reproducible view use `?wish=harbour-lock`, `?wish=fox-subway`,
+`?wish=clockwork-station`, `?wish=rooftop-post` or `?wish=night-bus`.
+Specific bus move wishes still bring up a physical bus. The set pieces
+share the level's existing step and draw loop. Their paths and art are in
+[level-departure-scenes.ts](../lib/level-departure-scenes.ts).
+
 ## On the roof
 
 Each bus is three parts, each rolled on its own: how she gets on, what happens
@@ -178,9 +205,8 @@ moments, one of:
 - **a parcel** a drone lowers onto the rack, which slides at her the same way
   while the drone flies off.
 
-One bus in six goes through **a tunnel** instead of meeting two moments: dark
-but for the lamps going by on its ceiling, the lit windows with the times in
-them and the destination blind, the headlamps' beam, and her eye.
+The tunnel ride in the departure rotation is now the fox-sized subway. The
+original dark bus tunnel is still available with `?wish=tunnel` for debugging.
 
 **Once it stops** she gets up and walks on along the roof to the front. Up
 front rides a creature or a piece of street furniture, jumped or vaulted, or a

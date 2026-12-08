@@ -115,7 +115,7 @@ test('the same level at the same moment is the same picture, under every light',
     const frames = [0, 1].map(() => { let last; watch(wintry, light, 30, 29.9, frame => { last = Uint8ClampedArray.from(frame.data); }); return last; });
     assert.deepEqual(frames[0], frames[1], light);
   }
-  const lit = LIGHTS.map(light => { let last; watch(demo, light, 1, 0.5, frame => { last = key(getPixel(frame, 8, HUD_HEIGHT + 2)); }); return last; });
+  const lit = LIGHTS.map(light => { let last; watch(demo, light, 1, 0.5, frame => { last = key(getPixel(frame, 8, HUD_HEIGHT + 2)); }, { departure: 'harbour-lock' }); return last; });
   assert.equal(new Set(lit).size, LIGHTS.length, 'four skies');
 });
 

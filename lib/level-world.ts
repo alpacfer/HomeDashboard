@@ -1,6 +1,6 @@
 // The level: an endless side-scrolling world that is generated a section at a
 // time and played by itself. Once a minute it comes round to the same
-// information -- three buses that carry their own timetables, six forecast
+// information -- three departure set pieces, six forecast
 // hours and the week -- and everything between is drawn from a shuffled bag
 // of obstacles, under scenery rolled afresh for every section, so no two
 // minutes look alike. The train is in the footer only.
@@ -17,6 +17,7 @@ import { WET_KINDS, type BusBoard, type DayFact, type HourFact, type LevelFacts,
 import type { SpecialDay } from './level-calendar';
 import { WARDROBE_STATIONS, type WardrobeStation } from './level-wardrobe';
 import { eggFootLift, EGG_HEIGHT, HATCH_PAUSE, HATCH_REVEAL, PET_COLORS, PET_ROUTES, PET_TRAIL, PETS, petLag, type PetEncounter, type PetPose } from './level-pets';
+import { DEPARTURE_SCENES, DEPARTURE_STAGES, type DepartureScene, type SetPiece } from './level-departure-scenes';
 import type { Light } from './tv-script';
 
 export const LEVEL_WIDTH = 320;
@@ -140,7 +141,7 @@ export type ThingClass = 'low' | 'tall' | 'critter' | 'snowman' | 'flyer';
 // while it drives in, and `late` is how many minutes late it says it is.
 export type BusProp = {
   kind: 'bus'; x: number; x0: number; x1: number; board: BusBoard; rows: number; height: number; livery: number; driver: number; seed: number;
-  waitX: number | null; late: number;
+  waitX: number | null; late: number; night?: true;
 };
 // `x` is where she meets it. `rush` is how much faster than her it closes
 // the distance, coming the other way: 0 stands still. `swoop` is how steeply
@@ -158,6 +159,7 @@ export type Thing = {
 export type Prop =
   | Thing
   | BusProp
+  | { kind: 'departure-set'; scene: SetPiece; x: number; w: number; board: BusBoard; livery: number }
   | { kind: 'stop'; x: number; line: string }
   | { kind: 'spring'; x: number; y: number }
   // A forecast hour's sky: its light, and how high the sun and moon are in it.
@@ -327,6 +329,7 @@ export type Level = {
   // The generator's cursor: where the next section starts, how many seconds
   // of running have been laid down, and where in the running order it is.
   genX: number; genT: number; cycleT: number; section: number; cycles: number; bag: number[];
+  departureBag: DepartureScene[]; lastDeparture: DepartureScene | null;
   // A seeded starting look, held until she steps inside a station.
   wardrobe: number; wardrobeChanges: number;
   dressed: { outfit: Outfit; special: SpecialDay | null } | null;
@@ -372,7 +375,7 @@ export function createLevel(seed: number): Level {
   const level: Level = {
     seed: seed >>> 0,
     grounds: [], props: [], coins: [], jumps: [], holds: [], zones: [], marks: [],
-    genX: 0, genT: 0, cycleT: 0, section: 0, cycles: 0, bag: [], wardrobe: 0, wardrobeChanges: 0, dressed: null, turf: 'grass', theme: 0,
+    genX: 0, genT: 0, cycleT: 0, section: 0, cycles: 0, bag: [], departureBag: [], lastDeparture: null, wardrobe: 0, wardrobeChanges: 0, dressed: null, turf: 'grass', theme: 0,
     x: 0, y: BASE, jump: null, holdLeft: 0, holdPose: null, holdEgg: null, hidden: false, pose: 'run', airborne: false, landedAt: -9, landing: 'squash', chain: 0, puffs: [],
     zoneIn: 0, zoneLeft: 0, lead: 0,
     time: 0, cycleStart: 0, travel: 0, weather: null, visitor: null, ghosts: seed % GHOST_LOOKS, faults: 0, recent: [], wish: {},
@@ -517,8 +520,6 @@ const EXIT_WEIGHTS = [3, 2, 2, 2];
 export const MOMENTS = ['land', 'fly', 'beam', 'none', 'bridge', 'bump', 'light', 'luggage', 'drone', 'wash'] as const;
 export type Moment = typeof MOMENTS[number];
 export const RIDERS = ['critter', 'low', 'hatch'] as const;
-// One bus in this many drives through a tunnel instead of meeting two moments.
-const TUNNEL_ONE_IN = 6;
 // Where along a bus's roof a sliding thing starts from, and how long a red light is.
 export const RACK = 200;
 export const RED_LIGHT = 1.6;
@@ -534,12 +535,13 @@ export const MIRROR_HOLD = 5;
 // Where along the bus the zip wire's mast stands.
 export const ZIP_MAST = 8;
 
-function genBus(l: Level, board: BusBoard, livery: number) {
+function genBus(l: Level, board: BusBoard, livery: number, night = false, express = false) {
   const x = l.genX, rows = busRows(board), height = busHeight(rows), top = BASE - height;
   // Every late bus is waited for: a bad evening stretches the loop, which may
   // run to two minutes.
   const first = board.times.find(time => !time.cancelled), late = first?.late ? Math.max(1, first.delay ?? 0) : 0;
-  const entry = choose(l, 'entry', ENTRIES, ENTRY_WEIGHTS), exit = choose(l, 'exit', EXITS, EXIT_WEIGHTS);
+  const entry = express ? 'zip' : choose(l, 'entry', ENTRIES, ENTRY_WEIGHTS);
+  const exit = express ? 'mirror' : choose(l, 'exit', EXITS, EXIT_WEIGHTS);
   // How much road the way on needs before the bus, and the way off after it.
   const steps = Math.ceil(height / 14), awnings = rows > 1 ? 2 : 1;
   const lead = { spring: 70, stairs: 40 + steps * 14, zip: 136, awning: awnings === 2 ? 150 : 104, saucer: 84 }[entry];
@@ -562,15 +564,63 @@ function genBus(l: Level, board: BusBoard, livery: number) {
     { x0: x0 + BUS_RIDE_AT, x1: x1 + BUS_RIDE_AT, speed: BUS_PACE, pose: 'surf' },
     { x0: x1 + BUS_RIDE_AT, x1: x1 + BUS_WIDTH - 8, speed: BUS_PACE, pose: 'run' },
   );
-  const bus: BusProp = { kind: 'bus', x: x1, x0, x1, board, rows, height, livery, driver: pick(l, 0, 999), seed: pick(l, 0, 9999), waitX, late };
+  const bus: BusProp = { kind: 'bus', x: x1, x0, x1, board, rows, height, livery, driver: pick(l, 0, 999), seed: pick(l, 0, 9999), waitX, late, ...(night ? { night: true } : {}) };
   l.props.push(bus);
   // The wire down from a lamp post is made fast to a mast on this bus.
   for (const prop of l.props.slice(unboarded)) if (prop.kind === 'wire') prop.bus = bus;
-  roof(l, bus, top);
+  roof(l, bus, top, express);
   l.genT += boardOff(l, exit, x1 + BUS_WIDTH, top, height);
   l.genX += length;
   run(l, length - ridden);
   run(l, ridden, BUS_PACE);
+}
+
+// Keep the physical bus and its individual moves available to existing wishes.
+function genDeparture(l: Level, board: BusBoard, livery: number) {
+  const hasBusWish = l.wish.entry || l.wish.exit || l.wish.moment || l.wish.rider;
+  if (hasBusWish && !l.wish.departure) {
+    genBus(l, board, livery);
+    return;
+  }
+  if (!l.departureBag.length) {
+    l.departureBag = [...DEPARTURE_SCENES];
+    for (let i = l.departureBag.length - 1; i > 0; i--) {
+      const j = pick(l, 0, i);
+      [l.departureBag[i], l.departureBag[j]] = [l.departureBag[j], l.departureBag[i]];
+    }
+    const last = l.departureBag.length - 1;
+    if (l.departureBag[last] === l.lastDeparture) {
+      [l.departureBag[last], l.departureBag[0]] = [l.departureBag[0], l.departureBag[last]];
+    }
+  }
+  const scene = DEPARTURE_SCENES.find(name => name === l.wish.departure) ?? l.departureBag.pop()!;
+  l.lastDeparture = scene;
+  if (scene === 'night-bus') {
+    genBus(l, board, livery, true, !hasBusWish && (l.wish.departure === scene || pick(l, 0, 1) === 0));
+    return;
+  }
+
+  const x = l.genX, stage = DEPARTURE_STAGES[scene];
+  ground(l, x, stage.width, BASE, 'cobble');
+  for (const [at, width, top] of stage.platforms) ground(l, x + at, width, top, 'block', { hidden: true });
+  const first = board.times.find(time => !time.cancelled);
+  if (first?.late) {
+    l.holds.push({ x: x + 20, seconds: LATE_WAIT, hidden: false, pose: 'wait' });
+    l.genT += LATE_WAIT;
+  }
+  l.props.push({ kind: 'departure-set', scene, x, w: stage.width, board, livery });
+  l.holds.push({ x: x + stage.pause.x, seconds: stage.pause.seconds, hidden: false, pose: 'brace' });
+  l.genT += stage.pause.seconds;
+  run(l, stage.width);
+  for (const move of stage.moves) {
+    const x0 = x + move.start, x1 = x + move.end;
+    l.jumps.push({ ...jump(x0, x1, move.arc ?? 0, move.pose), from: move.from, to: move.to });
+    if (move.pace) {
+      l.zones.push({ x0, x1, speed: move.pace, pose: move.pose });
+      l.genT += (move.end - move.start) / SPEED * (1 / move.pace - 1);
+    }
+  }
+  l.genX += stage.width;
 }
 
 // Onto the roof of a bus whose back is at `x0`: sprung at and climbed, up a
@@ -663,12 +713,12 @@ function boardOff(l: Level, exit: typeof EXITS[number], front: number, top: numb
 
 // What happens on a bus's roof: two moments while it drives and one on the
 // walk to the front once it has stopped. At least one of them is something to
-// jump, duck or vault. One bus in six goes through a tunnel instead.
+// jump, duck or vault. The original blacked-out tunnel is a debug wish.
 const ROOF_JUMP = 28;
 const HAZARDS: readonly Moment[] = ['land', 'fly', 'beam', 'bridge', 'bump', 'luggage', 'drone', 'wash'];
-function roof(l: Level, bus: BusProp, top: number) {
-  const tunnel = l.wish.moment ? l.wish.moment === 'tunnel' : pick(l, 1, TUNNEL_ONE_IN) === 1;
-  const moments = tunnel ? [] : [{ at: bus.x0 + 104, room: 36 }, { at: bus.x0 + 214, room: 56 }].map(slot => ({ ...slot, what: choose(l, 'moment', MOMENTS) }));
+function roof(l: Level, bus: BusProp, top: number, express: boolean) {
+  const tunnel = l.wish.moment === 'tunnel';
+  const moments = tunnel ? [] : express ? [{ at: bus.x0 + 152, room: 36, what: 'fly' as const }] : [{ at: bus.x0 + 104, room: 36 }, { at: bus.x0 + 214, room: 56 }].map(slot => ({ ...slot, what: choose(l, 'moment', MOMENTS) }));
   if (tunnel) l.props.push({ kind: 'dark', x: bus.x0 + 90, w: 190, y: Math.max(HUD_HEIGHT + 2, top - 36) });
   for (const { at, room, what } of moments) {
     if (what === 'land') {
@@ -2052,12 +2102,12 @@ function nextSection(l: Level, facts: LevelFacts) {
   if (slot === 0) {
     l.marks.push(l.genX);
     l.cycleT = l.genT;
-    genBus(l, facts.boards[0], 0);
+    genDeparture(l, facts.boards[0], 0);
   } else if (slot === 1) genStretch(l, STRETCH_SECONDS, facts);
-  else if (slot === 2) genBus(l, facts.boards[1], 1);
+  else if (slot === 2) genDeparture(l, facts.boards[1], 1);
   else if (slot === 3) genStretch(l, STRETCH_SECONDS, facts);
   else if (slot === 4) { if (facts.hours.length >= 2) genHours(l, facts.hours); else genStretch(l, 8, facts); }
-  else if (slot === 5) genBus(l, facts.boards[2], 2);
+  else if (slot === 5) genDeparture(l, facts.boards[2], 2);
   else if (slot === 6) { if (facts.days.length >= 2) genWeek(l, facts.days); else genStretch(l, 6, facts); }
   else {
     genStretch(l, Math.max(2, CYCLE_SECONDS - (l.genT - l.cycleT)), facts);
@@ -2415,7 +2465,7 @@ export function levelHold(search: string): number | null {
 // What can be wished for, by the key the generator asks under. A wish is a
 // name from one of these lists; which list it is in says what it is for.
 const SECTION_WISHES: Record<string, readonly string[]> = {
-  entry: ENTRIES, exit: EXITS, moment: [...MOMENTS, 'tunnel'], rider: RIDERS,
+  departure: DEPARTURE_SCENES, entry: ENTRIES, exit: EXITS, moment: [...MOMENTS, 'tunnel'], rider: RIDERS,
   hour: HOURS, drop: ['step', 'ski'], rise: ['climb', 'thermal'],
   crossing: CROSSINGS, taller: TALLER, glider: ['glider', 'grounded'], event: EVENTS,
   habit: HABITS, gear: GEAR, wardrobe: WARDROBE_STATIONS, pet: PETS, petRoute: PET_ROUTES.map(route => 'pet-' + route),
