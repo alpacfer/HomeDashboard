@@ -712,3 +712,31 @@ in the browser. The other flags in
 [DEBUGGING.md](DEBUGGING.md#url-flags) work as they do on Home TV, apart from
 `?scene=`, which is Home TV's. `npm run audit` covers Home TV's scenes only, and those tools open `/tv`
 unless given `--url`.
+
+## Nest encounters
+
+An occasional obstacle starts with a speckled egg. The fox lands on the crown
+of the egg and settles as the shell buckles, cracks and bursts. A little
+companion peeks out, hops away from the broken shell, then follows: mushroom frog,
+teacup octopus, lantern bat, pocket dragon, or slime rabbit. Each comes in
+three palette ramps. They run together for roughly 18 to 21 seconds through
+five obstacles in a shuffled order: a gap, wall, low tunnel, falling bridge,
+and hurdles. After the last crossing, the pet ducks into its own shelter.
+It stays behind, alternating between peeking and napping, until its shelter
+scrolls out of view. This does not change the existing cub event or the
+creatures that populate the level.
+
+Pets follow recent samples of the fox's actual route. They don't control her
+movement or have a second physics engine. They hop, flutter, tuck or scramble
+in their own poses; bridge planks wait until the little one passes. The trail
+has a fixed size, including when a loop rebases the level. Palette sprites
+and props live in [level-pets.ts](../lib/level-pets.ts).
+
+To force an encounter for testing, combine a pet and a route:
+`/?wish=lantern-bat,pet-tunnel&transit=demo&weather=demo`.
+The route wish picks the first crossing. Names are `pet-gap`, `pet-wall`, `pet-tunnel`, `pet-bridge`, and
+`pet-hurdles`. To inspect just the encounter, without waiting for a bus:
+
+```sh
+npm run strip -- --feature pet-nest --wish lantern-bat,pet-tunnel --at 2.2 --every 6 --frames 8 --out /tmp/lantern-bat.png
+```
