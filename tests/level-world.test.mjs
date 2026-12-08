@@ -657,7 +657,7 @@ test('every way across the week is clean, each column is up before she is on it,
 
 // The obstacles of the bag that came with the shaft and the swings, each laid
 // down on its own between two stretches of flat ground, as the strip does.
-const NEWER = ['shaft', 'swings', 'minecart', 'pipe', 'swim', 'boulder', 'wrecking', 'seesaw', 'barrels', 'grind', 'vents', 'drawbridge', 'loop', 'shrink', 'huge', 'portals',
+const NEWER = ['wardrobe', 'shaft', 'swings', 'minecart', 'pipe', 'swim', 'boulder', 'wrecking', 'seesaw', 'barrels', 'grind', 'vents', 'drawbridge', 'loop', 'shrink', 'huge', 'portals',
   'crab', 'pogo', 'chimneys', 'toadstools', 'timber', 'girder', 'neon', 'swans', 'hook', 'avalanche', 'skijump', 'chairlift'];
 function alone(name, seed) {
   const level = createLevel(seed);
@@ -669,6 +669,33 @@ function alone(name, seed) {
   level.genX = 4030 + length;
   return { level, length, seconds };
 }
+
+test('the fox jumps into every station, changes only while hidden, and jumps back out', () => {
+  for (const kind of ['phone-booth', 'oak-wardrobe', 'laundromat', 'ufo-closet', 'mimic-chest']) {
+    const level = createLevel(7);
+    level.wish = levelWish('?wish=' + kind);
+    const [length] = FEATURES.wardrobe.build(level, 30, NO_FACTS);
+    const station = level.props.find(prop => prop.kind === 'wardrobe');
+    assert.equal(station.station, kind);
+    const flat = (x, w) => level.grounds.push({ x, w, top: BASE, skin: 'grass', night: false, hidden: false, thin: false, crumble: false, fall: 0 });
+    flat(0, 30);
+    flat(30 + length, 2500);
+    level.genX = 2530 + length;
+    let entered = false, exited = false, hid = false;
+    for (let frame = 0; frame < 110; frame++) {
+      const was = level.wardrobeChanges;
+      stepLevel(level, 1 / 30, { ...NO_FACTS, outfit: frame < 18 ? 'rain' : 'snow' });
+      if (level.wardrobeChanges !== was) assert.ok(level.hidden, kind + ': changed out of sight');
+      if (!level.hidden && level.airborne && level.x < station.x) entered = true;
+      if (level.hidden) hid = true;
+      if (!level.hidden && level.airborne && level.x > station.x) exited = true;
+      assert.equal(level.dressed.outfit, level.wardrobeChanges === 0 ? 'rain' : 'snow');
+    }
+    assert.ok(entered && hid && exited, kind + ': completed all three phases');
+    assert.equal(level.wardrobeChanges, 1);
+    assert.equal(level.faults, 0);
+  }
+});
 
 test('every newer obstacle is cleared on its own, whatever it rolls, in the time it says it takes', () => {
   for (const name of NEWER) {

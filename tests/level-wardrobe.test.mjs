@@ -1,0 +1,25 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { drawWardrobeStation, WARDROBE_STATIONS } from '../lib/level-wardrobe.ts';
+import { createFrame } from '../lib/pixel.ts';
+import { PALETTE } from '../lib/tv-art.ts';
+
+test('five station silhouettes, doors, and flashes stay in the dashboard palette', () => {
+  const palette = new Set(Object.values(PALETTE).map(colour => colour.join(',')));
+  const shapes = new Set();
+  for (const station of WARDROBE_STATIONS) {
+    const make = (closed, flash) => {
+      const frame = createFrame(64, 64);
+      drawWardrobeStation(frame, 32, 58, station, 44, 2, closed, flash);
+      for (let i = 0; i < frame.data.length; i += 4) {
+        if (frame.data[i + 3]) assert.ok(palette.has(frame.data.slice(i, i + 3).join(',')), station);
+      }
+      return frame.data;
+    };
+    const open = make(false, false);
+    shapes.add(Array.from(open).map((value, i) => i % 4 === 3 && value > 0 ? 1 : 0).join(''));
+    assert.notDeepEqual(open, make(true, false), station + ' has a closed pose');
+    assert.notDeepEqual(open, make(false, true), station + ' has a changing flash');
+  }
+  assert.equal(shapes.size, 5);
+});

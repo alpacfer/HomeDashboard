@@ -160,9 +160,11 @@ test('a coat covers her body and nothing else, and every coat and hat is from th
       }
     });
   }
-  // The look moves on every loop.
+  // The look moves on a wardrobe visit, not when a loop is generated.
   const level = createLevel(4), first = wornBy(level, 'rain');
   level.cycles += 1;
+  assert.equal(wornBy(level, 'rain'), first);
+  level.wardrobeChanges += 1;
   assert.notEqual(wornBy(level, 'rain'), first);
   assert.equal(wornBy(level, null), null);
 });
@@ -181,11 +183,11 @@ test('the wind leans the rain and snow its way, and no further than a slant', ()
   });
 });
 
-test('on a holiday she wears its hat, every loop on the day and every other loop of a season', () => {
+test('on a holiday she wears its hat, every look on the day and every other look of a season', () => {
   const eve = { kind: 'christmas-eve', label: 'JULEAFTEN', season: false }, december = { kind: 'december', label: 'DECEMBER', season: true };
   const level = createLevel(4);
   for (let cycle = 0; cycle < 4; cycle++) {
-    level.cycles = cycle;
+    level.wardrobeChanges = cycle;
     assert.ok(wornBy(level, 'rain', eve).pieces.includes(HOLIDAY_HATS['christmas-eve']), 'the named day, loop ' + cycle);
     assert.equal(wornBy(level, 'rain', december).pieces.includes(HOLIDAY_HATS.december), cycle % 2 === 0, 'the season, loop ' + cycle);
     assert.equal(wornBy(level, 'rain', eve), wornBy(level, 'rain', eve), 'made once and kept');
@@ -193,7 +195,7 @@ test('on a holiday she wears its hat, every loop on the day and every other loop
   // The hat replaces her hat and keeps her coat, her scarf, her glasses and her lamp.
   for (const [kind, looks] of Object.entries(WARDROBE)) {
     looks.forEach((look, index) => {
-      level.cycles = index - level.wardrobe;
+      level.wardrobeChanges = index - level.wardrobe;
       const worn = wornBy(level, kind, eve);
       assert.equal(worn.coat, look.coat, kind);
       assert.deepEqual(worn.pieces.filter(piece => !piece.hat), look.pieces.filter(piece => !piece.hat), kind + ' ' + index);
