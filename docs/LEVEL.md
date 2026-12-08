@@ -13,6 +13,8 @@ It was built in December 2026 as a redesign of Home TV, which was judged
 confusing and boring, and took the main address the same month. Home TV is
 kept whole at `/tv`; nothing in it was changed for this.
 
+For drawing new props or sprites, see the [pixel-art asset guide](ASSET_GUIDE.md).
+
 ## What is on screen
 
 One 320 x 180 canvas, scaled by exactly four to 1280 x 720. Words in the level
