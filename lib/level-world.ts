@@ -2348,7 +2348,7 @@ export function petPosition(l: Level, prop: PetProp) {
     const hop = encounter.pet === 'lantern-bat' ? 12 : 7;
     const drift = sinceReveal < retreat ? 7 + 16 * Math.sin(rise * Math.PI / 2) : 23 * (1 - follow) ** 2;
     const lift = Math.round(sinceReveal < retreat ? 3 + hop * Math.sin(rise * Math.PI / 2) : (3 + hop) * (1 - follow) ** 2);
-    return { x: prop.x - Math.round(drift), y: BASE - lift, pose: (sinceReveal < 0.075 ? 'low' : 'air') as PetPose };
+    return { x: prop.x - Math.round(drift), y: BASE - lift, pose: (sinceReveal < 0.13 ? 'peek' : 'air') as PetPose };
   }
   return { x, y: l.petTrail[offset + 1], pose: PET_POSES[l.petTrail[offset + 2]] };
 }

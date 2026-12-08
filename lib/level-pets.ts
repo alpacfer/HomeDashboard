@@ -161,50 +161,91 @@ function petRamp(pet: Pet, color: number) {
 }
 
 const MODES = ['walk', 'air', 'climb', 'low', 'sleep', 'peek'] as const;
+const CADENCE: Record<Pet, number> = {
+  'mushroom-frog': 2.4, 'teacup-octopus': 3.2, 'lantern-bat': 3.6, 'pocket-dragon': 3, 'slime-rabbit': 2,
+};
+const LIFTS: Record<Pet, readonly number[]> = {
+  'mushroom-frog': [0, 0, 4, 2], 'teacup-octopus': [0, 1, 0, 1],
+  'lantern-bat': [5, 6, 8, 7], 'pocket-dragon': [0, 1, 0, 1], 'slime-rabbit': [0, 0, 3, 5],
+};
+
+function movingRows(pet: Pet, pose: PetPose, phase: number): readonly string[] {
+  const tucked = pose === 'low' || pose === 'sleep' || pose === 'peek';
+  if (pet === 'lantern-bat') {
+    if (tucked) return BAT_TUCKED;
+    // Between strokes, put the raised wing drawing one pixel nearer the
+    // downstroke while the body and lantern stay on their shared anchor.
+    const wings = BAT_WINGS[phase === 2 ? 1 : 0];
+    const dip = phase % 2;
+    return BAT_BODY.map((body, y) => Array.from({ length: 25 }, (_, x) => {
+      const pixel = body[x - 8];
+      return pixel && pixel !== '.' ? pixel : wings[y - dip]?.[x] ?? '.';
+    }).join(''));
+  }
+
+  const rows = [...SHAPES[pet]];
+  switch (pet) {
+    case 'mushroom-frog':
+      if (phase === 1 && pose === 'walk') rows.splice(7, 1);
+      if (phase === 2 || pose === 'air') rows.splice(-2, 2, '..ddggddggdd.......', '.ddd......ddd......');
+      break;
+    case 'teacup-octopus':
+      if (phase % 2) rows.splice(-3, 3, '..cb.ccA.baa..aba...', '..aa.cbA.cb...cb....', '.....aa..aa..aa.....');
+      else if (phase === 2) rows.splice(-2, 2, '.cbaa..aa.bba....aba', '.......aa..aa...aa..');
+      break;
+    case 'pocket-dragon':
+      if (phase % 2) {
+        rows[7] = '...aaacbbaaaggggccaa.';
+        rows[8] = 'c...aabcbbaagggggba..';
+        rows[9] = 'bcbaaabbbbaaaggga....';
+        rows.splice(-2, 2, '....aabbaa.aada......', '.......aaa...aaa.....');
+      }
+      if (phase === 2 || pose === 'air') {
+        rows[1] = '.....cc.....cc..c....';
+        rows[2] = '.....cbca..ccbccb....';
+        rows[3] = '.....cbbca.cbLbbba...';
+      }
+      break;
+    case 'slime-rabbit':
+      if (phase === 1 && pose === 'walk') rows.splice(5, 2, '.....cbbcccbbbaa....');
+      if (phase >= 2 && !tucked) {
+        rows[0] = '....cc.......cc.....';
+        rows[1] = '...cLLc.....cLcc....';
+      }
+      break;
+  }
+  return tucked ? rows.filter((_, y) => ![1, 3, 5, 11].includes(y)) : rows;
+}
+
 const sprites = Object.fromEntries(PETS.map(pet => [pet, COLORS[pet].map((_, color) => {
   const [a, b, c, L] = petRamp(pet, color);
-  const isLow = (mode: PetPose) => mode === 'low' || mode === 'sleep' || mode === 'peek';
-  return Object.fromEntries(MODES.map(mode => [mode, [0, 1].map(beat => {
-    const low = isLow(mode);
-    let rows: readonly string[];
-    if (pet === 'lantern-bat') {
-      rows = low ? BAT_TUCKED : BAT_BODY.map((body, y) => Array.from({ length: 25 }, (_, x) => {
-        return (body[x - 8] !== undefined && body[x - 8] !== '.') ? body[x - 8] : BAT_WINGS[beat][y]?.[x] ?? '.';
-      }).join(''));
-    } else {
-      rows = SHAPES[pet];
-      // Keep the eye and the identifying shape. Compress between them and
-      // the feet for a low roof, not by sawing off the head or ears.
-      if (low) rows = rows.filter((_, y) => ![1, 3, 5, 11].includes(y));
-    }
-    if (mode === 'sleep') rows = rows.map(row => row.replaceAll('e', 'i'));
-    const edits: [number, number, string][] = [];
-    if (!low && pet !== 'lantern-bat') {
-      const row = rows.length - 1;
-      const foot = pet === 'mushroom-frog' ? 'd' : 'a';
-      if (beat) edits.push([pet === 'teacup-octopus' ? 3 : 7, row - 1, foot], [12, row, foot]);
-      if (mode === 'climb') edits.push([15, rows.length - 4 - beat, foot]);
-    }
-    const width = Math.max(...rows.map(row => row.length));
-    return { art: sprite(rows, {
-      a, b, c, L, d: P.forest, t: P.green, g: P.leaf, l: P.lime, A: P.blue, s: P.sky,
-      e: P.ink, i: P.bark, r: P.blush, W: P.white, z: P.wood, Y: P.yellow,
-    }, P.ink, edits), width, height: rows.length };
-  })]));
+  const legend = {
+    a, b, c, L, d: P.forest, t: P.green, g: P.leaf, l: P.lime, A: P.blue, s: P.sky,
+    e: P.ink, i: P.bark, r: P.blush, W: P.white, z: P.wood, Y: P.yellow,
+  };
+  return Object.fromEntries(MODES.map(mode => {
+    const rest = mode === 'sleep' || mode === 'peek';
+    const frames = Array.from({ length: rest ? 2 : 4 }, (_, phase) => {
+      let rows = movingRows(pet, mode, rest ? 0 : phase);
+      if (mode === 'sleep' && phase === 1) rows = rows.filter((_, y) => y !== 2);
+      if (mode === 'sleep' || (mode === 'peek' && phase === 1)) {
+        rows = rows.map(row => row.replaceAll('e', 'i'));
+      }
+      return { art: sprite(rows, legend, P.ink), width: Math.max(...rows.map(row => row.length)), height: rows.length };
+    });
+    return [mode, frames];
+  }));
 })]));
 
 export function drawPet(frame: Frame, x: number, y: number, encounter: PetEncounter, pose: PetPose, time: number) {
-  const { pet, color } = encounter;
-  const beat = Math.floor(time * (pet === 'lantern-bat' ? 8 : pet === 'teacup-octopus' ? 7 : 9)) % 2;
-  const { art, width, height } = sprites[pet][color][pose][beat];
-  const rest = pose === 'sleep' || pose === 'peek';
-  const low = pose === 'low' || rest;
-  const hop = pose === 'walk' ? Math.sin(time * Math.PI * (pet === 'mushroom-frog' ? 7 : 5)) ** 2 : 0;
-  const lift = low ? 0
-    : pet === 'lantern-bat' ? 6 + beat
-    : pet === 'mushroom-frog' ? Math.round(hop * 4)
-    : pet === 'slime-rabbit' ? Math.round(hop * 2)
-    : pet === 'pocket-dragon' && pose === 'air' ? beat : 0;
+  const { pet, color, hatchedAt } = encounter;
+  const age = Math.max(0, time - (hatchedAt ?? 0));
+  const phase = Math.floor(age * CADENCE[pet] * 4) % 4;
+  const frameIndex = pose === 'sleep' ? Number(age % 2.6 >= 1.65)
+    : pose === 'peek' ? Number(age % 4 >= 0.38 && age % 4 < 0.51)
+    : phase;
+  const { art, width, height } = sprites[pet][color][pose][frameIndex];
+  const lift = pose === 'walk' || (pet === 'lantern-bat' && pose === 'air') ? LIFTS[pet][phase] : 0;
   drawSprite(frame, art, Math.round(x) - Math.floor(width / 2), Math.round(y) - height - lift);
 }
 

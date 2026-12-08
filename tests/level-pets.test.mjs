@@ -33,6 +33,26 @@ test('five silhouettes, all 15 colorways and all pet poses use the existing pale
   assert.equal(silhouettes.size, PETS.length);
 });
 
+test('each pet cycles through movement, a grounded breath and a blink', () => {
+  for (const pet of PETS) {
+    const encounter = { pet, color: 0, hatchedAt: 10 };
+    const render = (pose, age) => {
+      const frame = createFrame(48, 48);
+      drawPet(frame, 24, 32, encounter, pose, 10 + age);
+      return frame.data;
+    };
+    const walk = Array.from({ length: 30 }, (_, step) => render('walk', step / 30).join(','));
+    assert.ok(new Set(walk).size >= 3, pet + ' has a multi-frame gait');
+    const resting = render('sleep', 0.2);
+    const exhale = render('sleep', 1.8);
+    assert.notDeepEqual(resting, exhale, pet + ' breathes');
+    const bottom = pixels => Math.floor(pixels.findLastIndex((alpha, i) => i % 4 === 3 && alpha > 0) / (48 * 4));
+    assert.equal(bottom(resting), bottom(exhale), pet + ' stays grounded while breathing');
+    assert.notDeepEqual(render('peek', 0.35), render('peek', 0.45), pet + ' blinks');
+    assert.deepEqual(render('peek', 0.35), render('peek', 0.7), pet + ' reopens its eyes');
+  }
+});
+
 for (const route of PET_ROUTES) test('all five pets get a long outing starting with ' + route + ' and stay home', () => {
   for (const [seed, pet] of PETS.entries()) {
     const l = createLevel(seed + 11);
