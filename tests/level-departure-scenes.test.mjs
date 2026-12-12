@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEPARTURE_SCENES, DEPARTURE_STAGES, lockWater } from '../lib/level-departure-scenes.ts';
-import { drawLevel } from '../lib/level-draw.ts';
+import { DEPARTURE_SCENES, DEPARTURE_STAGES, drawDepartureSet, lockWater } from '../lib/level-departure-scenes.ts';
+import { crossingView, drawLevel } from '../lib/level-draw.ts';
 import { NO_FACTS } from '../lib/level-facts.ts';
 import { createFrame } from '../lib/pixel.ts';
 import { PALETTE } from '../lib/tv-art.ts';
@@ -67,4 +67,37 @@ test('the lock fills only during the slow lift and holds its level for the tende
   assert.equal(lockWater(lift.start), lift.from + 6);
   assert.ok(lockWater((lift.start + lift.end) / 2) < lockWater(lift.start));
   assert.equal(lockWater(lift.end + 30), lift.to + 6);
+});
+
+test('station walls stay within the building and leave sky above the roof', () => {
+  for (const scene of ['fox-subway', 'clockwork-station', 'rooftop-post']) {
+    const { width } = DEPARTURE_STAGES[scene];
+    for (const local of [-50, 42, 155, width - 10]) {
+      const frame = createFrame(520, 180);
+      drawDepartureSet(frame, scene, 80, local, 0, 0);
+      for (let y = 0; y < 158; y++) {
+        const opaque = x => frame.data[4 * (y * frame.width + x) + 3];
+        assert.equal(opaque(79), 0, scene);
+        assert.equal(opaque(80 + width), 0, scene);
+        if (y < 25) assert.equal(opaque(200), 0, scene);
+      }
+    }
+  }
+});
+
+test('the camera leads into the crossing and holds through consecutive lights', () => {
+  const level = createLevel(7);
+  level.wish = levelWish('?wish=spring,light');
+  let previous = 0, stops = 0;
+  for (let i = 0; i < 390; i++) {
+    stepLevel(level, STEP_SECONDS, facts);
+    const view = crossingView(level);
+    assert.ok(Math.abs(view - previous) <= 2);
+    if (level.pose === 'surf' && level.holdLeft > 0) {
+      assert.equal(view, 44);
+      stops++;
+    }
+    previous = view;
+  }
+  assert.ok(stops > 80);
 });

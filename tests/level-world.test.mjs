@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {
   BASE, BUS_WIDTH, busHeight, busRows, createLevel, CYCLE_SECONDS, DUCK_CLEAR, FEATURES, HUD_HEIGHT, LEVEL_WIDTH, levelHold, loopSeconds, NOTHING, riddenX, RIDE_AT, SPRING_HEIGHT,
   COIN_FADE, GRAB, HANG, HANG_SECONDS, PUFF_SECONDS, ROLL_DROP, ROLL_SECONDS, stepLevel, surfaceAt, THEMES, thingLift, thingX, VAULT_PACE,
-  busLag, busX, CAMERA_X, GHOST_BUS, LATE_WAIT, LATE_DRIVE_IN, MAX_CYCLE_SECONDS, SLEIGH, WITCH, HATCH_AT, hatchPop, WISHES, levelWish, ENTRIES, EXITS, MOMENTS,
+  busLag, busX, truckX, cubDistance, seesawHeight, CAMERA_X, GHOST_BUS, LATE_WAIT, LATE_DRIVE_IN, MAX_CYCLE_SECONDS, SLEIGH, WITCH, HATCH_AT, hatchPop, WISHES, levelWish, ENTRIES, EXITS, MOMENTS,
   HOURS, HOT, CART_TALL, BOAT_WIDTH, COLUMN_WIDTH, weekSink, CROSSINGS, TALLER,
+  RAMP_LENGTH, rampY, BEAM_CARRY, doorProgress,
   wreckAngle, WRECK_BALL, crabX, CRAB_TALL, boulderX, boulderY, BOULDER_RADIUS, avalancheFront, AVALANCHE_TALL,
   asleepAt, EVENTS, eventNow, onTheHour, rushHour, HABITS, HABIT_SECONDS, habitsFor, GEAR, lookOf, REMEMBER,
 } from '../lib/level-world.ts';
@@ -301,7 +302,9 @@ test('she vaults what she can hold, at the height of the thing and no higher, an
   const level = createLevel(17), facts = demo();
   const vaulted = new Set();
   let frames = 0, flat = 0;
-  for (let t = 0; t < 600; t += 1 / 30) {
+  for (let t = 0; t < 720; t += 1 / 30) {
+    // Include a guaranteed roof vault after the ten minutes of random obstacles.
+    if (t >= 600 && !level.wish.moment) level.wish = { moment: 'luggage' };
     const before = level.x;
     stepLevel(level, 1 / 30, facts);
     if (level.pose !== 'vault' || !level.jump) continue;
@@ -534,15 +537,19 @@ test('a lorry is under her when she lands on its tarp, and a red light holds the
   const level = createLevel(4);
   level.wish = { exit: 'truck', moment: 'light' };
   let landed = 0, stood = 0, wasX = 0, bounce = null;
-  for (let t = 0; t < 12; t += 1 / 30) {
+  for (let t = 0; t < 14; t += 1 / 30) {
     stepLevel(level, 1 / 30, demo());
     const truck = level.props.find(prop => prop.kind === 'truck');
+    const coach = level.props.find(prop => prop.kind === 'bus');
+    if (truck && coach && truck.x > coach.x1 && truck.x < coach.x1 + BUS_WIDTH + 118) {
+      assert.ok(truckX(truck, level.x) - 49 > busX(level, coach) + BUS_WIDTH + 5, 'clear of the mirror');
+    }
     // The first frame of the bounce off the tarp: the lorry is right under her.
     if (truck && level.jump && level.jump.x0 === truck.x && level.jump !== bounce) {
       bounce = level.jump;
       landed++;
       assert.equal(level.jump.y0, truck.y);
-      assert.ok(Math.abs(truck.x + Math.min(truck.reach, (truck.x - level.x) * truck.rush) - level.x) < 6, 'the tarp is where she lands');
+      assert.ok(Math.abs(truckX(truck, level.x) - level.x) < 6, 'the tarp is where she lands');
     }
     const light = level.props.find(prop => prop.kind === 'signal');
     if (light && level.x === light.x && level.holdLeft > 0) {
@@ -555,6 +562,69 @@ test('a lorry is under her when she lands on its tarp, and a red light holds the
   }
   assert.ok(landed >= 1, 'she lands on the tarp');
   assert.ok(stood > 30, 'and stands at the light: ' + stood + ' frames');
+});
+
+test('the mirror catch takes several steps and the cub follows actual travel through pace changes', () => {
+  const l = createLevel(7), facts = demo(), history = [];
+  l.wish = { entry: 'zip', exit: 'mirror' };
+  let caught = 0, previous = BASE;
+  for (let i = 0; i < 420; i++) {
+    stepLevel(l, 1 / 30, facts);
+    if (l.pose === 'hang' && l.jump.x1 - l.jump.x0 === 5) {
+      caught++;
+      assert.ok(Math.abs(l.y - previous) < 5);
+    }
+    previous = l.y;
+    if (history.length >= 13) assert.ok(Math.abs(cubDistance(l, 13) - (l.travel - history.at(-13))) < 0.001);
+    history.push(l.travel);
+    if (l.pose === 'swing') break;
+  }
+  assert.ok(caught >= 10);
+});
+
+test('the seesaw raises the fox progressively before release', () => {
+  const samples = Array.from({ length: 6 }, (_, i) => seesawHeight((5 - i) / 30));
+  assert.equal(samples[0], BASE - 4);
+  assert.equal(samples.at(-1), BASE - 19);
+  for (let i = 1; i < samples.length; i++) {
+    const lift = samples[i - 1] - samples[i];
+    assert.ok(lift > 0 && lift < 5);
+  }
+});
+
+test('the saucer carries the dressed fox to the roof and the ramp supports every slide frame', () => {
+  for (const count of [1, 5, 12]) {
+    const level = createLevel(7), facts = demo();
+    facts.boards[0].times = Array(count).fill({ clock: '18:46', minutes: 4, late: false, cancelled: false });
+    level.wish = { entry: 'saucer', exit: 'slide', moment: 'none' };
+    let lifted = 0, carried = 0, sliding = 0, previous = BASE;
+    for (let tick = 0; tick < 480; tick++) {
+      stepLevel(level, 1 / 30, facts);
+      if (level.pose === 'beam') {
+        assert.ok(!level.hidden);
+        assert.ok(Math.abs(level.y - previous) < 7);
+        if (level.holdLeft > 0) lifted++;
+        else if (level.x - level.jump.x0 < BEAM_CARRY) {
+          assert.equal(level.y, level.jump.y0);
+          carried++;
+        }
+      }
+      if (level.pose === 'slide') {
+        const bus = level.props.find(p => p.kind === 'bus');
+        assert.ok(bus.ramp);
+        const along = level.x - bus.x1 - BUS_WIDTH;
+        assert.ok(along >= 0 && along <= RAMP_LENGTH);
+        assert.ok(Math.abs(level.y - rampY(bus.height, along)) < 0.001);
+        assert.ok(level.y >= previous && level.y - previous < 6);
+        sliding++;
+      } else if (sliding) {
+        assert.equal(level.y, BASE);
+        break;
+      }
+      previous = level.y;
+    }
+    assert.ok(lifted >= 47 && carried >= 14 && sliding >= 23);
+  }
 });
 
 // Hours that between them have every weather an hour has a look for, and
@@ -691,7 +761,11 @@ test('the fox jumps into every station, changes only while hidden, and jumps bac
     for (let frame = 0; frame < 110; frame++) {
       const was = level.wardrobeChanges;
       stepLevel(level, 1 / 30, { ...NO_FACTS, outfit: frame < 18 ? 'rain' : 'snow' });
-      if (level.wardrobeChanges !== was) assert.ok(level.hidden, kind + ': changed out of sight');
+      if (level.wardrobeChanges !== was) {
+        assert.ok(level.hidden, kind + ': changed out of sight');
+        assert.equal(doorProgress(level.holdLeft), 1, 'fully shut');
+      }
+      if (level.pose === 'change') assert.equal(level.hidden, doorProgress(level.holdLeft) === 1);
       if (!level.hidden && level.airborne && level.x < station.x) entered = true;
       if (level.hidden) hid = true;
       if (!level.hidden && level.airborne && level.x > station.x) exited = true;

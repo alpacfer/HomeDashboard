@@ -1021,6 +1021,22 @@ export const HERO_SURF = [
 ] as const;
 // Ducking on a bus roof: flat to it, ears laid back, paws down, ten rows and
 // its outline, which is under anything she dashes under.
+export const HERO_CART = sprite([
+  '..oOOo....oO....',
+  '..oOooooooOo....',
+  '..ooooooooooo...',
+  '.oooooooooooo...',
+  '.oooooooooeooo..',
+  '.ooooooooccccoon',
+  '.ooooooocccccccc',
+  '..ooooooccccccc.',
+  'ss.sssSssssss...',
+  '.cooooooccoo....',
+  '.ccooooccccoo...',
+  '..ooooooocccoo..',
+  '...oooooo...oo..',
+  '....fff....fff..',
+], FOX_LEGEND, P.ink);
 export const HERO_DUCK = sprite([
   '..oOOoo.........',
   '..ooooooooooo...',

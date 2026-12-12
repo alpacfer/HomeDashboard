@@ -7,7 +7,41 @@ export const WARDROBE_STATIONS = ['phone-booth', 'oak-wardrobe', 'laundromat', '
 export type WardrobeStation = typeof WARDROBE_STATIONS[number];
 const TRIM = [P.cream, P.yellow, P.petal, P.lime, P.ice, P.amber] as const;
 
-export function drawWardrobeStation(frame: Frame, x: number, y: number, station: WardrobeStation, width: number, trim: number, closed: boolean, flash: boolean) {
+// Moving leaves pass in front of the fox. Their colours and seams match
+// the finished doors, which take over once the opening is covered.
+export function drawClosingDoors(frame: Frame, x: number, y: number, station: WardrobeStation, trim: number, closure: number) {
+  if (closure <= 0 || closure >= 1) return;
+  const accent = TRIM[trim % TRIM.length];
+  if (station === 'phone-booth') {
+    const edge = x + 10 - Math.round(20 * closure);
+    fillRect(frame, edge, y - 33, x + 10, y - 5, P.ink);
+    fillRect(frame, edge + 1, y - 32, x + 9, y - 6, P.red);
+    for (let top = y - 32; top < y - 16; top += 6) {
+      fillRect(frame, edge + 2, top, x + 9, top + 5, P.navy);
+      fillRect(frame, edge + 2, top, x + 9, top + 1, P.grey);
+    }
+    if (edge < x + 7) fillRect(frame, edge + 1, y - 19, edge + 3, y - 17, accent);
+  } else if (station === 'oak-wardrobe') {
+    const width = Math.round(14 * closure);
+    for (const left of [x - 14, x + 14 - width]) {
+      fillRect(frame, left, y - 39, left + width, y - 7, P.ink);
+      fillRect(frame, left + 1, y - 38, left + width - 1, y - 7, P.wood);
+      fillRect(frame, left + 2, y - 35, left + width - 2, y - 24, P.oak);
+      fillRect(frame, left + 2, y - 20, left + width - 2, y - 10, P.bark);
+      if (width > 5) {
+        const handle = left < x ? left + width - 4 : left + 2;
+        fillRect(frame, handle, y - 22, handle + 2, y - 20, accent);
+      }
+    }
+  } else if (station === 'ufo-closet') {
+    const bottom = y - 23 + Math.round(17 * closure);
+    fillRect(frame, x - 10, y - 23, x + 10, bottom, P.violet);
+    fillRect(frame, x - 8, y - 23, x - 6, bottom, P.lilac);
+    fillRect(frame, x - 10, bottom - 1, x + 10, bottom, P.ice);
+  }
+}
+
+export function drawWardrobeStation(frame: Frame, x: number, y: number, station: WardrobeStation, width: number, trim: number, closed: boolean, flash: boolean, closure = closed ? 1 : 0) {
   const edge = Math.floor(width / 2), accent = TRIM[trim % TRIM.length];
   const r = (x0: number, y0: number, x1: number, y1: number, colour: Rgb) =>
     fillRect(frame, x + x0, y + y0, x + x1, y + y1, colour);
@@ -136,7 +170,7 @@ export function drawWardrobeStation(frame: Frame, x: number, y: number, station:
     r(-12, -6, 7, -5, P.grey); r(-14, -4, 8, -3, P.silver); r(-16, -2, 9, -1, P.grey);
   } else {
     // A treasure chest that changes you instead of eating you.
-    const left = -edge + 1, right = edge - 1, lid = closed ? -32 : -47;
+    const left = -edge + 1, right = edge - 1, lid = -47 + Math.round(15 * closure);
     r(left, -19, right, -1, P.ink); r(left + 2, -18, right - 2, -3, P.bark);
     r(left + 3, -17, right - 3, -13, P.wood); r(left + 3, -10, right - 3, -7, P.oak);
     r(left + 4, -5, right - 4, -3, P.wood);
@@ -154,8 +188,8 @@ export function drawWardrobeStation(frame: Frame, x: number, y: number, station:
         r(tooth, lid + 12, tooth + 3, lid + 16, P.cream);
         r(tooth + 1, -22, tooth + 3, -19, P.cream);
       }
-      e(-8, -30, 3, 2, P.ink); e(8, -30, 3, 2, P.ink);
-      r(-9, -31, -7, -29, P.ice); r(7, -31, 9, -29, P.ice);
+      e(-8, lid + 17, 3, 2, P.ink); e(8, lid + 17, 3, 2, P.ink);
+      r(-9, lid + 16, -7, lid + 18, P.ice); r(7, lid + 16, 9, lid + 18, P.ice);
     }
     r(left + 1, lid + 4, right - 1, lid + 14, P.ink);
     r(left + 4, lid + 2, right - 4, lid + 6, P.wood);

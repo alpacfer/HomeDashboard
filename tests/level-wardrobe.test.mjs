@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawWardrobeStation, WARDROBE_STATIONS } from '../lib/level-wardrobe.ts';
+import { drawClosingDoors, drawWardrobeStation, WARDROBE_STATIONS } from '../lib/level-wardrobe.ts';
 import { createFrame } from '../lib/pixel.ts';
 import { PALETTE } from '../lib/tv-art.ts';
 
@@ -22,4 +22,19 @@ test('five station silhouettes, doors, and flashes stay in the dashboard palette
     assert.notDeepEqual(open, make(false, true), station + ' has a changing flash');
   }
   assert.equal(shapes.size, 5);
+});
+
+test('sliding doors cover progressively more of the fox between the station poses', () => {
+  for (const station of ['phone-booth', 'oak-wardrobe', 'ufo-closet']) {
+    const coverage = progress => {
+      const frame = createFrame(64, 64);
+      drawClosingDoors(frame, 32, 58, station, 2, progress);
+      return frame.data.filter((value, i) => i % 4 === 3 && value).length;
+    };
+    assert.equal(coverage(0), 0);
+    assert.ok(coverage(0.25) > 0);
+    assert.ok(coverage(0.25) < coverage(0.5));
+    assert.ok(coverage(0.5) < coverage(0.75));
+    assert.equal(coverage(1), 0);
+  }
 });

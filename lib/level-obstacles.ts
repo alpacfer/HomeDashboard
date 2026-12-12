@@ -11,7 +11,7 @@
  */
 
 import {
-  avalancheFront, AVALANCHE_TALL, pipeLift, BASE, boulderX, boulderY, BOULDER_RADIUS, CART_FLOOR, CART_WIDTH_MINE, cartX, crabX, CRAB_TALL, girderX, HUD_HEIGHT, hookX,
+  seesawHeight, avalancheFront, AVALANCHE_TALL, pipeLift, BASE, boulderX, boulderY, BOULDER_RADIUS, CART_FLOOR, CART_WIDTH_MINE, cartX, crabX, CRAB_TALL, girderX, HUD_HEIGHT, hookX,
   WATER_TOP, wreckAngle, WRECK_BALL, type Level, type Prop,
 } from './level-world';
 import { drawLine, fillEllipse, fillRect, FONT_TEXT, setPixel, type Frame, type Rgb } from './pixel';
@@ -184,7 +184,7 @@ export function drawObstacle(frame: Frame, l: Level, prop: Prop, at: (x: number)
     case 'hook': drawHook(frame, l, x, prop, at, hx); break;
     case 'avalanche': drawAvalanche(frame, l, prop, at); break;
     case 'skijump': drawSkijump(frame, x, prop); break;
-    case 'chairlift': drawChairlift(frame, l, x, prop, hx); break;
+    case 'chairlift': drawChairlift(frame, l, x, prop); break;
     case 'pipe': break;
     default: break;
   }
@@ -435,7 +435,7 @@ function drawWrecking(frame: Frame, l: Level, x: number, prop: Of<'wrecking'>) {
 function drawSeesaw(frame: Frame, l: Level, x: number, prop: Of<'seesaw'>) {
   const holdAt = prop.x - 20, waiting = l.x === holdAt && l.holdLeft > 0, thrown = l.x > holdAt || (l.x === holdAt && l.holdLeft <= 0);
   const fall = waiting ? 1 - l.holdLeft / prop.seconds : thrown ? 1 : 0;
-  const tip = thrown && !waiting ? -1 : 1, left = BASE - 12 + 8 * tip, right = BASE - 12 - 8 * tip;
+  const left = Math.round(seesawHeight(waiting ? l.holdLeft : thrown ? 0 : prop.seconds)), right = 2 * (BASE - 12) - left;
   fillRect(frame, x - 6, BASE - 12, x + 7, BASE, P.ink);
   const [, light, body] = paintOf(prop.paint);
   for (let row = 0; row < 11; row++) fillRect(frame, x - 5 + Math.floor(row / 2), BASE - 1 - row, x + 6 - Math.floor(row / 2), BASE - row, row % 3 ? body : light);
@@ -443,7 +443,7 @@ function drawSeesaw(frame: Frame, l: Level, x: number, prop: Of<'seesaw'>) {
   thick(frame, x - 24, left, x + 22, right, 2, P.wood);
   drawLine(frame, x - 24, left, x + 23, right, P.tan);
   if (fall > 0) {
-    const sy = Math.round(HUD_HEIGHT - 10 + (right - 12 - HUD_HEIGHT + 10) * Math.min(1, fall * fall));
+    const sy = Math.round(HUD_HEIGHT - 10 + (right - 12 - HUD_HEIGHT + 10) * Math.min(1, (fall * prop.seconds / (prop.seconds - 0.16)) ** 2));
     fillEllipse(frame, x + 18, sy + 6, 7, 6, P.ink);
     fillEllipse(frame, x + 18, sy + 6, 6, 5, P.tan);
     fillRect(frame, x + 16, sy - 2, x + 21, sy + 1, P.oak);
@@ -908,22 +908,9 @@ function drawSkijump(frame: Frame, x: number, prop: Of<'skijump'>) {
 // hanger, a padded back and seat, the bar across the front and a footrest.
 type ChairPaint = readonly [Rgb, Rgb, Rgb];
 const chairOf = (paint: number): ChairPaint => { const [glint, light, body] = paintOf(paint); return [glint, light, body]; };
-function chair(frame: Frame, cx: number, cy: number, [light, body, shade]: ChairPaint) {
-  fillRect(frame, cx - 1, cy - 1, cx + 2, cy + 2, P.ink);
-  drawLine(frame, cx, cy + 1, cx, cy + 15, P.slate);
-  fillRect(frame, cx - 6, cy + 15, cx + 7, cy + 16, P.slate);
-  fillRect(frame, cx + 6, cy + 15, cx + 7, cy + 22, P.slate);
-  fillRect(frame, cx - 8, cy + 14, cx - 3, cy + 26, P.ink);
-  fillRect(frame, cx - 7, cy + 15, cx - 4, cy + 25, body);
-  fillRect(frame, cx - 7, cy + 15, cx - 6, cy + 25, light);
-  fillRect(frame, cx - 8, cy + 21, cx + 8, cy + 26, P.ink);
-  fillRect(frame, cx - 7, cy + 22, cx + 7, cy + 25, body);
-  fillRect(frame, cx - 7, cy + 22, cx + 7, cy + 23, light);
-  fillRect(frame, cx - 7, cy + 24, cx + 7, cy + 25, shade);
-  drawLine(frame, cx + 5, cy + 26, cx + 7, cy + 29, P.slate);
-}
+const CHAIR_SPACING = 42;
 // A chairlift up the valley: the cable, chairs going up it, and hers.
-function drawChairlift(frame: Frame, l: Level, x: number, prop: Of<'chairlift'>, hx: number) {
+function drawChairlift(frame: Frame, l: Level, x: number, prop: Of<'chairlift'>) {
   const rise = 34, cable = (u: number) => prop.y0 - rise + (prop.y1 - prop.y0) * u / prop.w;
   for (const [u, foot] of [[-8, prop.y0], [prop.w + 6, prop.y1]] as const) {
     const top = Math.round(cable(u)) - 3;
@@ -932,17 +919,16 @@ function drawChairlift(frame: Frame, l: Level, x: number, prop: Of<'chairlift'>,
     fillRect(frame, x + u - 5, top, x + u + 6, top + 3, P.ink);
     fillEllipse(frame, x + u, top + 1, 3, 3, P.grey);
   }
-  drawLine(frame, x - 8, Math.round(cable(-8)), x + prop.w + 6, Math.round(cable(prop.w + 6)), P.ink);
-  const riding = l.pose === 'ride';
-  for (let k = 0; k < 6; k++) {
-    const u = mod(l.time * 14 + k * 32, prop.w), cx = x + Math.round(u), cy = Math.round(cable(u));
-    if (riding && Math.abs(cx - hx) < 24) continue;
-    chair(frame, cx, cy, chairOf(prop.paint + (k % 2) * 2));
-  }
-  if (riding) {
-    const feet = Math.round(l.y), cy = Math.round(cable(l.x - prop.x));
-    // Hers: hung beside her, its seat under her and its back behind her.
-    const [light, body, shade] = chairOf(prop.paint);
+  drawLine(frame, x - 8, Math.round(cable(-8)), x + prop.w + 16, Math.round(cable(prop.w + 16)), P.ink);
+  // One cable. The same seat approaches, carries her and leaves the station.
+  const distance = l.x - prop.x;
+  const along = distance < 0 ? distance * 1.3 : distance > prop.w ? prop.w + (distance - prop.w) * 1.3 : distance;
+  const first = Math.ceil((-24 - along) / CHAIR_SPACING);
+  for (let k = first; along + k * CHAIR_SPACING <= prop.w + 24; k++) {
+    const u = along + k * CHAIR_SPACING;
+    const hx = x + Math.round(u), feet = Math.round(cable(between(u, 0, prop.w))) + rise;
+    const cy = Math.round(cable(between(u + 9, -8, prop.w + 16)));
+    const [light, body, shade] = chairOf(prop.paint + Math.abs(k % 2) * 2);
     fillRect(frame, hx + 8, cy - 1, hx + 11, cy + 2, P.ink);
     drawLine(frame, hx + 9, cy + 1, hx + 9, feet + 1, P.slate);
     fillRect(frame, hx - 12, feet - 13, hx - 7, feet + 4, P.ink);
@@ -952,5 +938,24 @@ function drawChairlift(frame: Frame, l: Level, x: number, prop: Of<'chairlift'>,
     fillRect(frame, hx - 11, feet + 2, hx + 10, feet + 3, shade);
     fillRect(frame, hx - 11, feet - 12, hx - 8, feet + 1, body);
     fillRect(frame, hx - 11, feet - 12, hx - 10, feet + 1, light);
+  }
+  // Seats enter and leave through the machinery housings. These are in
+  // front of the cable but behind the fox on the two platforms.
+  for (const side of [-1, 1]) {
+    const start = side < 0 ? x - 37 : x + prop.w + 11;
+    const floor = side < 0 ? prop.y0 : prop.y1;
+    const top = floor - rise - 9;
+    fillRect(frame, start, top, start + 26, floor + 4, P.ink);
+    fillRect(frame, start + 1, top + 1, start + 25, floor, P.slate);
+    fillRect(frame, start + 1, top + 2, start + 25, top + 6, P.red);
+    fillRect(frame, start + 1, top + 1, start + 25, top + 2, P.cream);
+    fillRect(frame, start + 3, top + 10, start + 23, floor - 4, P.night);
+    for (let u = 5; u < 22; u += 4) fillRect(frame, start + u, top + 11, start + u + 2, floor - 5, P.plum);
+    const hub = side < 0 ? start + 21 : start + 6;
+    fillEllipse(frame, hub, top + 9, 5, 5, P.ink);
+    fillEllipse(frame, hub, top + 9, 4, 4, P.grey);
+    const angle = along / 5;
+    fillEllipse(frame, hub + Math.round(2 * Math.cos(angle)), top + 9 + Math.round(2 * Math.sin(angle)), 1, 1, P.ink);
+    fillRect(frame, start, floor, start + 26, floor + 3, P.grey);
   }
 }

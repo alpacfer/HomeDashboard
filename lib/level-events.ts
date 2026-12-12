@@ -144,9 +144,10 @@ function drawGarden(frame: Frame, x: number, prop: Extract<Prop, { kind: 'garden
 // Cars, bikes and scooters along the far side of the street, the other way:
 // a stream of them in the rush hours, a couple otherwise, one late at night.
 export const trafficCount = (clock: number | null) => rushHour(clock) ? 7 : clock === null || asleepAt(clock) ? 1 : 2;
-const STREETS: readonly GroundSkin[] = ['road', 'cobble', 'stone'];
-function streetAt(l: Level, x: number) {
-  for (const piece of l.grounds) if (!piece.hidden && piece.top === BASE && x >= piece.x && x < piece.x + piece.w && STREETS.includes(piece.skin)) return true;
+// The road skin is the dedicated bus lane. Keep both wheels on a public street.
+const STREETS: readonly GroundSkin[] = ['cobble', 'stone'];
+export function streetAt(l: Level, x: number) {
+  for (const piece of l.grounds) if (!piece.hidden && piece.top === BASE && x - 1 >= piece.x && x + 15 <= piece.x + piece.w && STREETS.includes(piece.skin)) return true;
   return false;
 }
 const CAR_COLOURS = [P.red, P.azure, P.leaf, P.yellow, P.white, P.magenta, P.orange] as const;
@@ -188,13 +189,31 @@ function drawConga(frame: Frame, l: Level, age: number, hx: number) {
   }
 }
 
+// The far bank has the same islands as the near one. Take off just
+// before an edge and land just inside the next stretch of solid ground.
+export function raceHeight(l: Level, x: number) {
+  let left = -Infinity, right = Infinity, from = BASE, to = BASE;
+  for (const piece of l.grounds) {
+    if (piece.hidden || piece.fall > 0) continue;
+    const start = piece.x + 4, end = piece.x + piece.w - 4;
+    if (x >= start && x <= end) return piece.top;
+    if (end < x && end > left) { left = end; from = piece.top; }
+    if (start > x && start < right) { right = start; to = piece.top; }
+  }
+  if (!Number.isFinite(left)) return to;
+  if (!Number.isFinite(right)) return from;
+  const p = (x - left) / (right - left);
+  const height = right - left <= 8 && from === to ? 0 : Math.min(34, 7 + (right - left) / 4);
+  return Math.round(from + (to - from) * p - 4 * height * p * (1 - p));
+}
+
 // A raccoon in a red scarf, racing her along the far side: ahead, then behind,
 // then ahead again.
 function drawRaccoon(frame: Frame, l: Level, age: number, hx: number) {
   const enter = Math.min(1, age / 3), leave = Math.max(0, (age - 20) / 4);
   const x = Math.round(hx + 30 + Math.sin(age * 0.5) * 40 - (1 - enter) * 160 + leave * 220), stride = Math.floor(l.travel / 4) % 2;
   if (x < -20 || x > W + 20) return;
-  const y = BASE - (stride ? 1 : 0);
+  const y = raceHeight(l, l.x + x - hx) - (stride ? 1 : 0);
   // The tail, ringed, and the body.
   for (let k = 0; k < 4; k++) fillRect(frame, x - 12 + k * 2, y - 10 + k, x - 10 + k * 2, y - 7 + k, k % 2 ? P.ink : P.grey);
   fillEllipse(frame, x - 2, y - 6, 7, 4, P.ink);

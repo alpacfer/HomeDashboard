@@ -6,9 +6,9 @@ export const DEPARTURE_SCENES = ['harbour-lock', 'fox-subway', 'clockwork-statio
 export type DepartureScene = typeof DEPARTURE_SCENES[number];
 export type SetPiece = Exclude<DepartureScene, 'night-bus'>;
 
-type Move = { start: number; end: number; from: number; to: number; pose: Pose; arc?: number; pace?: number };
+type Move = { start: number; end: number; from: number; to: number; pose: Pose; arc?: number; pace?: number; ladder?: boolean };
 const deck = 142;
-const harbour = { lowerGate: 88, upperGate: 238, rise: 110, full: 132, transfer: 213, quay: 98 };
+const harbour = { lowerGate: 76, upperGate: 238, rise: 110, full: 132, transfer: 213, quay: 98 };
 const subway = { recess: 88, board: 126, pipe: 155, open: 199, dismount: 211, ladder: 240, street: 90 };
 const clock = { lift: 105, top: 127, floor: 99, hand: 173, balcony: 230, sill: 90 };
 const post = { roof: 89, catch: 117, chute: 128, end: 231, ledge: 127, handoff: 254 };
@@ -24,7 +24,7 @@ export const DEPARTURE_STAGES: Record<SetPiece, {
     platforms: [[244, 47, harbour.quay]],
     pause: { x: 106, seconds: 0.38 },
     moves: [
-      { start: 72, end: 106, from: deck, to: 138, arc: 12, pose: 'run' },
+      { start: 66, end: 106, from: deck, to: 138, arc: 12, pose: 'run' },
       { start: 106, end: harbour.rise, from: 138, to: 138, pose: 'brace' },
       { start: harbour.rise, end: harbour.full, from: 138, to: harbour.quay, pose: 'brace', pace: 0.22 },
       { start: harbour.full, end: harbour.transfer, from: harbour.quay, to: harbour.quay, pose: 'surf', pace: 0.78 },
@@ -37,11 +37,11 @@ export const DEPARTURE_STAGES: Record<SetPiece, {
     platforms: [[257, 28, subway.street]],
     pause: { x: subway.recess, seconds: 0.72 },
     moves: [
-      { start: 114, end: subway.board, from: deck, to: 137, arc: 7, pose: 'run' },
+      { start: 100, end: subway.board, from: deck, to: 137, arc: 7, pose: 'run' },
       { start: subway.board, end: 143, from: 137, to: 137, pose: 'surf' },
       { start: 143, end: subway.dismount, from: 137, to: 137, pose: 'duck', pace: 1.22 },
-      { start: subway.dismount, end: 226, from: 137, to: deck, arc: 1, pose: 'run' },
-      { start: 228, end: 257, from: deck, to: subway.street, pose: 'climb', pace: 0.53 },
+      { start: subway.dismount, end: 234, from: 137, to: deck, arc: 6, pose: 'run' },
+      { start: 234, end: 257, from: deck, to: subway.street, pose: 'climb', pace: 0.36, ladder: true },
       { start: 278, end: 330, from: subway.street, to: deck, arc: 14, pose: 'run' },
     ],
   },
@@ -61,7 +61,7 @@ export const DEPARTURE_STAGES: Record<SetPiece, {
     platforms: [[102, 31, post.roof], [post.end, 60, post.ledge]],
     pause: { x: post.handoff, seconds: 0.48 },
     moves: [
-      { start: 68, end: 102, from: deck, to: post.roof, pose: 'climb', pace: 0.53 },
+      { start: 80, end: 102, from: deck, to: post.roof, pose: 'climb', pace: 0.36, ladder: true },
       { start: post.chute, end: post.end, from: post.roof, to: post.ledge, pose: 'grind', pace: 1.23 },
       { start: 282, end: 316, from: post.ledge, to: deck, arc: 8, pose: 'run' },
     ],
@@ -162,47 +162,31 @@ function drawLock(frame: Frame, x: number, local: number, time: number) {
   const reach = lerp(0, 15, lowered), lift = lerp(14, 0, lowered);
   drawLine(frame, hinge, harbour.quay, hinge - reach, harbour.quay - lift, P.ink);
   drawLine(frame, hinge, harbour.quay + 1, hinge - reach, harbour.quay - lift + 1, P.oak);
-  const boat = clamp(local, 116, harbour.transfer);
-  drawSprite(frame, TENDER, x + Math.round(boat) - 19, water - 10);
+  const boat = clamp(local, 106, harbour.transfer);
+  drawSprite(frame, TENDER, x + Math.round(boat) - 21, water - 10);
 }
 
 function drawSubway(frame: Frame, x: number, local: number, hold: number) {
-  // Street paving, a section through the soil and a buried utility main
-  // sit above the platform. The side walls sweep past as she enters and exits.
-  const gate = Math.round(span(local, 0, 40) * (1 - span(local, 278, 347)) * 158);
-  const left = x - gate, right = x + 347 + gate;
-  fillRect(frame, left, 11, right, 158, P.ink);
-  masonry(frame, left, 12, right - left, 22, P.slate, P.night, P.silver);
-  fillRect(frame, left, 22, right, 49, P.bark);
-  fillRect(frame, left, 26, right, 29, P.wood);
-  fillRect(frame, left, 35, right, 40, P.slate);
-  fillRect(frame, left, 35, right, 36, P.grey);
-  for (let u = -140; u < 500; u += 39) {
-    if (x + u < left || x + u + 6 >= right) continue;
-    fillRect(frame, x + u, 34, x + u + 4, 41, P.grey);
-    fillRect(frame, x + u + 2, 34, x + u + 4, 41, P.slate);
+  // A cutaway platform with an open stairwell at the far end. The roof
+  // ends before the ladder, leaving daylight above the street landing.
+  const left = x + 26, right = x + 236;
+  masonry(frame, left, 60, right - left, deck, P.night, P.ink, P.grey);
+  masonry(frame, left, deck, 227, 158, P.slate, P.night, P.grey);
+  for (const u of [26, 228]) {
+    masonry(frame, x + u, 55, 9, deck, P.grey, P.slate, P.silver);
+    fillRect(frame, x + u - 2, 135, x + u + 11, deck, P.slate);
   }
-  // The service bore continues into the distance beyond the stairwell.
-  fillRect(frame, left, 49, right, 141, P.night);
-  fillRect(frame, left, 63, right, 67, P.plum);
-  fillRect(frame, left, 129, right, 132, P.slate);
-  fillRect(frame, left, 142, right, 158, P.slate);
-  for (let u = -120; u < 500; u += 40) {
-    if (x + u < left || x + u + 20 >= right) continue;
-    fillRect(frame, x + u, 88, x + u + 18, 100, P.ink);
-    for (let bar = 2; bar < 18; bar += 4) fillRect(frame, x + u + bar, 89, x + u + bar + 1, 99, P.slate);
+  for (let i = 0; i < 5; i++) {
+    fillRect(frame, left + 9, 64 + i * 4, left + 29 - i * 4, 68 + i * 4, P.slate);
+    fillRect(frame, right - 28 + i * 4, 64 + i * 4, right - 8, 68 + i * 4, P.slate);
   }
-  masonry(frame, x + 26, 49, 252, 143, P.night, P.ink, P.grey);
-  // A sloping stairwell carries daylight down to the ladder landing.
-  for (let u = 253; u < 317; u++) {
-    const stair = subway.street - Math.floor((u - 253) / 5) * 6;
-    fillRect(frame, x + u, 12, x + u + 1, stair, P.slate);
-    setPixel(frame, x + u, stair, P.silver);
-  }
-  masonry(frame, x + 26, 48, 210, 63, P.slate, P.plum, P.silver);
+  masonry(frame, x + 20, 48, 219, 63, P.slate, P.plum, P.silver);
+  fillRect(frame, x + 18, 46, x + 240, 49, P.ink);
+  fillRect(frame, x + 19, 46, x + 239, 47, P.grey);
+  fillRect(frame, x + 20, 52, x + 239, 55, P.azure);
+  for (let u = 25; u < 236; u += 13) setPixel(frame, x + u, 59, P.silver);
   // Tiled skirting and a band of inset arches make the cutaway read as a
-  // station. Its shaft breaks the roof so the ladder leads back outside.
-  fillRect(frame, x + 237, 49, x + 253, 91, P.ink);
+  // station. The ladder rises above the street to give her a handhold.
   for (const at of [51, 119, 205]) {
     fillEllipse(frame, x + at, 91, 13, 14, P.slate);
     fillEllipse(frame, x + at, 92, 11, 12, P.plum);
@@ -225,15 +209,15 @@ function drawSubway(frame: Frame, x: number, local: number, hold: number) {
     fillRect(frame, x + at - 2, 67, x + at + 7, 68, P.oak);
   }
   const pipe = x + subway.pipe, open = x + subway.open;
-  fillRect(frame, pipe + 3, 63, pipe + 7, 117, P.slate);
-  fillRect(frame, open - 8, 63, open - 4, 117, P.slate);
-  fillRect(frame, pipe, 112, open, 121, P.ink);
-  fillRect(frame, pipe + 1, 113, open - 1, 119, P.wood);
-  fillRect(frame, pipe + 1, 114, open - 1, 115, P.amber);
-  for (let u = pipe + 3; u < open - 3; u += 6) fillRect(frame, u, 116, u + 3, 119, P.yellow);
-  fillRect(frame, x + 237, 65, x + 241, 142, P.oak);
-  fillRect(frame, x + 249, 65, x + 253, 142, P.oak);
-  for (let y = 69; y < 141; y += 6) fillRect(frame, x + 239, y, x + 251, y + 2, P.amber);
+  fillRect(frame, pipe + 3, 63, pipe + 7, 111, P.slate);
+  fillRect(frame, open - 8, 63, open - 4, 111, P.slate);
+  fillRect(frame, pipe, 106, open, 115, P.ink);
+  fillRect(frame, pipe + 1, 107, open - 1, 113, P.wood);
+  fillRect(frame, pipe + 1, 108, open - 1, 109, P.amber);
+  for (let u = pipe + 3; u < open - 3; u += 6) fillRect(frame, u, 110, u + 3, 113, P.yellow);
+  fillRect(frame, x + 237, 82, x + 241, 142, P.oak);
+  fillRect(frame, x + 249, 82, x + 253, 142, P.oak);
+  for (let y = 87; y < 141; y += 6) fillRect(frame, x + 239, y, x + 251, y + 2, P.amber);
   fillRect(frame, x + 26, 142, x + 254, 154, P.slate);
   for (let u = 31; u < 254; u += 11) fillRect(frame, x + u, 144, x + u + 4, 153, P.ink);
   for (const y of [145, 151]) fillRect(frame, x + 26, y, x + 254, y + 1, P.grey);
@@ -254,9 +238,9 @@ function drawSubway(frame: Frame, x: number, local: number, hold: number) {
   }
 
   const cart = local < subway.board
-    ? lerp(29, subway.board, local < subway.recess ? span(local, 45, 114) * 0.5
-      : hold > 0 ? 0.31 + (1 - hold / 0.72) * 0.35 : 0.66 + span(local, subway.recess, subway.board) * 0.34)
-    : clamp(local, subway.board, 235);
+    ? lerp(181, subway.board, local < subway.recess ? span(local, 45, subway.recess) * 0.4
+      : hold > 0 ? 0.4 + (1 - hold / 0.72) * 0.6 : 1)
+    : clamp(local, subway.board, subway.dismount);
   const cx = x + Math.round(cart);
   fillRect(frame, cx - 15, 137, cx + 15, 146, P.ink);
   fillRect(frame, cx - 14, 138, cx + 14, 144, P.orange);
@@ -266,36 +250,32 @@ function drawSubway(frame: Frame, x: number, local: number, hold: number) {
     fillEllipse(frame, cx + d, 146, 3, 3, P.ink);
     setPixel(frame, cx + d, 146, P.grey);
   }
-  for (let k = 0; k < 13 && cx + 15 + k < x + 253; k += 2) {
+  for (let k = 0; local >= subway.board && local < subway.dismount && k < 13; k += 2) {
     setPixel(frame, cx + 15 + k, 140 - (k >> 2), P.oak);
     setPixel(frame, cx + 15 + k, 140 + (k >> 2), P.amber);
   }
 }
 
-function drawClockwork(frame: Frame, x: number, local: number) {
-  // The station is an enclosed engine hall with a clerestory, riveted
-  // roof trusses and a continuous floor beneath the clock gallery.
-  const depth = Math.round(150 * span(local, 0, 38) * (1 - span(local, 290, 357)));
-  const left = x - depth, right = x + 357 + depth;
-  fillRect(frame, left, 11, right, 158, P.night);
-  fillRect(frame, left, 23, right, 47, P.plum);
-  for (let u = -105; u < 475; u += 56) {
-    const column = x + u;
-    if (column < left || column + 45 >= right) continue;
-    fillRect(frame, column, 17, column + 5, 144, P.slate);
-    fillRect(frame, column, 18, column + 1, 142, P.grey);
-    fillRect(frame, column + 10, 28, column + 42, 44, P.ink);
-    for (let pane = 0; pane < 4; pane++) {
-      fillRect(frame, column + 12 + pane * 7, 30, column + 18 + pane * 7, 41, pane % 2 ? P.oak : P.amber);
+function drawClockwork(frame: Frame, x: number, local: number, time: number) {
+  // A sawtooth roof and lit clerestory leave gaps of sky between bays.
+  const left = x + 29, right = x + 297;
+  for (let bay = 0; bay < 5; bay++) {
+    const column = left + bay * 54;
+    for (let k = 0; k < 9; k++) {
+      const top = 43 - 2 * k;
+      fillRect(frame, column + k * 6, top, column + k * 6 + 6, 48, P.night);
+      fillRect(frame, column + k * 6, top, column + k * 6 + 6, top + 2, P.lilac);
+      if (k > 2) fillRect(frame, column + k * 6, top + 4, column + k * 6 + 4, 45, k % 2 ? P.oak : P.amber);
     }
-    drawLine(frame, column + 2, 24, column + 21, 12, P.grey);
-    drawLine(frame, column + 21, 12, column + 43, 24, P.slate);
-    setPixel(frame, column + 2, 24, P.cream);
   }
-  fillRect(frame, left, 45, right, 49, P.wood);
-  fillRect(frame, left, 142, right, 158, P.slate);
-  fillRect(frame, left, 142, right, 144, P.grey);
-  masonry(frame, x + 29, 49, 268, 142, P.plum, P.night, P.lilac);
+  fillRect(frame, left - 4, 46, right + 6, 50, P.wood);
+  masonry(frame, left, 49, 268, deck, P.plum, P.night, P.lilac);
+  masonry(frame, left, deck, 268, 158, P.slate, P.night, P.grey);
+  for (const column of [left, right - 6]) {
+    fillRect(frame, column, 49, column + 6, deck, P.slate);
+    fillRect(frame, column + 1, 50, column + 3, deck, P.grey);
+    for (let y = 52; y < deck; y += 14) setPixel(frame, column + 4, y, P.silver);
+  }
   fillRect(frame, x + 96, 59, x + 139, 151, P.ink);
   fillRect(frame, x + 99, 60, x + 101, 149, P.oak);
   fillRect(frame, x + 135, 60, x + 137, 149, P.wood);
@@ -304,7 +284,7 @@ function drawClockwork(frame: Frame, x: number, local: number) {
     fillEllipse(frame, x + u, y, radius - 2, radius - 2, P.oak);
     fillEllipse(frame, x + u, y, radius - 7, radius - 7, P.bark);
     for (let tooth = 0; tooth < 10; tooth++) {
-      const turn = tooth * Math.PI / 5 + local / (radius * 3);
+      const turn = tooth * Math.PI / 5 + time * (u === 81 ? -12 : 12) / radius;
       const tx = x + u + Math.round(Math.cos(turn) * radius), ty = y + Math.round(Math.sin(turn) * radius);
       fillRect(frame, tx - 2, ty - 2, tx + 3, ty + 3, P.oak);
     }
@@ -318,7 +298,7 @@ function drawClockwork(frame: Frame, x: number, local: number) {
     const tx = centre + Math.round(Math.cos(mark * Math.PI / 6) * 21), ty = 97 + Math.round(Math.sin(mark * Math.PI / 6) * 21);
     fillRect(frame, tx - 1, ty - 1, tx + 2, ty + 2, P.bark);
   }
-  drawLine(frame, centre, 97, centre + 10, 81, P.bark);
+  drawLine(frame, centre, 97, centre + Math.round(18 * Math.sin(time * 0.5)), 97 - Math.round(18 * Math.cos(time * 0.5)), P.bark);
   fillRect(frame, x + clock.hand - 11, 99, x + clock.hand + 15, 103, P.bark);
   fillRect(frame, x + clock.hand - 11, 99, x + clock.hand + 15, 100, P.wood);
   fillEllipse(frame, centre, 99, 3, 3, P.wood);
@@ -326,16 +306,29 @@ function drawClockwork(frame: Frame, x: number, local: number) {
   for (let u = 235; u < 291; u += 9) fillRect(frame, x + u, 79, x + u + 1, 89, P.oak);
   fillRect(frame, x + 233, 78, x + 291, 80, P.tan);
   const lift = span(local, clock.lift, clock.top);
-  const cx = x + lerp(clock.lift, clock.top, lift), y = lerp(deck, clock.floor, lift);
-  fillRect(frame, cx - 10, 55, cx - 8, y, P.amber);
-  fillRect(frame, cx - 13, y, cx + 13, y + 7, P.ink);
-  fillRect(frame, cx - 12, y, cx + 12, y + 4, P.oak);
-  fillRect(frame, cx - 11, y, cx + 11, y + 1, P.cream);
+  const cx = x + 116, y = lerp(deck, clock.floor, lift);
+  for (const cable of [cx - 14, cx + 14]) fillRect(frame, cable, 55, cable + 2, y + 3, P.amber);
+  fillRect(frame, cx - 16, y, cx + 17, y + 7, P.ink);
+  fillRect(frame, cx - 15, y, cx + 16, y + 4, P.oak);
+  fillRect(frame, cx - 14, y, cx + 15, y + 1, P.cream);
 }
 
 function drawPost(frame: Frame, x: number, local: number, hold: number) {
+  // The sorting office steps down to the dispatch quay. Leave sky
+  // between the buildings and carry the chute on trestles in the gap.
+  masonry(frame, x + 48, 111, 47, deck, P.wine, P.plum, P.petal);
+  fillRect(frame, x + 45, 108, x + 96, 111, P.bark);
+  fillRect(frame, x + 46, 108, x + 96, 109, P.cream);
+  fillRect(frame, x + 57, 118, x + 77, deck, P.plum);
+  fillRect(frame, x + 59, 120, x + 75, deck, P.red);
+  fillRect(frame, x + 61, 123, x + 73, 131, P.cream);
+  drawLine(frame, x + 61, 123, x + 67, 128, P.wood);
+  drawLine(frame, x + 67, 128, x + 72, 123, P.wood);
+  setPixel(frame, x + 72, 136, P.amber);
   masonry(frame, x + 95, post.roof, 38, 158, P.wine, P.plum, P.petal);
   masonry(frame, x + post.end, post.ledge, 60, 158, P.wine, P.plum, P.petal);
+  for (const rail of [84, 95]) fillRect(frame, x + rail, post.roof, x + rail + 2, deck, P.bark);
+  for (let y = post.roof; y < deck; y += 6) fillRect(frame, x + 85, y, x + 96, y + 2, P.oak);
   for (const at of [105, 242, 267]) {
     const y = at < 130 ? 111 : 139;
     fillRect(frame, x + at, y, x + at + 11, y + 11, P.ink);
@@ -351,10 +344,11 @@ function drawPost(frame: Frame, x: number, local: number, hold: number) {
     fillRect(frame, x + u, y, x + u + 1, y + 6, P.bark);
     setPixel(frame, x + u, y, P.cream);
     setPixel(frame, x + u, y + 1, P.oak);
-    if ((u - post.chute) % 28 === 12) fillRect(frame, x + u, y + 5, x + u + 2, 151, P.wood);
+    if ((u - post.chute) % 28 === 12) fillRect(frame, x + u, y + 5, x + u + 2, deck, P.wood);
   }
-  const handoff = local >= post.handoff && hold <= 0.15;
-  const delivery = handoff ? span(local, post.handoff, 295) : 0;
+  const pass = local < post.handoff ? 0 : local > post.handoff ? 1 : span(0.48 - hold, 0.03, 0.36);
+  const handoff = pass === 1;
+  const delivery = handoff ? Math.max(0, local - post.handoff) / 41 : 0;
   const bird = 269 + Math.round(delivery * 54), flight = Math.round(delivery * 71);
   if (delivery > 0) {
     const wing = (Math.floor(local / 5) % 2 ? -1 : 1) * 4;
@@ -363,9 +357,15 @@ function drawPost(frame: Frame, x: number, local: number, hold: number) {
   }
   drawSprite(frame, PIGEON, x + bird, 116 - flight);
   if (local > 101) {
-    const parcel = handoff ? bird + 4 : local < post.catch ? lerp(114, post.catch + 10, span(local, 101, post.catch)) : Math.round(local) + 10;
+    const parcel = handoff ? bird + 4 : local < post.catch ? lerp(114, post.catch + 10, span(local, 101, post.catch)) : lerp(local + 10, 273, pass);
     const y = handoff ? 123 - flight : local < post.catch ? lerp(61, 81, span(local, 101, post.catch))
-      : lerp(81, 119, span(local, post.chute, post.end));
+      : lerp(81, 119, span(local, post.chute, post.end)) + Math.round(4 * pass - 4 * Math.sin(pass * Math.PI));
+    if (local >= post.catch - 4 && !handoff) {
+      const paw = x + parcel - 3;
+      drawLine(frame, x + Math.round(local) + 4, y + 3, paw, y + 1, P.ink);
+      fillRect(frame, paw - 1, y + 1, paw + 2, y + 4, P.ink);
+      fillRect(frame, paw, y + 1, paw + 2, y + 3, P.cream);
+    }
     fillRect(frame, x + parcel - 4, y - 5, x + parcel + 4, y + 2, P.bark);
     fillRect(frame, x + parcel - 3, y - 4, x + parcel + 3, y + 1, P.oak);
     fillRect(frame, x + parcel, y - 4, x + parcel + 1, y + 1, P.cream);
@@ -376,7 +376,7 @@ export function drawDepartureSet(frame: Frame, scene: SetPiece, x: number, local
   switch (scene) {
     case 'harbour-lock': drawLock(frame, x, local, t); break;
     case 'fox-subway': drawSubway(frame, x, local, hold); break;
-    case 'clockwork-station': drawClockwork(frame, x, local); break;
+    case 'clockwork-station': drawClockwork(frame, x, local, t); break;
     case 'rooftop-post': drawPost(frame, x, local, hold); break;
   }
 }

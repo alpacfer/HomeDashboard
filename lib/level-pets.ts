@@ -10,7 +10,7 @@ export const EGG_HEIGHT = 19;
 export const SHELL_BREAK = 0.22;
 export const HATCH_REVEAL = 0.33;
 export const HATCH_PAUSE = 0.62;
-export type PetEncounter = { pet: Pet; color: number; hatchedAt: number | null };
+export type PetEncounter = { pet: Pet; color: number; hatchedAt: number | null; settledAt?: number };
 export type PetPose = 'walk' | 'air' | 'climb' | 'low' | 'sleep' | 'peek';
 
 const RAMPS = [
@@ -237,15 +237,15 @@ const sprites = Object.fromEntries(PETS.map(pet => [pet, COLORS[pet].map((_, col
   }));
 })]));
 
-export function drawPet(frame: Frame, x: number, y: number, encounter: PetEncounter, pose: PetPose, time: number) {
+export function drawPet(frame: Frame, x: number, y: number, encounter: PetEncounter, pose: PetPose, time: number, settle = 0) {
   const { pet, color, hatchedAt } = encounter;
-  const age = Math.max(0, time - (hatchedAt ?? 0));
+  const age = Math.max(0, time - (encounter.settledAt ?? hatchedAt ?? 0));
   const phase = Math.floor(age * CADENCE[pet] * 4) % 4;
   const frameIndex = pose === 'sleep' ? Number(age % 2.6 >= 1.65)
     : pose === 'peek' ? Number(age % 4 >= 0.38 && age % 4 < 0.51)
     : phase;
   const { art, width, height } = sprites[pet][color][pose][frameIndex];
-  const lift = pose === 'walk' || (pet === 'lantern-bat' && pose === 'air') ? LIFTS[pet][phase] : 0;
+  const lift = pose === 'walk' || (pet === 'lantern-bat' && pose === 'air') ? Math.round(LIFTS[pet][phase] * (1 - settle)) : 0;
   drawSprite(frame, art, Math.round(x) - Math.floor(width / 2), Math.round(y) - height - lift);
 }
 

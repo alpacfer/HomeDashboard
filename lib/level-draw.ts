@@ -11,7 +11,7 @@
 // glance between two buses, and at full size they crowded the level.
 
 import {
-  BALL_SIZE, COIN, DASH_GHOST, DASH_HEIGHT, DRIVER_HEIGHT, DRIVERS, PASSENGER_HEIGHT, PASSENGERS, DUCK_HEIGHT, HERO, HERO_BALL, HERO_CLIMB, HERO_CROUCH, HERO_DASH, HERO_DIVE, HERO_DUCK, HERO_HEIGHT, HERO_KONG, HERO_LAUNCH,
+  BALL_SIZE, COIN, DASH_GHOST, DASH_HEIGHT, DRIVER_HEIGHT, DRIVERS, PASSENGER_HEIGHT, PASSENGERS, DUCK_HEIGHT, HERO, HERO_BALL, HERO_CLIMB, HERO_CART, HERO_CROUCH, HERO_DASH, HERO_DIVE, HERO_DUCK, HERO_HEIGHT, HERO_KONG, HERO_LAUNCH,
   HERO_PAWS, HERO_RUN, HERO_SLIDE, HERO_SURF, HERO_THROUGH, HERO_WAIT, HERO_WIDTH, RUN_STEP, SLIDE_HEIGHT,
   HOLIDAY_HATS, thingSize, thingSprite, UMBRELLA, UMBRELLA_GRIP, WARDROBE, type Coat, type Look, type Piece, type ThingFrame,
 } from './level-art';
@@ -20,14 +20,14 @@ import { footerCells, WET_KINDS, type LevelFacts, type Outfit, type Sky, type To
 import {
   AHEAD, BASE, BUS_WIDTH, busLag, busX, CAMERA_X, LIVERY_NONE, COIN_FADE, COLUMN_WIDTH, CYCLE_SECONDS, FOOTER_TOP, GHOST_BUS, GHOST_LOOKS, SLEIGH, WITCH, GRAB, HANG_SECONDS, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, loopSeconds, PUFF_SECONDS, riddenX, RIDE_AT,
   ROLL_SECONDS, THEMES, thingLift, VAULT_PLANT, thingX, VISITOR_SECONDS, WATER_TOP, type Ground, type Level, type Prop, type Visitor,
-  BUS_FRONT_WHEEL, BUS_REAR_WHEEL, DRONE_LOWER, ZIP_MAST, DUCK_CLEAR, HATCH_AT, hatchPop, RACK, SAUCER_SECONDS, slidOf,
+  BUS_FRONT_WHEEL, BUS_REAR_WHEEL, DRONE_LOWER, ZIP_MAST, DUCK_CLEAR, HATCH_AT, hatchPop, RACK, BEAM_CARRY, BEAM_TRAVEL, RAMP_LENGTH, rampY, slidOf,
   BOAT_WIDTH, CART_TALL, SNOWBALL_KICK, GLIDE_DROP, GLIDE_UP, PARASOL_TALL, SERPENT_EDGE, weekSink, WEEK_SINK,
-  eventNow, onTheHour, trailY, HABIT_SECONDS, WARDROBE_SECONDS, type Gear, type Habit,
+  eventNow, onTheHour, cubDistance, truckX, trailY, HABIT_SECONDS, WARDROBE_SECONDS, doorProgress, type Gear, type Habit,
 } from './level-world';
 import { drawPet, drawPetNest, drawPetShelter } from './level-pets';
 import { petPosition } from './level-world';
 import { drawDepartureSet } from './level-departure-scenes';
-import { drawWardrobeStation } from './level-wardrobe';
+import { drawClosingDoors, drawWardrobeStation } from './level-wardrobe';
 import { cuckooOut, drawBackEvents, drawSkyEvents, drawTopEvents } from './level-events';
 import { drawObstacle, drawObstacleFront, FRONT_KINDS, materialOf, OBSTACLE_KINDS, PAINT } from './level-obstacles';
 import { drawLine, drawSprite, drawText, fillEllipse, fillRect, FONT_TEXT, setPixel, textWidth, type Frame, type Rgb, type Sprite } from './pixel';
@@ -1172,15 +1172,19 @@ function drawHeadsign(frame: Frame, x: number, y: number, line: string, destinat
   words(frame, destination, arrow + 10, y + 1, P.amber);
 }
 
-// The set piece carries the same full board as a bus. Keep it within the
-// view while the action moves underneath, like the bus's own steady windows.
-function drawDepartureBoard(frame: Frame, prop: Extract<Prop, { kind: 'departure-set' }>) {
+// The board is part of the building. Its uprights sit behind the roof.
+function drawDepartureScene(frame: Frame, prop: Extract<Prop, { kind: 'departure-set' }>, left: number, l: Level) {
   const { line, destination, times } = prop.board;
   const count = Math.min(12, times.length);
   const width = Math.max(168, headsignWidth(line, destination) + 10);
-  const x = Math.floor((W - width) / 2);
+  const x = left + Math.floor((prop.w - width) / 2);
   const top = HUD_HEIGHT + 5, rows = Math.max(1, Math.ceil(count / 4));
   const h = 22 + rows * 11;
+  for (const u of [x + 8, x + width - 12]) {
+    post(frame, u, top + h, BASE, 5, P.ink, P.grey);
+    fillRect(frame, u - 2, BASE - 5, u + 7, BASE, P.slate);
+  }
+  drawDepartureSet(frame, prop.scene, left, l.x - prop.x, l.time, l.holdLeft);
   fillRect(frame, x - 1, top - 1, x + width + 1, top + h + 1, P.ink);
   fillRect(frame, x, top, x + width, top + h, P.slate);
   fillRect(frame, x + 2, top + 2, x + width - 2, top + h - 2, P.night);
@@ -1744,11 +1748,11 @@ function drawWire(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind:
   const paw = HERO_PAWS[1] - HERO_HEIGHT;
   if (!prop.bus) return;
   // The bus's mast, a pennant on it, carried along with the bus.
-  const mast = at(busX(l, prop.bus)) + ZIP_MAST, roof = BASE - prop.bus.height, tip = prop.y1 + paw - 1;
+  const mast = at(busX(l, prop.bus)) + ZIP_MAST, lift = arrivalLift(l, prop.bus), roof = BASE - prop.bus.height - lift, tip = prop.y1 + paw - 1 - lift;
   fillRect(frame, mast - 1, tip, mast + 1, roof, P.slate);
   fillRect(frame, mast + 1, tip, mast + 6, tip + 3, prop.bus.livery % 2 ? P.red : P.azure);
   setPixel(frame, mast + 6 + (Math.floor(l.time * 6) % 2), tip + 1, prop.bus.livery % 2 ? P.red : P.azure);
-  if (l.x < prop.x + prop.w + 4) drawLine(frame, x + 1, prop.y0 + paw, mast, tip + 1, P.slate);
+  if (l.x < prop.x + prop.w + 4 && !busLag(l, prop.bus)) drawLine(frame, x + 1, prop.y0 + paw, mast, tip + 1, P.slate);
   else drawLine(frame, x + 1, prop.y0 + paw, x + 4, prop.y0 + paw + 12, P.slate);
 }
 const AWNINGS: ReadonlyArray<readonly [Rgb, Rgb]> = [[P.red, P.white], [P.leaf, P.white], [P.azure, P.white], [P.pink, P.cream], [P.amber, P.cream]];
@@ -1780,18 +1784,17 @@ function drawAwning(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kin
 // A flying saucer: it waits over the road, beams her up, and lets her go over
 // the back of the bus; then it is off up and away.
 function drawSaucer(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kind: 'saucer' }>) {
-  const after = l.x - prop.x, gone = Math.max(0, after - 24);
-  const cx = x + Math.round(gone * 1.6), cy = prop.y - HERO_HEIGHT - 7 - Math.round(gone * 0.9) + Math.round(Math.sin(l.time * 3));
+  const after = l.x - prop.x, gone = Math.max(0, after - BEAM_CARRY);
+  const cx = x + Math.round(Math.max(0, after) + gone * 0.6);
+  const cy = prop.y - HERO_HEIGHT - 7 - Math.round(gone * 0.9) + Math.round(Math.sin(l.time * 3));
   if (cy < HUD_HEIGHT - 12) return;
-  const beaming = l.hidden && Math.abs(after) < 1;
-  if (beaming) {
-    // The beam, every other pixel, and her in it on the way up.
-    const share = 1 - Math.max(0, l.holdLeft) / SAUCER_SECONDS;
-    for (let y = cy + 4; y < BASE; y++) {
+  if (after >= 0 && after < BEAM_TRAVEL) {
+    const fade = 1 - gone / (BEAM_TRAVEL - BEAM_CARRY);
+    const bottom = Math.round(cy + 4 + (l.y - cy - 4) * fade);
+    for (let y = cy + 4; y < bottom; y++) {
       const half = 3 + Math.floor((y - cy) / 5);
       for (let dx = -half; dx <= half; dx++) if ((dx + y + Math.floor(l.time * 12)) % 3 === 0) setPixel(frame, cx + dx, y, (y + Math.floor(l.time * 20)) % 6 < 3 ? P.lime : P.cream);
     }
-    if (share < 0.7) drawSprite(frame, HERO.up, cx - HERO_WIDTH / 2, Math.round(BASE - (BASE - cy - 6) * share / 0.7) - HERO_HEIGHT);
   }
   fillEllipse(frame, cx, cy, 15, 4, P.ink);
   fillEllipse(frame, cx, cy, 14, 3, P.grey);
@@ -1809,7 +1812,7 @@ const TARPS: ReadonlyArray<readonly [Rgb, Rgb, Rgb]> = [[P.forest, P.green, P.le
 // A lorry coming the other way, cab first: she lands on its tarp, which
 // dents, and bounces off it.
 function drawTruck(frame: Frame, l: Level, prop: Extract<Prop, { kind: 'truck' }>, at: (x: number) => number) {
-  const cx = at(prop.x + Math.min(prop.reach, (prop.x - l.x) * prop.rush));
+  const cx = at(truckX(prop, l.x));
   if (cx < -80 || cx > W + 80) return;
   const [shade, base, light] = TARPS[prop.skin % TARPS.length], after = l.x - prop.x;
   const dent = after >= 0 && after < 18 ? Math.round(4 * (1 - after / 18)) : 0, top = prop.y;
@@ -1844,7 +1847,7 @@ function drawTruck(frame: Frame, l: Level, prop: Extract<Prop, { kind: 'truck' }
   for (const wheel of [cx - 38, cx + 6, cx + 19]) {
     fillEllipse(frame, wheel, BASE - 4, 5, 5, P.ink);
     fillEllipse(frame, wheel, BASE - 4, 3, 3, P.grey);
-    setPixel(frame, wheel + (Math.floor(l.travel / 3) % 2 ? 1 : -1), BASE - 4, P.slate);
+    setPixel(frame, wheel + (Math.floor(truckX(prop, l.x) / 3) % 2 ? 1 : -1), BASE - 4, P.slate);
   }
 }
 
@@ -1933,6 +1936,11 @@ function drawBump(frame: Frame, x: number) {
   fillRect(frame, x - 6, BASE - 2, x + 7, BASE, P.ink);
   for (let u = -5; u < 6; u++) fillRect(frame, x + u, BASE - (Math.abs(u) < 4 ? 3 : 2), x + u + 1, BASE, mod(u, 4) < 2 ? P.yellow : P.ink);
 }
+// The rear lane merges into the road as the bus stops.
+function arrivalLift(l: Level, bus: Extract<Prop, { kind: 'bus' }>) {
+  return Math.min(7, Math.round(busLag(l, bus) / 4));
+}
+
 // How far a bus is lifted as one of its wheels goes over a speed bump.
 function bumped(l: Level, driven: number) {
   for (const prop of l.props) {
@@ -1953,10 +1961,13 @@ function drawSignal(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kin
   const lit = before || (waiting && l.holdLeft > 0.35) ? 0 : waiting ? 1 : 2;
   [[P.red, P.wine], [P.amber, P.bark], [P.lime, P.forest]].forEach(([on, off], k) => fillRect(frame, px - 2, head + 1 + k * 6, px + 4, head + 6 + k * 6, k === lit ? on : off));
   if (!waiting) return;
-  const share = 1 - l.holdLeft / prop.seconds, step = Math.floor(l.time * 8) % 2;
+  const elapsed = prop.seconds - l.holdLeft;
   for (let k = 0; k < 4; k++) {
-    const mum = k === 0, dx = px + 30 - k * 8 - Math.round(share * 10), dy = BASE - 2 + Math.round((share * 1.5 - k * 0.16) * 18);
-    if (dy < BASE - 2 || dy > FOOTER_TOP + 6) continue;
+    // Each bird walks in from the right and clears the lane before amber.
+    const progress = (elapsed - k * 0.13) / 0.84;
+    if (progress < 0 || progress >= 1) continue;
+    const step = Math.floor(progress * 10) % 2;
+    const mum = k === 0, dx = px + 52 - Math.round(progress * 46), dy = BASE - 8 + Math.round(progress * 36) - step;
     const w = mum ? 7 : 4, h = mum ? 5 : 3, body = mum ? P.white : P.yellow;
     fillRect(frame, dx - 1, dy - h - 1, dx + w + 1, dy + 1, P.ink);
     fillRect(frame, dx, dy - h, dx + w, dy, body);
@@ -1966,12 +1977,20 @@ function drawSignal(frame: Frame, l: Level, x: number, prop: Extract<Prop, { kin
     setPixel(frame, dx + 1 + step, dy, P.orange);
   }
 }
-// Where the light stands, along the road from where she stops at it: over the
-// roof by the cab, behind the bus.
-const SIGNAL_AT = 176;
+// Look past the mirror on approach. Keep the view steady through a pair
+// of nearby signals, then ease back without reversing the scroll.
+const SIGNAL_AT = BUS_WIDTH - RIDE_AT.bus + 10;
+export function crossingView(l: Level) {
+  let distance = 150;
+  for (const prop of l.props) {
+    if (prop.kind === 'signal') distance = Math.min(distance, Math.abs(l.x - prop.x));
+  }
+  const p = Math.min(1, (150 - distance) / 95);
+  return Math.round(44 * p * p * (3 - 2 * p));
+}
 // A passenger who pops out of the roof hatch as she comes along it, and waves.
 function drawHatch(frame: Frame, l: Level, prop: Extract<Prop, { kind: 'hatch' }>, at: (x: number) => number) {
-  const roof = BASE - prop.bus.height, cx = at(busX(l, prop.bus)) + HATCH_AT, pop = hatchPop(l, prop);
+  const roof = BASE - prop.bus.height - arrivalLift(l, prop.bus), cx = at(busX(l, prop.bus)) + HATCH_AT, pop = hatchPop(l, prop);
   fillRect(frame, cx - 8, roof - 2, cx + 8, roof, P.ink);
   fillRect(frame, cx - 7, roof - 1, cx + 7, roof, P.slate);
   if (!pop) return;
@@ -2455,6 +2474,23 @@ function drawGlider(frame: Frame, l: Level, prop: Extract<Prop, { kind: 'glider'
   drawWing(frame, at(prop.land - GLIDE_DROP + off * 2.2) - HERO_WIDTH / 2 + HERO_PAWS[0], Math.round(prop.y - GLIDE_UP + paws - off * 0.8));
 }
 
+// Extend from the stopped bus while she runs across the last deck.
+function drawRamp(frame: Frame, front: number, height: number, distance: number) {
+  const reach = Math.min(RAMP_LENGTH, Math.floor((distance + 84) * 1.2));
+  if (reach <= 0 || front >= W || front + reach < 0) return;
+  for (let u = 0; u <= reach; u++) {
+    const x = front + u, y = Math.round(rampY(height, u));
+    if (u % 22 === 11) {
+      fillRect(frame, x - 1, y, x + 2, BASE, P.ink);
+      fillRect(frame, x, y, x + 1, BASE, P.slate);
+    }
+    fillRect(frame, x, y, x + 1, y + 6, P.ink);
+    fillRect(frame, x, y + 1, x + 1, y + 5, P.orange);
+    fillRect(frame, x, y, x + 1, y + 2, P.cream);
+    setPixel(frame, x, y + 4, u % 6 < 3 ? P.amber : P.wine);
+  }
+}
+
 function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number, layer: number, hx: number) {
   const x = at(prop.x), time = l.time;
   switch (prop.kind) {
@@ -2472,7 +2508,7 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number,
       // A case slid off the back of its bus is gone.
       if (prop.carried && prop.rush && slidOf(l, prop) < -12) break;
       const art = thingSprite(prop.cls, prop.skin, prop.ramp, pose, prop.rush > 0 && !flying);
-      const cx = at(thingX(l, prop)), top = Math.round(prop.y) - lift - size.height;
+      const cx = at(thingX(l, prop)), top = Math.round(prop.y) - lift - size.height - (prop.carried ? arrivalLift(l, prop.carried) : 0);
       drawSprite(frame, art, cx - Math.floor(size.width / 2), top);
       if (prop.drone) drawDrone(frame, l, prop, cx, top);
       if (prop.asleep && !landed) drawSnore(frame, cx + Math.floor(size.width / 2), top, time + prop.skin);
@@ -2491,7 +2527,8 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number,
     }
     case 'bus': {
       const driven = busX(l, prop);
-      drawBus(frame, at(driven), prop, driven, time, busLag(l, prop) > 0, bumped(l, driven));
+      if (prop.ramp) drawRamp(frame, at(prop.x1 + BUS_WIDTH), prop.height, l.x - prop.x1 - BUS_WIDTH);
+      if (!busLag(l, prop)) drawBus(frame, at(driven), prop, driven, time, false, bumped(l, driven));
       break;
     }
     case 'rainbow': break;
@@ -2502,10 +2539,14 @@ function drawProp(frame: Frame, l: Level, prop: Prop, at: (x: number) => number,
       drawPetShelter(frame, x, BASE, prop.encounter, time, petPosition(l, prop) !== null);
       break;
     case 'wardrobe': {
-      const distance = l.x - prop.x, inside = distance === 0 && l.hidden && l.holdLeft > 0;
-      const closed = inside && l.holdLeft > 0.16;
+      const distance = l.x - prop.x, inside = distance === 0 && l.pose === 'change';
+      const closed = inside && l.hidden;
       const flash = inside ? Math.abs(l.holdLeft - WARDROBE_SECONDS / 2) < 0.14 : distance > 0 && distance < 20;
-      drawWardrobeStation(frame, x, BASE, prop.station, prop.w, prop.trim, closed, flash);
+      drawWardrobeStation(frame, x, BASE, prop.station, prop.w, prop.trim, closed, flash, inside ? doorProgress(l.holdLeft) : 0);
+      if (closed && prop.station === 'laundromat') {
+        const angle = (WARDROBE_SECONDS - l.holdLeft) * 12;
+        drawSprite(frame, HERO_BALL[Math.floor(angle * 2) % 4], x - 7 + Math.round(3 * Math.cos(angle)), BASE - 24 + Math.round(2 * Math.sin(angle)));
+      }
       break;
     }
     case 'gear':
@@ -2754,11 +2795,11 @@ function drawSnore(frame: Frame, x: number, top: number, t: number) {
 
 // A fox cub following her, half her size, a few steps behind, jumping where
 // she jumped a moment ago.
-// Steps of a thirtieth of a second: thirteen of them is her twenty-six pixels.
-const CUB_BEHIND = 26, CUB_LAG = 13;
+// Thirteen samples of both axes keep her on the route through speed changes.
+const CUB_LAG = 13;
 function drawCub(frame: Frame, l: Level, hx: number) {
   const feet = Math.round(trailY(l, CUB_LAG)), art = HERO_RUN[Math.floor(l.travel / RUN_STEP) % HERO_RUN.length].art;
-  drawHalf(frame, art, hx - CUB_BEHIND - Math.floor(art.width / 4), feet - Math.ceil(art.height / 2));
+  drawHalf(frame, art, hx - Math.round(cubDistance(l, CUB_LAG)) - Math.floor(art.width / 4), feet - Math.ceil(art.height / 2));
 }
 
 function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, special: SpecialDay | null = null) {
@@ -2790,6 +2831,24 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
     drawHabit(frame, l, l.pose, 1 - l.holdLeft / HABIT_SECONDS[l.pose], left, top, put, draw);
     return;
   }
+  if (l.pose === 'change') {
+    put(HERO_CROUCH, 0, [0, 3]);
+    return;
+  }
+  if (l.pose === 'beam') {
+    const released = l.jump && l.x - l.jump.x0 > BEAM_CARRY;
+    put(released ? HERO.fall : HERO.up);
+    return;
+  }
+  if (l.pose === 'slide' && l.jump?.pose === 'slide') {
+    if (l.zoneIn < 5) put(HERO_CROUCH, 0, [0, 3]);
+    else {
+      draw(HERO_CART, left, feet - 14, [0, 0], [1, 8, 99, 11]);
+      drawLine(frame, hx + 2, feet - 4, hx + 8, feet - 2, P.ink);
+      fillRect(frame, hx + 7, feet - 4, hx + 10, feet - 1, P.ink);
+    }
+    return;
+  }
   if (l.pose === 'slide') {
     // Down onto her back legs first, and up again off her haunches.
     if (l.zoneIn < EASE_IN) { put(HERO_THROUGH, 0, [0, 4]); return; }
@@ -2812,7 +2871,12 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
     return;
   }
   // Down flat on a bus roof, under what comes at her head.
-  if (l.pose === 'duck' && (!l.airborne || l.jump?.pose === 'duck')) {
+  if (l.pose === 'duck' && l.jump?.pose === 'duck') {
+    // A seated tuck leaves room for the ears below the subway pipe.
+    draw(HERO_CART, left, feet - 14, [0, 0], [1, 8, 99, 11]);
+    return;
+  }
+  if (l.pose === 'duck' && !l.airborne) {
     draw(HERO_DUCK, left, feet - DUCK_HEIGHT, [0, 0], [2, 6, 99, 8]);
     return;
   }
@@ -2820,7 +2884,11 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
   if (drawObstaclePose(frame, l, hx, left, top, feet, kicked, put, draw)) return;
   if (l.pose === 'swing') {
     // From a bus's wing mirror, swaying, before she lets go.
-    draw(HERO.up, left + Math.round(Math.sin(l.time * 9) * 2), top, [0, 0]);
+    const p = 1 - l.holdLeft / 0.45;
+    const sway = Math.round(-5 * Math.sin(2 * Math.PI * p));
+    draw(HERO.up, left + sway, top - Math.round(sway * sway / 10), [0, 0]);
+    drawLine(frame, hpx, hpy, hpx + sway, hpy + 4, P.ink);
+    fillRect(frame, hpx - 1, hpy - 1, hpx + 2, hpy + 1, P.cream);
     return;
   }
   if (l.pose === 'hang') {
@@ -2890,6 +2958,21 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
   // Up a ledge: the leap at it, and then each drawing set down from the
   // ledge's corner, where her paws have hold of it.
   if (l.pose === 'climb' && move) {
+    if (move.ladder) {
+      // Stay on the rungs through the vertical part, then step onto the lip.
+      const p = (l.x - move.x0) / (move.x1 - move.x0);
+      const shift = Math.round((move.x1 - move.x0) * (Math.min(0.5, p * 2.5) + Math.max(0, p - 0.8) * 2.5 - p));
+      const phase = Math.floor((move.y0 - l.y) / 6) % 2;
+      if (p > 0.82) {
+        draw(HERO_CROUCH, left + shift, top, [0, 3]);
+      } else {
+        draw(HERO_RUN[phase ? 1 : 5].art, left + shift, top, [0, 0]);
+        const paw = hx + shift + 4, rung = move.y1 + Math.round((feet - 12 - move.y1) / 6) * 6;
+        drawLine(frame, paw - 2, feet - 9, paw + 1, rung, P.ink);
+        fillRect(frame, paw, rung - 1, paw + 3, rung + 1, P.cream);
+      }
+      return;
+    }
     const grab = move.x1 - GRAB;
     if (l.x < grab) {
       put(l.x - move.x0 < 6 ? HERO_LAUNCH : HERO.rise);
@@ -2905,10 +2988,12 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
   // Fired from a barrel, or the second of a run of jumps: curled up and turning.
   // And along the ground, once over, out of a long drop.
   const rolling = l.pose === 'roll';
-  if (rolling || l.pose === 'spin' || (l.airborne && l.chain > 0 && l.pose !== 'arch')) {
+  if (rolling || l.pose === 'spin' || (l.airborne && l.chain > 0 && l.pose !== 'arch' && move?.from === undefined)) {
     const turn = rolling ? (l.time - l.landedAt) / ROLL_SECONDS : progress * (l.pose === 'spin' ? 3 : 1);
     const art = HERO_BALL[Math.floor(turn * 4) % 4];
-    const cy = feet - (rolling ? BALL_SIZE / 2 : 11);
+    // The last and first turns touch the surface between linked jumps.
+    const tuck = rolling ? 0 : Math.round(4 * Math.sin(Math.PI * progress));
+    const cy = feet - BALL_SIZE / 2 - tuck;
     if (rolling) {
       if (Math.floor(l.time * 15) % 2) { setPixel(frame, hx - 10, feet - 1, P.white); setPixel(frame, hx - 13, feet - 3, P.silver); }
     } else for (let trail = 1; trail <= 3; trail++) setPixel(frame, hx - 6 - trail * 4, cy + trail * 2 - 2, trail % 2 ? P.cream : P.yellow);
@@ -2955,7 +3040,7 @@ function drawHero(frame: Frame, l: Level, hx: number, outfit: Outfit = null, spe
   // past a creature asleep she is a pixel up, and shushes.
   const toes = l.pose === 'tiptoe' && !l.airborne ? 1 : 0;
   // On a board she rides it crouched; on skates she glides a step at a time.
-  const riding = !l.airborne ? gearOn(l) : null;
+  const riding = !l.airborne && (l.pose === 'tiptoe' || l.pose === 'run') ? gearOn(l) : null;
   if (riding === 'skateboard') {
     const surf = HERO_SURF[Math.floor(l.time * 4) % 2];
     draw(surf, left, top + HERO.stand.height - surf.height - BOARD_LIFT, [0, 2]);
@@ -3030,9 +3115,9 @@ function drawHabit(frame: Frame, l: Level, habit: Habit, p: number, left: number
 }
 
 // The gear she is using now, if any: found at the start of a stretch and
-// left at its end; only while she runs or jumps, not in another move.
+// left at its end. On a climb or a roll it rides on her back.
 function gearOn(l: Level): Gear | null {
-  if (l.pose !== 'run' && l.pose !== 'tiptoe') return null;
+  if (l.pose === 'pipe' || l.pose === 'warp') return null;
   for (const prop of l.props) if (prop.kind === 'gear' && l.x >= prop.x && l.x < prop.x + prop.w) return prop.item;
   return null;
 }
@@ -3042,6 +3127,25 @@ function drawGearUnder(frame: Frame, l: Level, hx: number) {
   const gear = gearOn(l);
   if (!gear || l.hidden) return;
   const feet = Math.round(l.y);
+  if (l.pose !== 'run' && l.pose !== 'tiptoe') {
+    // Strap the item to her back when both paws are busy.
+    const move = l.jump;
+    if (move && (l.pose === 'loop' || l.pose === 'kick')) {
+      const p = (l.x - move.x0) / (move.x1 - move.x0);
+      hx += Math.round(l.pose === 'loop' ? (move.h - 7) * Math.sin(p * Math.PI * 2) : (move.dx0 ?? 0) * (1 - p) + (move.dx1 ?? 0) * p);
+    }
+    const low = l.pose === 'loop' || l.pose === 'duck' || l.pose === 'dash' || l.pose === 'tiny' || l.pose === 'roll';
+    const y = l.pose === 'loop' && move
+      ? Math.round(move.y0 - move.h + (move.h - 7) * Math.cos(2 * Math.PI * (l.x - move.x0) / (move.x1 - move.x0))) + 4
+      : feet - (low ? 2 : 4);
+    if (gear === 'skateboard') {
+      const h = low ? 8 : 15;
+      fillRect(frame, hx - 10, y - h, hx - 7, y, P.ink);
+      fillRect(frame, hx - 9, y - h + 1, hx - 8, y - 1, P.red);
+      for (const v of [y - 3, y - h + 1]) fillRect(frame, hx - 12, v, hx - 10, v + 2, P.ink);
+    } else drawGearItem(frame, gear, hx - 8, y, l.time, false);
+    return;
+  }
   if (gear === 'skateboard') {
     const y = l.airborne ? feet : feet - BOARD_LIFT;
     fillRect(frame, hx - 10, y, hx + 11, y + 2, P.ink);
@@ -3076,14 +3180,14 @@ function drawGearUnder(frame: Frame, l: Level, hx: number) {
 }
 // An umbrella over her in the rain.
 function drawGearOver(frame: Frame, l: Level, hx: number) {
-  if (gearOn(l) !== 'umbrella' || l.hidden) return;
+  if ((l.pose !== 'run' && l.pose !== 'tiptoe') || gearOn(l) !== 'umbrella' || l.hidden) return;
   const left = hx - HERO_WIDTH / 2, top = Math.round(l.y) - HERO_HEIGHT;
   const hpx = left + 12, hpy = top - 2;
   drawLine(frame, hpx + 1, hpy, hpx + 1, top + 13, P.slate);
   drawSprite(frame, UMBRELLA, hpx + 1 - UMBRELLA_GRIP[0], hpy - UMBRELLA_GRIP[1]);
 }
 // What she finds, where she finds it, and where she leaves it.
-function drawGearItem(frame: Frame, item: Gear, x: number, y: number, time: number) {
+function drawGearItem(frame: Frame, item: Gear, x: number, y: number, time: number, glint = true) {
   switch (item) {
     case 'skateboard':
       fillRect(frame, x - 8, y - 4, x + 9, y - 2, P.ink);
@@ -3113,7 +3217,7 @@ function drawGearItem(frame: Frame, item: Gear, x: number, y: number, time: numb
       break;
   }
   // It glints, to be found.
-  if (Math.floor(time * 3) % 3 === 0) { setPixel(frame, x + 6, y - 12, P.white); setPixel(frame, x + 5, y - 12, P.yellow); setPixel(frame, x + 7, y - 12, P.yellow); setPixel(frame, x + 6, y - 13, P.yellow); setPixel(frame, x + 6, y - 11, P.yellow); }
+  if (glint && Math.floor(time * 3) % 3 === 0) { setPixel(frame, x + 6, y - 12, P.white); setPixel(frame, x + 5, y - 12, P.yellow); setPixel(frame, x + 7, y - 12, P.yellow); setPixel(frame, x + 6, y - 13, P.yellow); setPixel(frame, x + 6, y - 11, P.yellow); }
 }
 
 // The poses of the bag's newer obstacles. True when it has drawn her.
@@ -3162,11 +3266,13 @@ function drawObstaclePose(frame: Frame, l: Level, hx: number, left: number, top:
     // upside down at the top.
     case 'loop': {
       if (!move) return false;
-      const a = 2 * Math.PI * progress, s = Math.sin(a), c = Math.cos(a), fx = hx + Math.round(move.h * s);
+      const a = 2 * Math.PI * progress, s = Math.sin(a), c = Math.cos(a);
+      const centre = hx + Math.round((move.x0 + move.x1) / 2 - l.x);
+      const fx = centre + Math.round(move.h * s);
       const stride = HERO_RUN[Math.floor(l.time * 14) % HERO_RUN.length].art;
-      if (c > 0.75) draw(stride, fx - HERO_WIDTH / 2, top, [0, 0]);
-      else if (c < -0.75) drawTurned(frame, stride, fx - Math.ceil(stride.width / 2), feet);
-      else drawSprite(frame, HERO_BALL[Math.floor(progress * 16) % 4], Math.round(fx - 11 * s) - BALL_SIZE / 2, Math.round(feet - 11 * c) - BALL_SIZE / 2);
+      if (c > 0.96) draw(stride, fx - HERO_WIDTH / 2 + Math.round((progress < 0.5 ? -1 : 1) * 6 * (c - 0.96) / 0.04), top, [0, 0]);
+      else if (c < -0.96) drawTurned(frame, stride, fx - Math.ceil(stride.width / 2), feet);
+      else drawSprite(frame, HERO_BALL[Math.floor(progress * 16) % 4], centre + Math.round((move.h - BALL_SIZE / 2) * s) - BALL_SIZE / 2, move.y0 - move.h + Math.round((move.h - BALL_SIZE / 2) * c) - BALL_SIZE / 2);
       return true;
     }
     // Small: half her size, running twice as fast on her little legs.
@@ -3202,7 +3308,16 @@ function drawObstaclePose(frame: Frame, l: Level, hx: number, left: number, top:
       return true;
     }
     // Sitting, on a chairlift; braced, for what is about to happen.
-    case 'ride': case 'brace': put(HERO_CROUCH, 0, [0, 3]); return true;
+    case 'ride': {
+      draw(HERO_CART, left, feet - 14, [0, 0], [1, 8, 99, 11]);
+      const swing = Math.round(Math.sin(l.time * 6) * 2);
+      for (const leg of [1, 5]) {
+        drawLine(frame, hx + leg, feet - 2, hx + leg + swing, feet + 4, P.ink);
+        fillRect(frame, hx + leg + swing, feet + 3, hx + leg + swing + 3, feet + 5, P.ink);
+      }
+      return true;
+    }
+    case 'brace': put(HERO_CROUCH, 0, [0, 3]); return true;
     default: return false;
   }
 }
@@ -3493,7 +3608,7 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
   // moves by the same step, and what she rides does not move at all.
   // She is where she always is but for the few pixels she is eased ahead or
   // behind, and the level is placed from her.
-  const hx = CAMERA_X + Math.round(l.lead);
+  const hx = CAMERA_X + Math.round(l.lead) - crossingView(l);
   const at = (x: number) => Math.round(x - l.x) + hx;
   columns(l, facts, hud.light, at);
   surfaces(l, at);
@@ -3509,6 +3624,19 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
   drawWater(frame, l);
   drawBackEvents(frame, l, facts, at, hx, hud.light);
   drawFog(frame, l, FOG_BEHIND, 0);
+  // Arrivals use the far lane, behind the pavement, stairs and boarding props.
+  for (const prop of l.props) {
+    if (prop.kind !== 'bus' || prop.waitX === null) continue;
+    const start = at(prop.waitX) - 120, end = at(prop.x0 + BUS_WIDTH);
+    if (start >= W || end < 0) continue;
+    fillRect(frame, start, BASE - 7, end, BASE, P.slate);
+    fillRect(frame, start, BASE - 7, end, BASE - 6, P.grey);
+    for (let x = start; x < end - 10; x += 24) fillRect(frame, x, BASE - 3, x + 9, BASE - 2, P.silver);
+    if (l.x === prop.waitX && busLag(l, prop)) {
+      const driven = busX(l, prop);
+      drawBus(frame, at(driven), prop, driven, l.time, true, arrivalLift(l, prop));
+    }
+  }
   // On the hour every creature bows, each time the cuckoo comes out.
   bowing = onTheHour(facts.clock) && cuckooOut(l.time);
   for (const piece of l.grounds) {
@@ -3526,9 +3654,8 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
   });
   for (const prop of l.props) {
     if (prop.kind !== 'departure-set') continue;
-    const left = at(prop.x), local = l.x - prop.x;
-    if (left < W && left + prop.w > 0) drawDepartureSet(frame, prop.scene, left, local, l.time, l.holdLeft);
-    if (local >= 14 && local < prop.w - 8) drawDepartureBoard(frame, prop);
+    const left = at(prop.x);
+    if (left < W && left + prop.w > 0) drawDepartureScene(frame, prop, left, l);
   }
   drawCoins(frame, l, at);
   drawPuffs(frame, l, at);
@@ -3538,11 +3665,21 @@ export function drawLevel(frame: Frame, l: Level, facts: LevelFacts, hud: Hud) {
     const position = petPosition(l, prop);
     if (!position) continue;
     const px = at(position.x);
-    if (px >= -12 && px <= W + 12) drawPet(frame, px, position.y, prop.encounter, position.pose, l.time);
+    if (px >= -12 && px <= W + 12) drawPet(frame, px, position.y, prop.encounter, position.pose, l.time, position.settle);
   }
-  drawGearUnder(frame, l, hx);
-  drawHero(frame, l, hx, facts.outfit, facts.special);
-  drawGearOver(frame, l, hx);
+  let actor = frame;
+  let changing: Extract<Prop, { kind: 'wardrobe' }> | undefined;
+  for (const prop of l.props) {
+    if (prop.kind !== 'wardrobe' || Math.abs(prop.x - l.x) > 16) continue;
+    const rim = prop.station === 'mimic-chest' ? 19 : prop.station === 'laundromat' ? 8 : 5;
+    if (l.pose === 'change') changing = prop;
+    const sink = changing && prop.station === 'mimic-chest' ? Math.round(5 * doorProgress(l.holdLeft)) : 0;
+    actor = { ...frame, height: BASE - rim - sink };
+  }
+  drawGearUnder(actor, l, hx);
+  drawHero(actor, l, hx, facts.outfit, facts.special);
+  drawGearOver(actor, l, hx);
+  if (changing) drawClosingDoors(frame, hx, BASE, changing.station, changing.trim, doorProgress(l.holdLeft));
   // She goes into the cannon behind it, and comes out of its mouth.
   for (const prop of l.props) if (prop.kind === 'barrel' && l.x > prop.x - 16 && l.x < prop.x + 9) drawProp(frame, l, prop, at, 0, hx);
   // What she goes into or behind, over her.

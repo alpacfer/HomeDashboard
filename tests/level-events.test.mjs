@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { drawLevel } from '../lib/level-draw.ts';
-import { auroraWeather, cuckooOut, gardenHeight, towerFloors, trafficCount } from '../lib/level-events.ts';
+import { auroraWeather, cuckooOut, gardenHeight, raceHeight, streetAt, towerFloors, trafficCount } from '../lib/level-events.ts';
 import { createLevel, EVENTS, eventNow, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../lib/level-world.ts';
 import { levelFacts } from '../lib/level-facts.ts';
 import { createFrame } from '../lib/pixel.ts';
@@ -10,6 +10,15 @@ import { demoTransitData } from '../lib/transit-demo.ts';
 import { pinnedNow } from '../lib/debug-flags.ts';
 
 const palette = new Set(Object.values(PALETTE).map(colour => colour.join(',')));
+
+test('the raccoon jumps between island tops and ignores hidden platforms', () => {
+  const l = createLevel(7);
+  l.grounds.push({ x: 0, w: 30, top: 130 }, { x: 30, w: 30, top: 100, hidden: true }, { x: 60, w: 30, top: 125 });
+  assert.equal(raceHeight(l, 26), 130);
+  assert.ok(raceHeight(l, 45) < 125);
+  assert.ok(raceHeight(l, 45) > 100);
+  assert.equal(raceHeight(l, 64), 125);
+});
 const factsAt = (hour, minute, extra = {}) => {
   const at = pinnedNow({ hour, minute }, new Date(Date.UTC(2026, 11, 7, 12))).getTime();
   return { ...levelFacts({ transit: demoTransitData(at), ribbon: null, days: null, now: at }), ...extra };
@@ -67,6 +76,14 @@ test('on the hour a cuckoo clock comes out, and the creatures bow', () => {
   assert.notDeepEqual(frame.data, other.data);
   assert.equal(offPalette(frame), '');
   assert.ok(cuckooOut(0.1) && !cuckooOut(1));
+});
+
+test('rush hour traffic stays clear of the bus lane and its edges', () => {
+  const l = createLevel(7);
+  l.grounds.push({ x: 0, w: 60, top: 142, skin: 'stone' }, { x: 60, w: 500, top: 142, skin: 'road' });
+  assert.ok(streetAt(l, 25));
+  assert.ok(!streetAt(l, 53));
+  assert.ok(!streetAt(l, 270));
 });
 
 test('the times of day: a tower a floor an hour, a garden that grows and more with rain, traffic at rush hour', () => {

@@ -27,6 +27,23 @@ const hud = light => ({ clock: '18:42', date: 'SUN 4 OCT', light });
 const palette = new Set(Object.values(PALETTE).map(colour => colour.join(',')));
 const key = colour => colour.join(',');
 
+test('late arrivals pass behind the entire boarding staircase', () => {
+  const l = createLevel(3), frame = createFrame(LEVEL_WIDTH, LEVEL_HEIGHT);
+  const facts = { ...demo, boards: demo.boards.map(b => ({ ...b, times: [{ clock: '18:46', minutes: 4, late: true, delay: 5 }] })) };
+  l.wish = { entry: 'stairs' };
+  let baseline;
+  for (let tick = 0; tick < 60; tick++) {
+    stepLevel(l, STEP_SECONDS, facts);
+    drawLevel(frame, l, facts, hud('day'));
+    const crates = l.grounds.filter(p => p.skin === 'crate' && p.x < 130);
+    assert.ok(crates.length >= 3);
+    const pixels = crates.flatMap(p => Array.from({ length: 10 }, (_, i) =>
+      key(getPixel(frame, CAMERA_X + p.x - l.x + i + 2, BASE - 6))));
+    baseline ??= pixels;
+    assert.deepEqual(pixels, baseline, 'crate fronts stay visible on frame ' + tick);
+  }
+});
+
 // Play a level and hand every `every`th second's frame to `look`.
 function watch(facts, light, seconds, every, look, wish = {}) {
   const level = createLevel(11), frame = createFrame(LEVEL_WIDTH, LEVEL_HEIGHT);

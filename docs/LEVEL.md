@@ -86,7 +86,8 @@ Besides what the level reads out, the live data decides how it looks:
   orange: on her it would not be seen. In the cold her breath puffs from her nose. Each kind has two to six
   looks. She dresses for the current weather at the start, then keeps that
   outfit until a changing station appears in the obstacle bag. She hops in,
-  changes out of sight and hops out in the next look for the current weather.
+  changes while the doors are closed and hops out in the next look for the
+  current weather. Each end of the pause gives the doors six frames to move.
   There are five stations: a phone booth, an oak wardrobe, a washing machine,
   a UFO and a mimic chest. The station rolls its type, width and trim. Use
   a station name in `?wish=` to see it on purpose.
@@ -138,6 +139,9 @@ The three watched routes keep their places in the running order. What carries
 the timetable draws from a shuffled bag of five scenes across loop boundaries.
 Each scene is shown once before a refill, and the same scene cannot appear
 on both sides of a refill. The footer keeps showing every route.
+The buildings and their timetable signs have fixed positions along the road.
+The platform canopy ends at the ladder, the clock hall has a sawtooth roof
+and the open mail chute frames the landscape between the two rooftops.
 
 - **Harbour lock.** She hops onto the tender, the lower gate closes, and the
   water lifts her to the upper quay. The high gate lowers and a walkway drops
@@ -178,8 +182,8 @@ of them by name (see Looking at it).
 - **Shop awnings**: hopped onto, they throw her higher. A bus of one deck needs
   one; a taller bus two, the second higher than the first. Each dips as she
   leaves it.
-- **A flying saucer**, rarely: it beams her up off the road (her hidden for
-  `SAUCER_SECONDS`, a lime beam and her rising in it), carries her over the
+- **A flying saucer**, rarely: it lifts her in a lime beam for
+  `SAUCER_SECONDS` with her paws up and her outfit visible, carries her over the
   back of the bus and lets her go onto the roof, then is off up and away.
 
 **While it drives** she does not run: she surfs it, crouched with her paws
@@ -198,7 +202,7 @@ moments, one of:
   through an arc of coins;
 - **a red light** by the cab: the bus stands at it, and she with it, for
   `RED_LIGHT` seconds while a duck and her ducklings cross the near lane, then
-  amber, then green;
+  amber, then green. The camera looks ahead to the crossing beyond the cab;
 - **luggage** that slides down the roof at her from a rack at the front
   (`RACK`), vaulted: it is placed by how far she is from it, so it passes
   under the middle of her vault, and goes off the back;
@@ -217,11 +221,10 @@ line, so the times on the side stay readable.
 **Off**, from the front:
 
 - **a leap** a long way down, rolled out of;
-- **down the windscreen** on her back, steep against the front and levelling
-  out on the road;
-- **onto a lorry's tarp**: a lorry comes the other way, cab first, placed by
-  how far she is from where they meet, so its tarp is under her when she
-  lands; it dents, and throws her on in a somersault;
+- **down a slide** that extends from the roof as she runs to the front.
+  Her feet follow the curved ramp to the road, where she braces before running;
+- **onto a lorry's tarp**: a lorry brakes in a loading bay clear of the bus
+  mirror. Its tarp dents as she lands and throws her on in a somersault;
 - **round the wing mirror**: off the edge, her paws round the mirror's arm,
   swaying from it (the `swing` pose), and let go in a somersault.
 
@@ -419,7 +422,8 @@ bounce across, and a tree a beaver fells across the stream, in the forest; a
 girder carried on a crane, and the letters of a neon sign that light as she
 lands on them, in the city; swans' backs to step across, and a crane's hook to
 ride, in the harbour; an avalanche waited out on a rock, a ski jump, and a
-chairlift up the valley, in the mountains.
+chairlift up the valley, in the mountains. Its chairs come out of the lower
+station at fixed intervals and travel on one cable into the upper station.
 
 Everything they draw is in `lib/level-obstacles.ts`, which level-draw.ts calls
 for every prop of these kinds; where something moves, where it is comes from
@@ -543,8 +547,8 @@ is decided in `lib/level-world.ts`.
   meets are asleep, eyes shut with Zs going up, and do not run at her; she
   goes over them on her toes, slower (`TIPTOE_PACE`), and the stretch says so
   in its seconds.
-- **Traffic** runs the far side of the street the other way, only along road,
-  cobbles and stone: seven cars, bikes and scooters at rush hour (`rushHour`,
+- **Traffic** runs the far side of the street on cobbles and stone. The bus
+  lane stays clear. There are seven cars, bikes and scooters at rush hour (`rushHour`,
   07:00 to 09:30 and 15:30 to 18:00), two by day, one at night with its lights on.
 - **A building goes up** in the city, a floor an hour since midnight, the next
   floor's girders rising through the hour and a crane on the roof; and **a
@@ -627,7 +631,7 @@ skates she glides on, a jetpack that fires when she is in the air, or, when
 it is raining, an umbrella, and not one she found in the last ten minutes
 while there is another. The gear is only drawn: she moves exactly as she
 would without it, so it cannot make her miss. It shows while she runs and
-jumps, and is put away for any other move. `?wish=yawn` or `?wish=jetpack`
+jumps, and rides on her back when she needs her paws. `?wish=yawn` or `?wish=jetpack`
 brings one up every time it can.
 
 ## Rules of the picture
@@ -748,7 +752,7 @@ teacup octopus, lantern bat, pocket dragon, or slime rabbit. Each comes in
 three palette ramps. They run together for roughly 18 to 21 seconds through
 five obstacles in a shuffled order: a gap, wall, low tunnel, falling bridge,
 and hurdles. After the last crossing, the pet ducks into its own shelter.
-It stays behind, alternating between peeking and napping, until its shelter
+She pauses to wave. The pet peeks out before its first nap and stays until its shelter
 scrolls out of view. This does not change the existing cub event or the
 creatures that populate the level.
 

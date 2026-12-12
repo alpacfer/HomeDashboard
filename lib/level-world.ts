@@ -87,7 +87,7 @@ export type Ground = { x: number; w: number; top: number; skin: GroundSkin; nigh
 // 'loop' round a loop, 'tiny' and 'giant' after a mushroom, 'pogo' on a pogo
 // stick, 'soar' off a ski jump, 'ride' up on a chairlift, 'warp' between two
 // doors (not seen), and 'brace', crouched, waiting for something to happen.
-export type Pose = 'run' | 'slide' | 'hang' | 'float' | 'spin' | 'dash' | 'surf' | 'duck' | 'vault' | 'climb' | 'roll' | 'wait' | 'swing' | 'ski' | 'lift' | 'arch' | 'glide'
+export type Pose = 'change' | 'beam' | 'run' | 'slide' | 'hang' | 'float' | 'spin' | 'dash' | 'surf' | 'duck' | 'vault' | 'climb' | 'roll' | 'wait' | 'swing' | 'ski' | 'lift' | 'arch' | 'glide'
   | 'kick' | 'rope' | 'pipe' | 'swim' | 'grind' | 'loop' | 'tiny' | 'giant' | 'pogo' | 'soar' | 'ride' | 'warp' | 'brace'
   // On her toes past a creature asleep.
   | 'tiptoe'
@@ -100,9 +100,9 @@ export type Pose = 'run' | 'slide' | 'hang' | 'float' | 'spin' | 'dash' | 'surf'
 // flying saucer, hanging from a mirror). `dx0` and `dx1` are how far ahead
 // of where she is she is drawn at either end: up a shaft she is seen to go
 // from wall to wall while she climbs straight up it.
-export type Jump = { x0: number; x1: number; h: number; pose: Pose; y0: number; y1: number; up: number; down: number; from?: number; to?: number; hatch?: PetEncounter; dx0?: number; dx1?: number };
+export type Jump = { x0: number; x1: number; h: number; pose: Pose; y0: number; y1: number; up: number; down: number; from?: number; to?: number; ladder?: boolean; hatch?: PetEncounter; dx0?: number; dx1?: number };
 // A hold with a pose is one she is seen to wait out in it.
-export type Hold = { x: number; seconds: number; hidden: boolean; pose?: Pose; wardrobe?: true; egg?: PetEncounter };
+export type Hold = { x: number; seconds: number; hidden: boolean; pose?: Pose; egg?: PetEncounter };
 export type Zone = { x0: number; x1: number; speed: number; pose: Pose };
 // A coin taken is kept a moment, for the drawing to fly it up and sparkle it out.
 export type Coin = { x: number; y: number; taken: boolean; takenAt: number };
@@ -141,7 +141,7 @@ export type ThingClass = 'low' | 'tall' | 'critter' | 'snowman' | 'flyer';
 // while it drives in, and `late` is how many minutes late it says it is.
 export type BusProp = {
   kind: 'bus'; x: number; x0: number; x1: number; board: BusBoard; rows: number; height: number; livery: number; driver: number; seed: number;
-  waitX: number | null; late: number; night?: true;
+  waitX: number | null; late: number; night?: true; ramp?: true;
 };
 // `x` is where she meets it. `rush` is how much faster than her it closes
 // the distance, coming the other way: 0 stands still. `swoop` is how steeply
@@ -366,7 +366,7 @@ export type Level = {
   // decide it without taking rolls from the generator.
   event: { kind: EventKind; from: number; until: number } | null; loops: number; origin: number;
   // Where her feet were over the last few frames, for whoever follows her.
-  trail: Float32Array; trailAt: number;
+  trail: Float32Array; trailTravel: Float64Array; trailAt: number;
   // Fixed-size history for the pet. Travel is monotonic across world rebases.
   petTrail: Float64Array; petTrailAt: number;
 };
@@ -379,7 +379,7 @@ export function createLevel(seed: number): Level {
     x: 0, y: BASE, jump: null, holdLeft: 0, holdPose: null, holdEgg: null, hidden: false, pose: 'run', airborne: false, landedAt: -9, landing: 'squash', chain: 0, puffs: [],
     zoneIn: 0, zoneLeft: 0, lead: 0,
     time: 0, cycleStart: 0, travel: 0, weather: null, visitor: null, ghosts: seed % GHOST_LOOKS, faults: 0, recent: [], wish: {},
-    event: null, loops: 0, origin: seed >>> 0, trail: new Float32Array(TRAIL).fill(BASE), trailAt: 0,
+    event: null, loops: 0, origin: seed >>> 0, trail: new Float32Array(TRAIL).fill(BASE), trailTravel: new Float64Array(TRAIL), trailAt: 0,
     petTrail: new Float64Array(PET_TRAIL * 3), petTrailAt: 0,
   };
   level.wardrobe = pick(level, 0, 59);
@@ -506,7 +506,7 @@ function run(l: Level, length: number, speed = 1) {
 // How long she waits at the stop for a late bus, and how far back along the
 // road it comes from: off the left of the screen.
 export const LATE_WAIT = 2.4;
-export const LATE_DRIVE_IN = 470;
+export const LATE_DRIVE_IN = 530;
 const LATE_AWAY = 5000;
 // The share of the wait it takes to arrive; the rest it stands with its doors open.
 export const LATE_ARRIVE = 0.7;
@@ -526,6 +526,13 @@ export const RED_LIGHT = 1.6;
 // How long she is in the saucer, and how high under it she is let go.
 export const SAUCER_SECONDS = 1.6;
 const SAUCER_DROP = 46;
+export const BEAM_CARRY = 30, BEAM_TRAVEL = 54;
+export const RAMP_LENGTH = 66, RAMP_RUNOUT = 14;
+
+// Position on the same curved chute that the bus unfolds from its roof.
+export function rampY(height: number, along: number) {
+  return BASE - height * (1 - smoothStep(along / RAMP_LENGTH));
+}
 // The passenger's hatch, along the bus from its back.
 export const HATCH_AT = 158;
 const TRUCK_TARP = 30;
@@ -545,7 +552,7 @@ function genBus(l: Level, board: BusBoard, livery: number, night = false, expres
   // How much road the way on needs before the bus, and the way off after it.
   const steps = Math.ceil(height / 14), awnings = rows > 1 ? 2 : 1;
   const lead = { spring: 70, stairs: 40 + steps * 14, zip: 136, awning: awnings === 2 ? 150 : 104, saucer: 84 }[entry];
-  const tail = exit === 'truck' || exit === 'mirror' ? 72 : 46;
+  const tail = exit === 'truck' ? 118 : exit === 'mirror' ? 72 : exit === 'slide' ? RAMP_LENGTH + RAMP_RUNOUT + 8 : 46;
   const x0 = x + lead, x1 = x0 + BUS_DRIVE, length = lead + BUS_DRIVE + BUS_WIDTH + tail;
   const ridden = BUS_DRIVE + BUS_WIDTH - 8 - BUS_RIDE_AT;
   ground(l, x, length, BASE, 'road');
@@ -565,6 +572,7 @@ function genBus(l: Level, board: BusBoard, livery: number, night = false, expres
     { x0: x1 + BUS_RIDE_AT, x1: x1 + BUS_WIDTH - 8, speed: BUS_PACE, pose: 'run' },
   );
   const bus: BusProp = { kind: 'bus', x: x1, x0, x1, board, rows, height, livery, driver: pick(l, 0, 999), seed: pick(l, 0, 9999), waitX, late, ...(night ? { night: true } : {}) };
+  if (exit === 'slide') bus.ramp = true;
   l.props.push(bus);
   // The wire down from a lamp post is made fast to a mast on this bus.
   for (const prop of l.props.slice(unboarded)) if (prop.kind === 'wire') prop.bus = bus;
@@ -614,7 +622,7 @@ function genDeparture(l: Level, board: BusBoard, livery: number) {
   run(l, stage.width);
   for (const move of stage.moves) {
     const x0 = x + move.start, x1 = x + move.end;
-    l.jumps.push({ ...jump(x0, x1, move.arc ?? 0, move.pose), from: move.from, to: move.to });
+    l.jumps.push({ ...jump(x0, x1, move.arc ?? 0, move.pose), from: move.from, to: move.to, ladder: move.ladder });
     if (move.pace) {
       l.zones.push({ x0, x1, speed: move.pace, pose: move.pose });
       l.genT += (move.end - move.start) / SPEED * (1 / move.pace - 1);
@@ -670,10 +678,10 @@ function boardOn(l: Level, entry: typeof ENTRIES[number], x0: number, top: numbe
   }
   if (entry === 'saucer') {
     // Beamed up from the road, carried over the back of the bus, and let go.
-    const under = x0 - 34, high = Math.max(HUD_HEIGHT + HERO_TALL + 4, top - SAUCER_DROP);
+    const under = x0 - BEAM_CARRY, high = Math.max(HUD_HEIGHT + HERO_TALL + 18, top - SAUCER_DROP);
     l.props.push({ kind: 'saucer', x: under, y: high });
-    l.holds.push({ x: under, seconds: SAUCER_SECONDS, hidden: true });
-    l.jumps.push({ ...jump(under, x0 + 16, 0), from: high });
+    l.holds.push({ x: under, seconds: SAUCER_SECONDS, hidden: false, pose: 'beam' });
+    l.jumps.push({ ...jump(under, under + BEAM_TRAVEL, 0, 'beam'), from: high });
     return SAUCER_SECONDS;
   }
   spring(l, x0 - 36, BASE);
@@ -687,14 +695,14 @@ const HERO_TALL = 22;
 // and bounced off it, or caught on the wing mirror and swung round it.
 function boardOff(l: Level, exit: typeof EXITS[number], front: number, top: number, height: number) {
   if (exit === 'slide') {
-    l.jumps.push(jump(front, front + 34, 0, 'slide'));
-    l.zones.push({ x0: front, x1: front + 44, speed: 1.4, pose: 'slide' });
-    return 44 / (SPEED * 1.4) - 44 / SPEED;
+    l.jumps.push(jump(front, front + RAMP_LENGTH, 0, 'slide'));
+    const end = front + RAMP_LENGTH;
+    return timed(l, front, end, 1.4, 'slide') + timed(l, end, end + RAMP_RUNOUT, 1.15, 'brace');
   }
   if (exit === 'truck') {
-    const meet = front + 22, tarp = BASE - TRUCK_TARP;
+    const meet = front + 62, tarp = BASE - TRUCK_TARP;
     ground(l, meet - 3, 6, tarp, 'road', { hidden: true });
-    l.props.push({ kind: 'truck', x: meet, y: tarp, rush: [1.1, 1.4][pick(l, 0, 1)], reach: 420, skin: pick(l, 0, 999) });
+    l.props.push({ kind: 'truck', x: meet, y: tarp, rush: [1.1, 1.4][pick(l, 0, 1)], reach: 22, skin: pick(l, 0, 999) });
     l.jumps.push(offEdge(front - 8, front, meet, tarp - top, 8), jump(meet, meet + 40, 22));
     return 0;
   }
@@ -702,10 +710,10 @@ function boardOff(l: Level, exit: typeof EXITS[number], front: number, top: numb
     // Off the very edge, her paws round the mirror's arm under the roof line:
     // they are two pixels behind her middle.
     const mirror = front + MIRROR_HOLD, hang = top + 9 + HERO_TALL + 4;
-    l.jumps.push({ ...jump(front, mirror, 2, 'hang'), to: hang });
+    l.jumps.push({ ...jump(front, mirror, 5, 'hang'), to: hang });
     l.holds.push({ x: mirror, seconds: 0.45, hidden: false, pose: 'swing' });
     l.jumps.push({ ...jump(mirror, mirror + 44, 14, 'spin'), from: hang });
-    return 0.45;
+    return 0.45 + timed(l, front, mirror, 0.19, 'hang');
   }
   l.jumps.push(offEdge(front - 8, front, front + 26, height, Math.round(height * 0.34) + 2));
   return 0;
@@ -996,7 +1004,7 @@ const WHALE_PACE = 0.7, WHALE_LIFT = 8;
 const GLIDE_PACE = 1.3;
 // The glider climbs this far over the warmest top in its first GLIDE_RISE
 // pixels, and she lets go of it GLIDE_DROP pixels short of where she lands.
-export const GLIDE_UP = 14, GLIDE_RISE = 16, GLIDE_DROP = 40;
+export const GLIDE_UP = 14, GLIDE_RISE = 26, GLIDE_DROP = 56;
 export const SERPENT_EDGE = 22;
 const WEEKEND = ['SAT', 'SUN'];
 
@@ -1055,7 +1063,7 @@ function genWeek(l: Level, days: DayFact[]) {
     const next = i + 1;
     if (after === 'end') l.jumps.push(jump(leave[i], cx + 54, Math.round((BASE - top) * 0.45) + 2));
     else if (after === 'glide') {
-      const to = end + 30;
+      const to = end + 46;
       l.props.push({ kind: 'glider', x: cx, y: top, land: to });
       l.jumps.push(jump(cx, to, GLIDE_UP, 'glide'));
       l.zones.push({ x0: cx, x1: to, speed: GLIDE_PACE, pose: 'glide' });
@@ -1190,9 +1198,12 @@ export const NEON_WORDS = [
 // clears it, and says how long it is and how long it takes. `seconds` is the
 // most it can take, whatever it rolls, for deciding whether it still fits.
 export const WARDROBE_SECONDS = 0.8;
+export function doorProgress(left: number) {
+  return smoothStep(Math.min(left, WARDROBE_SECONDS - left) / 0.2);
+}
 export const PET_FOLLOW_MIN = 18, PET_FOLLOW_MAX = 20;
 export const FEATURES: Record<string, Feature> = {
-  'pet-nest': { seconds: 22, build: (l, x, facts) => {
+  'pet-nest': { seconds: 23, build: (l, x, facts) => {
     const pet = choose(l, 'pet', PETS), color = pick(l, 0, PET_COLORS - 1);
     const encounter: PetEncounter = { pet, color, hatchedAt: null };
     const nest = x + 37, lead = 82;
@@ -1234,15 +1245,18 @@ export const FEATURES: Record<string, Feature> = {
     ground(l, end, tail, BASE, l.turf);
     egg.toShelter = end + shelterOffset - nest;
     l.props.push({ kind: 'pet-shelter', x: end + shelterOffset, encounter });
-    return [end - x + tail, elapsed + tail / SPEED];
+    // The last follower is sixteen frames behind. Pause once it has arrived.
+    l.holds.push({ x: end + shelterOffset + 31, seconds: HABIT_SECONDS.wave, hidden: false, pose: 'wave' });
+    return [end - x + tail, elapsed + tail / SPEED + HABIT_SECONDS.wave];
   } },
   wardrobe: { seconds: 2.85, build: (l, x) => {
     const length = pick(l, 104, 120), centre = x + Math.floor(length / 2);
     const station = choose(l, 'wardrobe', WARDROBE_STATIONS);
     ground(l, x, length, BASE, l.turf);
     l.props.push({ kind: 'wardrobe', x: centre, w: pick(l, 42, 48), station, trim: pick(l, 0, 5) });
-    l.jumps.push(jump(centre - 30, centre, 9), jump(centre + 2, centre + 30, 8));
-    l.holds.push({ x: centre, seconds: WARDROBE_SECONDS, hidden: true, wardrobe: true });
+    const hop = station === 'mimic-chest' ? 26 : station === 'laundromat' ? 14 : 7;
+    l.jumps.push(jump(centre - 36, centre, hop), { ...jump(centre, centre + 36, hop), from: BASE });
+    l.holds.push({ x: centre, seconds: WARDROBE_SECONDS, hidden: false, pose: 'change' });
     return [length, length / SPEED + WARDROBE_SECONDS];
   } },
   // A gap, as wide as it rolls, jumped as high as it rolls.
@@ -1340,7 +1354,7 @@ export const FEATURES: Record<string, Feature> = {
     ground(l, x, 30, BASE, l.turf);
     // The first roof is always climbed, from the ground; each after it from
     // the far edge of the one before.
-    let at = x + 30, top = 0, seconds = 0, edge = x + 14;
+    let at = x + 30, top = 0, seconds = 0, edge = x + 4;
     for (let i = 0; i < count; i++) {
       const rise = pick(l, 20, 48), width = narrow ? pick(l, 30, 36) : pick(l, 34, 48);
       if (i) at += narrow ? pick(l, 16, 22) : pick(l, 16, 26);
@@ -1644,9 +1658,9 @@ export const FEATURES: Record<string, Feature> = {
     l.props.push({ kind: 'seesaw', x: x + 60, seconds: SEESAW_SECONDS, paint: paint(l) });
     l.jumps.push(jump(x + 16, x + 40, 12));
     l.holds.push({ x: x + 40, seconds: SEESAW_SECONDS, hidden: false, pose: 'brace' });
-    const thrown = { ...across(x + 40, x + 46, x + 120, x + 130, BASE - 4, BASE - rise, rise), pose: 'spin' as Pose };
+    const thrown = { ...across(x + 40, x + 46, x + 120, x + 130, BASE - 19, BASE - rise, rise), from: BASE - 19, pose: 'spin' as Pose };
     l.jumps.push(thrown, offEdge(end - 4, end, end + 26, rise, 8));
-    coinsOn(l, thrown, BASE - 4, BASE - rise, 3);
+    coinsOn(l, thrown, BASE - 19, BASE - rise, 3);
     return [160 + width, (160 + width) / SPEED + SEESAW_SECONDS];
   } },
   // From barrel to barrel: into one on the ground, out of it into one in the
@@ -2137,6 +2151,30 @@ export function surfaceAt(l: Level, x: number) {
   return y;
 }
 
+function smoothStep(t: number) {
+  const p = Math.min(1, Math.max(0, t));
+  return p * p * (3 - 2 * p);
+}
+
+function beamHeight(l: Level) {
+  const high = l.jump?.y0 ?? BASE;
+  return BASE + (high - BASE) * smoothStep(1 - l.holdLeft / SAUCER_SECONDS);
+}
+
+function onSeesaw(l: Level) {
+  return l.holdPose === 'brace' && l.props.some(prop => prop.kind === 'seesaw' && prop.x - 20 === l.x);
+}
+
+export function seesawHeight(left: number) {
+  return BASE - 4 - 15 * smoothStep(1 - left / 0.16);
+}
+
+export function truckX(truck: Extract<Prop, { kind: 'truck' }>, x: number) {
+  // Brake into the loading bay. The cab stays clear of the bus mirror.
+  const remaining = Math.max(0, (truck.x - x) * truck.rush);
+  return truck.x + truck.reach * smoothStep(remaining / (2 * truck.reach));
+}
+
 // Where her feet are at `x` of a move: a jump is one arc, a vault rises to the
 // top of the thing, holds there across it and comes down, and a climb is an
 // arc to where she hangs from the lip and then straight up to it.
@@ -2148,6 +2186,7 @@ function pathY(move: Jump, x: number) {
     if (x > off) return top + (y1 - top) * ((x - off) / move.down) ** 2;
     return across < VAULT_PLANT ? top : top - VAULT_PUSH * Math.sin(Math.PI * (across - VAULT_PLANT) / (1 - VAULT_PLANT));
   }
+  if (move.ladder) return y0 + (y1 - y0) * smoothStep((x - x0) / (x1 - x0));
   if (move.pose === 'climb') {
     const grab = x1 - GRAB, hang = y1 + HANG;
     if (x >= grab) return hang - HANG * (x - grab) / GRAB;
@@ -2165,8 +2204,8 @@ function pathY(move: Jump, x: number) {
   // it short of the ground.
   if (move.pose === 'glide') {
     const cruise = y0 - h, along = x - x0, left = x1 - x;
-    if (left < GLIDE_DROP) return cruise + (y1 - cruise) * Math.max(0, (GLIDE_DROP - left) / GLIDE_DROP) ** 2;
-    return along < GLIDE_RISE ? y0 + (cruise - y0) * Math.sin(Math.PI / 2 * Math.max(0, along) / GLIDE_RISE) : cruise;
+    if (left < GLIDE_DROP) return cruise + (y1 - cruise) * smoothStep(1 - left / GLIDE_DROP);
+    return along < GLIDE_RISE ? y0 + (cruise - y0) * smoothStep(along / GLIDE_RISE) : cruise;
   }
   // Down a slope on skis, down a rail, up on a chairlift: straight along it.
   if (move.pose === 'ski' || move.pose === 'grind' || move.pose === 'ride') return y0 + (y1 - y0) * Math.min(1, progress);
@@ -2179,8 +2218,8 @@ function pathY(move: Jump, x: number) {
   if (move.pose === 'loop') return y0 - h + h * Math.cos(2 * Math.PI * Math.min(1, progress));
   // Through a door and out of another: there at once.
   if (move.pose === 'warp') return progress > 0 ? y1 : y0;
-  // Down the front of a bus on her back: steep against it, levelling out on the road.
-  if (move.pose === 'slide') return y0 + (y1 - y0) * Math.sin(Math.PI / 2 * Math.min(1, progress));
+  if (move.pose === 'slide') return rampY(BASE - y0, x - x0);
+  if (move.pose === 'beam') return y0 + (y1 - y0) * smoothStep((x - x0 - BEAM_CARRY) / (BEAM_TRAVEL - BEAM_CARRY));
   return y0 + (y1 - y0) * progress - 4 * h * progress * (1 - progress);
 }
 const LIFT_TOP = 0.55;
@@ -2268,6 +2307,16 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
         l.coins = l.coins.filter(piece => !piece.taken || l.time - piece.takenAt < COIN_FADE);
       }
       ease(l, dt);
+      if (l.holdPose === 'change') {
+        const closed = doorProgress(l.holdLeft) === 1;
+        if (closed && !l.hidden) {
+          l.wardrobeChanges++;
+          l.dressed = { outfit: facts.outfit ?? 'mild', special: facts.special };
+        }
+        l.hidden = closed;
+      }
+      if (l.holdPose === 'beam') l.y = beamHeight(l);
+      if (onSeesaw(l)) l.y = seesawHeight(l.holdLeft);
       if (l.holdEgg?.hatchedAt != null) l.y = BASE - eggFootLift(l.time - l.holdEgg.hatchedAt);
       recordPetTrail(l);
       return;
@@ -2304,10 +2353,6 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
     l.hidden = hold.hidden;
     l.holdPose = hold.pose ?? null;
     l.holdEgg = hold.egg ?? null;
-    if (hold.wardrobe) {
-      l.wardrobeChanges += 1;
-      l.dressed = { outfit: facts.outfit ?? 'mild', special: facts.special };
-    }
   }
   // A jump that has landed ends before the next is looked for, so one that
   // lands on a spring leaves it again in the same step.
@@ -2332,6 +2377,8 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   if (l.jump) l.y = pathY(l.jump, l.x);
   else if (l.holdEgg?.hatchedAt != null) l.y = BASE - eggFootLift(l.time - l.holdEgg.hatchedAt);
   else l.y = surfaceAt(l, l.x);
+  if (l.holdLeft > 0 && l.holdPose === 'beam') l.y = beamHeight(l);
+  if (l.holdLeft > 0 && onSeesaw(l)) l.y = seesawHeight(l.holdLeft);
   if (!l.jump && l.y >= NOTHING) l.faults += 1;
   l.airborne = l.jump !== null;
   // The pose is the zone she is in now, not the one she stepped from, or the
@@ -2358,6 +2405,7 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   l.coins = l.coins.filter(piece => piece.x > behind && (!piece.taken || l.time - piece.takenAt < COIN_FADE));
   l.zones = l.zones.filter(piece => piece.x1 > l.x - 10);
   l.trail[l.trailAt % TRAIL] = l.y;
+  l.trailTravel[l.trailAt % TRAIL] = l.travel;
   l.trailAt += 1;
   recordPetTrail(l);
 }
@@ -2369,6 +2417,12 @@ function recordPetTrail(l: Level) {
   l.petTrail[offset] = l.travel;
   l.petTrail[offset + 1] = l.y;
   l.petTrail[offset + 2] = l.pose === 'climb' ? 3 : l.pose === 'dash' || l.pose === 'slide' || l.pose === 'duck' ? 2 : l.airborne ? 1 : 0;
+  for (const prop of l.props) {
+    if (prop.kind !== 'pet-shelter' || prop.encounter.settledAt !== undefined || l.x < prop.x - 4) continue;
+    const lag = petLag(prop.encounter.pet);
+    const behind = l.travel - l.petTrail[((l.petTrailAt - 1 - lag + PET_TRAIL) % PET_TRAIL) * 3];
+    if (l.x - behind >= prop.x - 4) prop.encounter.settledAt = l.time;
+  }
 }
 
 type PetProp = Extract<Prop, { encounter: PetEncounter }>;
@@ -2382,7 +2436,7 @@ export function petPosition(l: Level, prop: PetProp) {
   const x = l.x - (l.travel - l.petTrail[offset]);
   if (prop.kind === 'pet-shelter') {
     if (x < prop.x - 4) return null;
-    const pose: PetPose = (l.time - encounter.hatchedAt) % 4 < 0.9 ? 'peek' : 'sleep';
+    const pose: PetPose = (l.time - (encounter.settledAt ?? l.time)) % 4 < 0.9 ? 'peek' : 'sleep';
     return { x: prop.x, y: BASE - 1, pose };
   }
   if (x >= prop.x + prop.toShelter - 4) return null;
@@ -2399,6 +2453,11 @@ export function petPosition(l: Level, prop: PetProp) {
     const drift = sinceReveal < retreat ? 7 + 16 * Math.sin(rise * Math.PI / 2) : 23 * (1 - follow) ** 2;
     const lift = Math.round(sinceReveal < retreat ? 3 + hop * Math.sin(rise * Math.PI / 2) : (3 + hop) * (1 - follow) ** 2);
     return { x: prop.x - Math.round(drift), y: BASE - lift, pose: (sinceReveal < 0.13 ? 'peek' : 'air') as PetPose };
+  }
+  const left = prop.x + prop.toShelter - x;
+  if (left < 22) {
+    const p = smoothStep((22 - left) / 18);
+    return { x: x + 4 * p, y: BASE - Math.round(p), settle: p, pose: (p > 0.78 ? 'low' : 'walk') as PetPose };
   }
   return { x, y: l.petTrail[offset + 1], pose: PET_POSES[l.petTrail[offset + 2]] };
 }
@@ -2591,6 +2650,9 @@ export function eventAge(l: Level) {
   return l.event ? l.time - l.cycleStart - l.event.from : 0;
 }
 // Where her feet were `frames` ago.
+export function cubDistance(l: Level, frames: number) {
+  return l.travel - l.trailTravel[(l.trailAt - 1 - frames + TRAIL) % TRAIL];
+}
 export function trailY(l: Level, frames: number) {
   return l.trail[(((l.trailAt - 1 - frames) % TRAIL) + TRAIL) % TRAIL];
 }

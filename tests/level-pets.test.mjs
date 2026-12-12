@@ -106,6 +106,11 @@ for (const route of PET_ROUTES) test('all five pets get a long outing starting w
         }
       }
       if (resident) {
+        if (!shelterFrames) {
+          assert.equal(resident.pose, 'peek');
+          assert.ok(Math.abs(previous.x - resident.x) <= 3);
+          assert.ok(Math.abs(previous.y - resident.y) <= 1);
+        }
         duration ??= l.time - firstSeen;
         shelterFrames++;
         assert.equal(resident.x, shelter.x);
