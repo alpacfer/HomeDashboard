@@ -64,10 +64,10 @@ test('the Circle K exit uses the actual signal base in both routing and collisio
   }
 });
 
-test('blocked Circle K merge can lead to a clean dodge, a secondary post impact or a rear quarter hit', () => {
+test('steady drivers steer clear of the Circle K post at a blocked merge, a reckless driver can hit the queue', () => {
   const assets = [];
   neighbourhood(false, assets);
-  const signal = 'signal:' + signals.findIndex((o) => o.deck && o.x > 50 && o.z > 20 && o.z < 28);
+
   function exit(seed) {
     const physics = new StreetPhysics();
     const reactions = new Set(),
@@ -97,7 +97,7 @@ test('blocked Circle K merge can lead to a clean dodge, a secondary post impact 
     return contacts;
   }
   assert.equal(exit(10).size, 0);
-  assert.ok(exit(2).has(signal));
+  assert.equal(exit(2).size, 0);
   assert.ok(exit(6).has('queued'));
 });
 
@@ -169,4 +169,62 @@ test('a sudden pedestrian conflict produces contact even between slow display fr
   assert.equal(walker.reaction, 'impact');
   assert.ok(walker.x > 3 && car.x < walker.x);
   assert.ok(walker.pitch);
+});
+
+test('the rear axle rolls along the heading through a dodge and the return to lane', () => {
+  const frames = trial('steady', 'pole');
+  const rear = (car) => [car.x - 1.34 * Math.cos(car.angle), car.z - 1.34 * Math.sin(car.angle)];
+  for (let i = 1; i < frames.length; i++) {
+    const a = frames[i - 1].car,
+      b = frames[i].car;
+    const [x, z] = rear(a),
+      [u, v] = rear(b);
+    const heading = (a.angle + b.angle) / 2;
+    assert.ok(Math.abs((v - z) * Math.cos(heading) - (u - x) * Math.sin(heading)) < 1e-8);
+  }
+});
+
+test('a stopped car stays put as its planned lane shifts sideways', () => {
+  const physics = new StreetPhysics();
+  for (let i = 0; i < 60; i++) {
+    const car = { ...driver(0, 0), z: i / 60 };
+    physics.step(i / 30, [car]);
+    assert.equal(car.z, 0);
+    assert.equal(car.angle, 0);
+  }
+});
+
+function rider(key, x, z, speed) {
+  return { ...actor(key, 'bike', x, z), ride: { speed, distance: x, pitch: 0, roll: 0.3, curvature: 0.4 } };
+}
+
+test('close parallel riders keep their sides and settle upright despite planned lean', () => {
+  for (const hz of [15, 30]) {
+    const physics = new StreetPhysics();
+    for (let i = 0; i <= hz * 4; i++) {
+      const a = rider('left', (5 * i) / hz, -0.28, 5),
+        b = rider('right', (5 * i) / hz, 0.28, 5);
+      physics.step(i / hz, i % 2 ? [a, b] : [b, a]);
+      assert.ok(b.z - a.z >= 0.55);
+      assert.equal(physics.impact, undefined);
+      if (i > hz)
+        for (const bike of [a, b]) {
+          assert.ok(Math.abs(bike.ride.roll) < 0.01);
+          assert.ok(Math.abs(bike.angle) < 0.01);
+          assert.ok(Math.abs(bike.ride.speed - 5) < 0.05);
+        }
+    }
+  }
+});
+
+test('a faster rider matches a slower leader without pushing it or weaving', () => {
+  const physics = new StreetPhysics();
+  for (let i = 0; i < 150; i++) {
+    const a = rider('leader', 5 + (3 * i) / 30, 0, 3),
+      b = rider('follower', (6 * i) / 30, 0, 6);
+    physics.step(i / 30, [a, b]);
+    assert.ok(a.x - b.x > 2);
+    assert.equal(b.z, 0);
+    assert.ok(Math.abs(a.ride.speed - 3) < 1e-8);
+  }
 });

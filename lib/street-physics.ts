@@ -1,5 +1,5 @@
 import type { Pose } from './street-traffic';
-import type { Ride } from './street-chassis';
+import { chassis, type Ride } from './street-chassis';
 
 type Kind = 'car' | 'parked' | 'bus' | 'walker' | 'bike' | 'pole' | 'wall';
 export type Body = Pose & {
@@ -10,6 +10,7 @@ export type Body = Pose & {
   style?: string;
   ownerOf?: string;
   ride?: Ride;
+  paint?: number;
   pitch?: number;
   roll?: number;
   pivot?: number;
@@ -42,6 +43,8 @@ type ObjectState = State & {
   avoidX: number;
   avoidZ: number;
   maxSpeed?: number;
+  clearance?: number;
+  routeTurn: number;
   gaze?: number;
   canPass?: boolean;
   motorThreat?: boolean;
@@ -115,6 +118,27 @@ function notice(a: ObjectState, b: ObjectState) {
     vz = a.vz - b.vz;
 
   const speed = a.vx * a.c + a.vz * a.s;
+  // Parallel riders either follow in single file or hold their side of
+  // the lane. A faster neighbour passing the shoulder is not a head-on threat.
+  if (bike && b.body.kind === 'bike' && Math.cos(a.goal.angle - b.goal.angle) > 0.9) {
+    const c = Math.cos(a.goal.angle),
+      s = Math.sin(a.goal.angle);
+    const along = x * c + z * s,
+      across = z * c - x * s;
+    const spacing = (a.body.width + b.body.width) / 2;
+    if (Math.abs(across) < spacing * 0.8) {
+      if (along > 0) {
+        const leader = Math.max(0, b.vx * a.c + b.vz * a.s);
+        const gap = Math.max(0, along - reach - 0.45);
+        a.maxSpeed = Math.min(a.maxSpeed ?? Infinity, leader + 1.6 * gap);
+      }
+    } else if (Math.abs(along) < reach + 3 && Math.abs(across) < spacing + 0.4) {
+      a.clearance =
+        (a.clearance ?? 0) -
+        Math.sign(across) * (spacing + 0.4 - Math.abs(across)) * Math.min(1, (reach + 3 - Math.abs(along)) / 3);
+    }
+    return;
+  }
   if (!person && !bike && forward * (speed < 0 ? -1 : 1) < 0) return;
   // Match a slower vehicle even after relative speed reaches zero.
   if (
@@ -165,7 +189,8 @@ function notice(a: ObjectState, b: ObjectState) {
     a.avoidZ = away * b.c;
     a.gaze = Math.atan2(z, x);
   } else {
-    const away = side > 0 ? -1 : 1;
+    const across = bike ? z * Math.cos(a.goal.angle) - x * Math.sin(a.goal.angle) : side;
+    const away = across > 0 ? -1 : 1;
     a.avoidX = -a.s * away;
     a.avoidZ = a.c * away;
   }
@@ -183,13 +208,6 @@ function react(o: ObjectState, dt: number, grip: number) {
   let x = parked ? 0 : o.dx + errorX * correction,
     z = parked ? 0 : o.dz + errorZ * correction;
   const pace = Math.hypot(x, z);
-  // Late steering carries a driver wide through a tight turn. At road
-  // speed, lateral demand increases with the square of speed.
-  if (a.style === 'reckless' && a.ride && o.alarm === 0 && pace > 0.1) {
-    const slip = clamp(a.ride.curvature * (pace < 4 ? 5.8 : pace * pace * 0.19), 1.95);
-    x += o.s * slip;
-    z -= o.c * slip;
-  }
   if (o.alarm > 0) {
     x = 0;
     z = 0;
@@ -213,9 +231,10 @@ function react(o: ObjectState, dt: number, grip: number) {
       (o.avoidX || o.avoidZ) &&
       (person || bike || o.canPass || (o.risk > 0.6 && pace > 4))
     ) {
-      const step = brake * (person ? 2.45 : bike ? 1.55 : o.canPass ? 1.85 : 1.1);
-      x += step * o.avoidX;
-      z += step * o.avoidZ;
+      if (person) {
+        x += brake * 2.45 * o.avoidX;
+        z += brake * 2.45 * o.avoidZ;
+      }
       a.reaction = 'dodge';
     }
   } else if (o.yielding > 0) {
@@ -227,28 +246,78 @@ function react(o: ObjectState, dt: number, grip: number) {
     x *= 0.35;
     z *= 0.35;
   }
-  if (o.maxSpeed !== undefined) {
-    const excess = x * o.c + z * o.s - o.maxSpeed;
-    if (excess > 0) {
-      x -= o.c * excess;
-      z -= o.s * excess;
+  if (a.kind === 'car' || bike) {
+    // Roll the rear axle along the arc. Lateral error and avoidance
+    // request steering, never a velocity perpendicular to the tyres.
+    const c = Math.cos(o.goal.angle),
+      s = Math.sin(o.goal.angle);
+    const current = o.vx * o.c + o.vz * o.s;
+    const demand = o.dx * c + o.dz * s;
+    const direction = Math.sign(demand || a.ride?.speed || current || 1);
+    const dodge = a.reaction === 'dodge' ? o.avoidZ * o.c - o.avoidX * o.s : 0;
+    let target = x * c + z * s;
+    if (dodge) {
+      target =
+        direction *
+        Math.max(0, direction * (demand + correction * (errorX * c + errorZ * s))) *
+        (1 - o.risk * (o.canPass ? 0.55 : 1));
+      if (bike && o.motorThreat && !demand) target = 2;
+    }
+    if (bike && o.yielding && !dodge && !o.alarm) target = Math.min(1.4, Math.max(0, current));
+    if (bike) target = Math.max(0, target);
+    if (o.maxSpeed !== undefined && target > o.maxSpeed) {
+      target = o.maxSpeed;
       a.reaction ??= 'brake';
     }
+    const limit = bike ? 9 : a.style === 'reckless' ? 6.4 : 13;
+    const speed = current + clamp(target - current, limit * grip * dt);
+    const travel = speed * dt;
+    const offset = errorZ * c - errorX * s;
+    // Wait for the rear bumper to clear before turning back into lane.
+    const hold = bike ? dodge || o.yielding : offset > 0 ? o.right : o.left;
+    const lateral = (hold ? 0 : offset) + (o.clearance ?? 0) * 0.85;
+    const steer = clamp(
+      lateral / Math.max(bike ? 1.4 : 2.7, Math.abs(speed) * 0.46) + dodge * Math.min(0.65, o.risk * 1.6),
+      bike ? 0.65 : 0.52,
+    );
+    // Follow the bend immediately, but ease corrections in so two
+    // neighbours cannot overcorrect against each other on alternate frames.
+    const response = 1 - Math.exp(-7 * dt);
+    const turn =
+      clamp(
+        o.routeTurn + response * wrap(o.goal.angle - o.routeTurn - o.angle + direction * steer),
+        Math.min((a.style === 'reckless' && dodge ? 0.35 : 1.45) * dt, Math.abs(travel) * (bike ? 0.58 : 0.32)),
+      ) +
+      o.yaw * dt;
+    const rear = bike ? 0.54 : chassis(a.paint ?? 0).rear;
+    const mid = o.angle + turn / 2;
+    o.angle += turn;
+    o.yaw *= Math.exp(-4 * dt);
+    const nc = Math.cos(o.angle),
+      ns = Math.sin(o.angle);
+    o.x += rear * (nc - o.c) + travel * (Math.cos(mid) - nc);
+    o.z += rear * (ns - o.s) + travel * (Math.sin(mid) - ns);
+    o.c = nc;
+    o.s = ns;
+    o.vx = speed * nc;
+    o.vz = speed * ns;
+    if (a.ride && dt) {
+      a.ride.curvature = Math.abs(travel) > 0.001 ? turn / travel : 0;
+      a.ride.roll = bike
+        ? -clamp(Math.atan((speed * turn) / (dt * 9.81)), 0.32)
+        : clamp(((speed * turn) / dt) * 0.015, 0.085);
+    }
+    return;
   }
   // Traction bounds the change in velocity. Late braking can overshoot
   // even a perfectly safe route. Parked wheels dissipate an impulse.
   const change = Math.hypot(x - o.vx, z - o.vz);
-  const limit = parked ? 3.5 : person ? 13 : bike ? 9 : a.style === 'reckless' ? 6.4 : 13;
+  const limit = parked ? 3.5 : 13;
   const fraction = Math.min(1, (limit * (person ? 1 : grip) * dt) / Math.max(0.001, change));
   o.vx += (x - o.vx) * fraction;
   o.vz += (z - o.vz) * fraction;
   const heading = person && o.gaze !== undefined ? o.gaze : parked ? o.angle : o.goal.angle;
-  const steering =
-    person || parked
-      ? 0
-      : clamp(((o.vz - o.dz) * o.c - (o.vx - o.dx) * o.s) / Math.max(3, pace), 0.32) *
-        (o.vx * o.c + o.vz * o.s < 0 ? -1 : 1);
-  o.angle += clamp(wrap(heading + steering - o.angle), (person ? 5 : 1.45) * dt) + o.yaw * dt;
+  o.angle += clamp(wrap(heading - o.angle), 5 * dt) + o.yaw * dt;
   o.yaw *= Math.exp(-4 * dt);
   o.c = Math.cos(o.angle);
   o.s = Math.sin(o.angle);
@@ -309,6 +378,7 @@ export class StreetPhysics {
         radius: Math.hypot(body.length, body.width) / 2,
         dx,
         dz,
+        routeTurn: old ? wrap(angle - old.goal.angle) : 0,
         risk: 0,
         avoidX: 0,
         avoidZ: 0,
@@ -342,7 +412,13 @@ export class StreetPhysics {
         if (lateral > 22) continue;
         notice(a, b);
         notice(b, a);
-        if (a.body.kind !== 'car' && b.body.kind !== 'car' && a.body.kind !== 'parked' && b.body.kind !== 'parked')
+        if (
+          !(a.body.kind === 'bike' && b.body.kind === 'bike') &&
+          a.body.kind !== 'car' &&
+          b.body.kind !== 'car' &&
+          a.body.kind !== 'parked' &&
+          b.body.kind !== 'parked'
+        )
           continue;
         if ((vulnerable(a.body) && b.body.kind === 'parked') || (vulnerable(b.body) && a.body.kind === 'parked'))
           continue;
@@ -375,12 +451,13 @@ export class StreetPhysics {
           b.z += nz * depth * fb;
           const speed = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
           if (speed <= 0) continue;
-          const impulse = speed * 1.12;
+          const riders = a.body.kind === 'bike' && b.body.kind === 'bike';
+          const impulse = speed * (riders ? 1 : 1.12);
           a.vx -= nx * impulse * fa;
           a.vz -= nz * impulse * fa;
           b.vx += nx * impulse * fb;
           b.vz += nz * impulse * fb;
-          if (speed < 0.36) continue;
+          if (riders || speed < 0.36) continue;
           strike(a, -nx, -nz, speed);
           strike(b, nx, nz, speed);
           if (!this.impact || time - this.impact.time > 1.8 || speed > this.impact.speed) {
@@ -412,11 +489,6 @@ export class StreetPhysics {
         a.ride.distance += o.spin;
         a.ride.speed = forward;
         a.ride.pitch += 0.075 * o.shock * (o.kickX * o.c + o.kickZ * o.s);
-        if (a.reaction === 'dodge') {
-          const lateral = o.avoidZ * o.c - o.avoidX * o.s;
-          a.ride.curvature += 0.14 * lateral * o.risk;
-          a.ride.roll += (a.kind === 'bike' ? -0.18 : 0.065) * lateral * o.risk;
-        }
         a.ride.roll += 0.12 * o.shock * (o.kickZ * o.c - o.kickX * o.s);
       }
       if (o.shock > 0.005 && !a.ride) {
