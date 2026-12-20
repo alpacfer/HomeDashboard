@@ -9,6 +9,7 @@
 //   --url <url>            Page to capture. Default http://127.0.0.1:3000/tv
 //   --street-frame <s>     Render the street canvas directly at s seconds,
 //                          without Chrome. Requires --offline or --demo and --transit-demo.
+//   --street-seed <n>      Repeat a traffic session in direct captures. Default 0.
 //   --condition <name>     Pin the current demo hour, e.g. snow, heavy-rain, fog or clear.
 //   --scene <name>         Pin Home TV to studio, weather, week or leave.
 //                          LEAVE NOW is otherwise only on air in the minutes
@@ -116,6 +117,7 @@ function parseArgs(argv, seed) {
     const value = () => inline ?? next();
     const spec = name => arg.startsWith(name + '=') ? arg.slice(name.length + 1) : arg.length > name.length ? arg.slice(name.length) : next();
     switch (flag) {
+      case '--street-seed': options.streetSeed = Number(value()); break;
       case '--street-frame': options.streetFrame = Number(value()); break;
       case '--scale': options.scale = Number(value()); break;
       case '--clip': options.clip = value(); break;

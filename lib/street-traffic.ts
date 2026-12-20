@@ -26,7 +26,10 @@ export function roadPose(distance: number, lane: number, north = false): Pose {
     const t = (distance - bend + radius) / (2 * radius);
     const a = (1 - t) ** 2 * radius,
       b = t ** 2 * radius;
-    const heading = Math.atan2((1 - t) * Math.sin(from) + t * Math.sin(to), (1 - t) * Math.cos(from) + t * Math.cos(to));
+    const heading = Math.atan2(
+      (1 - t) * Math.sin(from) + t * Math.sin(to),
+      (1 - t) * Math.cos(from) + t * Math.cos(to),
+    );
     return {
       x: bend - a * Math.cos(from) + b * Math.cos(to) - lane * Math.sin(heading),
       z: (north ? NORTH : 0) - a * Math.sin(from) + b * Math.sin(to) + lane * Math.cos(heading),
@@ -47,7 +50,15 @@ export const STOPS = {
 };
 export type Direction = keyof typeof STOPS;
 export type Pose = { x: number; z: number; angle: number };
-export type Bus = Pose & { line: string; direction: Direction; due: number; realtime: boolean };
+export type Bus = Pose & {
+  line: string;
+  direction: Direction;
+  due: number;
+  realtime: boolean;
+  dwell?: number;
+  departure?: number;
+  travel?: number;
+};
 const cycle = (t: number) => t - Math.floor(t / 60) * 60;
 export function signal(t: number, across: boolean) {
   const phase = cycle(t - (across ? 30 : 0));
@@ -89,6 +100,37 @@ export const junctions = [false, true].flatMap((north) =>
   }),
 );
 export type Junction = (typeof junctions)[number];
+export const streetLights = [1, -1].flatMap((side) => {
+  const x = side === 1 ? 0 : EAST;
+  const lights: Pose[] = [];
+  for (const z of [-182, -147, -114, -79, -49, -26, 18, 40, 65, 112, 143, 177]) {
+    if (Math.abs(z - x * SKEW) < 14 || Math.abs(z - (side === 1 ? STOPS.south.z : STOPS.north.z)) < 18) continue;
+    lights.push({ x: x - side * 7.42, z, angle: side === 1 ? 0 : Math.PI });
+  }
+  for (const distance of [-160, -122, -86, -53, -23, 89, 125, 154, 189]) {
+    const p = roadPose(distance, side * (distance < 0 ? 9.13 : 9.66));
+    lights.push({ ...p, angle: p.angle - (side * Math.PI) / 2 });
+  }
+  return lights;
+});
+
+// The route search, collision solver and signal meshes use the same bases.
+export const signals = junctions.flatMap((j) =>
+  [-1, 1].flatMap((sign) => {
+    const { x, z, side, slope, north, serviceOffset } = j;
+    const dx = sign * (sign === -side ? 7.53 : 5.72);
+    return [
+      { j, deck: false, x: x + dx, z: z + dx * slope - side * (serviceOffset + 2.35), angle: side === 1 ? Math.PI : 0 },
+      {
+        j,
+        deck: true,
+        x: j.walkX - side * 1.72,
+        z: j.mid + sign * (north ? 6.35 : 11.49) - side * 1.72 * slope,
+        angle: (side * Math.PI) / 2,
+      },
+    ];
+  }),
+);
 export function zebra(j: Junction, arm: number, along: number, across = 0) {
   if (!arm) return { x: j.walkX + across, z: j.mid + along };
   return { x: j.x + along, z: j.z + arm * j.serviceOffset + along * j.slope + across };
@@ -129,7 +171,12 @@ export function cyclist(t: number, side: number, across: boolean, rank: number) 
         z,
         angle: Math.atan2(1, cycleLane(z + 0.5, side) - cycleLane(z - 0.5, side)),
       };
-  return { ...pose, angle: pose.angle + (side < 0 ? Math.PI : 0), moving, step: Math.floor((distance + 200) * 1.8) & 7 };
+  return {
+    ...pose,
+    angle: pose.angle + (side < 0 ? Math.PI : 0),
+    moving,
+    step: Math.floor((distance + 200) * 1.8) & 7,
+  };
 }
 
 // Expected at the platform is the departure instant. The feed has no GPS.
@@ -139,13 +186,27 @@ export function streetBuses(data: TransitData | null, now: number, previous: Bus
   if (data?.status !== 'ready' || now - data.generatedAt > BOARD_EXPIRED_MS) return [];
   const buses: Bus[] = [];
   const seen = new Set<string>();
+  const calls: Pick<Bus, 'line' | 'direction' | 'due' | 'realtime'>[] = [];
   const place = (line: string, direction: Direction, due: number, realtime: boolean, cancelled: boolean) => {
     const age = (now - due) / 1000;
-    if (age < -90 || age > 19) return;
+    if (age < -114 || age > (seconds === undefined ? 19 : 46)) return;
     const key = line + direction + due;
     if (seen.has(key)) return;
     seen.add(key);
     if (cancelled) return;
+    calls.push({ line, direction, due, realtime });
+  };
+  for (const direction of ['north', 'south', 'west'] as const) {
+    for (const line of direction === 'west' ? ['164'] : ['184', '150S']) {
+      for (const d of data.boards[boardKey(line, direction)] ?? [])
+        place(line, direction, d.expected, d.realtime, d.cancelled);
+    }
+  }
+  for (const bus of previous) if (bus.due < now) place(bus.line, bus.direction, bus.due, bus.realtime, false);
+  // The board stays authoritative. Only the animation waits for the
+  // previous vehicle to clear the berth and for passengers to transfer.
+  const lastDeparture: Partial<Record<Direction, number>> = {};
+  for (const { line, direction, due, realtime } of calls.sort((a, b) => a.due - b.due)) {
     const stop = STOPS[direction];
     // Work back from the posted time. If a red would make that impossible,
     // use the previous green and spend the extra time at the platform. A
@@ -154,28 +215,56 @@ export function streetBuses(data: TransitData | null, now: number, previous: Bus
     const distance = across
       ? EAST / Math.cos(CROSS) + 26 + 12
       : 15 + Math.abs(stop.z - (direction === 'south' ? 0 : EAST * SKEW));
-    const entry = seconds === undefined ? 0 : cycle(seconds + SIGNAL_OFFSET - age - 14 - distance / 8 - (across ? 30 : 0));
-    const dwell = 12 + Math.max(0, entry - (across ? 11 : 19));
-    const s = Math.max(0, age, -dwell - age);
-    if (s > 27) return;
-    const travel = (s < 4 ? s * s : 8 * (s - 2)) * (age < 0 ? -1 : 1);
+    const entry =
+      seconds === undefined
+        ? 0
+        : cycle(seconds + SIGNAL_OFFSET - (now - due) / 1000 - 14 - distance / 8 - (across ? 30 : 0));
+    // Reserve the first part of the green for the long vehicle, before
+    // kerb-lane drivers reach the right turn and block the approach.
+    const plannedDwell = 12 + Math.max(0, entry - (across ? 7 : 2));
+    const arrival = due - plannedDwell * 1000;
+    const berth = Math.max(arrival, (lastDeparture[direction] ?? -Infinity) + 6000);
+    const departure = Math.max(due, berth + 12000);
+    lastDeparture[direction] = departure;
+    const age = (now - departure) / 1000;
+    const dwell = (departure - berth) / 1000;
+    const s = Math.max(0, age, (arrival - now) / 1000);
+    if (age < 0 && s > 27) continue;
+    let travel = (s < 4 ? s * s : 8 * (s - 2)) * (age < 0 ? -1 : 1);
+    // The northbound bus also meets the second bridge after its stop.
+    // Brake to the line and leave on the next green if the tail would
+    // still occupy the zebra when cross traffic starts.
+    if (direction === 'north' && age >= 4 && seconds !== undefined) {
+      const limit = stop.z - NORTH - 14;
+      const arrival = 2 + limit / 8;
+      const phase = cycle(seconds + SIGNAL_OFFSET - age + arrival - 29);
+      if (phase < 12 || phase > 54) {
+        const wait = Math.max(2, cycle(12 - phase));
+        const before = Math.max(0, arrival + 2 - age);
+        const after = Math.max(0, age - arrival - wait);
+        const ramp = (t: number) => (t < 4 ? t * t : 8 * (t - 2));
+        travel = limit - ramp(before) + ramp(after);
+      }
+    }
+    if (travel > 140) continue;
+    if (berth > arrival && now < berth) {
+      const f = Math.min(1, (berth - now) / 6000);
+      travel = Math.min(travel, -13 * f * f * (3 - 2 * f));
+    }
     const west = roadPose(-26 - travel, -5.7);
     buses.push({
       line,
       direction,
       due,
       realtime,
+      departure,
+      dwell,
+      travel: travel || 0,
       angle: across ? west.angle + Math.PI : stop.angle,
       x: across ? west.x : stop.x + Math.cos(stop.angle) * travel,
       z: across ? west.z : stop.z + Math.sin(stop.angle) * travel,
     });
-  };
-  for (const direction of ['north', 'south', 'west'] as const) {
-    for (const line of direction === 'west' ? ['164'] : ['184', '150S']) {
-      for (const d of data.boards[boardKey(line, direction)] ?? []) place(line, direction, d.expected, d.realtime, d.cancelled);
-    }
   }
-  for (const bus of previous) if (bus.due < now) place(bus.line, bus.direction, bus.due, bus.realtime, false);
   // When two lines bunch up at the same mast, queue the later one behind
   // the first instead of drawing two buses in exactly the same space.
   buses.sort((a, b) => a.due - b.due);
@@ -188,6 +277,7 @@ export function streetBuses(data: TransitData | null, now: number, previous: Bus
       if (a.direction !== b.direction) continue;
       const gap = (a.x - b.x) * dx + (a.z - b.z) * dz;
       if (gap < 13) {
+        b.travel = (a.travel ?? 0) - 13;
         b.x = a.x - 13 * dx;
         b.z = a.z - 13 * dz;
       }

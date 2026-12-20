@@ -22,6 +22,52 @@ const now = new Date('2026-12-19T13:12:00Z');
 const forecast = (kind) => forecastView(demoWeatherHours(now, kind), now);
 const maps = new SurfaceMaps();
 
+test('a wet scanline matches independent pixels across depth changes and distant fog', () => {
+  const depths = [0.25, 0.25, 0.04, 0.04, 0.007, 0.25];
+  const rays = depths.map((_, i) => (i - 2.5) / 386);
+  const shelter = new Float32Array(MAP_SIZE * MAP_SIZE).fill(-10);
+  const climate = new GroundWeather().update(forecast('heavy-rain'), 0);
+  const base = 0xff405060;
+  function render(depth, sideRay) {
+    const width = depth.length;
+    const pixels = new Uint32Array(width).fill(base);
+    paintSurfaces({
+      pixels, width, height: 1, focal: 386, sideRay: Float64Array.from(sideRay),
+      depth: Float32Array.from(depth), material: new Uint8Array(width).fill(ROAD),
+      camera: { x: 0, z: 0, c: 1, s: 0, height: 2 },
+      cp: 1, sp: 0, sky: atmosphere('heavy-rain', 'day'), climate, shelter,
+    }, maps);
+    return [...pixels];
+  }
+  const row = render(depths, rays);
+  assert.deepEqual(row, depths.map((d, i) => render([d], [rays[i]])[0]));
+  assert.equal(row[4], base);
+  assert.notEqual(row[0], base);
+});
+
+test('puddle lookup follows drying and refilling on both street surfaces', () => {
+  const cached = new SurfaceMaps();
+  const direct = new SurfaceMaps();
+  for (const wet of [1, 0.9, 0.27, 0, 0.27, 1]) {
+    cached.prepareWater(wet);
+    for (const surface of [ROAD, PAVEMENT, ROOF]) {
+      for (let i = 0; i < 2048; i++) {
+        assert.equal(cached.waterAt(i, wet, surface), direct.waterAt(i, wet, surface));
+      }
+    }
+  }
+});
+
+test('lazy weather maps preserve the seeded terrain and reuse both buffers', () => {
+  const terrain = new SurfaceMaps();
+  const { puddles, snow } = terrain;
+  const cells = [0, 256, 500, 16402, 36661, 262143];
+  assert.deepEqual(cells.map(i => puddles[i]), [145, 169, 147, 179, 119, 145]);
+  assert.deepEqual(cells.map(i => snow[i]), [49, 131, 117, 124, 95, 55]);
+  assert.equal(terrain.puddles, puddles);
+  assert.equal(terrain.snow, snow);
+});
+
 test('demo conditions use the forecast classifier, only the present hour controls the weather', () => {
   const ground = new GroundWeather();
   for (const name of ['clear', 'partly', 'cloudy', 'overcast', 'fog', 'drizzle', 'rain', 'heavy-rain', 'sleet', 'snow']) {

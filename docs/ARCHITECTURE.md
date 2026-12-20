@@ -19,8 +19,9 @@ It is deployed to a Render free-plan web service and viewed in the Silk browser 
 | `npm run shot`, `npm run audit`, `npm run motion`, `npm run probe`, `npm run probe:transit` | `scripts/` | Debugging tools: a headless-Chrome capture, the canvas audit, the paint-cadence measurement, and a check of every forecast and departure provider through the project's own parsers. See [DEBUGGING.md](DEBUGGING.md). |
 
 The three displays share the data hooks. On the main page,
-`components/street-dashboard.tsx` copies one 640 × 360 frame to the canvas
-at up to 15 frames per second. It skips hidden frames. Reduced motion holds
+`components/street-dashboard.tsx` wraps the renderer's reusable 640 × 360
+buffer in one ImageData and paints at up to 15 frames per second. It skips
+hidden frames. Reduced motion holds
 the camera and traffic still while the information pages continue to update.
 
 `lib/street.ts` draws Copenhagen time, current weather and the next hour of
@@ -29,13 +30,32 @@ frontages. It checks oriented building plots against road corridors when
 filling distant streets. Shop doors and walking paths share positions along
 each wall. `lib/street-traffic.ts` supplies common paths for zebra markings
 and walkers, cycle tracks and riders. It also times signals and expected
-bus departures. `lib/street-agents.ts` samples individual journeys from the
+bus departures. Cars use the resulting bus positions to judge clearance.
+`lib/street-platform.ts` uses each bus's actual time alongside the kerb
+to coordinate the queue, sliding doors and passengers.
+`lib/street-agents.ts` samples individual journeys from the
 session seed and signal cycle. Drivers vary braking, following distance and
 gap acceptance. Riders and walkers choose turns and adjust their position
 around others. Sampling directly avoids replaying missed frames after sleep.
 
-`lib/street-drives.ts` varies the approach and departure on each visit
-to the car park and both petrol stations. The driver walks relative to
+`lib/street-physics.ts` treats the sampled journeys as intended positions.
+It keeps the actual pose, velocity, wheel travel and impact response for
+each active trip. It predicts conflicts along the road and across it, then
+resolves oriented footprints in steps of at most 25 ms. Pedestrians can
+step aside or turn to watch. Drivers and cyclists can brake or steer if
+there is space. Weather changes available grip. Signals and streetlights
+share coordinates with the route search. Parked cars can move under impact.
+The solver drops departed trips on each frame and resets after sleep.
+Motorway traffic stays outside this simulation.
+
+`lib/street-routing.ts` searches candidate positions and speeds through
+driveways and forecourts. It rejects obstructed manoeuvres and scores
+steering effort and clearance. `lib/street-drives.ts` stores up to six
+trip profiles, measured in metres with signed travel in reverse.
+`lib/street-chassis.ts` follows the rear axle, steers the front wheels
+and samples suspension travel. Nearby tyres follow the road mesh. Riders
+lean into turns and pedal according to distance. Motorway vehicles use
+a single rigid mesh and skip ground queries. The driver walks relative to
 the parked car. The stop clock also controls the car door, hose, shop
 entrance and apartment door. The driver must return before departure.
 `lib/street-pizza.ts` coordinates the sliding entrance, customers,
@@ -52,7 +72,10 @@ mesh in first person. The live session uses its start time as the seed.
 meshes for vehicles, people, bicycles and moving door panels.
 `lib/street-render.ts` clips, projects and depth-tests textured triangles
 in software and bakes a shadow map or a night lighting map when the block
-changes. Depth testing hides the glow of obscured streetlights. The
+changes. Bounding spheres let the camera skip consecutive groups of static
+faces outside the view without changing draw order or physics. Solid faces
+skip texture sampling, and constant-depth spans share fog calculations.
+Depth testing hides the glow of obscured streetlights. The
 travelling shots use sections of a 192-second orbit. The lit surfaces use
 RGB555, the instruments use the TV palette, and CSS doubles each pixel
 at 1280 × 720.
@@ -60,10 +83,11 @@ at 1280 × 720.
 `lib/street-weather.ts` reads the condition and wind from the current
 forecast hour. It keeps two coverage values for the session, so standing
 water can dry and snow can melt between updates. The renderer projects
-two reusable 512 × 512 maps onto world coordinates. A vertical height map
+two reusable 512 × 512 maps onto world coordinates. Each map is generated
+on first use so rain alone never pays for a snow map. A vertical height map
 keeps sheltered ground dry, and the depth buffer hides precipitation
-behind geometry. Reflections sample the current frame and fall back to
-the sky outside the view. The camera foreground and timetable are drawn
+behind geometry. Puddles use a sky tint, ripples and short lamp streaks
+without tracing rays through the frame. The camera foreground and timetable are drawn
 last. No extra timers, weather requests or map downloads are involved.
 
 ## Directory layout

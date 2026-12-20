@@ -54,9 +54,16 @@ with each session. Direct frames sample seconds since the start, including
 the signal phase and visiting cars. Use `--then --street-frame` and a new
 `--out` for each additional view.
 
+The offline renderer advances up to ten seconds of traffic at 15 Hz before
+drawing a frame. Use `--street-seed 10 --street-frame 50.6` for the Circle K
+exit or `--street-seed 24 --street-frame 27.8` for a rear-end impact with
+`--offline --transit-demo --condition clear --sky day`. Long-running live
+sessions may differ after earlier collisions.
+
 | Seconds | Demo view |
 | --- | --- |
-| 8 | Market and balcony |
+| 0.6, 2.4, 8.8 | Passengers leaving, boarding and the bus pulling away |
+| 317.6 | Side view of bicycle tyres and pedals |
 | 16, 45 | Cyclist on Lyngbyvej and on the bridge |
 | 22, 27, 33 | Parking arrival, turn and stop |
 | 35.25, 39, 41 | Getting out, walking home and opening the apartment door |

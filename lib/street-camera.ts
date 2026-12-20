@@ -1,9 +1,11 @@
 import { drawLine, drawText, fillEllipse, fillPolygon, fillRect, FONT_TEXT, type Frame } from './pixel';
 import { PALETTE as P } from './tv-art';
 import { parkingBay, shopsAfterFuel } from './street-drives';
+import type { Impact } from './street-physics';
 import type { Actor } from './street-model';
 import { orbit } from './street-render';
-import { EAST, NORTH, SKEW, roadPose, type Pose } from './street-traffic';
+import { localPose } from './street-platform';
+import { EAST, NORTH, SKEW, STOPS, roadPose, type Pose, type Bus } from './street-traffic';
 
 // Cut on the signal clock. At each green choose from subjects that will
 // stay on the same road (or crossing) for the entire shot. A shuffled order
@@ -66,6 +68,29 @@ type Framing = {
   hide?: Actor;
   overlay?: 'wheel' | 'bars' | 'cam1' | 'cam2';
 };
+// Hold a single view of a substantial impact and the following traffic.
+export function impactCamera(event: Impact | undefined, seconds: number): Framing | undefined {
+  if (!event || event.speed < 2.1 || seconds - event.time > 3.6 || Math.abs(event.x) > 135 || Math.abs(event.z) > 145)
+    return;
+  const { x, z, angle } = event;
+  return { camera: aim(x - 8 * Math.sin(angle), z + 8 * Math.cos(angle), 7.2, x, z, 0.7) };
+}
+// Keep the passenger side in view through boarding and pull-away.
+// Avoid interrupting a close follow shot partway through a manoeuvre.
+export function platformCamera(trips: Bus[], now: number, shot: Shot): Framing | undefined {
+  if (
+    !['orbit', 'island', 'junctionCam', 'flyover', 'skyline', 'reveal', 'vertical', 'rooftop', 'crane'].includes(shot)
+  )
+    return;
+  for (const trip of trips) {
+    const until = ((trip.departure ?? trip.due) - now) / 1000;
+    if (until > 11.8 || until < -1.6) continue;
+    const stop = STOPS[trip.direction];
+    const eye = localPose(stop, 10.8 - until * 0.21, trip.direction === 'west' ? 4.68 : 5.7);
+    const target = localPose(stop, 1.9, 1.6);
+    return { camera: aim(eye.x, eye.z, 3.35, target.x, target.z, 0.58) };
+  }
+}
 function mounted(
   subject: Actor,
   vehicle: 'bike' | 'car' | 'person',
@@ -188,11 +213,11 @@ function travelling(subject: Actor, shot: 'portrait' | 'pace' | 'lead', u: numbe
   // Sweep towards the carriageway, away from lights and shop walls.
   const angle =
     subject.angle + (portrait ? side * (0.34 - 0.56 * ease) : car ? -0.26 - 0.79 * ease : -2.86 + 1.42 * ease);
-  const distance = portrait ? 4.7 - 1.35 * ease : car ? 9.8 - 2.2 * ease : 5.7;
+  const distance = portrait ? 4.7 - 1.35 * ease : car ? 9.8 - 2.2 * ease : 5.7 - 1.35 * ease;
   return aim(
     subject.x + distance * Math.cos(angle),
     subject.z + distance * Math.sin(angle),
-    portrait ? 2.16 - 0.45 * ease : car ? 3.4 + 3.1 * ease : 2.8 + 2.6 * ease,
+    portrait ? 2.16 - 0.45 * ease : car ? 3.4 + 3.1 * ease : 2.8 - 1.18 * ease,
     subject.x,
     subject.z,
     portrait ? 1.06 : car ? 0.7 : 1.04,
@@ -349,6 +374,16 @@ export function streetCamera(seconds: number, actors: Actor[], seed = 0): Framin
       case 'pumpExit': {
         const subject = at('circle' + minute);
         const zoom = Math.max(0, Math.min(1, (t - 27) / 5));
+        if (subject && shot === 'pumpExit') {
+          const u = Math.max(0, Math.min(1, (t - 40) / 9)),
+            f = u * u * (3 - 2 * u);
+          return track(
+            roadPose(74.5 - 2 * f, -20.6 + 16 * f),
+            subject,
+            2.85 + 5.25 * f,
+            roadPose(74 - 11 * f, -22 + 12.2 * f),
+          );
+        }
         if (subject) return track(roadPose(78.4 - 3.9 * zoom, -18.3 - 2.3 * zoom), subject, 2.85, roadPose(74, -22));
         break;
       }

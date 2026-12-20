@@ -2,12 +2,36 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Street, busHour, streetDemo, streetSummary } from '../lib/street.ts';
 import { neighbourhood, traffic } from '../lib/street-model.ts';
-import { Model, StreetView, orbit } from '../lib/street-render.ts';
+import { Model, StreetView, orbit, texture, solid } from '../lib/street-render.ts';
 import { demoTransitData } from '../lib/transit-demo.ts';
 import { PALETTE } from '../lib/tv-art.ts';
 
 const now = Date.parse('2026-07-12T12:15:00Z');
 const state = { time: now, now, weather: null, transit: streetDemo(demoTransitData(now)), light: 'day', seconds: 0 };
+
+test('static group culling and solid fills match ungrouped textured geometry across the frustum', () => {
+  const view = new StreetView();
+  const plain = texture(1, () => 16);
+  const build = (paint) => {
+    const mesh = [];
+    const m = new Model(mesh);
+    for (const x of [-80, 80, -8, 0, 8]) {
+      for (let i = 0; i < 16; i++) m.wall(x, i / 3, -10, 2, 0.3, 0xaa6644, paint);
+    }
+    m.floor(-20, 0, -30, 40, 35, 0x667788, paint);
+    m.wall(-1, 0, -0.8, 2, 1, 0x315173, paint);
+    return mesh;
+  };
+  const block = build(solid);
+  const actor = { mesh: build(plain), x: 0, y: 0, z: 0, angle: 0 };
+  const reference = new StreetView();
+  const empty = [];
+  for (const angle of [-0.8, 0, 0.8]) {
+    const camera = { x: 0, z: 0, height: 1.15, angle, pitch: 0.23, c: Math.cos(angle), s: Math.sin(angle) };
+    const expected = reference.draw(camera, 'night', empty, [actor]);
+    assert.deepEqual(view.draw(camera, 'night', block).data, expected.data);
+  }
+});
 
 test('streetlights preserve road paint and a wall blocks the halo above the pool of light', () => {
   const camera = { x: 0, z: 0, height: 3, angle: 0, pitch: 0, c: 1, s: 0 };
@@ -104,4 +128,30 @@ test('rolling hour uses expected times in both directions, including later pages
   );
   assert.deepEqual(busHour(data, now + 301000), []);
   assert.deepEqual(busHour({ ...data, status: 'unavailable' }, now), []);
+});
+
+test('bike tyres stay continuous from the side and edge on at street resolution', () => {
+  const view = new StreetView(),
+    block = [];
+  const camera = { x: 0, z: 0, height: 0.35, angle: 0, pitch: 0, c: 1, s: 0 };
+  const blank = view.draw(camera, 'day', block).data.slice();
+  const bike = traffic(314, []).find((a) => a.id === 'bike1');
+  const parts = bike.assemble(() => 0, true);
+  for (const angle of [0, Math.PI / 4, Math.PI / 2]) {
+    const wheel = parts.slice(2, 4).map((p) => ({ ...p, x: 0, y: 0.35, z: -6, angle, roll: 0 }));
+    const pixels = view.draw(camera, 'day', block, wheel).data;
+    function ink(x, y) {
+      const i = 4 * ((180 + y) * 640 + 320 + x);
+      return pixels[i] !== blank[i] || pixels[i + 1] !== blank[i + 1] || pixels[i + 2] !== blank[i + 2];
+    }
+    for (let y = -21; y <= 20; y++) {
+      for (const side of [-1, 1]) {
+        const radius = Math.cos(angle) * Math.sqrt(21 ** 2 - (y + 0.5) ** 2);
+        assert.ok(
+          [-2, -1, 0, 1, 2].some((dx) => ink(Math.floor(side * radius) + dx, y)),
+          angle + ' row ' + y,
+        );
+      }
+    }
+  }
 });

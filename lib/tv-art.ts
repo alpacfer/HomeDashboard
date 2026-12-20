@@ -25,8 +25,8 @@ export type Colour = keyof typeof PALETTE;
 
 // The street's lit surfaces use RGB555, with the original palette above for
 // the instruments. The low bits stay clear even in fog and at night.
+const channel = (n: number) => Math.min(255, Math.max(0, n + 4)) & 248;
 export function streetColour(r: number, g: number, b: number) {
-  const channel = (n: number) => Math.min(255, Math.max(0, n + 4)) & 248;
   return (0xff000000 | channel(b) << 16 | channel(g) << 8 | channel(r)) >>> 0;
 }
 const P = PALETTE;

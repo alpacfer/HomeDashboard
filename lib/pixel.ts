@@ -234,21 +234,28 @@ export function textWidth(font: Font, text: string, scale = 1) {
   return [...text].reduce((width, ch) => width + (glyph(font, ch)[0].length + 1) * scale, 0) - scale;
 }
 
-export type TextOptions = { scale?: number; shadow?: Rgb };
+export type TextOptions = { scale?: number; shadow?: Rgb; outline?: { colour: Rgb; radius: number } };
 
 // Returns the width drawn. A shadow is the same text one pixel down and right,
 // drawn first: the bitmap equivalent of an outline that costs no extra glyphs.
-export function drawText(frame: Frame, font: Font, text: string, x: number, y: number, colour: Rgb, { scale = 1, shadow }: TextOptions = {}) {
-  const pass = (ox: number, oy: number, ink: Rgb) => {
+export function drawText(frame: Frame, font: Font, text: string, x: number, y: number, colour: Rgb, { scale = 1, shadow, outline }: TextOptions = {}) {
+  const pass = (ox: number, oy: number, ink: Rgb, pad = 0) => {
     let cx = x + ox;
     for (const ch of text) {
       const rows = glyph(font, ch);
-      rows.forEach((row, j) => [...row].forEach((cell, i) => {
-        if (cell === '#') fillRect(frame, cx + i * scale, y + oy + j * scale, cx + (i + 1) * scale, y + oy + (j + 1) * scale, ink);
-      }));
+      for (let j = 0; j < rows.length; j++) {
+        const row = rows[j];
+        for (let i = 0; i < row.length; i++) {
+          if (row[i] !== '#') continue;
+          const left = cx + i * scale, top = y + oy + j * scale;
+          fillRect(frame, left - pad, top - pad, left + scale + pad, top + scale + pad + (pad ? 1 : 0), ink);
+        }
+      }
       cx += (rows[0].length + 1) * scale;
     }
   };
+  // Expand each lit cell once, including the street labels' extra bottom pixel.
+  if (outline) pass(0, 0, outline.colour, outline.radius);
   if (shadow) pass(1, 1, shadow);
   pass(0, 0, colour);
   return textWidth(font, text, scale);

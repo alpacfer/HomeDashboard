@@ -28,7 +28,7 @@ export default function StreetDashboard() {
     const flags = debugFlags(window.location.search);
     const start = Date.now();
     const street = new Street(flags.transit === 'demo' ? 0 : start);
-    const image = context.createImageData(WIDTH, HEIGHT);
+    let image: ImageData | undefined;
     let request = 0,
       next = 0,
       update = 0,
@@ -67,7 +67,8 @@ export default function StreetDashboard() {
         },
         state.reduced,
       );
-      image.data.set(frame.data);
+      // StreetView repaints the same tightly packed RGBA buffer every frame.
+      if (image?.data !== frame.data) image = new ImageData(frame.data as Uint8ClampedArray<ArrayBuffer>, WIDTH, HEIGHT);
       context.putImageData(image, 0, 0);
     };
     request = window.requestAnimationFrame(paint);

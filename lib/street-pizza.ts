@@ -1,3 +1,4 @@
+import { drivePose, pedalStep } from './street-chassis';
 import { walkRoute } from './street-drives';
 import { cycleLane } from './street-traffic';
 
@@ -99,16 +100,22 @@ export function pizzaBicycles(seconds: number, seed = 0) {
     const time = Math.max(0, elapsed - 5.3);
     const distance = 4.25 * (time < 2 ? (time * time) / 4 : time - 1);
     const z = pizzaRack.z + (t >= 0 ? distance : -distance);
-    const x = (s: number) => pizzaRack.x + (cycleLane(s, 1) - pizzaRack.x) * swing(Math.abs(s - pizzaRack.z) / 10);
+    const x = (s: number) =>
+      pizzaRack.x + (cycleLane(s, 1) - pizzaRack.x) * swing(Math.max(0, Math.abs(s - pizzaRack.z) - 1.1) / 10);
     if (Math.abs(z) < 205)
       bikes.push({
         cycle,
-        x: x(z),
-        z,
-        angle: Math.atan2(1, x(z + 0.5) - x(z - 0.5)),
+        ...drivePose(
+          0,
+          (s) => ({ x: x(s), z: s }),
+          z,
+          4.25 * Math.min(1, time / 2),
+          time > 0 && time < 2 ? (t >= 0 ? 2.125 : -2.125) : 0,
+          true,
+        ),
         parked,
         loaded: t >= 4.75,
-        step: Math.floor(distance * 1.8) & 7,
+        step: pedalStep(z - pizzaRack.z),
       });
   }
   return bikes;

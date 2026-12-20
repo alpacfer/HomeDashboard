@@ -12,14 +12,34 @@ import { png } from './png.mjs';
 export function streetFrame(options) {
   const seconds = options.streetFrame;
   const flags = debugFlags(new URL(pageUrl(options)).search);
-  if (!Number.isFinite(seconds) || seconds < 0 || flags.transit !== 'demo' || !['off', 'demo'].includes(flags.weather)) {
+  if (
+    !Number.isFinite(seconds) ||
+    seconds < 0 ||
+    flags.transit !== 'demo' ||
+    !['off', 'demo'].includes(flags.weather)
+  ) {
     throw new Error('Use --street-frame <seconds> --offline --transit-demo for direct rendering.');
   }
   const instant = pinnedNow(flags.time, new Date('2026-12-19T14:30:25Z'));
   const time = instant.getTime();
   const weather = forecastView(demoWeatherHours(instant, flags.condition), instant);
   const transit = streetDemo(demoTransitData(time - (seconds % 120) * 1000));
-  const frame = new Street().draw(
+  const street = new Street(options.streetSeed ?? 0);
+  // Run in at the same cadence as the display to capture local reactions.
+  if (!options.reducedMotion) {
+    for (let i = Math.min(150, Math.floor(seconds * 15)); i > 0; i--) {
+      const dt = i / 15;
+      street.advance({
+        seconds: seconds - dt,
+        now: time - dt * 1000,
+        time,
+        weather,
+        transit,
+        light: flags.sky ?? lightAt(time),
+      });
+    }
+  }
+  const frame = street.draw(
     { seconds, now: time, time, weather, transit, light: flags.sky ?? lightAt(time) },
     options.reducedMotion,
   );

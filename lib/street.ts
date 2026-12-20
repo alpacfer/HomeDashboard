@@ -1,10 +1,11 @@
 import { copenhagenClock } from './copenhagen';
-import { cameraDetails, streetCamera } from './street-camera';
+import { cameraDetails, streetCamera, platformCamera, impactCamera } from './street-camera';
 import { sprite, drawSprite, drawText, fillRect, FONT_TEXT, textWidth, type Frame, type Rgb } from './pixel';
 import { conditionIcon, ICONS, PALETTE as P } from './tv-art';
 import { type ForecastView, type Light } from './tv-script';
 import { LINES, BOARD_EXPIRED_MS, BOARD_STALE_MS, boardKey, type TransitData } from './transit';
-import { neighbourhood, traffic } from './street-model';
+import { neighbourhood, traffic, interact, type Actor } from './street-model';
+import { StreetPhysics } from './street-physics';
 import { StreetView, type Mesh } from './street-render';
 import { streetBuses, type Bus } from './street-traffic';
 
@@ -72,11 +73,7 @@ export function streetSummary(time: number, now: number, weather: ForecastView |
 function label(frame: Frame, text: string, right: number, y: number, colour: Rgb, scale = 2) {
   const x = right - textWidth(FONT_TEXT, text, scale);
   const stroke = scale > 2 ? 2 : 1;
-  for (let dy = -stroke; dy <= stroke + 1; dy++)
-    for (let dx = -stroke; dx <= stroke; dx++) {
-      drawText(frame, FONT_TEXT, text, x + dx, y + dy, P.ink, { scale });
-    }
-  drawText(frame, FONT_TEXT, text, x, y, colour, { scale });
+  drawText(frame, FONT_TEXT, text, x, y, colour, { scale, outline: { colour: P.ink, radius: stroke } });
   if (scale > 2) drawText(frame, FONT_TEXT, text, x + 1, y, colour, { scale });
 }
 
@@ -120,7 +117,8 @@ function instruments(f: Frame, state: StreetState) {
     const amount = Math.max(2, 8 - ((y - 270) >> 2));
     for (let i = y * f.width; i < (y + 1) * f.width; i++) {
       const p = pixels[i];
-      pixels[i] = 0xff100808 | ((((p & 0xf800f8) * amount) >>> 3) & 0xf800f8) | ((((p & 0xf800) * amount) >>> 3) & 0xf800);
+      pixels[i] =
+        0xff100808 | ((((p & 0xf800f8) * amount) >>> 3) & 0xf800f8) | ((((p & 0xf800) * amount) >>> 3) & 0xf800);
     }
   }
   if (transit && now - transit.generatedAt > BOARD_STALE_MS) label(f, 'STALE TIMES', 382, 249, P.amber);
@@ -152,12 +150,37 @@ function instruments(f: Frame, state: StreetState) {
   }
 }
 
-export function drawStreet(view: StreetView, block: Mesh, state: StreetState, seed = 0) {
+function simulate(state: StreetState, seed: number, physics: StreetPhysics, assets: Actor[]) {
   const seconds = state.frozen ? 0 : state.seconds;
   const night = state.light === 'night';
-  const actors = traffic(seconds, state.trips, night, seed);
-  const { camera, hide, overlay } = streetCamera(seconds, actors, seed);
-  const f = view.draw(camera, state.light, block, hide ? actors.filter((a) => a !== hide) : actors, state.weather, seconds);
+  const actors = traffic(seconds, state.trips, night, seed, state.now);
+  const kind = state.weather?.kind;
+  const grip =
+    kind === 'snow' || kind === 'sleet' ? 0.68 : kind === 'heavy-rain' ? 0.78 : state.weather?.wet ? 0.88 : 1;
+  interact(physics, seconds, actors, assets, grip);
+  return { actors, seconds, night };
+}
+
+export function drawStreet(
+  view: StreetView,
+  block: Mesh,
+  state: StreetState,
+  seed = 0,
+  physics = new StreetPhysics(),
+  assets: Actor[] = [],
+) {
+  const { actors, seconds, night } = simulate(state, seed, physics, assets);
+  const framing = streetCamera(seconds, actors, seed);
+  const { camera, hide, overlay } =
+    impactCamera(physics.impact, seconds) ?? platformCamera(state.trips, state.now, framing.shot) ?? framing;
+  const f = view.draw(
+    camera,
+    state.light,
+    block,
+    hide ? actors.filter((a) => a !== hide) : actors,
+    state.weather,
+    seconds,
+  );
   cameraDetails(f, overlay, seconds, night);
   instruments(f, state);
   return f;
@@ -166,17 +189,36 @@ export function drawStreet(view: StreetView, block: Mesh, state: StreetState, se
 export class Street {
   constructor(private readonly seed = 0) {}
   private view = new StreetView();
+  private physics = new StreetPhysics();
+  private assets: Actor[] = [];
   private night = false;
   private block?: Mesh;
   private trips: Bus[] = [];
-  draw(state: Omit<StreetState, 'trips'>, reduced: boolean) {
+  private prepare(state: Omit<StreetState, 'trips'>, reduced: boolean) {
     const night = state.light === 'night';
     if (!this.block || this.night !== night) {
-      this.block = neighbourhood(night);
+      this.assets = [];
+      this.block = neighbourhood(night, this.assets);
       this.night = night;
     }
     this.trips = reduced ? [] : streetBuses(state.transit, state.now, this.trips, state.seconds);
     const time = reduced ? Math.floor(state.time / 60000) * 60000 : state.time;
-    return drawStreet(this.view, this.block, { ...state, time, frozen: reduced, trips: this.trips }, this.seed);
+    return { ...state, time, frozen: reduced, trips: this.trips };
+  }
+  // Direct captures can advance the same simulation without rasterising
+  // every intermediate frame. The live display never replays lost frames.
+  advance(state: Omit<StreetState, 'trips'>) {
+    simulate(this.prepare(state, false), this.seed, this.physics, this.assets);
+  }
+  draw(state: Omit<StreetState, 'trips'>, reduced: boolean) {
+    const prepared = this.prepare(state, reduced);
+    return drawStreet(
+      this.view,
+      this.block!,
+      prepared,
+      this.seed,
+      reduced ? new StreetPhysics() : this.physics,
+      this.assets,
+    );
   }
 }

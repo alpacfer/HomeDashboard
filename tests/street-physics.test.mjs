@@ -1,0 +1,172 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { StreetPhysics } from '../lib/street-physics.ts';
+import { interact, neighbourhood, traffic } from '../lib/street-model.ts';
+import { roadPose, signals } from '../lib/street-traffic.ts';
+import { overlaps } from '../lib/street-plan.ts';
+
+const dimensions = {
+  car: [4.24, 1.86],
+  parked: [4.24, 1.86],
+  bike: [1.8, 0.51],
+  walker: [0.42, 0.51],
+  pole: [0.18, 0.18],
+  wall: [20, 0.15],
+};
+function actor(key, kind, x, z = 0, angle = 0) {
+  const [length, width] = dimensions[kind];
+  return { key, kind, x, z, length, width, angle };
+}
+function driver(x, speed = 10, style = 'steady') {
+  return { ...actor('driver', 'car', x), style, ride: { speed, distance: x, pitch: 0, roll: 0, curvature: 0 } };
+}
+function trial(style, kind, blocked = false) {
+  const physics = new StreetPhysics();
+  const frames = [];
+  for (let i = 0; i < 60; i++) {
+    const car = driver((i * 10) / 15, 10, style),
+      target = actor('target', kind, 12);
+    const others = blocked ? [actor('left', 'wall', 8, -1.34), actor('right', 'wall', 8, 1.34)] : [];
+    physics.step(i / 15, [car, target, ...others]);
+    frames.push({ car, target, impact: physics.impact });
+  }
+  return frames;
+}
+
+test('the Circle K exit uses the actual signal base in both routing and collision response', () => {
+  const assets = [];
+  neighbourhood(false, assets);
+  const base = signals.find((o) => o.deck && o.x > 50 && o.z > 20 && o.z < 28);
+  const key = 'signal:' + signals.indexOf(base);
+  for (const seed of [0, 2, 6, 10, 15, 17]) {
+    const physics = new StreetPhysics();
+    let approach = false,
+      left = false;
+    for (let i = 46 * 15; i <= 54 * 15; i++) {
+      const actors = traffic(i / 15, [], false, seed);
+      const post = actors.find((a) => a.key === key),
+        car = actors.find((a) => a.id === 'circle0');
+      assert.equal(post.x, base.x);
+      assert.equal(post.z, base.z);
+      const clear = () =>
+        !overlaps(
+          [car.x, car.z, car.length, car.width, car.angle],
+          [post.x, post.z, post.length, post.width, post.angle],
+          0.05,
+        );
+      assert.ok(clear(), 'planner ' + seed);
+      interact(physics, i / 15, actors, assets);
+      assert.ok(clear(), 'simulation ' + seed);
+      approach ||= Math.hypot(car.x - base.x, car.z - base.z) < 5;
+      left ||= car.x < 42;
+    }
+    assert.ok(approach && left);
+  }
+});
+
+test('blocked Circle K merge can lead to a clean dodge, a secondary post impact or a rear quarter hit', () => {
+  const assets = [];
+  neighbourhood(false, assets);
+  const signal = 'signal:' + signals.findIndex((o) => o.deck && o.x > 50 && o.z > 20 && o.z < 28);
+  function exit(seed) {
+    const physics = new StreetPhysics();
+    const reactions = new Set(),
+      contacts = new Set();
+    for (let i = 46 * 15; i < 56 * 15; i++) {
+      const actors = traffic(i / 15, [], false, seed);
+      const car = actors.find((a) => a.key === 'circle0');
+      // A car waits across the driveway until the queue clears.
+      if (i < 51 * 15)
+        actors.push({
+          ...roadPose(66.8, -7.2),
+          kind: 'car',
+          key: 'queued',
+          width: 1.9,
+          length: 4.24,
+          mesh: [],
+          y: 0.16,
+        });
+      interact(physics, i / 15, actors, assets);
+      reactions.add(car.reaction);
+      const event = physics.impact;
+      if (event?.a === car.key) contacts.add(event.b);
+      if (event?.b === car.key) contacts.add(event.a);
+      if (i === 56 * 15 - 1) assert.ok(car.x < 42, 'resumed after the merge opened');
+    }
+    assert.ok(reactions.has('brake') && reactions.has('dodge'));
+    return contacts;
+  }
+  assert.equal(exit(10).size, 0);
+  assert.ok(exit(2).has(signal));
+  assert.ok(exit(6).has('queued'));
+});
+
+test('a driver can pass a narrow pole, or brake when both escape lanes are blocked', () => {
+  const free = trial('steady', 'pole');
+  assert.ok(free.some((f) => f.car.reaction === 'dodge'));
+  assert.ok(free.at(-1).car.x > 20);
+  assert.ok(!free.at(-1).impact);
+  const blocked = trial('steady', 'pole', true);
+  assert.ok(blocked.some((f) => f.car.reaction === 'brake'));
+  assert.ok(blocked.every((f) => f.car.x < 10 && Math.abs(f.car.z) < 0.36));
+});
+
+test('late braking hits the post and flexes it without moving its base', () => {
+  const hit = trial('reckless', 'pole').find((f) => f.impact);
+  assert.equal(hit.target.x, 12);
+  assert.ok(hit.target.pitch || hit.target.roll);
+  assert.ok(hit.car.ride.speed < 0);
+  assert.ok(hit.car.ride.pitch < 0);
+});
+
+test('a steady driver stops behind a queue, a late impact transfers momentum and gets witnesses to turn', () => {
+  assert.ok(!trial('steady', 'car').at(-1).impact);
+  const physics = new StreetPhysics();
+  let watched = false,
+    pushed = false;
+  for (let i = 0; i < 24; i++) {
+    const car = driver((10 * i) / 15, 10, 'reckless'),
+      leader = actor('leader', 'car', 12),
+      witness = actor('observer', 'walker', 11, 4);
+    physics.step(i / 15, [car, leader, witness]);
+    watched ||= witness.reaction === 'watch' && witness.angle < 0;
+    pushed ||= leader.x > 12.1;
+  }
+  assert.ok(watched && pushed);
+});
+
+test('backing into a parked car moves it and a clock jump drops stale impulses', () => {
+  const physics = new StreetPhysics();
+  let last;
+  for (let i = 0; i < 20; i++) {
+    const car = driver((-3 * i) / 15, -3, 'reckless');
+    last = actor('parked', 'parked', -4.45);
+    physics.step(i / 15, [car, last]);
+  }
+  assert.ok(last.x < -4.46);
+  const fresh = actor('parked', 'parked', -4.45);
+  physics.step(86400, [fresh]);
+  assert.equal(fresh.x, -4.45);
+  assert.equal(physics.impact, undefined);
+});
+
+test('walkers and cyclists evade oncoming traffic and resume after it clears', () => {
+  for (const kind of ['walker', 'bike']) {
+    const frames = trial('steady', kind);
+    assert.ok(frames.some((f) => f.target.reaction === 'dodge' && Math.abs(f.target.z) > 0.2));
+    assert.ok(frames.some((f) => f.target.reaction === 'brake'));
+    assert.ok(!frames.at(-1).impact);
+    assert.equal(frames.at(-1).target.reaction, undefined);
+  }
+});
+
+test('a sudden pedestrian conflict produces contact even between slow display frames', () => {
+  const physics = new StreetPhysics();
+  physics.step(0, [driver(0, 14, 'reckless')]);
+  const walker = actor('person', 'walker', 3),
+    car = driver(4.2, 14, 'reckless');
+  physics.step(0.3, [car, walker]);
+  assert.equal(walker.reaction, 'impact');
+  assert.ok(walker.x > 3 && car.x < walker.x);
+  assert.ok(walker.pitch);
+});

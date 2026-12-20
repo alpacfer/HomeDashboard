@@ -1,3 +1,6 @@
+import { StreetPhysics, type Body } from './street-physics';
+import { platform, ENTRY, EXIT, localPose } from './street-platform';
+import { pedal, chassis, steer, spring, type Ride } from './street-chassis';
 import { pizzaBicycles, pizzaCustomers, pizzaDoor, pizzaTable } from './street-pizza';
 import { branch, shopper, stream, walkersAt, motorway } from './street-agents';
 import { ROAD, GRASS, ROOF, PAVEMENT, FOLIAGE } from './street-weather';
@@ -32,6 +35,8 @@ import {
   SIGNAL_OFFSET,
   STOPS,
   junctions,
+  signals,
+  streetLights,
   type Junction,
   zebra,
   cycleLane,
@@ -39,6 +44,7 @@ import {
   trackWidth,
   signal,
   type Bus,
+  type Pose,
 } from './street-traffic';
 
 const PI = Math.PI,
@@ -571,7 +577,7 @@ function wheel(m: Model, x: number, z: number, r: number) {
 }
 
 // All compact bodies stay inside the same parking and turning envelope.
-function car(m: Model, index: number, braking = false) {
+function bodyShape(index: number) {
   const police = index === 14,
     van = index === 15;
   const colour = police || van ? white : paints[index % paints.length];
@@ -587,7 +593,68 @@ function car(m: Model, index: number, braking = false) {
   const rear = van ? -1.94 : estate || suv ? -1.76 : compact ? -1.43 : sport ? -0.87 : -1.07;
   const front = van ? 0.94 : sport ? 0.39 : 0.68;
   const tint = suv || sport ? 0x303e55 : 0x51677b;
-  m.box(tail, 0.26, -0.87, nose - tail, belt - 0.26, 1.74, colour, enamel);
+  return {
+    police,
+    van,
+    colour,
+    compact,
+    sport,
+    estate,
+    suv,
+    tail,
+    nose,
+    belt,
+    height,
+    rear,
+    front,
+    tint,
+    hinge: compact ? 0.68 : 0.79,
+  };
+}
+function car(m: Model, index: number, braking = false, moving = false, open = false) {
+  const { police, van, colour, compact, sport, estate, suv, tail, nose, belt, height, rear, front, tint, hinge } =
+    bodyShape(index);
+  const { front: frontAxle, rear: rearAxle, radius } = chassis(index);
+  const arch = radius + 0.1;
+  if (moving || open) {
+    const lip = Math.min(belt - 0.035, radius * 2 + 0.105);
+    m.box(tail, lip, open ? -0.46 : -0.87, nose - tail, belt - lip, open ? 1.33 : 1.74, colour, enamel);
+    if (open) {
+      m.box(tail, lip, -0.87, -0.35 - tail, belt - lip, 0.41, colour);
+      m.box(hinge, lip, -0.87, nose - hinge, belt - lip, 0.41, colour);
+      m.box(-0.35, 0.35, -0.57, hinge + 0.35, 0.73, 0.14, dark);
+      m.box(-0.33, 0.52, -0.74, 0.15, 0.56, 0.3, metal);
+      m.box(-0.31, 0.51, -0.76, 0.46, 0.094, 0.33, metal);
+      m.box(-0.35, 0.26, -0.87, hinge + 0.35, 0.096, 0.36, colour);
+    }
+    // A continuous curved arch with a dark return into the wheel well.
+    for (const axle of [-rearAxle, frontAxle])
+      for (const side of [-1, 1]) {
+        const arc = (i: number, depth: number, offset = 0): Point => {
+          const angle = (i * PI) / 8;
+          return [axle + arch * Math.cos(angle), 0.26 + (lip - 0.278) * Math.sin(angle) + offset, side * depth];
+        };
+        for (let i = 0; i < 8; i++) {
+          const a = arc(i, 0.87),
+            b = arc(i + 1, 0.87);
+          m.face([a, b, [b[0], lip, side * 0.87], [a[0], lip, side * 0.87]], colour, enamel);
+          m.face([a, b, arc(i + 1, 0.56), arc(i, 0.56)], dark);
+          m.face([a, b, arc(i + 1, 0.89, 0.028), arc(i, 0.89, 0.028)], suv ? dark : colour, solid, 1.14);
+        }
+      }
+    m.box(tail, 0.26, -0.55, nose - tail, lip - 0.26, 1.1, dark);
+    for (const [a, b] of [
+      [tail, -rearAxle - arch],
+      [-rearAxle + arch, frontAxle - arch],
+      [frontAxle + arch, nose],
+    ]) {
+      if (open && a < 0 && b > 0) {
+        m.box(a, 0.26, -0.46, b - a, lip - 0.26, 1.33, colour);
+        m.box(a, 0.26, -0.87, -0.35 - a, lip - 0.26, 0.41, colour);
+        m.box(hinge, 0.26, -0.87, b - hinge, lip - 0.26, 0.41, colour);
+      } else m.box(a, 0.26, -0.87, b - a, lip - 0.26, 1.74, colour, enamel);
+    }
+  } else m.box(tail, 0.26, -0.87, nose - tail, belt - 0.26, 1.74, colour, enamel);
   if (braking) m.box(rear, height - 0.11, -0.31, 0.07, 0.075, 0.62, 0x1ff3825);
   for (const side of [-1, 1]) {
     // Fit the pillar to the actual glass slope. A vertical box sticking
@@ -606,18 +673,32 @@ function car(m: Model, index: number, braking = false) {
     };
     pane(tail + 0.07, -0.43, -0.43, rear, van ? colour : tint);
     pane(-0.43, -0.35, -0.35, -0.43, colour);
-    pane(-0.35, 1.42, front, -0.35, tint);
-    m.box(tail + 0.04, 0.285, side * 0.875 - 0.012, nose - tail - 0.08, 0.072, 0.024, suv ? dark : metal);
-    m.box(-0.28, belt - 0.12, side * 0.883 - 0.012, 0.185, 0.04, 0.024, metal);
+    const driverOpen = open && side < 0;
+    if (driverOpen) pane(hinge, 1.42, front, Math.min(front - 0.07, hinge - 0.12), tint);
+    else {
+      pane(-0.35, 1.42, front, -0.35, tint);
+      for (const x of [-0.35, hinge]) m.wall(x, 0.36, side * 0.875, 0.018, belt - 0.36, metal);
+      m.box(hinge - 0.095, belt - 0.015, side * 0.94 - 0.058, 0.16, 0.091, 0.116, colour);
+    }
+    m.box(
+      -rearAxle + arch,
+      0.285,
+      side * 0.875 - 0.012,
+      frontAxle + rearAxle - 2 * arch,
+      0.072,
+      0.024,
+      suv ? dark : metal,
+    );
+    if (!driverOpen) m.box(-0.28, belt - 0.12, side * 0.883 - 0.012, 0.185, 0.04, 0.024, metal);
     if (estate || suv) m.box(rear + 0.12, height, side * 0.58 - 0.03, front - rear - 0.24, 0.065, 0.06, metal);
     if (police) {
       const p = m.at(0, 0, side * 0.895, side > 0 ? 0 : PI);
-      p.wall(-1.91, 0.42, 0, 3.8, 0.41, 0x214896);
+      p.wall(-1.91, 0.73, 0, 3.8, 0.1, 0x214896);
       p.wall(-0.51, 0.51, 0.012, 1.03, 0.21, white, letters('POLITI'), true);
-      for (const x of [-1.77, -1.34, 0.97, 1.4]) p.wall(x, 0.46, 0.012, 0.34, 0.28, 0xe8ed43);
+      for (const x of [-0.87, 0.53]) p.wall(x, 0.46, 0.012, 0.34, 0.28, 0xe8ed43);
     }
-    const r = suv ? 0.39 : compact ? 0.31 : 0.35;
-    for (const x of [tail + 0.66, nose - 0.72]) wheel(m, x, 0.86 * side, r);
+    const r = radius;
+    if (!moving) for (const x of [tail + 0.66, nose - 0.72]) wheel(m, x, 0.86 * side, r);
     m.box(nose - 0.01, belt - 0.26, side * 0.62 - 0.17, 0.04, sport ? 0.1 : 0.19, 0.34, lamp);
     m.box(
       tail - 0.03,
@@ -686,7 +767,8 @@ function commercial(m: Model, ambulance: boolean) {
     const p = m.at(0, 0, side * 1.193, side > 0 ? 0 : PI);
     const mid = (rear + cab) * 0.5 * side;
     p.wall(Math.min(side * cab, side * nose) + 0.15, 1.49, -0.04, nose - cab - 0.29, 0.78, glass, reflection);
-    for (const x of [nose - 0.94, rear + 1.05, ...(ambulance ? [] : [rear + 2.25])]) wheel(m, x, side * 1.16, 0.488);
+    for (const x of [nose - 0.94, rear + 1.05, ...(ambulance ? [] : [rear + 2.25])])
+      p.wall(x * side - 0.45, 0, 0, 0.9, 0.92, dark);
     m.box(nose, 0.87, side * 0.91 - 0.17, 0.05, 0.19, 0.34, lamp);
     m.box(rear - 0.05, 0.87, side * 0.91 - 0.17, 0.05, 0.19, 0.34, 0x1de3928);
     if (ambulance) {
@@ -705,27 +787,32 @@ function bus(m: Model, line: string) {
   m.floor(-6.3, 0.068, -1.53, 12.5, 3, 0x35313a);
   m.box(-6, 0.29, -1.26, 12, 2.92, 2.52, gold);
   m.box(-5.95, 1.23, -1.29, 11.9, 1.66, 2.58, dark);
-  m.box(-6, 0.32, -1.29, 12, 0.21, 2.58, line === '150S' ? 0x2674bc : metal);
+  m.box(-6.017, 0.32, -1.29, 12.034, 0.21, 2.58, line === '150S' ? 0x2674bc : metal);
   m.box(-4, 3.21, -0.91, 6, 0.25, 1.82, white);
   for (const side of [-1, 1]) {
     const sideWall = m.at(0, 0, side * 1.3, side === 1 ? 0 : PI);
     for (let i = 0; i < 8; i++) sideWall.wall(-5.76 + i * 1.46, 1.39, 0, 1.38, 1.34, glass, reflection);
-    sideWall.wall(-1.3, 2, 0.02, 2.6, 0.86, dark);
-    sideWall.wall(-1.14, 2.09, 0.04, 2.28, 0.65, lamp, letters(line), true);
-    for (const x of [-3.88, 3.88]) {
-      sideWall.box(x - 0.52, 0.11, -0.18, 1.04, 0.97, 0.22, dark);
-      sideWall.wall(x - 0.25, 0.35, 0.07, 0.5, 0.5, metal);
-    }
+    sideWall.wall(0.13, 2, 0.02, 2.6, 0.86, dark);
+    sideWall.wall(0.29, 2.09, 0.04, 2.28, 0.65, lamp, letters(line), true);
+    for (const x of [-3.88, 3.52]) wheel(m, x, side * 1.3, 0.51);
     const end = m.at(side * 6.02, 0, 0, -side * turn);
     end.wall(-1.18, 1.02, 0, 2.36, 1.98, dark);
     end.wall(-1.1, 1.17, 0.02, 2.2, 1.16, glass, reflection);
     end.wall(-0.9, 2.48, 0.02, 1.8, 0.46, lamp, letters(line), true);
     for (const x of [-1, 0.58]) end.wall(x, 0.57, 0, 0.42, 0.24, side > 0 ? lamp : 0x1ff3834);
   }
-  for (const x of [-2.2, 4.25]) m.box(x, 0.44, 1.29, 1.25, 2.31, 0.05, dark);
+  for (const x of [EXIT, ENTRY]) {
+    m.wall(x - 0.69, 0.31, 1.333, 1.38, 2.54, 0x151723);
+    m.box(x - 0.64, 0.3, 1.34, 1.28, 0.08, 0.15, metal);
+    m.wall(x - 0.63, 0.37, 1.35, 1.26, 0.054, gold);
+    for (const side of [-1, 1]) m.wall(x + side * 0.52, 0.45, 1.35, 0.039, 1.9, gold);
+    m.wall(x - 0.56, 2.64, 1.35, 1.12, 0.046, lamp);
+  }
 }
 
-function shelter(m: Model, poleOnly: boolean) {
+function shelter(m: Model, poleOnly: boolean, assets?: Actor[]) {
+  obstacle(assets, m.at(2.94, 0, 0.56), 0.14, 0.14);
+  if (!poleOnly) obstacle(assets, m.at(0, 0, 1.58), 4.9, 0.66);
   m.box(2.88, 0.12, 0.5, 0.12, 3, 0.12, metal);
   m.box(2.52, 2.59, 0.48, 0.8, 0.69, 0.15, gold);
   m.box(2.6, 2.69, 0.45, 0.64, 0.21, 0.23, dark);
@@ -794,13 +881,13 @@ const cycleStencil = texture(1, (x, y) => {
     ? 16
     : 0;
 });
-function cycleMark(p: Model) {
+function cycleMark(p: Model, h = 0.221) {
   p.face(
     [
-      [-0.95, 0.221, -0.67],
-      [0.95, 0.221, -0.67],
-      [0.95, 0.221, 0.67],
-      [-0.95, 0.221, 0.67],
+      [-0.95, h, -0.67],
+      [0.95, h, -0.67],
+      [0.95, h, 0.67],
+      [-0.95, h, 0.67],
     ],
     white,
     cycleStencil,
@@ -836,7 +923,7 @@ function cycleTracks(m: Model) {
     for (let z = stop.z - 18; z < stop.z + 18; z += 2) path(z, z + 2);
     path(stop.z + 18, 270);
     for (const z of [-138, -65, -29, 22, 47, 114]) {
-      if (Math.abs(z - centre * SKEW) > 17) cycleMark(m.at(cycleLane(z, side), 0, z, side * turn));
+      if (Math.abs(z - centre * SKEW) > 17) cycleMark(m.at(cycleLane(z, side), 0, z, side * turn), 0.143);
     }
     // Raised tracks along the main bridge. Keep one continuous curve
     // through the bend at the western signal.
@@ -864,8 +951,36 @@ function cycleTracks(m: Model) {
   }
 }
 
-function roads(m: Model) {
+// Use the drawing transform for the collision footprint as well. Static
+// walls keep their original baked geometry. Movable props get local meshes.
+function asset(assets: Actor[], m: Model, kind: Body['kind'], length: number, width: number, mesh: Mesh) {
+  assets.push({
+    x: m.x,
+    z: m.z,
+    y: m.y,
+    angle: Math.atan2(m.s, m.c),
+    mesh,
+    kind,
+    length,
+    width,
+    key: 'asset:' + assets.length,
+    // Physics writes these on every frame. Include them in the template
+    // so copying a prop doesn't require growing the new object twice.
+    reaction: undefined,
+    shock: 0,
+  });
+}
+function obstacle(assets: Actor[] | undefined, m: Model, length: number, width: number) {
+  if (assets) asset(assets, m, 'wall', length, width, []);
+}
+function parkedCar(assets: Actor[] | undefined, m: Model, paint: number) {
+  if (!assets) return car(m, paint);
+  asset(assets, m, 'parked', paint % 5 === 2 ? 3.62 : 4.24, 1.86, distantCars[paint]);
+}
+function roads(m: Model, assets?: Actor[]) {
   const road = 0x777078;
+  // The raised road hides both the terrain and the paving underneath.
+  for (const x of [0, EAST]) m.floor(x - 5.3, 0.105, -270, 10.6, 540, road, asphalt);
   // The cut, its retaining walls and the two bridges.
   m.floor(-400, 0, -400, 408, 800, 0x8a974b, lawn);
   m.floor(41, 0, -400, 400, 800, 0x8a974b, lawn);
@@ -879,6 +994,7 @@ function roads(m: Model) {
       [NORTH + 7.5, z - 12.6],
       [z + 12.6, 250],
     ]) {
+      obstacle(assets, m.at(x + 0.26, 0, (from + to) / 2), 0.52, to - from);
       m.box(x, 0, from, 0.52, 0.88, to - from, 0x938a7a, paving);
     }
   }
@@ -886,7 +1002,6 @@ function roads(m: Model) {
   for (const x of [13, 18, 30, 35]) for (let z = -180; z <= 180; z += 8) m.floor(x, -5.68, z, 0.18, 4, white);
   for (const x of [0, EAST]) {
     m.floor(x - 7.85, 0.09, -270, 15.7, 540, 0xbdb7a5, paving);
-    m.floor(x - 5.3, 0.105, -270, 10.6, 540, road, asphalt);
     for (let z = -175; z < 187; z += 7) {
       if (Math.abs(z - x * SKEW) < 15 || Math.abs(z - NORTH) < 11) continue;
       for (const d of [-1.76, 1.76]) m.floor(x + d, 0.12, z, 0.13, 3.3, white);
@@ -908,8 +1023,8 @@ function roads(m: Model) {
       const deck = m.at(p.x, 0, p.z, p.angle);
       const length = b - a;
       const start = -length / 2;
-      deck.box(start - 1, -0.74, -edge, length + 2, 0.88, edge * 2, 0xbcb19c, paving);
       deck.floor(start - 1, 0.16, -half, length + 2, half * 2, road, asphalt);
+      deck.box(start - 1, -0.74, -edge, length + 2, 0.88, edge * 2, 0xbcb19c, paving);
       for (const d of [-half + 0.18, half - 0.18, -0.12, 0.12]) deck.floor(start, 0.18, d, length, 0.12, white);
       for (let u = start; u < length / 2 - 3; u += 7)
         for (const d of [-3.55, 3.55]) deck.floor(u, 0.175, d, 3.32, 0.13, white);
@@ -922,6 +1037,7 @@ function roads(m: Model) {
       const d = side * (edge - 0.17);
       const start = 8 * scale + d * slope;
       const span = 33 * scale;
+      obstacle(assets, deck.at(start + span / 2, 0, d + 0.12), span, 0.24);
       deck.box(start, 0.14, d, span, 0.22, 0.24, 0x94918b);
       for (const y of [0.5, 1.15]) deck.box(start, y, d, span, 0.09, 0.13, metal);
       for (let j = 0; j < span; j += 1.38) deck.box(start + j, 0.35, d, 0.085, 0.8, 0.09, metal);
@@ -986,16 +1102,18 @@ function roads(m: Model) {
         stop.angle,
       ),
       stop === STOPS.west,
+      assets,
     );
   }
 }
 
-function fuelStations(east: Model, night: boolean) {
+function fuelStations(east: Model, night: boolean, assets?: Actor[]) {
   for (const [i, station] of stations.entries()) {
     const { x, z, angle, width, depth, canopy, name } = station;
     const p = east.at(x, 0, z, angle);
     const brand = i ? gold : 0xc03726;
     p.floor(-width / 2 - 5, 0.08, -depth - 1, width + 12, depth + 25, 0xaaa493, asphalt);
+    obstacle(assets, p.at(0, 0, -depth / 2), width, depth);
     p.box(-width / 2, 0, -depth, width, 4.2, depth, i ? 0x756963 : 0xbdb9b2);
     p.box(-width / 2 + 0.5, 4.2, -depth + 0.5, width - 1, 0.17, depth - 1, metal);
     for (let j = 0; j < 3; j++) p.box(-width / 3 + j * 2.7, 4.37, -5, 2, 0.75, 2, 0x88868b);
@@ -1011,6 +1129,7 @@ function fuelStations(east: Model, night: boolean) {
     forecourt.box(-canopy / 2 - 0.02, 4.51, -5.02, canopy + 0.04, 0.29, 10.04, i ? 0xbb3224 : white);
     forecourt.floor(-canopy / 2 + 0.2, 5.27, -4.8, canopy - 0.4, 9.6, 0xc0b8ae, paving);
     for (const u of [-canopy * 0.31, canopy * 0.31]) {
+      obstacle(assets, forecourt.at(u, 0, 0), 1.54, 4.8);
       forecourt.box(u - 0.22, 0, -0.2, 0.44, 4.41, 0.4, white);
       forecourt.box(u - 0.77, 0.09, -2.4, 1.54, 0.18, 4.8, metal);
       for (const v of [-1.4, 1.4]) {
@@ -1025,6 +1144,7 @@ function fuelStations(east: Model, night: boolean) {
     }
     for (const j of [-14, -11]) p.floor(j, 0.12, 3, 0.11, 5, white);
     const sign = p.at(-10, 0, i ? 17 : 20);
+    obstacle(assets, sign.at(0, 0, 0.24), 2.52, 0.48);
     sign.box(-1.26, 0.1, 0, 2.52, 5.7, 0.48, metal);
     sign.box(-1.33, 4.21, -0.08, 2.66, 1.66, 0.64, brand);
     sign.wall(-1.12, 4.64, 0.58, 2.24, 0.64, white, letters(i ? 'SHELL' : 'K'), true);
@@ -1285,7 +1405,7 @@ function pizzeria(m: Model, night: boolean) {
   if (night) shop.light(2, 2.5, 1.35);
 }
 
-function district(m: Model, night: boolean) {
+function district(m: Model, night: boolean, assets?: Actor[]) {
   const east = m.at(0, 0, 0, CROSS);
   const rng = random(227);
   const villa = (plot: Model, w: number, d: number, floors: number, roofIndex: number) => {
@@ -1312,8 +1432,10 @@ function district(m: Model, night: boolean) {
   };
   for (const [x, z, w, d, a, n, r] of plots) {
     const plot = m.at(x, 0, z, a);
-    if (Math.hypot(x, z) < 148) villa(plot, w, d, n, r);
-    else {
+    if (Math.hypot(x, z) < 148) {
+      obstacle(assets, plot, w, d);
+      villa(plot, w, d, n, r);
+    } else {
       // Just the four elevations and a pitched silhouette beyond the
       // foreground. No chimney, garden furniture or subpixel trim.
       const p = plot.at(-w / 2, 0, -d / 2);
@@ -1337,6 +1459,11 @@ function district(m: Model, night: boolean) {
   m.floor(EAST + 5.25, 0.072, -22, 13, 37, 0xaaa493, asphalt);
   m.floor(EAST + 5.25, 0.072, 52, 15, 37, 0xaaa493, asphalt);
   east.floor(57, 0.074, -18, 27, 10, 0xaaa493, asphalt);
+  // Dropped driveway aprons on either side of the price pylon.
+  for (const u of [64.1, 70.8]) {
+    east.floor(u, 0.154, -10.78, 5.75, 3.54, 0x928a84, asphalt);
+    for (const edge of [u, u + 5.64]) east.floor(edge, 0.159, -10.78, 0.11, 3.54, white);
+  }
   east.floor(86, 0.074, 8, 34, 12, 0xaaa493, asphalt);
   for (const z of [-17, 16]) {
     const start = z < 0 ? 88 : 128;
@@ -1366,9 +1493,9 @@ function district(m: Model, night: boolean) {
   parking.floor(0, 0.071, -10.6, 42, 5.8, 0x969187, asphalt);
   for (let i = 0; i < 14; i++) {
     parking.floor(3 * i, 0.086, -10.5, 0.12, 5, white);
-    if (i % 3 === 1) car(parking.at(3 * i + 1.5, 0.09, -7.65, turn), i);
+    if (i % 3 === 1) parkedCar(assets, parking.at(3 * i + 1.5, 0.09, -7.65, turn), i);
   }
-  fuelStations(east, night);
+  fuelStations(east, night, assets);
   schoolGrounds(east);
   const court = m.at(-59, 0, -69, 0.41);
   court.floor(-16, 0.04, -14, 31, 29, 0x7f954d, lawn);
@@ -1391,7 +1518,7 @@ function district(m: Model, night: boolean) {
   gym.wall(-6, 4.14, 0.15, 12, 1.86, 0x1d7f0dd, letters('PUREGYM'), true);
   oppositeBlock(m, night);
   m.floor(-30, 0.07, 61, 22, 20, 0xa79886, asphalt);
-  for (let i = 0; i < 5; i++) car(m.at(-24 + i * 3, 0.1, 69, turn), i);
+  for (let i = 0; i < 5; i++) if (i !== 3) parkedCar(assets, m.at(-24 + i * 3, 0.1, 69, turn), i);
   pizzeria(m, night);
   for (const [x, z] of [
     [-39, 18],
@@ -1418,33 +1545,32 @@ function district(m: Model, night: boolean) {
   for (let i = 0; i < 18; i++) tree(m.at(-12 - 9 * i, 0, -128 - 3.9 * i), 7 + 6 * rng(), green);
 }
 
-function streetLamps(m: Model, night: boolean) {
-  const fixture = (p: Model) => {
+function streetLamps(m: Model, night: boolean, assets?: Actor[]) {
+  const shape = (p: Model) => {
     p.box(-0.08, 0, -0.08, 0.16, 7.8, 0.16, metal);
     p.box(-0.14, 0.12, -0.14, 0.28, 0.84, 0.28, dark);
     p.box(0, 7.72, -0.06, 3, 0.1, 0.12, metal);
     p.box(2.42, 7.62, -0.23, 1, 0.16, 0.46, metal);
     p.box(2.48, 7.55, -0.19, 0.88, 0.08, 0.38, night ? 0x1fff2c1 : white);
+  };
+  const mesh = model(shape);
+  const fixture = (p: Model) => {
+    if (assets) asset(assets, p, 'pole', 0.28, 0.28, mesh);
+    else shape(p);
     if (night) p.light(2.92, 7.56, 0);
   };
-  for (const side of [1, -1]) {
-    const x = side === 1 ? 0 : EAST;
-    for (const z of [-182, -147, -114, -79, -49, -26, 18, 40, 65, 112, 143, 177]) {
-      if (Math.abs(z - x * SKEW) < 14 || Math.abs(z - (side === 1 ? STOPS.south.z : STOPS.north.z)) < 18) continue;
-      fixture(m.at(x - side * 7.42, 0, z, side === 1 ? 0 : PI));
-    }
-    for (const distance of [-160, -122, -86, -53, -23, 89, 125, 154, 189]) {
-      const p = roadPose(distance, side * (distance < 0 ? 9.13 : 9.66));
-      fixture(m.at(p.x, 0, p.z, p.angle - side * turn));
-    }
-  }
+  for (const light of streetLights) fixture(m.at(light.x, 0, light.z, light.angle));
 }
 
-export function neighbourhood(night: boolean) {
+export function neighbourhood(night: boolean, assets?: Actor[]) {
   const mesh: Mesh = [],
     m = new Model(mesh);
-  roads(m);
-  district(m, night);
+  roads(m, assets);
+  district(m, night, assets);
+  for (const f of [market, ...Object.values(fronts)]) {
+    const centre = f.at(f.length / 2, -0.21);
+    obstacle(assets, m.at(centre.x, 0, centre.z, f.angle), f.length, 0.42);
+  }
   m.floor(-43, 0.08, -80, 34, 19, 0x918a84, asphalt);
   m.floor(-9.1, 0.098, -75, 4, 7, 0x918a84, asphalt);
   m.floor(-46, 0.11, -57, 38.5, 28, 0xc3b69e, paving);
@@ -1459,13 +1585,14 @@ export function neighbourhood(night: boolean) {
   for (let i = 0; i <= 11; i++) {
     const x = parkingBay(i) - 1.35;
     m.floor(x, 0.123, -66, 0.1, 5, white);
-    if (i < 11 && i % 4) car(m.at(parkingBay(i), 0.1, -63.5, turn), i);
+    if (i < 11 && i % 4) parkedCar(assets, m.at(parkingBay(i), 0.1, -63.5, turn), i);
   }
+  obstacle(assets, m.at(-25.945, 0, -59.945), 0.11, 0.11);
   m.box(-26, 0, -60, 0.11, 2.9, 0.11, metal);
   m.box(-26.44, 2, -60, 0.96, 0.96, 0.09, 0x345989);
   m.at(-25.5, 2, -60.02, PI).wall(0.17, 0.13, 0, 0.62, 0.7, white, letters('P'), true);
   for (const x of [-36, -27, -17]) tree(m.at(x, 0.1, -82), 8.5, green);
-  streetLamps(m, night);
+  streetLamps(m, night, assets);
   return mesh;
 }
 
@@ -1622,100 +1749,179 @@ function pedestrian(m: Model, step: number, i: number, child = false) {
 
 // A bicycle faces +x. The cranks are half a turn apart and the knee
 // follows the moving pedal, including the stationary pose at a signal.
-function bicycle(m: Model, step: number, jacket: number, parked = false) {
-  const phase = (step * PI) / 4;
-  const skin = 0xd79c6f;
-  function bar(x: number, y: number, u: number, v: number, z: number, r: number, colour: number) {
-    const angle = Math.atan2(v - y, u - x),
-      a = -r * Math.sin(angle),
-      b = r * Math.cos(angle);
-    m.face(
-      [
-        [x + a, y + b, z],
-        [u + a, v + b, z],
-        [u - a, v - b, z],
-        [x - a, y - b, z],
-      ],
-      colour,
-    );
-    m.face(
-      [
-        [x, y, z - r],
-        [u, v, z - r],
-        [u, v, z + r],
-        [x, y, z + r],
-      ],
-      colour,
-    );
-  }
-  m.floor(-0.91, 0.013, -0.092, 1.82, 0.184, 0x43414a);
-  for (const x of [-0.54, 0.56]) {
-    for (let i = 0; i < 12; i++) {
-      const a = (PI * i) / 6,
-        b = a + PI / 6;
-      bar(
-        x + 0.338 * Math.cos(a),
-        0.35 + 0.338 * Math.sin(a),
-        x + 0.338 * Math.cos(b),
-        0.35 + 0.338 * Math.sin(b),
-        0,
-        0.028,
-        dark,
-      );
-    }
-    for (let i = 0; i < 3; i++) {
-      const a = (i * PI) / 3 + phase;
-      bar(
-        x - 0.31 * Math.cos(a),
-        0.35 - 0.31 * Math.sin(a),
-        x + 0.31 * Math.cos(a),
-        0.35 + 0.31 * Math.sin(a),
-        0,
-        0.008,
-        white,
-      );
-    }
-  }
+function bicycle(m: Model, step: number, style: number, parked = false) {
+  const skin = [0xd79c6f, 0x936147, 0xe6b28c, 0x965439, 0xedb686, 0xc38963][style];
+  const jacket = [jackets[0], 0xffbf34, 0x419589, 0x345481, 0xa55085, 0x626438][style];
+  const frame = [0x963c32, 0x214052, 0xe4ddca, 0x258588, 0x313446, 0xc6753f][style];
+  // Front and rear triangles meet at the crank. The steering column
+  // stays on the frame, with the fork and bars pivoting around it.
   for (const [x, y, a, b] of [
     [-0.54, 0.35, 0, 0.32],
-    [-0.54, 0.35, -0.18, 0.81],
-    [-0.19, 0.93, 0, 0.32],
-    [0, 0.32, 0.4, 0.75],
-    [-0.15, 0.74, 0.4, 0.75],
-    [0.56, 0.35, 0.34, 1.08],
+    [-0.54, 0.35, -0.15, 0.76],
+    [-0.15, 0.76, 0, 0.32],
+    [0, 0.32, 0.413, 0.725],
+    [-0.15, 0.76, 0.386, 0.83],
+    [0.42, 0.69, 0.38, 0.86],
   ])
-    bar(x, y, a, b, 0, 0.031, 0x288e99);
-  m.box(-0.34, 0.9, -0.095, 0.32, 0.088, 0.19, dark);
-  m.box(0.31, 1.05, -0.27, 0.063, 0.062, 0.54, metal);
-  m.box(0.43, 0.88, -0.05, 0.08, 0.08, 0.1, 0x1fffed4);
-  m.box(-0.6, 0.72, -0.05, 0.1, 0.07, 0.1, 0x1ff3427);
+    bar(m, x, y, a, b, 0, 0.026, frame);
+  bar(m, -0.15, 0.76, -0.21, 0.94, 0, 0.019, metal);
+  m.box(-0.334, 0.904, -0.086, 0.26, 0.068, 0.172, dark);
+  m.box(-0.255, 0.829, -0.036, 0.069, 0.058, 0.072, 0x1ff3427);
+  for (const sign of [-1, 1]) bar(m, -0.54, 0.35 + sign * 0.038, 0, 0.32 + sign * 0.084, 0.063, 0.011, metal);
+  m.box(-0.053, 0.267, -0.087, 0.106, 0.106, 0.174, dark);
   if (parked) return;
-  m.box(-0.28, 0.97, -0.19, 0.34, 0.38, 0.38, jacket);
-  m.box(-0.18, 1.29, -0.21, 0.33, 0.2, 0.42, jacket);
-  m.box(0.025, 1.47, -0.145, 0.27, 0.3, 0.29, skin);
-  m.box(-0.02, 1.69, -0.177, 0.39, 0.148, 0.354, dark);
-  m.box(0.03, 1.84, -0.125, 0.25, 0.054, 0.25, white);
-  m.box(-0.36, 1.16, -0.145, 0.18, 0.32, 0.29, 0x533e38);
+  // Taper the jacket from the seated hips up to the shoulders.
+  const waist = -0.16,
+    shoulder = 0.082;
+  const pack = style % 2 === 1;
+  limb(m, waist, 1.015, shoulder, 1.393, 0, 0.164, jacket);
+  m.box(-0.281, 0.939, -0.158, 0.257, 0.136, 0.316, 0x273046);
+  if (pack) {
+    limb(m, -0.292, 1.126, -0.129, 1.41, 0, 0.119, 0x493c44);
+    m.box(-0.39, 1.178, -0.105, 0.07, 0.038, 0.21, 0xb6b8a2);
+  }
+  m.box(0.046, 1.421, -0.082, 0.156, 0.144, 0.164, skin);
+  m.box(0.064, 1.517, -0.127, 0.239, 0.246, 0.254, skin);
+  m.box(0.028, 1.566, -0.137, 0.103, 0.185, 0.274, 0x463339);
+  const helmet = style % 3 === 0 ? white : style % 3 === 1 ? dark : 0x9c4938;
+  m.box(0.006, 1.702, -0.158, 0.343, 0.097, 0.316, helmet);
+  m.box(0.069, 1.798, -0.123, 0.224, 0.039, 0.246, helmet);
   for (const side of [-1, 1]) {
-    const z = 0.14 * side;
-    const x = 0.175 * side * Math.cos(phase),
-      y = 0.32 + 0.175 * side * Math.sin(phase);
-    const dx = x + 0.14,
-      dy = y - 0.96;
-    const bend = Math.sqrt(Math.max(0, 0.445 ** 2 / (dx * dx + dy * dy) - 0.25));
-    const kneeX = -0.14 + dx / 2 - dy * bend,
-      kneeY = 0.96 + dy / 2 + dx * bend;
-    limb(m, -0.14, 0.96, kneeX, kneeY, z, 0.086, 0x344267);
-    limb(m, kneeX, kneeY, x, y, z, 0.067, 0x253450);
-    m.box(x - 0.08, y - 0.04, z - 0.052, 0.21, 0.093, 0.104, dark);
-    limb(m, 0.005, 1.41, 0.2, 1.16, side * 0.21, 0.074, jacket);
-    limb(m, 0.2, 1.16, 0.35, 1.1, side * 0.21, 0.064, jacket);
-    m.box(0.3, 1.04, side * 0.21 - 0.06, 0.13, 0.12, 0.12, skin);
+    m.box(0.29, 1.632, side * 0.079 - 0.017, 0.02, 0.038, 0.034, dark);
+    m.box(0.16, 1.625, side * 0.13 - 0.009, 0.13, 0.035, 0.018, dark);
+    const z = 0.131 * side;
+    const { x, y } = pedal(step, side);
+    limb(m, 0, 0.32, x, y, z, 0.019, metal);
+    m.box(x - 0.065, y - 0.053, z - 0.05, 0.13, 0.024, 0.1, metal);
+    const dx = x + 0.16,
+      dy = y - 0.996;
+    const bend = Math.sqrt(Math.max(0, 0.45 ** 2 / (dx * dx + dy * dy) - 0.25));
+    const kneeX = -0.16 + dx / 2 - dy * bend,
+      kneeY = 0.996 + dy / 2 + dx * bend;
+    limb(m, -0.16, 0.996, kneeX, kneeY, z, 0.074, 0x344267);
+    limb(m, kneeX, kneeY, x, y + 0.037, z, 0.055, 0x253450);
+    m.box(x - 0.081, y - 0.03, z - 0.046, 0.197, 0.078, 0.092, dark);
+    m.box(x - 0.081, y - 0.035, z - 0.047, 0.197, 0.019, 0.094, white);
+    limb(m, 0.071, 1.407, 0.149, 1.169, side * 0.175, 0.061, jacket);
+    limb(m, 0.143, 1.18, 0.369, 1.067, side * 0.199, 0.049, jacket);
+    m.box(0.314, 1.021, side * 0.211 - 0.045, 0.108, 0.093, 0.09, skin);
   }
 }
-const riders = [jackets[0], 0xffbf34, 0x419589, 0x345481, 0xa55085, 0xc6ce64].map((jacket) =>
-  Array.from({ length: 8 }, (_, i) => model((m) => bicycle(m, i, jacket))),
+const riders = Array.from({ length: 6 }, (_, style) =>
+  Array.from({ length: 16 }, (_, i) => model((m) => bicycle(m, i, style))),
 );
+function bar(m: Model, x: number, y: number, u: number, v: number, z: number, r: number, colour: number) {
+  const angle = Math.atan2(v - y, u - x),
+    a = -r * Math.sin(angle),
+    b = r * Math.cos(angle);
+  m.face(
+    [
+      [x + a, y + b, z],
+      [u + a, v + b, z],
+      [u - a, v - b, z],
+      [x - a, y - b, z],
+    ],
+    colour,
+  );
+  m.face(
+    [
+      [x, y, z - r],
+      [u, v, z - r],
+      [u, v, z + r],
+      [x, y, z + r],
+    ],
+    colour,
+  );
+}
+const cycleRim = model((m) => {
+  // A sealed cross section. The inner barrel is visible through the
+  // spokes when a wheel is seen nearly edge-on.
+  const segments = 24;
+  for (let i = 0; i < segments; i++) {
+    const a = (2 * PI * i) / segments,
+      b = (2 * PI * (i + 1)) / segments;
+    const point = (angle: number, r: number, z: number): Point => [r * Math.cos(angle), r * Math.sin(angle), z];
+    const strip = (r: number, z: number, R: number, Z: number, colour: number) =>
+      m.face([point(a, r, z), point(b, r, z), point(b, R, Z), point(a, R, Z)], colour);
+    for (const side of [-1, 1]) {
+      strip(0.35, 0.026 * side, 0.307, 0.026 * side, 0x191921);
+      strip(0.307, 0.026 * side, 0.293, 0.018 * side, 0xc0c4c6);
+    }
+    strip(0.35, -0.026, 0.35, 0.026, 0x23222a);
+    strip(0.293, -0.018, 0.293, 0.018, 0x838991);
+    m.wire(point(a, 0.33, 0), point(b, 0.33, 0), 0x191921);
+  }
+  m.box(-0.035, -0.035, -0.064, 0.07, 0.07, 0.128, metal);
+});
+const spokes = model((m) => {
+  for (let i = 0; i < 8; i++) {
+    const a = (PI * i) / 4;
+    m.wire([0, 0, i % 2 ? 0.035 : -0.035], [0.304 * Math.cos(a), 0.304 * Math.sin(a), 0], 0x8e979e);
+  }
+  m.box(0.2, -0.013, -0.012, 0.062, 0.026, 0.024, gold);
+});
+const fork = model((m) => {
+  for (const side of [-1, 1]) {
+    bar(m, 0, 0, -0.137, 0.351, side * 0.046, 0.02, metal);
+    m.box(-0.236, 0.69, side * 0.224 - 0.051, 0.071, 0.056, 0.102, dark);
+  }
+  bar(m, -0.137, 0.351, -0.2, 0.72, 0, 0.024, metal);
+  m.box(-0.217, 0.696, -0.265, 0.035, 0.038, 0.53, metal);
+  m.box(-0.165, 0.526, -0.043, 0.08, 0.077, 0.086, 0x1fffed4);
+});
+const bikeShadow = model((m) => m.floor(-0.83, 0.006, -0.072, 1.66, 0.144, 0x43414a));
+function cyclistActor(
+  p: Pose & { ride?: Ride; key?: string },
+  mesh: Mesh,
+  id?: string,
+  cargo: Mesh[] = [],
+  style?: number,
+): Actor {
+  const { x, z, angle, ride } = p;
+  return {
+    x,
+    z,
+    angle,
+    mesh,
+    y: 0.14,
+    id,
+    ride,
+    key: p.key ?? id,
+    kind: 'bike',
+    length: 1.8,
+    width: 0.54,
+    assemble(this: Actor, ground, near) {
+      const { x, z, angle } = this;
+      const roll = ride?.roll ?? 0;
+      const turn = ride ? steer(ride, 1.1, 0) : 0;
+      const rear = localPose(this, -0.54, 0);
+      const front = localPose(localPose(this, 0.36, 0, turn), 0.2, 0);
+      const parts: Instance[] = [];
+      const back = ground(rear.x, rear.z),
+        nose = ground(front.x, front.z);
+      const height = back + ((nose - back) * 0.54) / 1.1;
+      const frame = { x, z, angle, y: height, roll, pitch: (nose - back) / 1.1, pivot: 0 };
+      const rider =
+        style !== undefined && ride && this.reaction
+          ? riders[style][Math.floor((ride.distance * 16) / 4.8) & 15]
+          : mesh;
+      parts.push({ ...frame, mesh: bikeShadow, roll: 0 }, { ...frame, mesh: rider });
+      for (const load of cargo) parts.push({ ...frame, mesh: load });
+      for (const axle of [rear, front]) {
+        const hub = {
+          ...localPose(axle, 0, -0.35 * Math.sin(roll)),
+          y: (axle === front ? nose : back) + 0.35 * Math.cos(roll),
+          roll,
+          pivot: 0,
+        };
+        parts.push({ ...hub, mesh: cycleRim });
+        if (near) parts.push({ ...hub, mesh: spokes, spin: -(ride?.distance ?? 0) / 0.35 });
+        if (axle === front) parts.push({ ...hub, mesh: fork });
+      }
+      return parts;
+    },
+  };
+}
 
 function lights(m: Model, phase: number, across: boolean) {
   const state = signal(phase, across);
@@ -1741,15 +1947,47 @@ function model(draw: (m: Model) => void) {
 // All moving meshes are shared, including eight steps per walk. Frame
 // updates only change poses, never rebuild the block or its textures.
 const homeLeaf = model((m) => stairLeaf(m.at(0.625, 0, -0.117)));
-const doors = paints.map((colour) =>
+const doors = paints.map((colour, index) =>
   model((m) => {
-    m.box(-1.15, 0.34, -0.045, 1.15, 0.55, 0.09, colour);
-    m.box(-1.14, 0.89, -0.032, 1.06, 0.51, 0.064, glass);
-    m.box(-1.15, 1.4, -0.045, 1.09, 0.049, 0.09, colour);
-    m.box(-1.15, 0.89, -0.045, 0.055, 0.51, 0.09, dark);
-    m.box(-1.06, 0.735, -0.074, 0.2, 0.044, 0.15, metal);
+    const { hinge, height, belt, front, tint } = bodyShape(index);
+    const left = -hinge - 0.35,
+      top = Math.min(front - 0.07, hinge - 0.12) - hinge;
+    m.box(left, 0.356, -0.034, -left, belt - 0.356, 0.084, colour, enamel);
+    m.box(left + 0.04, 0.405, 0.054, -left - 0.08, belt - 0.44, 0.038, dark);
+    m.box(left + 0.15, belt - 0.18, 0.094, 0.46, 0.064, 0.07, metal);
+    m.box(left + 0.07, belt - 0.12, -0.06, 0.185, 0.04, 0.03, metal);
+    m.box(-0.095, belt - 0.015, -0.13, 0.16, 0.091, 0.116, colour);
+    const pane = (a: number, b: number, c: number, d: number, shade: number) => {
+      m.face(
+        [
+          [a, belt, 0],
+          [b, belt, 0],
+          [c, height, 0.15],
+          [d, height, 0.15],
+        ],
+        shade,
+        shade === tint ? reflection : solid,
+      );
+    };
+    pane(left, left + 0.05, left + 0.05, left, dark);
+    pane(left + 0.05, -0.046, top - 0.046, left + 0.05, tint);
+    pane(-0.046, 0, top, top - 0.046, colour);
+    m.box(left, height - 0.038, 0.128, top - left, 0.04, 0.05, colour);
   }),
 );
+const openCars = paints.map((_, i) => model((m) => car(m, i, false, true, true)));
+function doorPanel(p: Pose, paint: number, opening: number, y: number): Instance {
+  const { hinge } = bodyShape(paint),
+    c = Math.cos(p.angle),
+    s = Math.sin(p.angle);
+  return {
+    mesh: doors[paint],
+    x: p.x + hinge * c + 0.87 * s,
+    z: p.z + hinge * s - 0.87 * c,
+    angle: p.angle + opening,
+    y,
+  };
+}
 const hoses = [-1, 1].map((side) =>
   model((m) => {
     // The local horizontal axis runs from the filler towards the pump.
@@ -1763,10 +2001,135 @@ const hoses = [-1, 1].map((side) =>
     m.box(-1.45, 0.84, side * 0.94 - 0.15, 0.12, 0.095, 0.3, metal);
   }),
 );
-const brakingCars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i, true)));
-const cars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i)));
+// The tread stays circular at low frame rates. Only the alloy spokes spin.
+function tyre(r: number) {
+  const segments = 12;
+  const ring = (i: number, depth: number, scale = 1): Point => {
+    const a = (2 * PI * i) / segments;
+    return [r * scale * Math.cos(a), r * scale * Math.sin(a), depth];
+  };
+  return model((m) => {
+    for (let i = 0; i < segments; i++) {
+      const a = ring(i, 0.115),
+        b = ring(i + 1, 0.115);
+      m.face([a, b, ring(i + 1, -0.115), ring(i, -0.115)], 0x292831, solid, 0.8 + (0.18 * a[1]) / r);
+      m.face([a, b, [0, 0, 0.115]], 0x191920);
+      m.face([ring(i, 0.12, 0.62), ring(i + 1, 0.12, 0.62), [0, 0, 0.12]], 0x61616a);
+    }
+    m.floor(-0.2, 0.006 - r, -0.12, 0.4, 0.24, 0x343039);
+  });
+}
+const wheels = new Map(
+  [0.31, 0.35, 0.39].map((r) => [
+    r,
+    {
+      tyre: tyre(r),
+
+      spokes: model((m) => {
+        for (let i = 0; i < 5; i++) {
+          const point = (angle: number, k: number): Point => [r * k * Math.cos(angle), r * k * Math.sin(angle), 0.127];
+          const a = (2 * PI * i) / 5;
+          m.face(
+            [point(a - 0.64, 0.16), point(a - 0.13, 0.57), point(a + 0.19, 0.57), point(a + 0.64, 0.16)],
+            0xd6d2be,
+          );
+        }
+        m.wall(-0.05, -0.05, 0.131, 0.1, 0.1, metal);
+      }),
+    },
+  ]),
+);
+const underbody = model((m) => m.floor(-1.54, 0.008, -0.74, 3.12, 1.48, 0x403b43));
+function vehicle(
+  p: Pose & { paint: number; ride?: Ride; id?: string; braking?: boolean; key?: string; style?: string },
+  open = false,
+): Actor {
+  const mesh = (open ? openCars : p.braking ? brakingCars : cars)[p.paint];
+  const y = 0.105;
+  const ride = p.ride;
+  if (!ride) return { ...p, y, mesh };
+  return {
+    ...p,
+    y,
+    mesh,
+    kind: 'car',
+    key: p.key ?? p.id ?? 'pizza-parked',
+    length: bodyShape(p.paint).compact ? 3.62 : 4.24,
+    width: 1.86,
+    assemble(this: Actor, ground, near) {
+      const paint = this.paint!;
+      const body = this.reaction && !open ? brakingCars[paint] : mesh;
+      if (!near)
+        return [{ x: this.x, z: this.z, angle: this.angle, y: ground(this.x, this.z), mesh: distantCars[paint] }];
+      const { front, rear, radius, track } = chassis(paint);
+      const wheel = wheels.get(radius)!;
+      const c = Math.cos(this.angle),
+        s = Math.sin(this.angle);
+      const parts: Instance[] = [];
+      let sum = 0,
+        longitudinal = 0,
+        lateral = 0,
+        lowest = Infinity;
+      for (const axle of [-rear, front])
+        for (const side of [-1, 1]) {
+          const zOffset = track * side;
+          const x = this.x + c * axle - s * zOffset,
+            z = this.z + s * axle + c * zOffset;
+          const h = ground(x, z);
+          lowest = Math.min(lowest, h);
+          const angle = this.angle + (side < 0 ? PI : 0) + (axle > 0 ? steer(ride, front + rear, zOffset) : 0);
+          const hub = { x, y: h + radius, z, angle };
+          parts.push({ ...hub, mesh: wheel.tyre });
+          parts.push({ ...hub, mesh: wheel.spokes, spin: (-side * ride.distance) / radius });
+          const sprung = spring(h, ride.speed, (d) => ground(x - c * d, z - s * d));
+          sum += sprung;
+          longitudinal += axle > 0 ? sprung : -sprung;
+          lateral += side * sprung;
+        }
+      const pitch = ride.pitch + longitudinal / (2 * (front + rear));
+      const roll = ride.roll + lateral / (4 * track);
+      parts.push(
+        { x: this.x, z: this.z, y: lowest, angle: this.angle, mesh: underbody },
+        { x: this.x, z: this.z, y: sum / 4, angle: this.angle, mesh: body, pitch, roll },
+      );
+      return parts;
+    },
+  };
+}
+
+const distantCars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i)));
+const brakingCars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i, true, true)));
+const cars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i, false, true)));
+const busLeaf = model((m) => {
+  m.box(-0.334, 0.34, 0, 0.668, 2.47, 0.04, dark);
+  m.wall(-0.278, 0.6, 0.044, 0.556, 1.98, glass, reflection);
+  m.wall(-0.29, 1.31, 0.047, 0.58, 0.068, gold);
+});
 const buses = new Map(['184', '150S', '164'].map((line) => [line, model((m) => bus(m, line))]));
-const motorwayCars = [...cars, model((m) => commercial(m, false)), model((m) => commercial(m, true))];
+// From bridge height, silhouettes and lamp colours do most of the work.
+// One rigid instance per vehicle, no suspension, tyre meshes or ground queries.
+const motorwayCars = Array.from({ length: 18 }, (_, i) =>
+  model((m) => {
+    if (i >= 16) return commercial(m, i === 17);
+    const compact = i % 5 === 2,
+      van = i === 15;
+    const colour = i >= 14 ? white : paints[i % paints.length];
+    const rear = compact ? -1.66 : -2,
+      nose = compact ? 1.87 : 2.13;
+    const height = van ? 2.06 : i % 5 === 3 ? 1.26 : i % 5 === 4 ? 1.7 : 1.52;
+    const back = van ? rear : i % 5 === 0 ? -1.78 : -1.22;
+    m.box(rear, 0.22, -0.87, nose - rear, 0.65, 1.74, colour);
+    m.box(back, 0.87, -0.76, 0.84 - back, height - 0.87, 1.52, glass);
+    m.floor(back, height + 0.01, -0.76, 0.6 - back, 1.52, colour);
+    if (i === 14) m.box(-0.2, height + 0.02, -0.53, 0.22, 0.13, 1.06, 0x13796ff);
+    for (const side of [-1, 1]) {
+      const flank = m.at(0, 0, side * 0.88, side > 0 ? 0 : PI);
+      for (const axle of [rear + 0.65, nose - 0.71]) flank.wall(side * axle - 0.31, 0, 0, 0.62, 0.57, dark);
+      m.at(nose + 0.01, 0, side * 0.59, -turn).wall(-0.17, 0.58, 0, 0.34, 0.15, lamp);
+      m.at(rear - 0.01, 0, side * 0.59, turn).wall(-0.17, 0.53, 0, 0.34, 0.18, 0x1de3928);
+    }
+  }),
+);
 const walkers: Mesh[] = [];
 function walker(outfit: number, step: number, child = false) {
   const key = (outfit + (child ? 12 : 0)) * 31 + step;
@@ -1832,6 +2195,13 @@ const outdoorOrder = model((m) => {
 });
 function pizzaTraffic(result: Actor[], seconds: number, seed: number) {
   let opening = 0;
+  const parked = {
+    x: -15,
+    z: 69,
+    angle: turn,
+    paint: 3,
+    ride: { distance: 0, speed: 0, curvature: 0, roll: 0, pitch: 0 },
+  };
   for (const customer of pizzaCustomers(seconds, seed)) {
     const { person, destination, door, carDoor } = customer;
     opening = Math.max(opening, door);
@@ -1841,15 +2211,25 @@ function pizzaTraffic(result: Actor[], seconds: number, seed: number) {
         mesh: walker(person.outfit, person.step),
         y: 0.16 - person.crouch,
         id: 'pizza-' + destination,
+        ...personBody('pizza-' + destination, person.outfit),
+        ownerOf: destination === 'car' ? 'pizza-parked' : undefined,
       });
     if (customer.eating) result.push({ ...pizzaTable, angle: 0, y: 1.174, mesh: outdoorOrder });
-    if (carDoor > 0) result.push({ mesh: doors[3], x: -14.11, z: 69.79, y: 0.1, angle: turn + 0.78 * carDoor });
+    if (destination === 'car') {
+      result.push(vehicle(parked, carDoor > 0));
+      if (carDoor > 0) result.push({ ...doorPanel(parked, 3, 0.78 * carDoor, 0.08), parentKey: 'pizza-parked' });
+    }
   }
   for (const bike of pizzaBicycles(seconds, seed)) {
-    const pose = { ...bike, y: 0.156 };
-    result.push({ ...pose, mesh: bike.parked ? parkedBike : riders[0][bike.step], id: 'pizza-cycle' + bike.cycle });
-    result.push({ ...pose, mesh: bikeRack });
-    if (bike.loaded) result.push({ ...pose, mesh: bikeOrder });
+    result.push(
+      cyclistActor(
+        bike,
+        bike.parked ? parkedBike : riders[0][bike.step],
+        'pizza-cycle' + bike.cycle,
+        bike.loaded ? [bikeRack, bikeOrder] : [bikeRack],
+        bike.parked ? undefined : 0,
+      ),
+    );
   }
   for (const side of [-1, 1])
     result.push({
@@ -1860,34 +2240,79 @@ function pizzaTraffic(result: Actor[], seconds: number, seed: number) {
       mesh: sliding[1][side === 1 ? 1 : 0],
     });
 }
-export type Actor = Instance & { id?: string };
-export function traffic(seconds: number, trips: Bus[], night = false, seed = 0) {
+export type Actor = Instance & Partial<Body> & { id?: string; paint?: number; idle?: Mesh; parentKey?: string };
+function personBody(key: string, outfit: number, child = false) {
+  return { kind: 'walker' as const, length: 0.44, width: child ? 0.36 : 0.51, key, idle: walker(outfit, 8, child) };
+}
+const hazards = [false, true].map((compact) =>
+  model((m) => {
+    for (const side of [-1, 1])
+      for (const end of [-1, 1])
+        m.box(
+          (end > 0 ? (compact ? 1.87 : 2.13) : compact ? -1.66 : -2) - 0.07,
+          0.57,
+          side * 0.76 - 0.075,
+          0.14,
+          0.13,
+          0.15,
+          0x1ffac27,
+        );
+  }),
+);
+export function interact(physics: StreetPhysics, seconds: number, actors: Actor[], assets: Actor[], grip = 1) {
+  const bodies = actors.filter((a): a is Actor & Body => !!a.kind && !!a.key);
+  for (const a of assets) bodies.push({ ...a } as Actor & Body);
+  const attachments = actors
+    .filter((a) => a.parentKey)
+    .map((part) => {
+      const car = bodies.find((a) => a.key === part.parentKey)!;
+      return { part, car, x: part.x - car.x, z: part.z - car.z, angle: car.angle };
+    });
+  physics.step(seconds, bodies, grip);
+  for (const { part, car, x, z, angle } of attachments) {
+    const delta = car.angle - angle;
+    part.x = car.x + x * Math.cos(delta) - z * Math.sin(delta);
+    part.z = car.z + x * Math.sin(delta) + z * Math.cos(delta);
+    part.angle += delta;
+  }
+  for (const a of bodies) {
+    if (a.key.startsWith('asset:') && a.mesh.length) actors.push(a);
+    if (a.idle && a.reaction && a.reaction !== 'dodge') a.mesh = a.idle;
+    if ((a.kind === 'car' || a.kind === 'parked') && (a.shock ?? 0) > 0.025 && Math.floor(seconds * 3) % 2) {
+      actors.push({ mesh: hazards[Number(a.length < 4)], x: a.x, z: a.z, angle: a.angle, y: a.y });
+    }
+  }
+}
+export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, now = seconds * 1000) {
   const result: Actor[] = [];
   pizzaTraffic(result, seconds, seed);
-  const visiting = visitors(seconds, seed);
+  const visiting = visitors(seconds, seed, trips);
   const obstacles = [...visiting, ...trips];
   let shellDoor = 0;
   const homeDoors = [0, 0];
   for (const car of visiting) {
     const stop = errand(car, seconds, seed);
     const id = car.destination + car.minute;
-    result.push({ ...car, mesh: (stop.braking ? brakingCars : cars)[car.paint], y: 0.215, id });
-    if (stop.door > 0) {
-      const c = Math.cos(car.angle),
-        s = Math.sin(car.angle);
+    const skill = (Math.imul(seed + car.minute, 1664525) + car.paint * 31) >>> 0;
+    const style = skill % 11 === 1 ? 'reckless' : skill % 3 === 0 ? 'cautious' : 'steady';
+    result.push(vehicle({ ...car, style, braking: stop.braking, id }, stop.door > 0));
+    if (stop.door > 0)
       result.push({
-        mesh: doors[car.paint % paints.length],
-        x: car.x + 0.79 * c + 0.89 * s,
-        z: car.z + 0.79 * s - 0.89 * c,
-        angle: car.angle + stop.door * (car.destination === 'parking' ? 0.76 : 1.04),
-        y: 0.215,
+        ...doorPanel(car, car.paint, stop.door * (car.destination === 'parking' ? 0.76 : 1.04), 0.08),
+        parentKey: id,
       });
-    }
     if (stop.driver) {
       const d = stop.driver;
-      result.push({ ...d, id: 'owner' + id, mesh: walker(d.paint, d.step), y: 0.16 - d.crouch });
+      result.push({
+        ...d,
+        id: 'owner' + id,
+        ...personBody('owner' + id, d.paint),
+        ownerOf: id,
+        mesh: walker(d.paint, d.step),
+        y: 0.16 - d.crouch,
+      });
     }
-    if (stop.fuel) result.push({ ...car, mesh: hoses[stop.fuel > 0 ? 1 : 0], y: 0.215 });
+    if (stop.fuel) result.push({ ...car, parentKey: id, mesh: hoses[stop.fuel > 0 ? 1 : 0], y: 0.08 });
     if (car.destination === 'parking')
       homeDoors[car.minute & 1 ? 0 : 1] = Math.max(homeDoors[car.minute & 1 ? 0 : 1], stop.opening ?? 0);
     else shellDoor = Math.max(shellDoor, stop.opening ?? 0);
@@ -1904,46 +2329,32 @@ export function traffic(seconds: number, trips: Bus[], night = false, seed = 0) 
       const group = stream(t, seed, side, false, bike, obstacles);
       group.push(...stream(t, seed, side, true, bike, obstacles));
       if (!bike) group.push(...stream(t, seed, side, true, false, obstacles, true));
-      const arrival = !bike && branch(t, seed, side);
+      const arrival = !bike && branch(t, seed, side, trips);
       if (arrival) group.push(arrival);
       for (const a of group) {
-        result.push({
-          ...a,
-          mesh: bike ? riders[a.paint][a.step ?? 0] : (a.braking ? brakingCars : cars)[a.paint],
-          y: 0.23,
-        });
+        result.push(bike ? cyclistActor(a, riders[a.paint][a.step ?? 0], a.id, [], a.paint) : vehicle(a));
       }
     }
-    for (const a of motorway(t, seed, side)) result.push({ ...a, mesh: motorwayCars[a.paint], y: -5.68 });
+    for (const a of motorway(t, seed, side)) result.push({ ...a, mesh: motorwayCars[a.paint], y: -5.7 });
   }
   for (const j of junctions) {
-    const { x, z, side, north, serviceOffset, slope } = j;
-    const lampsAt = (acrossDeck: boolean) => {
-      if (!north) return acrossDeck ? across : along;
-      const colour = northSignal(t, side < 0, acrossDeck);
-      return lamps[colour === 'red' ? 3 : colour === 'amber' ? 2 : 0];
-    };
-    for (const sign of [-1, 1]) {
-      const dx = sign * (sign === -side ? 7.53 : 5.72);
-      result.push({
-        mesh: lampsAt(false),
-        x: x + dx,
-        y: 0,
-        z: z + dx * slope - side * (serviceOffset + 2.35),
-        angle: side === 1 ? PI : 0,
-      });
-      result.push({
-        mesh: lampsAt(true),
-        x: j.walkX - side * 1.72,
-        y: 0,
-        z: j.mid + sign * (north ? 6.35 : 11.49) - side * 1.72 * slope,
-        angle: side === 1 ? turn : -turn,
-      });
+    const { side, north } = j;
+    for (const [index, base] of signals.entries()) {
+      if (base.j !== j) continue;
+      const { x, z, angle, deck } = base;
+      const colour = northSignal(t, side < 0, deck);
+      const mesh = north ? lamps[colour === 'red' ? 3 : colour === 'amber' ? 2 : 0] : deck ? across : along;
+      result.push({ mesh, kind: 'pole', key: 'signal:' + index, length: 0.18, width: 0.18, x, z, angle, y: 0 });
     }
     if (north) continue;
     for (const arm of [-1, 0, 1]) {
       for (const person of walkersAt(t, seed, j, arm)) {
-        result.push({ ...person, mesh: walker(person.paint, person.step ?? 8, person.child), y: 0.25 });
+        result.push({
+          ...person,
+          ...personBody(person.key!, person.paint, person.child),
+          mesh: walker(person.paint, person.step ?? 8, person.child),
+          y: 0.25,
+        });
       }
     }
   }
@@ -1968,6 +2379,7 @@ export function traffic(seconds: number, trips: Bus[], night = false, seed = 0) 
     if (person.z < -0.21 || i === visits.length - 1) continue;
     const step = person.moving ? Math.floor((seconds + d.offset) * 8) % 8 : 8;
     result.push({
+      ...(d.bay ? {} : personBody('shopper:' + i, customer?.paint ?? (i + 2) % 12)),
       mesh: walker(customer?.paint ?? (i + 2) % 12, customer?.step ?? step),
       x: d.x + c * person.x - s * person.z,
       z: d.z + s * person.x + c * person.z,
@@ -1977,7 +2389,34 @@ export function traffic(seconds: number, trips: Bus[], night = false, seed = 0) 
   }
   for (const trip of trips) {
     const mesh = buses.get(trip.line);
-    if (mesh) result.push({ mesh, x: trip.x, z: trip.z, y: 0.23, angle: trip.angle });
+    if (!mesh) continue;
+    const { opening, people } = platform(trip, now, seed);
+    const y = trip.direction === 'west' ? 0.16 : 0.105;
+    const key = 'bus:' + trip.line + ':' + trip.direction + ':' + trip.due;
+    result.push({
+      mesh,
+      kind: 'bus',
+      key,
+      length: 12,
+      width: 2.7,
+      x: trip.x,
+      z: trip.z,
+      y,
+      angle: trip.angle,
+      id: 'bus-' + trip.direction,
+    });
+    for (const door of [ENTRY, EXIT])
+      for (const side of [-1, 1]) {
+        result.push({ ...localPose(trip, door + side * (0.334 + opening * 0.65), 1.37), mesh: busLeaf, y });
+      }
+    for (const person of people)
+      result.push({
+        ...person,
+        ...personBody(key + ':' + person.index, person.outfit),
+        y: person.height,
+        mesh: walker(person.outfit, person.step),
+        id: 'passenger-' + person.action,
+      });
   }
   return result;
 }

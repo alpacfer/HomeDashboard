@@ -7,6 +7,20 @@ import {
 
 const RED = [255, 0, 0];
 const INK = [0, 0, 0];
+
+test('expanded glyph cells match the full stack of shifted street label outlines', () => {
+  for (const scale of [1, 2, 3]) {
+    const radius = scale === 3 ? 2 : 1;
+    const reference = createFrame(120, 26);
+    const actual = createFrame(120, 26);
+    for (let y = -radius; y <= radius + 1; y++)
+      for (let x = -radius; x <= radius; x++)
+        drawText(reference, FONT_TEXT, '14:29°', 1 + x, 1 + y, INK, { scale });
+    drawText(reference, FONT_TEXT, '14:29°', 1, 1, RED, { scale });
+    drawText(actual, FONT_TEXT, '14:29°', 1, 1, RED, { scale, outline: { colour: INK, radius } });
+    assert.deepEqual(actual.data, reference.data);
+  }
+});
 const painted = frame => {
   const cells = [];
   for (let y = 0; y < frame.height; y++) for (let x = 0; x < frame.width; x++) if (frame.data[(y * frame.width + x) * 4 + 3]) cells.push([x, y]);

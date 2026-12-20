@@ -1,3 +1,4 @@
+import { drivePose, pedalStep, type Ride } from './street-chassis';
 import {
   CROSS,
   EAST,
@@ -8,6 +9,7 @@ import {
   roadPose,
   visit,
   zebra,
+  type Bus,
   type Junction,
   type Pose,
 } from './street-traffic';
@@ -46,6 +48,8 @@ function temperament(pace: number) {
 }
 
 type Traveller = Pose & {
+  key?: string;
+  ride?: Ride;
   braking?: boolean;
   style?: (typeof styles)[number]['name'];
   id?: string;
@@ -59,13 +63,13 @@ const halfPi = Math.PI / 2;
 
 // Right turns leave the one-way service road on the outside of the
 // junction. Join the outgoing lane tangentially, including the skew.
-function right(side: number, bike: boolean, d: number, bias: number): Pose {
+function right(side: number, bike: boolean, d: number, bias: number, reach: number): Pose {
   const x = side > 0 ? 0 : EAST;
   const start = bike ? 6.22 : 3.55;
   const angle = side > 0 ? WEST : CROSS;
   const end = (bike ? (side > 0 ? 7.52 : 8.24) : 1.76) + bias;
   const corner = -(end + start * Math.sin(angle)) / Math.cos(angle);
-  const reach = bike ? 2.6 : 6.2;
+
   const a = corner - reach;
   const b = (start + end * Math.sin(angle)) / Math.cos(angle) + reach;
   if (d < a) {
@@ -160,8 +164,8 @@ export function stream(
       // speeds before committing, then accelerate once clear of the leader.
       const passing = insideFree && i > 0 && pace > 0.71 && pace > random(k - 19 + 1) + 0.09;
       if (passing) insideFree = false;
-      const change = reckless ? 24 : 36;
-      const begin = reckless ? 12 : 20;
+      const change = (reckless ? 22 : 32) + random(k + 10) * 6;
+      const begin = (reckless ? 11 : 17) + random(k + 11) * 5;
       const run = Math.max(0, constrained - begin - change * 0.8);
       const gain = (reckless ? 0.32 : 0.19) * roll(run, 16);
       const d = passing ? constrained + Math.min(gain, Math.max(0, free - constrained) + run * 0.08) : constrained;
@@ -170,15 +174,7 @@ export function stream(
       release += (bike ? 1.7 : north ? 1.28 : 1.42) + random(k + 5) * 0.45;
       if (Math.abs(d) > 245) continue;
       const bias = (random(k + 6) - 0.5) * (bike ? 0.44 : 0.75);
-      if (bike && !across && i === 0 && random(k + 8) < 0.44) {
-        actors.push({
-          ...right(side, true, d, bias),
-          turning: true,
-          paint: Math.floor(random(k + 7) * 6),
-          step: Math.floor(d * 1.8) & 7,
-        });
-        continue;
-      }
+      const turning = bike && !across && i === 0 && random(k + 8) < 0.44;
       const steering = (s: number) => {
         let offset = bias + (bike ? 0.095 : style.drift) * Math.sin(s / (bike ? 4 : reckless ? 6 : 10) + pace * 7);
         // Keep clear of the kerb lane when a bus or a merging visitor
@@ -202,8 +198,17 @@ export function stream(
         if (bike && i) offset += (across ? -side : side) * 0.23 * smooth((7 - (previous - s)) / 4);
         return offset + (passing ? side * 3.52 * smooth((s - begin) / change) : 0);
       };
-      const p = lane(side, across, bike, d, steering(d), north);
-      const q = lane(side, across, bike, d + 0.8, steering(d + 0.8), north);
+      const paint = Math.floor(random(k + 7) * (bike ? 6 : 16));
+      const path = (s: number) =>
+        turning
+          ? right(side, true, s, bias, 2.4 + random(k + 9) * 0.82)
+          : lane(side, across, bike, s, steering(s), north);
+      const brakingTime = -(bike && !across && side > 0 ? 2.4 : 9) + i * 1.45 + reaction - phase;
+      const movingTime = phase - launch;
+      const fraction = (t: number) => Math.max(0, Math.min(1, t / ramp));
+      const velocity = (dt: number) =>
+        rolling ? speed : speed * (fraction(movingTime + dt) + fraction(brakingTime - dt));
+      const pose = drivePose(paint, path, d, velocity(0), (velocity(0.04) - velocity(-0.26)) / 0.3, bike);
       const id =
         north || wave !== cycle
           ? undefined
@@ -217,13 +222,14 @@ export function stream(
                 ? (across ? 'bridge' : 'car') + side
                 : undefined;
       actors.push({
-        ...p,
+        ...pose,
+        key: 'stream:' + k,
+        turning,
         id,
         style: bike ? undefined : style.name,
         braking: !bike && !rolling && phase > -9 + i * 1.45 + reaction - ramp && phase < launch,
-        angle: Math.atan2(q.z - p.z, q.x - p.x),
-        paint: Math.floor(random(k + 7) * (bike ? 6 : 16)),
-        step: bike ? Math.floor(d * 1.8 + pace * 8) & 7 : undefined,
+        paint,
+        step: bike ? pedalStep(d + pace * 4.8) : undefined,
       });
     }
   }
@@ -233,7 +239,7 @@ export function stream(
 // A kerb-side arrival can take the side street or continue through.
 // Reserve the conflict area for the last through rider and the slower
 // of the two walkers before the driver starts crossing the blue strip.
-export function branch(t: number, seed: number, side: number): Traveller | null {
+export function branch(t: number, seed: number, side: number, buses: Bus[] = []): Traveller | null {
   const wave = Math.floor((t + 20) / 60);
   const phase = t - wave * 60;
   const key = seed + wave * 7919 + side * 331;
@@ -247,22 +253,38 @@ export function branch(t: number, seed: number, side: number): Traveller | null 
   const release = turning ? Math.max(start, riderArrival - 1, clearTime(key, side)) : start;
   const speed = 9.45 + pace * 2.9;
   const elapsed = phase - release;
-  const d =
+  const distance = (dt: number) =>
     -20 -
-    speed * roll(6 - phase, style.ramp) +
+    speed * roll(6 - phase - dt, style.ramp) +
     (turning
-      ? (3.7 + pace * 1.7) * roll(elapsed, style.ramp * 0.73) +
-        (speed - 3.7 - pace * 1.7) * roll(elapsed - 5, style.ramp)
-      : speed * roll(elapsed, style.ramp));
+      ? (3.7 + pace * 1.7) * roll(elapsed + dt, style.ramp * 0.73) +
+        (speed - 3.7 - pace * 1.7) * roll(elapsed + dt - 5, style.ramp)
+      : speed * roll(elapsed + dt, style.ramp));
+  const free = distance(0);
+  let d = free;
+  // A through driver joins the bus queue in the kerb lane. Keep the
+  // same leader even after the unconstrained trip would have overtaken.
+  for (const bus of buses) {
+    if (bus.direction !== (side > 0 ? 'south' : 'north')) continue;
+    const ahead = side * (bus.z - (side > 0 ? 0 : EAST * SKEW));
+    if (ahead < -18 || (turning && ahead > 9)) continue;
+    if (phase < 0 || (phase > 25 && ahead < 15)) continue;
+    d = follow(d, ahead, 9.7, 7);
+  }
+  const velocity = (dt: number) => (distance(dt + 0.05) - distance(dt - 0.05)) * 10;
   if (d < -210 || d > 210) return null;
   const bias = (random(k + 4) - 0.5) * 0.32;
-  const p = turning ? right(side, false, d, bias) : lane(side, false, false, d, side * 3.55 + bias);
+  const path = (s: number) =>
+    turning ? right(side, false, s, bias, 5.9 + random(k + 6) * 1.8) : lane(side, false, false, s, side * 3.55 + bias);
+  const paint = Math.floor(random(k + 5) * 14);
+  const p = drivePose(paint, path, d, velocity(0), (velocity(0) - velocity(-0.3)) / 0.3);
   return {
     ...p,
+    key: 'branch:' + k,
     style: style.name,
-    braking: phase > 6 - style.ramp && elapsed < 0,
+    braking: d < free - 0.1 || (phase > 6 - style.ramp && elapsed < 0),
     turning,
-    paint: Math.floor(random(k + 5) * 14),
+    paint,
   };
 }
 
@@ -322,6 +344,7 @@ export function walkersAt(t: number, seed: number, j: Junction, arm: number): Tr
     const glance = waiting ? 0.42 * Math.sin((phase - plan.start) * 1.8) * smooth(plan.start - phase) : 0;
     people.push({
       ...p,
+      key: 'cross:' + key + ':' + i,
       angle: Math.atan2(q.z - p.z, q.x - p.x) + glance,
       paint: plan.paint,
       step: waiting
@@ -343,6 +366,7 @@ export function walkersAt(t: number, seed: number, j: Junction, arm: number): Tr
       const chatting = waiting && phase < plan.start - 0.45;
       people.push({
         ...friend,
+        key: 'friend:' + key,
         child,
         x: friend.x + dir * room * 0.69,
         angle: angle + (chatting ? 0.35 : 0.11 * Math.sin(phase * 1.6)),
@@ -380,18 +404,17 @@ export function motorway(t: number, seed: number, side: number) {
           if (gap > -style.clearance - (1.35 * length) / speed && gap < style.clearance) merge = false;
         }
       }
-      const progress = merge ? smooth((d - start) / length) : 0;
-      // Match the new lane's speed as the steering unwinds.
-      const u = Math.max(0, Math.min(1, (d - start) / length));
+      const paint = truck ? 16 : i !== 2 && random(key + 7) < 0.035 ? 17 : Math.floor(random(key + 4) * 16);
+      const origin = 24.5 - side * (3.25 + 5 * i) + (random(key + 3) - 0.5) * 0.8;
+      const u = merge ? Math.max(0, Math.min(1, (d - start) / length)) : 0;
       const advance = merge ? (2.7 / speed) * (length * (u ** 3 - 0.5 * u ** 4) + Math.max(0, d - start - length)) : 0;
-      const x = 24.5 - side * (3.25 + 5 * (i - progress)) + (random(key + 3) - 0.5) * 0.8;
-      const slope = merge ? 5 * (smooth((d + 1 - start) / length) - progress) : 0;
+      const slope = (30 * u * (1 - u)) / length;
       cars.push({
-        x,
-        style: style.name,
+        x: origin + side * 5 * smooth(u),
         z: side * (d + advance),
         angle: side * halfPi - Math.atan(slope),
-        paint: truck ? 16 : i !== 2 && random(key + 7) < 0.035 ? 17 : Math.floor(random(key + 4) * 16),
+        style: style.name,
+        paint,
       });
     }
   }
