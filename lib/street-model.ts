@@ -1,0 +1,1983 @@
+import { pizzaBicycles, pizzaCustomers, pizzaDoor, pizzaTable } from './street-pizza';
+import { branch, shopper, stream, walkersAt, motorway } from './street-agents';
+import { ROAD, GRASS, ROOF, PAVEMENT, FOLIAGE } from './street-weather';
+import { errand, parkingBay, visitors } from './street-drives';
+import { createFrame, drawText, FONT_TEXT, textWidth } from './pixel';
+import { Model, texture, solid, type Instance, type Mesh, type Point, type Texture } from './street-render';
+import {
+  balconyBays,
+  windowLeafWidth,
+  windowPose,
+  entrances,
+  fronts,
+  market,
+  shops,
+  stations,
+  school,
+  streets,
+  plots,
+  opposite,
+  visits,
+} from './street-plan';
+import {
+  CROSS,
+  EAST,
+  SKEW,
+  NORTH,
+  NORTH_BENDS,
+  WEST,
+  roadPose,
+  northSignal,
+  visit,
+  SIGNAL_OFFSET,
+  STOPS,
+  junctions,
+  type Junction,
+  zebra,
+  cycleLane,
+  bridgeLane,
+  trackWidth,
+  signal,
+  type Bus,
+} from './street-traffic';
+
+const PI = Math.PI,
+  turn = PI / 2;
+const white = 0xefe7ce,
+  metal = 0x555864,
+  dark = 0x222334,
+  glass = 0x435369,
+  red = 0xad5036,
+  gold = 0xffb52a;
+const lamp = 0x1ffda81,
+  green = 0x628137;
+function random(seed: number) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+const noise = random(18);
+const brick = texture(3.2, (x, y) => (y % 5 === 0 || (x + 10 * Math.floor(y / 5)) % 20 === 0 ? 18 : 14 + noise() * 4));
+const tile = texture(3.2, (x, y) => (y % 12 < 2 ? 11 : 14 + 2 * Math.sin((x * PI) / 4) + noise() * 3), ROOF);
+const asphalt = texture(9, () => 14 + noise() * 3, ROAD);
+const roofFelt = { ...asphalt, surface: ROOF };
+const awning = { ...solid, surface: ROOF };
+const lawn = texture(6, (x, y) => 12 + noise() * 6 + Math.sin(x * 0.2) * Math.cos(y * 0.25) * 2, GRASS);
+const paving = texture(5, (x, y) => (x % 16 === 0 || y % 16 === 0 ? 10 : 14 + noise() * 4), PAVEMENT);
+const windows = texture(3.2, (x, y) => {
+  if (x < 26 || x > 99 || y < 19 || y > 93) return y > 93 && y < 99 && x > 25 && x < 100 ? 9 : 14 + noise() * 3;
+  return x < 31 || x > 94 || y < 24 || y > 88 || Math.abs(x - 58) < 3 ? 28 : 5 + y / 18;
+});
+const reflection = texture(3, (x, y) => 11 + (6 * y) / 128 + ((x + Math.floor(y * 0.6)) % 54 < 8 ? 4 : 0));
+const leaves = (() => {
+  // Layer translucent-looking clusters with real holes between the leaves.
+  const pixels = new Uint8Array(128 * 128);
+  for (let i = 0; i < 190; i++) {
+    const a = noise() * PI * 2,
+      r = Math.sqrt(noise());
+    const x = 64 + 49 * r * Math.cos(a),
+      y = 61 + 45 * r * Math.sin(a);
+    const value = 11 + (125 - y - x) * 0.095 + noise() * 5;
+    for (let j = 0; j < 100; j++) {
+      const px = x + (noise() - 0.5) * 24,
+        py = y + (noise() - 0.5) * 20;
+      const at = Math.floor(py) * 128 + Math.floor(px);
+      pixels[at] = pixels[at + 1] = pixels[at + 128] = Math.max(4, value + noise() * 6);
+    }
+  }
+  return { pixels, size: 1, surface: FOLIAGE };
+})();
+const signs = new Map<string, Texture>();
+function letters(text: string) {
+  const cached = signs.get(text);
+  if (cached) return cached;
+  const frame = createFrame(textWidth(FONT_TEXT, text), 7);
+  drawText(frame, FONT_TEXT, text, 0, 0, [255, 255, 255]);
+  const result = texture(1, (x, y) =>
+    frame.data[4 * (((y * 7) >> 7) * frame.width + ((x * frame.width) >> 7))] ? 16 : 0,
+  );
+  signs.set(text, result);
+  return result;
+}
+
+function tree(m: Model, h: number, colour: number) {
+  m.box(-0.16, 0, -0.16, 0.32, h * 0.65, 0.32, 0x574032);
+  m.floor(-h * 0.33, 0.13, -h * 0.34, h * 0.7, h * 0.61, 0x48472f, { ...leaves, size: h * 0.7 });
+  for (let i = 0; i < 3; i++)
+    m.at(0, 0, 0, (i * PI) / 3).wall(-h * 0.43, h * 0.21, 0, h * 0.86, h * 0.8, colour, leaves, true);
+}
+
+function roof(m: Model, w: number, d: number, h: number, rise: number, colour: number) {
+  if (w < d) return roof(m.at(w, 0, 0, turn), d, w, h, rise, colour);
+  const a: Point = [-0.25, h, -0.25],
+    b: Point = [w + 0.25, h, -0.25],
+    c: Point = [w + 0.25, h, d + 0.25],
+    e: Point = [-0.25, h, d + 0.25];
+  const p: Point = [d * 0.42, h + rise, d / 2],
+    q: Point = [w - d * 0.42, h + rise, d / 2];
+  m.face([p, q, c, e], colour, tile, 1.05);
+  m.face([q, p, a, b], colour, tile, 0.73);
+  m.face([a, e, p], colour, tile, 0.64);
+  m.face([c, b, q], colour, tile, 0.93);
+  m.box(-0.24, h - 0.22, -0.24, w + 0.48, 0.24, d + 0.48, 0xb7af9c);
+  m.box(d * 0.42, h + rise - 0.09, d / 2 - 0.13, w - d * 0.84, 0.18, 0.26, colour);
+}
+
+function house(m: Model, w: number, d: number, h: number, colour: number, top: number) {
+  m.box(-0.5, 0.1, -0.38, w + 1, 0.04, d + 0.9, 0x454334);
+  m.box(0, 0, 0, w, h, d, colour, windows);
+  roof(m, w, d, h, Math.min(3, d * 0.27), top);
+  m.box(w * 0.72, h, d * 0.35, 0.7, 3.2, 0.7, 0x88564a);
+  m.box(w * 0.72 - 0.1, h + 3.1, d * 0.35 - 0.1, 0.9, 0.18, 0.9, metal);
+}
+
+function balcony(m: Model, x: number, y: number, w: number) {
+  m.box(x, y, 0, w, 0.17, 1.17, 0x8c8380);
+  m.box(x, y + 0.17, 1.1, w, 0.82, 0.07, 0xc3c7c3);
+  for (const end of [x, x + w - 0.07]) m.box(end, y + 0.14, 0, 0.07, 0.87, 1.13, 0xa9aeb0);
+  for (let i = 0; i <= 4; i++) m.box(x + (w * i) / 4, y, 1.17, 0.055, 1.1, 0.055, metal);
+  m.box(x, y + 1.05, 1.16, w, 0.07, 0.07, metal);
+}
+// A residential balcony opening has a single head and sill. Its tall
+// glazed casement swings from the outer jamb beside a fixed picture window.
+function windowLeaf(p: Model, hand: number, lit: boolean) {
+  const w = windowLeafWidth;
+  const leaf = p.at(hand < 0 ? -w : 0, 0, 0);
+  const edge = hand > 0 ? w - 0.085 : 0.032;
+  const paneColour = lit ? 0x1efc579 : glass;
+  leaf.box(0, 0.026, -0.036, w, 2.035, 0.072, 0xe5e7db);
+  for (const face of [leaf, leaf.at(w, 0, 0, PI)]) {
+    face.wall(0.062, 0.126, 0.041, w - 0.124, 1.87, metal);
+    face.wall(0.084, 0.15, 0.047, w - 0.168, 1.824, paneColour, reflection);
+    face.wall(0.065, 0.557, 0.055, w - 0.13, 0.065, white);
+  }
+  leaf.box(edge, 0.99, 0.043, 0.052, 0.205, 0.03, metal);
+  leaf.box(edge - (hand > 0 ? 0.114 : 0), 1.114, 0.072, 0.16, 0.041, 0.046, white);
+}
+const windowLeaves = [-1, 1].map((hand) => [false, true].map((lit) => model((p) => windowLeaf(p, hand, lit))));
+function balconyWindow(p: Model, width: number, hand: number, lit: boolean, animated: boolean) {
+  const left = hand > 0 ? -0.54 : 0.54 - width;
+  const fixed = hand > 0 ? 0.44 : left;
+  const w = width - 0.98;
+  const colour = lit ? 0x1efc579 : glass;
+  p.wall(left - 0.047, 0.49, 0.015, width + 0.094, 1.72, dark);
+  p.wall(-0.54, 0.02, 0.025, 1.08, 2.12, dark);
+  p.wall(-0.45, 0.04, 0.034, 0.9, 2, lit ? 0x1ba7949 : 0x303346);
+  p.box(left, 2.063, 0.036, width, 0.094, 0.145, white);
+  p.wall(fixed, 0.56, 0.05, w, 1.53, white);
+  p.wall(fixed + 0.083, 0.65, 0.07, w - 0.166, 1.334, colour, reflection);
+  if (w > 1.42) p.wall(fixed + w * 0.68, 0.63, 0.089, 0.056, 1.38, white);
+  p.box(fixed, 0.52, 0.025, w, 0.069, 0.203, white);
+  for (const jamb of [-0.54, 0.44]) p.box(jamb, 0, 0.03, 0.095, 2.08, 0.121, white);
+  for (const y of [0.32, 1.73]) p.box(-hand * 0.47 - 0.023, y, 0.15, 0.046, 0.16, 0.042, metal);
+  p.box(-0.535, 0, 0.048, 1.07, 0.037, 0.164, metal);
+  if (!animated) windowLeaf(p.at((-hand * windowLeafWidth) / 2, 0, 0.114), hand, lit);
+}
+
+function pane(m: Model, x: number, y: number, w: number, h: number, lit = false) {
+  m.wall(x - 0.07, y - 0.12, 0.018, w + 0.14, h + 0.2, dark);
+  m.wall(x, y, 0.035, w, h, white);
+  m.wall(x + 0.095, y + 0.1, 0.055, w - 0.19, h - 0.2, lit ? lamp : glass, reflection);
+  m.wall(x + w * 0.33, y, 0.07, 0.07, h, white);
+  m.box(x - 0.04, y - 0.07, 0, w + 0.09, 0.08, 0.2, white);
+}
+
+// The corner block has three different elevations. The courtyard and the
+// street share the same eaves, but the low wing has no row of attic windows.
+function dormer(m: Model, x: number, w: number, lit: boolean, rail = true) {
+  const d = m.at(x - w / 2, 7.31, -0.75);
+  const h = rail ? 2.23 : 1.66;
+  d.box(0, 0, -2.36, w, h, 2.36, metal);
+  d.box(-0.09, h, -2.4, w + 0.18, 0.12, 2.54, 0x646571);
+  if (!rail) {
+    pane(d, 0.12, 0.08, w - 0.24, 1.38, lit);
+    return;
+  }
+  balconyWindow(d.at(0.64, 0, 0), w - 0.2, 1, lit, false);
+  balcony(m, x - w / 2, 7.13, w);
+}
+
+// The depth of the jambs casts a real shadow. Apartment doors have a
+// painted timber leaf, recessed panels, fanlight, brass and tiled step.
+function stairLeaf(p: Model) {
+  const frame = 0xefe3c9,
+    paint = 0x23544c,
+    brass = 0xffc26a;
+  p.wall(-0.625, 0.205, 0.117, 1.25, 2.405, paint);
+  p.wall(-0.56, 2.31, 0.154, 1.12, 0.235, 0x99a6a2, reflection);
+  p.box(-0.63, 2.23, 0.14, 1.26, 0.084, 0.093, frame);
+  p.wall(-0.48, 1.16, 0.145, 0.96, 0.96, dark);
+  p.wall(-0.428, 1.21, 0.16, 0.856, 0.855, 0x729299, reflection);
+  for (const u of [-0.16, 0.12]) p.wall(u, 1.21, 0.18, 0.04, 0.86, paint);
+  p.wall(-0.44, 1.78, 0.19, 0.88, 0.045, paint);
+  for (const u of [-0.49, 0.035]) {
+    p.wall(u, 0.35, 0.155, 0.455, 0.54, 0x112f34);
+    p.wall(u + 0.05, 0.35, 0.16, 0.405, 0.49, 0x457569);
+    p.wall(u + 0.05, 0.41, 0.17, 0.35, 0.43, paint);
+  }
+  p.box(-0.245, 0.949, 0.18, 0.49, 0.088, 0.035, brass);
+  p.wall(-0.207, 0.98, 0.219, 0.414, 0.028, 0x674529);
+  p.box(0.445, 0.95, 0.18, 0.104, 0.32, 0.052, brass);
+  p.box(0.232, 1.108, 0.238, 0.297, 0.068, 0.071, brass);
+  p.box(-0.61, 0.22, 0.134, 1.22, 0.087, 0.073, metal);
+}
+
+function stair(m: Model, x: number, tall = true, number = '', animated = false) {
+  const p = m.at(x, 0, 0);
+  const frame = 0xefe3c9;
+  p.wall(-0.9, 0.12, 0.064, 1.8, 2.77, 0x382e35);
+  for (const side of [-1, 1]) {
+    const j = side < 0 ? -0.79 : 0.615;
+    p.box(j, 0.16, 0.085, 0.175, 2.54, 0.32, 0xc0ad95);
+    p.wall(j, 0.16, 0.41, 0.175, 2.54, frame);
+    p.wall(j + (side < 0 ? 0.145 : 0), 0.16, 0.42, 0.03, 2.54, metal);
+  }
+  p.box(-0.8, 2.61, 0.09, 1.6, 0.15, 0.32, frame);
+  p.box(-0.91, 2.75, 0.035, 1.82, 0.11, 0.58, metal);
+  if (!animated) stairLeaf(p);
+  p.box(-0.85, 0.109, 0.105, 1.7, 0.117, 0.69, 0xb7afa4);
+  p.floor(-0.54, 0.235, 0.25, 1.08, 0.46, 0x684937);
+  p.box(0.76, 1.17, 0.145, 0.19, 0.4, 0.21, metal);
+  for (let i = 0; i < 3; i++) p.wall(0.8, 1.23 + i * 0.103, 0.362, 0.12, 0.047, white);
+  if (number) {
+    p.wall(-0.405, 2.302, 0.18, 0.81, 0.266, dark);
+    p.wall(-0.33, 2.326, 0.187, 0.66, 0.211, 0x1fff2d6, letters(number), true);
+  }
+  p.box(-0.19, 2.695, 0.43, 0.38, 0.1, 0.132, lamp);
+  if (!tall) return;
+  p.wall(-0.53, 3.15, 0.05, 1.06, 3.18, white);
+  p.wall(-0.46, 3.22, 0.07, 0.92, 3.04, glass, reflection);
+  for (let i = 1; i < 5; i++) p.wall(-0.46, 3.16 + i * 0.63, 0.09, 0.92, 0.065, white);
+}
+
+function canopy(m: Model, start: number, w: number) {
+  const p = m.at(start, 0, 0);
+  p.box(0, 2.85, 0, w, 0.26, 0.72, metal);
+  p.face(
+    [
+      [0, 3.52, 0],
+      [w, 3.52, 0],
+      [w, 3.1, 0.72],
+      [0, 3.1, 0.72],
+    ],
+    0x787981,
+    awning,
+  );
+  for (let x = 0.25; x < w; x += 0.68)
+    p.face(
+      [
+        [x, 3.53, 0],
+        [x + 0.045, 3.53, 0],
+        [x + 0.045, 3.11, 0.73],
+        [x, 3.11, 0.73],
+      ],
+      dark,
+    );
+}
+
+function streetShops(p: Model, night: boolean) {
+  p.wall(0, 0.17, 0.04, 33, 0.55, 0x686671);
+  for (const x of [3.53, 14.4, 20.8, 31.1]) pane(p, x - 1.08, 4.2, 2.16, 1.66, night && x < 10);
+  for (const [x, w] of [
+    [7.45, 3.36],
+    [11.3, 2.1],
+    [14.25, 2.1],
+    [21, 2.1],
+    [23.9, 2.1],
+    [27.5, 3.36],
+  ])
+    dormer(p, x, w, night && x > 22);
+  for (const x of [5.5, 9.5, 22.1, 25.95, 29.9]) p.box(x, 0.12, 0.085, 0.09, 7.1, 0.11, metal);
+  stair(p, entrances.lyngbyvej[0], true, '315A');
+  canopy(p, 0, 16.58);
+  canopy(p, 18.64, 14.36);
+  // Long opaque poster run facing Lyngbyvej. The market opens on the diagonal.
+  p.wall(0, 0.35, 0.1, 16.55, 2.52, dark);
+  for (let i = 0; i < 10; i++) {
+    const x = i * 1.63;
+    const blue = i % 2 === 0;
+    p.wall(x, 1, 0.12, 1.63, 1.81, blue ? 0x232e62 : 0xf2eee6);
+    p.wall(
+      x + 0.09,
+      blue ? 1.86 : 2.39,
+      0.14,
+      1.43,
+      blue ? 0.55 : 0.29,
+      blue ? white : 0x27355c,
+      letters(blue ? 'LYCA' : 'BAZAR LULU'),
+      true,
+    );
+    if (blue) p.wall(x, 1, 0.14, 1.63, 0.36, 0x3461b1);
+    else
+      for (let j = 0; j < 4; j++)
+        p.wall(x + 0.1 + j * 0.37, 1.12, 0.14, 0.32, 0.59 + ((i + j) % 3) * 0.22, [green, red, gold, glass][j]);
+  }
+  for (const x of [0.4, 1.8, 3.2, 4.6]) {
+    p.box(x, 0.14, 0.23, 1.3, 0.56, 0.71, 0x544238);
+    p.box(x, 0.7, 0.2, 1.3, 0.35, 0.65, green, leaves);
+    for (let i = 0; i < 3; i++) p.box(x + 0.42 * i, 1, 0.29, 0.38, 0.23, 0.4, [0xd14055, 0xeb8358, white][i]);
+  }
+  for (const u of [15.15, 16.12]) p.box(u, 0.18, 0.78, 0.05, 1.77, 0.05, green);
+  for (let i = 0; i < 9; i++) p.box(15.15, 0.27 + i * 0.2, 0.78, 1, 0.04, 0.05, green);
+  for (const [x, w] of [
+    [18.7, 1.73],
+    [22.38, 3],
+    [27.4, 2.62],
+    [30.07, 2.8],
+  ]) {
+    pane(p, x, 0.59, w, 2.22, night);
+    if (x > 23) {
+      p.wall(x + 0.08, 2.29, 0.1, w - 0.16, 0.44, 0xc3362c);
+      p.wall(x + 0.08, 0.7, 0.1, w - 0.16, 0.4, 0x76437b);
+      for (let j = 0; j < 4; j++) p.wall(x + 0.3 + j * 0.56, 2.41, 0.12, 0.2, 0.18, gold);
+    }
+  }
+  p.wall(22.52, 2.02, 0.11, 2.55, 0.48, white, letters('WAXING'), true);
+}
+
+function sideStreet(p: Model, night: boolean) {
+  p.wall(0, 0.1, 0.03, 25.7, 0.72, metal);
+  for (const x of [1.9, 8.5, 13.4, 20.25]) {
+    if (x < 19) {
+      pane(p, x - 1.31, 1.34, 2.62, 1.44, night && x > 9);
+      pane(p, x - 1.18, 0.25, 2.36, 0.43);
+    }
+  }
+  pane(p, 27.85, 4.32, 2.38, 1.52, night);
+  for (const [i, x] of entrances.ellegardsvej.entries()) stair(p, x, i < 2);
+  dormer(p, 21.5, 2.15, night);
+  const salon = shops.salon.u;
+  pane(p, salon - 3.85, 0.8, 2.86, 2.02, night);
+  p.wall(salon - 3.72, 1.31, 0.095, 2.6, 1.24, 0x384551);
+  p.wall(salon - 3.53, 1.77, 0.11, 2.25, 0.48, white, letters('ELLE CAPELLI'), true);
+  p.box(9.6, 0.6, 0.28, 3.42, 0.12, 0.53, metal);
+  for (const x of [9.78, 12.67]) p.box(x, 0.14, 0.32, 0.12, 0.5, 0.38, dark);
+  for (const x of [0.2, 6.36, 18.07, 25.74]) p.box(x, 0.13, 0.07, 0.1, 7, 0.1, metal);
+  canopy(p, 25.85, 6.65);
+  p.wall(25.85, 0.45, 0.08, 6.65, 2.41, dark);
+  p.wall(25.87, 1.02, 0.11, 3.55, 1.74, 0x85ae33);
+  p.wall(26.47, 1.69, 0.14, 2.35, 0.59, white, letters('BRING'), true);
+  p.wall(29.42, 1.02, 0.11, 1.04, 1.74, 0x313d79);
+  p.wall(29.52, 2.23, 0.14, 0.84, 0.32, white, letters('GLS'), true);
+  p.wall(30.46, 1.02, 0.11, 2, 1.74, white);
+  for (let i = 0; i < 4; i++) p.box(26.56, 0.18 + 0.19 * i, 0.26, 3.48, 0.085, 0.77, 0x96673f);
+}
+
+function rear(p: Model, night: boolean) {
+  p.wall(0, 0.14, 0.03, 32, 0.79, metal);
+  for (const x of [3.7, 6.45, 9, 12.5, 15.77, 19.5, 22.6, 26.8, 29.1]) {
+    const narrow = x === 9 || x === 26.8;
+    const w = narrow ? 0.91 : 1.88;
+    if (!balconyBays.some((b) => b.front === fronts.parking && b.start + b.width / 2 === x))
+      pane(p, x - w / 2, 4.29, w, 1.63, night && x < 14);
+    // The two lobby doors occupy full bays at ground level.
+    const centre = x === 6.45 ? 5.56 : x;
+    pane(p, centre - w / 2, 1.37, w, 1.57, night && x > 20);
+    pane(p, centre - w / 2, 0.27, w, 0.48);
+  }
+  for (const x of entrances.parking) stair(p, x, false, '', true);
+
+  for (const x of [6.7, 9.2, 12.5, 16, 19.5, 22.7, 26.5]) dormer(p, x, 2.02, night && x === 16);
+}
+
+function courtyard(p: Model, length: number, n: number, night: boolean, withBalcony = false) {
+  for (let i = 0; i < n; i++) {
+    const x = ((i + 0.5) * length) / n;
+    pane(p, x - 0.9, 1.22, 1.8, 1.65, night && i % 3 === 0);
+    if (!withBalcony || Math.abs(x - 11) > 2.35) pane(p, x - 0.9, 4.29, 1.8, 1.65, night && i % 3 === 1);
+    dormer(p, x, 2.05, false, i % 3 !== 0);
+  }
+}
+
+function corner(m: Model, night: boolean) {
+  const wall = 0xa96448;
+  const { lyngbyvej, ellegardsvej, parking } = fronts;
+  const along = (f: typeof market) => m.at(f.x, 0, f.z, f.angle);
+  const p = along(lyngbyvej),
+    wing = along(ellegardsvej),
+    shop = along(market);
+  // One perimeter, clockwise from the car park. Cut the first floor back
+  // from the market canopy to make the brick parapet and recessed terrace.
+  const pt = (f: typeof market, u: number, y: number, d = 0): Point => {
+    const v = f.at(u, d);
+    return [v.x, y, v.z];
+  };
+  const height = 7.25;
+  const a = pt(parking, 0, height),
+    b = pt(lyngbyvej, 2.25, height);
+  const cut = 1.8 / Math.sin(WEST - market.angle);
+  const c = pt(ellegardsvej, ellegardsvej.length - cut, height);
+  const d = pt(ellegardsvej, 0, height),
+    e = pt(ellegardsvej, 0, height, -10.65);
+  const join = (-20 - e[0]) / Math.cos(WEST);
+  const f = pt(ellegardsvej, join, height, -10.65);
+  const g: Point = [-20, height, -46],
+    h: Point = [-41, height, -46],
+    i = pt(parking, 32, height);
+  const ground = [a, pt(lyngbyvej, 0, height), pt(ellegardsvej, ellegardsvej.length, height), d, e, f, g, h, i];
+  const upper = [a, b, c, d, e, f, g, h, i];
+  function walls(points: Point[], bottom: number, top: number) {
+    for (const [index, [x, , z]] of points.entries()) {
+      const [x2, , z2] = points[(index + 1) % points.length];
+      m.at(x, bottom, z, Math.atan2(z2 - z, x2 - x)).wall(
+        0,
+        0,
+        0,
+        Math.hypot(x2 - x, z2 - z),
+        top - bottom,
+        wall,
+        brick,
+      );
+    }
+  }
+  walls(ground, 0.1, 3.55);
+  walls(upper, 3.55, height);
+  // Continuous L ridge, mitred over the inner corner of the paved yard.
+  const hip: Point = [-35.65, 11.3, -51.5],
+    elbow: Point = [-14.5, 11.3, -51.5];
+  const nose: Point = [-14.5, 11.3, -28.3],
+    point: Point = [-18.1, 11.3, -25.15];
+  const valley: Point = [-20.9, 10.8, -28.31];
+  for (const [face, shade] of [
+    [[i, a, elbow, hip], 0.81],
+    [[i, h, hip], 0.68],
+    [[h, g, elbow, hip], 1.04],
+    [[a, b, nose, elbow], 1.05],
+    [[g, f, nose, elbow], 0.8],
+    [[b, c, point, nose], 0.94],
+    [[f, nose, point, valley], 0.75],
+  ] as [Point[], number][])
+    m.face(face, red, tile, shade);
+  const seam = pt(ellegardsvej, 22, height),
+    back = pt(ellegardsvej, 22, height, -10.65);
+  const ridge = pt(ellegardsvej, 22, 8.52, -5.33),
+    end = pt(ellegardsvej, 0, 8.52, -5.33);
+  m.face([seam, c, point, ridge], red, tile, 1.03);
+  m.face([back, f, valley, ridge], red, tile, 0.71);
+  m.face([ridge, point, valley], red, tile, 0.93);
+  m.face([d, seam, ridge, end], metal, roofFelt);
+  m.face([e, back, ridge, end], metal, roofFelt, 0.7);
+  m.face([d, e, end], wall, brick);
+  for (const [index, [x, , z]] of upper.entries()) {
+    const [x2, , z2] = upper[(index + 1) % upper.length];
+    m.at(x, 0, z, Math.atan2(z2 - z, x2 - x)).box(0, 7.08, -0.1, Math.hypot(x2 - x, z2 - z), 0.19, 0.26, 0xc0b5a0);
+  }
+  streetShops(p, night);
+  rear(along(parking), night);
+  sideStreet(wing, night);
+  courtyard(m.at(-41, 0, -46), 21, 5, night);
+  courtyard(m.at(-20, 0, -46, turn), f[2] + 46, 4, night, true);
+  for (const bay of balconyBays) {
+    balcony(along(bay.front), bay.start, 3.68, bay.width);
+    const p = m.at(bay.x, 3.85, bay.z, bay.angle);
+    balconyWindow(p, bay.opening, bay.hand, night && bay.lit, !!bay.resident);
+    if (bay.resident) {
+      const x = bay.hand * 0.46 - 0.27;
+      p.box(x, 0.42, 1.23, 0.54, 0.24, 0.22, 0x945237);
+      p.box(x, 0.66, 1.22, 0.54, 0.14, 0.23, green);
+    }
+  }
+  courtyard(m.at(-41, 0, -57, turn), 11, 2, night);
+  const yard = m.at(f[0], 0, f[2], WEST + PI);
+  for (let k = 0; k < 6; k++) {
+    pane(yard, 1.4 + 4 * k, 1.25, 1.6, 1.5);
+    pane(yard, 1.4 + 4 * k, 4.2, 1.6, 1.65, night && k === 1);
+  }
+  wing.box(14, 7.8, -6, 0.6, 1.7, 0.62, metal);
+  wing.box(13.9, 9.5, -6.1, 0.8, 0.12, 0.82, white);
+  // Covered cycle racks at the open western end of the courtyard.
+  for (const x of [-45, -41.3]) for (const z of [-55, -48]) m.box(x, 0.1, z, 0.1, 2.33, 0.1, metal);
+  m.box(-45.15, 2.43, -55.15, 4.12, 0.14, 7.44, glass);
+  for (let k = 0; k < 8; k++) m.box(-45.15, 2.58, -55.12 + k, 4.12, 0.05, 0.06, white);
+  shop.floor(-1.3, 3.56, -1.82, 12.67, 1.83, metal);
+  shop.box(0, 3.53, -0.22, 10, 0.82, 0.24, wall, brick);
+  shop.box(0, 4.35, -0.26, 10, 0.08, 0.31, 0xc7b5a1);
+  p.box(0, 3.54, -0.18, 2.26, 0.81, 0.2, wall, brick);
+  wing.box(ellegardsvej.length - cut, 3.54, -0.18, cut, 0.81, 0.2, wall, brick);
+  const terrace = shop.at(0, 0, -1.8);
+  for (const x of [0.26, 6.45]) pane(terrace, x, 4.24, 3.32, 1.58, night);
+  for (const x of [3.1, 6.65]) dormer(terrace, x, 2.48, night, false);
+  terrace.box(5.04, 3.58, 0.02, 0.09, 2.11, 1.7, white);
+  shop.wall(0, 0.1, 0.04, 10, 3.3, dark);
+  canopy(shop, 0, 10);
+  shop.wall(2.16, 2.81, 0.76, 5.68, 0.7, 0x487735);
+  shop.wall(2.47, 2.92, 0.8, 5.06, 0.48, 0x1fffacb, letters('LULU MARKET'), true);
+  const rng = random(33);
+  for (const x of [0.12, 1.42, 2.72, 6.1, 7.4, 8.7]) {
+    shop.wall(x, 1, 0.08, 1.19, 1.67, white);
+    shop.wall(x, 1, 0.1, 1.19, 0.66, 0x27355c);
+    shop.box(x, 0.14, 0.57, 1.18, 0.72, 0.84, 0x2e3633);
+    for (let j = 0; j < 12; j++)
+      shop.box(
+        x + 0.26 * (j % 4),
+        0.84,
+        0.62 + 0.24 * Math.floor(j / 4),
+        0.24,
+        rng() * 0.22 + 0.18,
+        0.22,
+        [0x97b132, 0xe4802f, 0xdb3944, 0xffcb38][Math.floor(x) % 4],
+      );
+  }
+  for (const [i, { x, y, z, angle, kind }] of visits.entries()) {
+    if (kind !== 'shop') continue;
+    const door = m.at(x, y, z, angle);
+    const w = 1.75;
+    const trim = i === 0 ? 0x39583c : 0x394252;
+    // Keep an interior behind the leaves as they part. The warm back wall,
+    // shelf edges and threshold remain fixed while the handles travel.
+    door.wall(-w / 2 - 0.05, 0, 0.108, w + 0.1, 2.4, 0x222334);
+    door.wall(-w / 2 + 0.065, 0.12, 0.122, w - 0.13, 2.07, night ? 0x1c98b50 : 0x706054);
+    for (const row of [0.49, 0.93, 1.37]) {
+      door.wall(-0.68, row, 0.146, 1.36, 0.097, 0x4c3733);
+      for (let k = 0; k < 6; k++)
+        door.wall(-0.65 + 0.22 * k, row + 0.1, 0.146, 0.15, 0.205, [0xa85c3a, 0xd1a358, 0x81864b][k % 3]);
+    }
+    door.wall(-0.52, 2.026, 0.155, 1.04, 0.066, 0x1fff5cf);
+    door.box(-w / 2 - 0.084, -0.057, 0.09, w + 0.168, 0.07, 0.81, 0xa7a392);
+    door.floor(-w / 2 + 0.02, 0.029, 0.42, w - 0.04, 0.65, 0x282639);
+    for (let k = 0; k < 5; k++) door.floor(-0.8, 0.032, 0.47 + k * 0.126, 1.6, 0.04, metal);
+    for (const side of [-1, 1]) {
+      const u = (side * w) / 2 + (side < 0 ? -0.095 : 0);
+      door.box(u, 0, 0.11, 0.098, 2.38, 0.26, trim);
+      door.wall(u, 0, 0.377, 0.095, 2.38, white);
+    }
+    door.box(-w / 2 - 0.1, 2.24, 0.088, w + 0.2, 0.19, 0.326, trim);
+    door.wall(-w / 2 - 0.076, 2.37, 0.42, w + 0.152, 0.044, white);
+    door.wall(-0.49, 2.252, 0.423, 0.98, 0.048, 0x1fff2b0);
+  }
+}
+
+const paints = [
+  0x963c32, 0xe1d7bc, 0x425976, 0x777e84, 0x292d3e, 0x358484, 0xe4b847, 0x63805e, 0x94324d, 0xc0c7ca, 0x4288af,
+  0xe5e2d6, 0xc4763b, 0x4c4150,
+];
+const enamel = texture(3, (x, y) => 14 + Math.floor((128 - y) / 42) + (y < 13 ? 2 : 0));
+const ribbed = texture(1.6, (x) => (x % 10 < 2 ? 12 : 16));
+function wheel(m: Model, x: number, z: number, r: number) {
+  const rim = m.at(x, r, z, z > 0 ? 0 : PI);
+  for (const [radius, depth, colour] of [
+    [r, 0.048, 0x222129],
+    [r * 0.57, 0.055, 0xb0a99b],
+    [r * 0.24, 0.061, metal],
+  ]) {
+    const points: Point[] = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i * PI) / 4;
+      points.push([radius * Math.cos(a), radius * Math.sin(a), depth]);
+    }
+    for (let i = 1; i < 7; i++) rim.face([points[0], points[i], points[i + 1]], colour);
+  }
+}
+
+// All compact bodies stay inside the same parking and turning envelope.
+function car(m: Model, index: number, braking = false) {
+  const police = index === 14,
+    van = index === 15;
+  const colour = police || van ? white : paints[index % paints.length];
+  const kind = index % 5;
+  const compact = kind === 2 && !police,
+    sport = kind === 3,
+    estate = kind === 0 && !van,
+    suv = kind === 4 && !police;
+  const tail = compact ? -1.66 : -2,
+    nose = compact ? 1.87 : 2.13;
+  const belt = sport ? 0.79 : suv ? 1.01 : 0.91,
+    height = van ? 2.06 : sport ? 1.26 : suv ? 1.72 : estate ? 1.56 : 1.47;
+  const rear = van ? -1.94 : estate || suv ? -1.76 : compact ? -1.43 : sport ? -0.87 : -1.07;
+  const front = van ? 0.94 : sport ? 0.39 : 0.68;
+  const tint = suv || sport ? 0x303e55 : 0x51677b;
+  m.box(tail, 0.26, -0.87, nose - tail, belt - 0.26, 1.74, colour, enamel);
+  if (braking) m.box(rear, height - 0.11, -0.31, 0.07, 0.075, 0.62, 0x1ff3825);
+  for (const side of [-1, 1]) {
+    // Fit the pillar to the actual glass slope. A vertical box sticking
+    // through the upper window used to leave a black block on both sides.
+    const pane = (a: number, b: number, c: number, d: number, shade: number) => {
+      m.face(
+        [
+          [a, belt, side * 0.87],
+          [b, belt, side * 0.87],
+          [c, height, side * 0.72],
+          [d, height, side * 0.72],
+        ],
+        shade,
+        shade === tint ? reflection : solid,
+      );
+    };
+    pane(tail + 0.07, -0.43, -0.43, rear, van ? colour : tint);
+    pane(-0.43, -0.35, -0.35, -0.43, colour);
+    pane(-0.35, 1.42, front, -0.35, tint);
+    m.box(tail + 0.04, 0.285, side * 0.875 - 0.012, nose - tail - 0.08, 0.072, 0.024, suv ? dark : metal);
+    m.box(-0.28, belt - 0.12, side * 0.883 - 0.012, 0.185, 0.04, 0.024, metal);
+    if (estate || suv) m.box(rear + 0.12, height, side * 0.58 - 0.03, front - rear - 0.24, 0.065, 0.06, metal);
+    if (police) {
+      const p = m.at(0, 0, side * 0.895, side > 0 ? 0 : PI);
+      p.wall(-1.91, 0.42, 0, 3.8, 0.41, 0x214896);
+      p.wall(-0.51, 0.51, 0.012, 1.03, 0.21, white, letters('POLITI'), true);
+      for (const x of [-1.77, -1.34, 0.97, 1.4]) p.wall(x, 0.46, 0.012, 0.34, 0.28, 0xe8ed43);
+    }
+    const r = suv ? 0.39 : compact ? 0.31 : 0.35;
+    for (const x of [tail + 0.66, nose - 0.72]) wheel(m, x, 0.86 * side, r);
+    m.box(nose - 0.01, belt - 0.26, side * 0.62 - 0.17, 0.04, sport ? 0.1 : 0.19, 0.34, lamp);
+    m.box(
+      tail - 0.03,
+      belt - 0.27,
+      side * 0.62 - 0.18,
+      0.045,
+      estate ? 0.29 : 0.18,
+      0.36,
+      braking ? 0x1ff4426 : 0x98251e,
+    );
+    if (sport) m.floor(1.42, belt + 0.012, side * 0.21 - 0.077, nose - 1.42, 0.154, white);
+  }
+  m.face(
+    [
+      [front, height, -0.72],
+      [front, height, 0.72],
+      [1.42, belt, 0.87],
+      [1.42, belt, -0.87],
+    ],
+    0x819199,
+    reflection,
+  );
+  m.face(
+    [
+      [rear, height, 0.72],
+      [rear, height, -0.72],
+      [tail + 0.07, belt, -0.87],
+      [tail + 0.07, belt, 0.87],
+    ],
+    van ? white : tint,
+  );
+  m.floor(rear, height, -0.72, front - rear, 1.44, compact ? white : colour);
+  m.box(tail - 0.035, 0.405, -0.24, 0.04, 0.12, 0.48, white);
+  m.box(nose, 0.42, -0.38, 0.025, 0.124, 0.76, metal);
+  const hatch = m.at(tail, 0, 0, turn);
+  hatch.wall(-0.85, 0.27, 0.018, 1.7, 0.095, metal);
+  hatch.wall(-0.29, 0.38, 0.016, 0.58, 0.18, dark);
+  if (van) {
+    hatch.wall(-0.019, 0.59, 0.01, 0.038, 1.44, metal);
+    for (const x of [-0.69, 0.07]) {
+      hatch.wall(x, 1.17, -0.042, 0.62, 0.64, tint, reflection);
+      hatch.wall(x, 1.73, -0.034, 0.62, 0.081, glass);
+    }
+    hatch.wall(0.06, 0.91, 0.015, 0.19, 0.064, dark);
+  }
+  if (police) {
+    m.box(-0.22, height, -0.54, 0.22, 0.14, 1.08, 0x13796ff);
+    hatch.wall(-0.44, 0.58, 0.025, 0.88, 0.31, 0x214896);
+    hatch.wall(-0.395, 0.646, 0.041, 0.79, 0.18, white, letters('POLITI'), true);
+    for (const x of [-0.81, 0.46]) hatch.wall(x, 0.47, 0.041, 0.35, 0.12, 0xe8ed43);
+  }
+}
+
+// Full-size vehicles only use the wide motorway lanes.
+function commercial(m: Model, ambulance: boolean) {
+  const rear = ambulance ? -3.1 : -4.38,
+    cab = ambulance ? 1.1 : 2.1,
+    nose = ambulance ? 3.1 : 4.35;
+  const h = ambulance ? 2.63 : 3.58;
+  m.box(rear, 0.48, -1.1, nose - rear, 0.49, 2.2, metal);
+  m.box(rear, 0.84, -1.18, cab - rear, h - 0.84, 2.36, ambulance ? 0xf4e241 : 0xe9e3ce, ambulance ? solid : ribbed);
+  m.box(cab, 0.54, -1.14, nose - cab, 1.96, 2.28, ambulance ? 0xedef52 : 0xb74732, enamel);
+  m.box(nose, 1.43, -1.04, 0.03, 0.88, 2.08, glass, reflection);
+  m.box(nose, 0.79, -0.67, 0.04, 0.48, 1.34, dark);
+  for (const side of [-1, 1]) {
+    const p = m.at(0, 0, side * 1.193, side > 0 ? 0 : PI);
+    const mid = (rear + cab) * 0.5 * side;
+    p.wall(Math.min(side * cab, side * nose) + 0.15, 1.49, -0.04, nose - cab - 0.29, 0.78, glass, reflection);
+    for (const x of [nose - 0.94, rear + 1.05, ...(ambulance ? [] : [rear + 2.25])]) wheel(m, x, side * 1.16, 0.488);
+    m.box(nose, 0.87, side * 0.91 - 0.17, 0.05, 0.19, 0.34, lamp);
+    m.box(rear - 0.05, 0.87, side * 0.91 - 0.17, 0.05, 0.19, 0.34, 0x1de3928);
+    if (ambulance) {
+      for (let j = 0; j < 10; j++) p.wall(mid - 2 + j * 0.4, 1.05 + 0.34 * (j % 2), 0, 0.4, 0.34, 0x258456);
+      p.wall(mid - 1.7, 1.93, 0, 3.4, 0.42, 0x155346, letters('AMBULANCE'), true);
+      m.box(cab + 0.85, 2.5, side * 0.79 - 0.22, 0.3, 0.17, 0.44, 0x13691ff);
+    } else {
+      p.wall(mid - 3.1, 1.22, 0, 6.2, 0.16, 0xb64c38);
+      p.wall(mid - 1.9, 1.89, 0, 3.8, 0.71, 0x344656, letters('FRAGT'), true);
+    }
+  }
+  m.box(rear - 0.04, 1.04, -0.028, 0.045, h - 1.06, 0.056, metal);
+}
+
+function bus(m: Model, line: string) {
+  m.floor(-6.3, 0.068, -1.53, 12.5, 3, 0x35313a);
+  m.box(-6, 0.29, -1.26, 12, 2.92, 2.52, gold);
+  m.box(-5.95, 1.23, -1.29, 11.9, 1.66, 2.58, dark);
+  m.box(-6, 0.32, -1.29, 12, 0.21, 2.58, line === '150S' ? 0x2674bc : metal);
+  m.box(-4, 3.21, -0.91, 6, 0.25, 1.82, white);
+  for (const side of [-1, 1]) {
+    const sideWall = m.at(0, 0, side * 1.3, side === 1 ? 0 : PI);
+    for (let i = 0; i < 8; i++) sideWall.wall(-5.76 + i * 1.46, 1.39, 0, 1.38, 1.34, glass, reflection);
+    sideWall.wall(-1.3, 2, 0.02, 2.6, 0.86, dark);
+    sideWall.wall(-1.14, 2.09, 0.04, 2.28, 0.65, lamp, letters(line), true);
+    for (const x of [-3.88, 3.88]) {
+      sideWall.box(x - 0.52, 0.11, -0.18, 1.04, 0.97, 0.22, dark);
+      sideWall.wall(x - 0.25, 0.35, 0.07, 0.5, 0.5, metal);
+    }
+    const end = m.at(side * 6.02, 0, 0, -side * turn);
+    end.wall(-1.18, 1.02, 0, 2.36, 1.98, dark);
+    end.wall(-1.1, 1.17, 0.02, 2.2, 1.16, glass, reflection);
+    end.wall(-0.9, 2.48, 0.02, 1.8, 0.46, lamp, letters(line), true);
+    for (const x of [-1, 0.58]) end.wall(x, 0.57, 0, 0.42, 0.24, side > 0 ? lamp : 0x1ff3834);
+  }
+  for (const x of [-2.2, 4.25]) m.box(x, 0.44, 1.29, 1.25, 2.31, 0.05, dark);
+}
+
+function shelter(m: Model, poleOnly: boolean) {
+  m.box(2.88, 0.12, 0.5, 0.12, 3, 0.12, metal);
+  m.box(2.52, 2.59, 0.48, 0.8, 0.69, 0.15, gold);
+  m.box(2.6, 2.69, 0.45, 0.64, 0.21, 0.23, dark);
+  if (poleOnly) return;
+  m.box(-2.4, 0.15, 1.83, 4.8, 2.23, 0.1, 0x657981);
+  for (const x of [-2.45, 0, 2.38]) m.box(x, 0.1, 1.8, 0.09, 2.4, 0.21, dark);
+  m.box(-2.55, 2.42, 0.25, 5.1, 0.18, 1.91, dark);
+  m.box(-1.9, 0.54, 1.27, 3.8, 0.09, 0.51, 0xb78050);
+}
+
+function markings(m: Model, j: Junction) {
+  const { x, z, side, north, reach, serviceOffset, slope } = j;
+  const blue = 0x519cbd;
+  const point = (arm: number, u: number, v: number, h: number): Point => {
+    const p = zebra(j, arm, u, v);
+    return [p.x, h, p.z];
+  };
+  const strip = (arm: number, u: number, v: number, length: number, width: number, colour: number, h = 0.245) =>
+    m.face(
+      [
+        point(arm, u, v, h),
+        point(arm, u + length, v, h),
+        point(arm, u + length, v + width, h),
+        point(arm, u, v + width, h),
+      ],
+      colour,
+    );
+  // Continue the service road through the deck. The sheared edges follow
+  // the skew of the bridge instead of leaving rectangular seams.
+  strip(1, -5.34, -2 * serviceOffset - 1.6, 10.68, 2 * serviceOffset + 3.2, 0x777078, 0.19);
+  for (const arm of [-1, 1]) {
+    for (let i = 0; i < 12; i++) strip(arm, -5.23 + i * 0.885, -1.23, 0.46, 2.46, white);
+  }
+  // Only the incoming carriageway needs a stop bar.
+  strip(-side, -5.28, -side * 2.35 - 0.16, 10.56, 0.32, white);
+  const span = 2 * reach;
+  const n = Math.round(span / 0.88);
+  for (let i = 0; i < n; i++) {
+    const u = ((i + 0.25) * span) / n - reach;
+    if (!north && Math.abs(u) < 1.02) continue;
+    strip(0, u, -1.1, 0.46, 2.2, white);
+  }
+  if (!north) {
+    strip(0, -0.82, -side * 1.25 - 2.85, 1.64, 5.7, 0xb7af9b, 0.236);
+    for (const s of [-1, 1]) strip(0, s * 0.81 - 0.05, -side * 1.25 - 2.85, 0.1, 5.7, white);
+  }
+  strip(0, side > 0 ? 0.92 : -reach, -side * 2.05 - 0.14, reach - 0.92, 0.28, white);
+  const track = x - side * 6.22;
+  const centre = z - side * 6.22 * slope;
+  const end = serviceOffset - 1.12;
+  m.floor(track - trackWidth / 2, 0.237, centre - end, trackWidth, 2 * end, blue, asphalt);
+  for (let u = -end + 0.3; u < end - 0.3; u += 1.35)
+    m.floor(track + side * 0.86 - 0.06, 0.24, centre + u, 0.12, 0.43, white);
+}
+
+const cycleStencil = texture(1, (x, y) => {
+  const u = (x - 64) / 55,
+    v = (y - 64) / 55;
+  const ring = (x: number, y: number, r: number) => Math.abs(Math.hypot(u - x, v - y) - r) < 0.062;
+  return ring(-0.64, 0, 0.26) ||
+    ring(0.64, 0, 0.26) ||
+    ring(0, -0.55, 0.123) ||
+    (Math.abs(u) < 0.38 && Math.abs(v + 0.22 - u * 0.74) < 0.076) ||
+    (Math.abs(u) < 0.53 && Math.abs(v - 0.21 + u * 0.36) < 0.072) ||
+    (Math.abs(u - 0.48) < 0.065 && Math.abs(v + 0.18) < 0.34)
+    ? 16
+    : 0;
+});
+function cycleMark(p: Model) {
+  p.face(
+    [
+      [-0.95, 0.221, -0.67],
+      [0.95, 0.221, -0.67],
+      [0.95, 0.221, 0.67],
+      [-0.95, 0.221, 0.67],
+    ],
+    white,
+    cycleStencil,
+    1,
+    true,
+  );
+}
+function cycleTracks(m: Model) {
+  for (const side of [1, -1]) {
+    const stop = side === 1 ? STOPS.south : STOPS.north;
+    const centre = side === 1 ? 0 : EAST;
+    m.floor(centre - side * 7 - 3, 0.106, stop.z - 10, 6, 20, 0xbdb7a5, paving);
+    const path = (a: number, b: number) => {
+      const x = cycleLane(a, side),
+        u = cycleLane(b, side);
+      for (const [w, y, colour] of [
+        [1.05, 0.132, 0xccc6b5],
+        [trackWidth / 2, 0.139, 0x665f61],
+      ]) {
+        m.face(
+          [
+            [x - w, y, a],
+            [u - w, y, b],
+            [u + w, y, b],
+            [x + w, y, a],
+          ],
+          colour,
+          asphalt,
+        );
+      }
+    };
+    path(-270, stop.z - 18);
+    for (let z = stop.z - 18; z < stop.z + 18; z += 2) path(z, z + 2);
+    path(stop.z + 18, 270);
+    for (const z of [-138, -65, -29, 22, 47, 114]) {
+      if (Math.abs(z - centre * SKEW) > 17) cycleMark(m.at(cycleLane(z, side), 0, z, side * turn));
+    }
+    // Raised tracks along the main bridge. Keep one continuous curve
+    // through the bend at the western signal.
+    const cuts = [-270, -45, -21, -14, -7, -6, -4, -2, 0, 2, 4, 6, 14, 280];
+    for (let i = 1; i < cuts.length; i++) {
+      const a = bridgeLane(cuts[i - 1], side),
+        b = bridgeLane(cuts[i], side);
+      const v = (p: typeof a, w: number): Point => [p.x - w * Math.sin(p.angle), 0.204, p.z + w * Math.cos(p.angle)];
+      m.face([v(a, -0.88), v(b, -0.88), v(b, 0.88), v(a, 0.88)], 0x56545c, asphalt);
+    }
+    for (const distance of [-60, -32, 23, 39, 88, 122]) {
+      const p = bridgeLane(distance, side);
+      const line = m.at(p.x, 0, p.z, p.angle + (side < 0 ? PI : 0));
+      cycleMark(line.at(-2.04, 0, 0));
+      line.floor(-0.75, 0.215, -0.065, 1.08, 0.13, white);
+      line.face(
+        [
+          [0.26, 0.215, -0.34],
+          [0.86, 0.215, 0],
+          [0.26, 0.215, 0.34],
+        ],
+        white,
+      );
+    }
+  }
+}
+
+function roads(m: Model) {
+  const road = 0x777078;
+  // The cut, its retaining walls and the two bridges.
+  m.floor(-400, 0, -400, 408, 800, 0x8a974b, lawn);
+  m.floor(41, 0, -400, 400, 800, 0x8a974b, lawn);
+  m.floor(8, -5.7, -400, 33, 800, road, asphalt);
+  for (const x of [7.6, 40.9]) {
+    // Break the parapets where the surface roads span the cut.
+    const z = x * SKEW;
+    m.box(x, -6, -250, 0.52, 6, 500, 0x938a7a, paving);
+    for (const [from, to] of [
+      [-250, NORTH - 7.5],
+      [NORTH + 7.5, z - 12.6],
+      [z + 12.6, 250],
+    ]) {
+      m.box(x, 0, from, 0.52, 0.88, to - from, 0x938a7a, paving);
+    }
+  }
+  m.box(24, -5.7, -250, 1, 0.89, 500, 0xa6a09b);
+  for (const x of [13, 18, 30, 35]) for (let z = -180; z <= 180; z += 8) m.floor(x, -5.68, z, 0.18, 4, white);
+  for (const x of [0, EAST]) {
+    m.floor(x - 7.85, 0.09, -270, 15.7, 540, 0xbdb7a5, paving);
+    m.floor(x - 5.3, 0.105, -270, 10.6, 540, road, asphalt);
+    for (let z = -175; z < 187; z += 7) {
+      if (Math.abs(z - x * SKEW) < 15 || Math.abs(z - NORTH) < 11) continue;
+      for (const d of [-1.76, 1.76]) m.floor(x + d, 0.12, z, 0.13, 3.3, white);
+    }
+    for (const edge of [-5.4, 5.32]) m.floor(x + edge, 0.12, -180, 0.1, 360, white);
+  }
+  for (const north of [false, true]) {
+    const edge = north ? 7.4 : 10.7;
+    const segments = north
+      ? [[-270, NORTH_BENDS[0]], NORTH_BENDS, [NORTH_BENDS[1], 285]]
+      : [
+          [-270, 0],
+          [0, 280],
+        ];
+    for (const [a, b] of segments) {
+      const half = north ? 5.25 : a < 0 ? 6.62 : 7.3;
+      const mid = (a + b) / 2;
+      const p = roadPose(mid, 0, north);
+      const deck = m.at(p.x, 0, p.z, p.angle);
+      const length = b - a;
+      const start = -length / 2;
+      deck.box(start - 1, -0.74, -edge, length + 2, 0.88, edge * 2, 0xbcb19c, paving);
+      deck.floor(start - 1, 0.16, -half, length + 2, half * 2, road, asphalt);
+      for (const d of [-half + 0.18, half - 0.18, -0.12, 0.12]) deck.floor(start, 0.18, d, length, 0.12, white);
+      for (let u = start; u < length / 2 - 3; u += 7)
+        for (const d of [-3.55, 3.55]) deck.floor(u, 0.175, d, 3.32, 0.13, white);
+    }
+    const deck = m.at(0, 0, north ? NORTH : 0, north ? 0 : CROSS);
+    const slope = north ? 0 : SKEW;
+    const scale = north ? 1 : 1 / Math.cos(CROSS);
+    // The railings run between the service roads, clear of the zebras.
+    for (const side of [-1, 1]) {
+      const d = side * (edge - 0.17);
+      const start = 8 * scale + d * slope;
+      const span = 33 * scale;
+      deck.box(start, 0.14, d, span, 0.22, 0.24, 0x94918b);
+      for (const y of [0.5, 1.15]) deck.box(start, y, d, span, 0.09, 0.13, metal);
+      for (let j = 0; j < span; j += 1.38) deck.box(start + j, 0.35, d, 0.085, 0.8, 0.09, metal);
+      for (const pos of [start + 1, start + span - 1]) {
+        deck.box(pos, 0.14, d, 0.12, 7, 0.13, metal);
+        deck.box(pos, 7, d - side * 1.7 - 1.7, 0.11, 0.08, 3.4, metal);
+        deck.box(pos - 0.42, 6.91, d - side * 3.1 - 0.21, 0.84, 0.12, 0.42, lamp);
+        deck.light(pos, 6.94, d - side * 3.1);
+      }
+    }
+    if (!north) {
+      // Narrow central island and turn pockets on Kildegårds Plads.
+      const mid = (EAST * scale) / 2;
+      deck.box(mid - 13, 0.17, -0.5, 26, 0.15, 1, 0xbfb9a6, paving);
+      for (const dir of [-1, 1]) {
+        const side = deck.at(mid, 0, 0, dir === 1 ? 0 : PI);
+        side.floor(-12.9, 0.33, 0.39, 25.8, 0.09, white);
+        for (const d of [1.84, 5.26]) {
+          side.floor(1.3, 0.215, d - 0.09, 3.9, 0.18, white);
+          side.face(
+            [
+              [5.1, 0.215, d - 0.46],
+              [6.4, 0.215, d],
+              [5.1, 0.215, d + 0.46],
+            ],
+            white,
+          );
+        }
+      }
+    } else {
+      deck.floor(14, 0.184, -0.66, 21, 1.32, 0xcac1ab, paving);
+      for (const side of [-1, 1]) {
+        const lane = deck.at(24.5, 0, 0, side === 1 ? 0 : PI);
+        lane.floor(2, 0.19, 2.22, 5, 0.22, white);
+        lane.face(
+          [
+            [7, 0.19, 1.68],
+            [8.8, 0.19, 2.33],
+            [7, 0.19, 2.98],
+          ],
+          white,
+        );
+      }
+    }
+  }
+  for (const [x, z, u, v] of streets) {
+    const length = Math.hypot(u - x, v - z);
+    const street = m.at(x, 0, z, Math.atan2(v - z, u - x));
+    street.floor(0, 0.054, -4.8, length, 9.6, 0xc1bba8, paving);
+    street.floor(0, 0.066, -3.3, length, 6.6, road, asphalt);
+  }
+  cycleTracks(m);
+  for (const j of junctions) markings(m, j);
+  for (const stop of Object.values(STOPS)) {
+    const dx = Math.cos(stop.angle),
+      dz = Math.sin(stop.angle);
+    shelter(
+      m.at(
+        stop.x - dz * (stop === STOPS.west ? 3.15 : 2),
+        0,
+        stop.z + dx * (stop === STOPS.west ? 3.15 : 2),
+        stop.angle,
+      ),
+      stop === STOPS.west,
+    );
+  }
+}
+
+function fuelStations(east: Model, night: boolean) {
+  for (const [i, station] of stations.entries()) {
+    const { x, z, angle, width, depth, canopy, name } = station;
+    const p = east.at(x, 0, z, angle);
+    const brand = i ? gold : 0xc03726;
+    p.floor(-width / 2 - 5, 0.08, -depth - 1, width + 12, depth + 25, 0xaaa493, asphalt);
+    p.box(-width / 2, 0, -depth, width, 4.2, depth, i ? 0x756963 : 0xbdb9b2);
+    p.box(-width / 2 + 0.5, 4.2, -depth + 0.5, width - 1, 0.17, depth - 1, metal);
+    for (let j = 0; j < 3; j++) p.box(-width / 3 + j * 2.7, 4.37, -5, 2, 0.75, 2, 0x88868b);
+    for (const a of [-8, -5, -2.8, 1.22, 3.54]) pane(p, a, 0.56, 1.91, 2.1, night);
+    p.box(-5, 2.84, 0, 10, 0.99, 0.47, brand);
+    p.wall(-3, 3.04, 0.5, 6, 0.58, i ? 0xa33026 : 0x1fff2cb, letters(name), true);
+    p.box(6.6, 0.1, 0.02, 5.1, 3.66, 0.08, 0xa73927);
+    p.wall(6.92, 0.1, 0.12, 4.45, 3.12, metal);
+    for (let k = 0; k < 4; k++) p.wall(7, 0.5 + k * 0.73, 0.15, 4.25, 0.44, glass, reflection);
+    p.wall(7.5, 3.3, 0.16, 3.27, 0.39, white, letters('BILVASK'), true);
+    const forecourt = p.at(i ? 6 : 0, 0, 10, i ? turn : 0);
+    forecourt.box(-canopy / 2, 4.4, -5, canopy, 0.86, 10, brand);
+    forecourt.box(-canopy / 2 - 0.02, 4.51, -5.02, canopy + 0.04, 0.29, 10.04, i ? 0xbb3224 : white);
+    forecourt.floor(-canopy / 2 + 0.2, 5.27, -4.8, canopy - 0.4, 9.6, 0xc0b8ae, paving);
+    for (const u of [-canopy * 0.31, canopy * 0.31]) {
+      forecourt.box(u - 0.22, 0, -0.2, 0.44, 4.41, 0.4, white);
+      forecourt.box(u - 0.77, 0.09, -2.4, 1.54, 0.18, 4.8, metal);
+      for (const v of [-1.4, 1.4]) {
+        forecourt.box(u - 0.52, 0.25, v - 0.45, 1.04, 1.66, 0.9, brand);
+        forecourt.box(u - 0.55, 1.1, v - 0.47, 1.1, 0.64, 0.94, dark);
+        forecourt.box(u - 0.5, 1.36, v - 0.51, 1, 0.28, 1.02, white);
+      }
+    }
+    for (const j of [-3.6, 3.8]) {
+      p.box(j, 0.1, 0.76, 1.3, 1.48, 0.93, metal);
+      for (let k = 0; k < 3; k++) p.box(j + 0.04, 0.3 + k * 0.43, 1.69, 1.22, 0.21, 0.03, k === 1 ? brand : white);
+    }
+    for (const j of [-14, -11]) p.floor(j, 0.12, 3, 0.11, 5, white);
+    const sign = p.at(-10, 0, i ? 17 : 20);
+    sign.box(-1.26, 0.1, 0, 2.52, 5.7, 0.48, metal);
+    sign.box(-1.33, 4.21, -0.08, 2.66, 1.66, 0.64, brand);
+    sign.wall(-1.12, 4.64, 0.58, 2.24, 0.64, white, letters(i ? 'SHELL' : 'K'), true);
+    for (let j = 0; j < 3; j++) sign.wall(-0.9, 1 + j, 0.5, 1.8, 0.51, lamp, letters(['95', '98', 'D'][j]), true);
+  }
+}
+
+function schoolGrounds(east: Model) {
+  const p = east.at(school.x, 0, school.z);
+  p.floor(-61, 0.032, -2, 173, 100, 0xbbb2a1, paving);
+  p.floor(-39, 0.058, 1, 35, 25, 0x859645, lawn);
+  for (const x of [-39, -21.5, -4]) p.floor(x, 0.07, 1, 0.19, 25, white);
+  for (const z of [1, 26]) p.floor(-39, 0.07, z, 35, 0.19, white);
+  for (const x of [-39, -4]) {
+    for (const z of [10, 17]) p.box(x, 0, z, 0.14, 2.4, 0.14, white);
+    p.box(x, 2.4, 10, 0.14, 0.12, 7, white);
+  }
+  for (const [x, z, w, d, h] of [
+    [0, 0, 77, 15, 7],
+    [0, 15, 17, 50, 10],
+    [0, 46, 99, 21, 10],
+    [85, 13, 16, 34, 10],
+    [-17, 28, 14, 30, 4],
+    [-11, 67, 25, 26, 6],
+  ]) {
+    p.box(x, 0, z, w, h, d, 0xb09d78, windows);
+    p.box(x - 0.18, h, z - 0.18, w + 0.36, 0.43, d + 0.36, 0x484753);
+    for (let j = 4; j < w - 2; j += 8) p.box(x + j, h + 0.44, z + 4, 2, 0.5, 2, 0x898891);
+  }
+  for (let i = 0; i < 5; i++) tree(p.at(23 + 13 * i, 0, 28 + (i % 2) * 8), 8, green);
+}
+
+// Ellegårdsvej 1 turns the corner into Kildegårds Plads. The projecting
+// bays, white shop base and the stepped flat roof follow one perimeter.
+function oppositeBlock(m: Model, night: boolean) {
+  const { flats, shop } = opposite;
+  const clay = 0xba7954;
+  type Plan = readonly (readonly [number, number])[];
+  const edge = (plan: Plan, i: number) => {
+    const [x, z] = plan[(i + 1) % plan.length],
+      [u, v] = plan[i];
+    return { wall: m.at(x, 0, z, Math.atan2(v - z, u - x)), length: Math.hypot(u - x, v - z) };
+  };
+  for (const [i] of flats.entries()) {
+    const { wall, length } = edge(flats, i);
+    wall.wall(0, 0.05, 0, length, 10.05, clay, i < 3 ? brick : windows);
+    wall.wall(0, 0.1, 0.02, length, 0.37, metal);
+    wall.box(0, 10.02, 0, length, 0.14, 0.18, white);
+  }
+  const top = flats.map(([x, z]): Point => [x, 10.1, z]);
+  const a: Point = [-39.5, 12.93, 3.8],
+    b: Point = [-28.7, 12.93, 8.4],
+    c: Point = [-27.7, 12.93, 13.2];
+  for (const [i, points] of [
+    [top[0], top[1], b, a],
+    [top[1], top[2], b],
+    [top[2], top[3], c, b],
+    [top[3], top[4], c],
+    [top[4], top[5], b, c],
+    [top[5], top[6], a, b],
+    [top[6], top[0], a],
+  ].entries())
+    m.face(points, 0x964832, tile, [0.9, 0.95, 1.1, 1, 0.95, 1.12, 0.8][i]);
+  for (const x of [-39, -30]) {
+    const mast = m.at(x, 12.6, x === -39 ? 3.8 : 8);
+    mast.box(0, 0, 0, 0.15, 2.9, 0.15, metal);
+    for (const dx of [-0.35, 0.27]) mast.box(dx, 0.9, -0.08, 0.27, 1.5, 0.29, 0xa9a6a4);
+  }
+  m.box(-35.5, 12, 5.1, 0.83, 1.89, 0.83, clay, brick);
+  for (const i of [0, 2]) {
+    const p = edge(flats, i).wall;
+    const bays = i === 0 ? [3.05, 7.53, 10.54, 14.55, 18.05] : [2.2, 6, 9.15];
+    p.floor(-0.2, 0.117, -0.07, edge(flats, i).length + 0.46, i === 0 ? 3.4 : 11.5, 0xbfb8a6, paving);
+    p.wall(0, 0.14, 0.055, i === 0 ? 6.55 : 10.85, 3.46, 0xe2dbce);
+    for (const [k, x] of bays.entries()) {
+      const projected = k === 0 || k === 3;
+      const w = projected ? 2.82 : 1.75;
+      if (projected) {
+        p.box(x - 2, 3.58, 0, 4, 6.57, 0.79, clay, brick);
+        p.box(x - 2, 3.53, 0, 4, 0.13, 0.84, metal);
+        p.box(x - 2.08, 10.1, 0, 4.16, 0.16, 0.9, white);
+      }
+      const frame = p.at(x - w / 2, 0, projected ? 0.8 : 0);
+      for (const y of [4.52, 7.68]) {
+        pane(frame, 0, y, w, 1.66, night && (x + y) % 5 < 1.6);
+        frame.wall(w * 0.66, y, 0.08, 0.08, 1.66, white);
+      }
+      if (i === 0 && k === 0) continue;
+      pane(p.at(0, 0, 0.065), x - 0.83, 1.23, 1.66, 1.64, night && k === 2);
+      if (i === 0) pane(p, x - 0.83, 0.26, 1.66, 0.47);
+    }
+    if (!i) {
+      pane(p.at(0, 0, 0.08), 1.96, 0.55, 3.33, 2.79, night);
+      stair(p, 0.94, false);
+      stair(p, 12.51, false);
+    }
+  }
+  const roofFaces = [
+    [0, 1, 8, 9],
+    [8, 1, 5, 6],
+    [8, 6, 7],
+    [1, 2, 3, 4],
+    [1, 4, 5],
+  ];
+  for (const face of roofFaces)
+    m.face(
+      face.map((k): Point => [shop[k][0], 6.64, shop[k][1]]),
+      metal,
+      asphalt,
+    );
+  for (const [i] of shop.entries()) {
+    const { wall: p, length } = edge(shop, i);
+    p.wall(0, 0.07, 0, length, 6.58, 0xd5d3c7);
+    p.box(0, 6.58, -0.16, length, 0.23, 0.24, 0x8c8280);
+    if (i > 3) continue;
+    for (let x = 0.32; x + 1.6 < length; x += 1.88) {
+      pane(p, x, 3.93, 1.68, 2.14, night && x < 3);
+      if (i !== 0 || Math.abs(x - 6) > 1.95) pane(p, x, 0.47, 1.68, 2.61, night);
+    }
+    if (i === 0 || i === 2) {
+      p.box(0.13, 2.99, 0.1, length - 0.26, 0.91, 0.26, 0x253550);
+      p.wall(0.88, 3.13, 0.39, length - 1.76, 0.65, 0x1fff5d5, letters('RØVERKØB'), true);
+    }
+  }
+  stair(edge(shop, 0).wall, 6.8, false);
+  m.floor(-24, 0.083, 12, 15, 16.7, 0xb6ab99, paving);
+  for (const [x, z] of [
+    [-17, 12],
+    [-15, 15],
+    [-13, 19],
+    [-13, 24],
+  ]) {
+    m.box(x - 1.5, 0.11, z - 1.1, 3, 0.87, 2.2, 0x92703b, lawn);
+    tree(m.at(x, 0, z), 4.4, green);
+  }
+  for (const [x, z] of [
+    [-25, 28],
+    [-22, 34],
+    [-16, 35],
+  ]) {
+    m.box(x, 6.65, z, 1.25, 0.78, 1.38, 0x9a958e);
+    m.floor(x + 0.1, 7.44, z + 0.1, 1, 1.16, metal);
+  }
+}
+
+function pizzaBox(m: Model) {
+  m.box(-0.31, 0, -0.305, 0.62, 0.102, 0.61, 0xd9472f);
+  m.box(-0.32, 0.069, -0.315, 0.64, 0.048, 0.63, white);
+  m.face(
+    [
+      [-0.21, 0.12, -0.13],
+      [0.21, 0.12, -0.13],
+      [0.21, 0.12, 0.13],
+      [-0.21, 0.12, 0.13],
+    ],
+    0xb42927,
+    letters('PIZZA'),
+    1,
+    true,
+  );
+}
+function pie(m: Model) {
+  for (let i = 0; i < 8; i++) {
+    const a = (PI * i) / 4,
+      b = a + PI / 4;
+    for (const [r, h, c] of [
+      [0.263, 0.018, 0xbf692d],
+      [0.223, 0.025, 0xffc963],
+    ]) {
+      m.face(
+        [
+          [0, h, 0],
+          [r * Math.cos(a), h, r * Math.sin(a)],
+          [r * Math.cos(b), h, r * Math.sin(b)],
+        ],
+        c,
+      );
+    }
+    m.floor(0.152 * Math.cos(a) - 0.032, 0.029, 0.152 * Math.sin(a) - 0.032, 0.064, 0.064, i % 3 ? 0xb63321 : green);
+  }
+}
+function pizzeria(m: Model, night: boolean) {
+  const cream = 0xffedc4,
+    wine = 0x9f302a,
+    trim = 0x20463f;
+  m.floor(-25, 0.149, 76.8, 14.9, 5.25, 0xbca892, paving);
+  m.floor(-42.25, 0.095, 76.25, 17.3, 2.96, 0xab9b82, paving);
+  // A corner sign facing the bus stop and a glazed dining frontage on the court.
+  const shop = m.at(pizzaDoor.x, 0, pizzaDoor.z, PI);
+  shop.box(-4.4, 0, -11, 13, 4.52, 10.97, 0xcd925f, brick);
+  roof(shop.at(-4.4, 0, -11), 13, 11, 4.52, 2.18, red);
+  shop.box(6.3, 4, -5.7, 0.84, 3.8, 0.84, 0x904635, brick);
+  shop.box(6.2, 7.8, -5.8, 1.04, 0.16, 1.04, metal);
+  const road = shop.at(-4.4, 0, -5.5, turn);
+  for (const u of [-4.6, -2.16, 0.28, 2.72]) pane(road, u, 0.56, 1.99, 2.04, night);
+  for (const [p, centre, width] of [
+    [shop, 2.1, 12.9],
+    [road, 0, 10.9],
+  ] as const) {
+    p.box(centre - width / 2, 3.04, 0, width, 1.3, 0.16, trim);
+    p.wall(centre - 3.98, 3.32, 0.18, 7.96, 0.73, 0x1ffe5a0, letters('IZZI PIZZA'), true);
+    for (const y of [3.1, 4.23]) p.wall(centre - width / 2, y, 0.18, width, 0.057, gold);
+    for (let i = 0; i < 24; i++) {
+      const x = centre - width / 2 + (i * width) / 24,
+        w = width / 24;
+      const colour = i % 2 ? wine : cream;
+      p.face(
+        [
+          [x, 3.06, 0],
+          [x + w, 3.06, 0],
+          [x + w, 2.73, 1.29],
+          [x, 2.73, 1.29],
+        ],
+        colour,
+        awning,
+      );
+      p.wall(x, 2.51, 1.29, w, 0.22, colour);
+      if (i % 3 === 0) p.box(x, 2.46, 1.26, 0.079, 0.09, 0.08, lamp);
+    }
+  }
+  shop.wall(-4.35, 0.13, 0, 12.9, 2.86, trim);
+  shop.wall(-0.93, 0.15, 0.035, 1.86, 2.41, 0x37292a);
+  shop.floor(-1, 0.165, 0, 2, 1.12, 0x42353a);
+  for (const x of [-4.06, 1.16, 4.56]) {
+    const w = x < 0 ? 2.9 : 3.22;
+    shop.wall(x, 0.51, 0.04, w, 1.96, cream);
+    shop.wall(x + 0.07, 0.56, 0.057, w - 0.14, 1.85, night ? 0x1a46034 : 0x694234);
+    shop.box(x, 0.48, 0.07, w, 0.51, 0.15, 0xb95837, brick);
+    shop.box(x - 0.04, 0.98, 0.07, w + 0.08, 0.11, 0.38, cream);
+    for (const u of [0.58, 1.55, 2.39]) {
+      shop.box(x + u, 2.11, 0.11, 0.024, 0.39, 0.02, dark);
+      shop.box(x + u - 0.12, 2.04, 0.11, 0.27, 0.14, 0.22, lamp);
+    }
+    if (x > 4) {
+      shop.box(x + 0.47, 1.13, 0.08, 2.26, 0.63, 0.09, 0xc77844, brick);
+      shop.wall(x + 0.78, 1.14, 0.18, 1.64, 0.46, dark);
+      for (let f = 0; f < 10; f++)
+        shop.wall(x + 0.86 + 0.15 * f, 1.16, 0.19, 0.125, 0.15 + 0.13 * Math.sin(f * 2), f % 2 ? lamp : 0x1ff6331);
+    } else {
+      shop.wall(x + 0.39, 1.22, 0.09, 2.1, 0.71, 0x233d35);
+      shop.wall(x + 0.57, 1.63, 0.1, 1.74, 0.18, cream, letters(x < 0 ? 'MENU' : 'TAKE AWAY'), true);
+      for (const row of [1.32, 1.45]) for (const u of [0.61, 1.54]) shop.wall(x + u, row, 0.105, 0.68, 0.034, white);
+    }
+    for (const u of [0.01, w - 0.08]) shop.box(x + u, 0.48, 0.16, 0.066, 2.05, 0.11, trim);
+  }
+  for (const x of [-3.6, 7.06]) {
+    shop.box(x, 0.15, 0.54, 0.79, 0.55, 0.66, 0x9d5037);
+    shop.box(x - 0.09, 0.7, 0.45, 0.97, 0.45, 0.84, green, lawn);
+  }
+  for (const x of [pizzaTable.x, -23.25]) {
+    const table = m.at(x, 0.15, pizzaTable.z);
+    table.box(-0.33, 0, -0.33, 0.66, 0.06, 0.66, metal);
+    table.box(-0.07, 0, -0.07, 0.14, 0.94, 0.14, trim);
+    for (let i = 0; i < 5; i++) table.box(-0.48, 0.94, -0.47 + 0.19 * i, 0.96, 0.084, 0.18, 0xce8650);
+    table.box(0.24, 1.025, 0.25, 0.15, 0.26, 0.15, wine);
+    table.box(0.23, 1.28, 0.24, 0.17, 0.03, 0.17, white);
+  }
+  if (night) shop.light(2, 2.5, 1.35);
+}
+
+function district(m: Model, night: boolean) {
+  const east = m.at(0, 0, 0, CROSS);
+  const rng = random(227);
+  const villa = (plot: Model, w: number, d: number, floors: number, roofIndex: number) => {
+    const base = plot.at(-w / 2, 0, -d / 2);
+    house(
+      base,
+      w,
+      d,
+      floors * 3.2,
+      [0xb67452, 0xcba778, 0xd6c6a9, 0xa36549][Math.floor(rng() * 4)],
+      roofIndex ? red : metal,
+    );
+    if (w < 17 && d < 19) {
+      const front = base.at(w / 2, 0, d);
+      front.wall(-0.77, 0.14, 0.08, 1.54, 2.4, white);
+      front.wall(-0.63, 0.18, 0.1, 1.26, 2.25, rng() > 0.5 ? 0x305450 : 0x824739);
+      front.wall(-0.44, 1.3, 0.12, 0.88, 0.85, night && Math.round(base.x) % 3 === 0 ? lamp : glass, reflection);
+      front.box(0.35, 1.06, 0.12, 0.19, 0.08, 0.08, gold);
+      front.box(-0.87, 2.51, 0.01, 1.74, 0.14, 0.44, metal);
+      tree(base.at(-2, 0, d * 0.42), 6 + rng() * 6, rng() > 0.5 ? green : 0x83943c);
+      for (const x of [-1, w / 2 + 1]) base.box(x, 0.04, d + 0.64, w / 2, 1.12, 0.62, 0x637138, lawn);
+      front.floor(-0.87, 0.14, 0, 1.74, 2.21, 0xc0ad95, paving);
+    }
+  };
+  for (const [x, z, w, d, a, n, r] of plots) {
+    const plot = m.at(x, 0, z, a);
+    if (Math.hypot(x, z) < 148) villa(plot, w, d, n, r);
+    else {
+      // Just the four elevations and a pitched silhouette beyond the
+      // foreground. No chimney, garden furniture or subpixel trim.
+      const p = plot.at(-w / 2, 0, -d / 2);
+      const h = n * 3.2;
+      p.box(0, 0, 0, w, h, d, [0xca9470, 0xc5ac86, 0xd3c2a3, 0xa36c50][Math.abs(Math.floor(z)) % 4], windows);
+      const a: Point = [0, h, 0],
+        b: Point = [w, h, 0],
+        c: Point = [w, h, d],
+        e: Point = [0, h, d];
+      const l: Point = [1, h + 2.9, d / 2],
+        q: Point = [w - 1, h + 2.9, d / 2];
+      const colour = r ? red : metal;
+      p.face([a, b, q, l], colour, tile, 0.76);
+      p.face([l, q, c, e], colour, tile);
+      p.face([a, e, l], colour, tile, 0.65);
+      p.face([c, b, q], colour, tile, 0.87);
+      if (x % 3 === 0) tree(p.at(w / 2, 0, d + 1), 8 + rng() * 5, green);
+    }
+  }
+  // Driveways to both service roads cut through the verges.
+  m.floor(EAST + 5.25, 0.072, -22, 13, 37, 0xaaa493, asphalt);
+  m.floor(EAST + 5.25, 0.072, 52, 15, 37, 0xaaa493, asphalt);
+  east.floor(57, 0.074, -18, 27, 10, 0xaaa493, asphalt);
+  east.floor(86, 0.074, 8, 34, 12, 0xaaa493, asphalt);
+  for (const z of [-17, 16]) {
+    const start = z < 0 ? 88 : 128;
+    east.box(start, 0, z, 90, 1.2, 1.25, 0x506131, lawn);
+    for (let i = 0; i < 8; i++) tree(east.at(start + 2 + 11 * i, 0.04, z), 7 + rng() * 5, green);
+  }
+  for (const z of [-55, -72]) {
+    east.box(80, 0, z, 111, 1.8, 1, green, lawn);
+    for (let i = 0; i < 12; i++) tree(east.at(82 + 10 * i, 0.03, z), 7 + rng() * 6, green);
+  }
+  for (const [x, z] of [
+    [61, -51],
+    [63, -48],
+    [89, -28],
+    [82, -27],
+    [58, -108],
+    [63, -125],
+    [60, -151],
+    [60, -172],
+    [61, 101],
+    [61, 112],
+    [64, 129],
+  ])
+    tree(m.at(x, 0.08, z), 8 + rng() * 4, green);
+  // Angled parking between the red-roofed flats and Gentoftegade.
+  const parking = m.at(64, 0, -38.45, -0.64);
+  parking.floor(0, 0.071, -10.6, 42, 5.8, 0x969187, asphalt);
+  for (let i = 0; i < 14; i++) {
+    parking.floor(3 * i, 0.086, -10.5, 0.12, 5, white);
+    if (i % 3 === 1) car(parking.at(3 * i + 1.5, 0.09, -7.65, turn), i);
+  }
+  fuelStations(east, night);
+  schoolGrounds(east);
+  const court = m.at(-59, 0, -69, 0.41);
+  court.floor(-16, 0.04, -14, 31, 29, 0x7f954d, lawn);
+  for (const [x, z, w, d] of [
+    [-16, -15, 31, 9],
+    [-16, 6, 33, 10],
+    [6, -6, 9, 12],
+  ]) {
+    court.box(x, 0.1, z, w, 6.6, d, 0xb67450, windows);
+    roof(court.at(x, 0, z), w, d, 6.7, 1.36, metal);
+  }
+  court.box(-18, 0, -15, 1, 1.7, 31, green, lawn);
+  // Gym at the west end of Kongelysvej, with the three white rooflights.
+  const gym = m.at(-30, 0, -105.6);
+  gym.box(-18, 0, -21, 36, 6.7, 21, 0xc6b69b);
+  gym.box(-18, 6.7, -21, 36, 0.48, 21, 0x474350);
+  for (let i = 0; i < 3; i++) gym.box(-9 + i * 6, 7.18, -7, 3.4, 0.35, 3.4, white);
+  for (let i = 0; i < 11; i++) pane(gym, -17 + i * 3.15, 0.38, 2.9, 3, night);
+  gym.wall(-7, 3.69, 0.13, 14, 2.73, 0x2a5457);
+  gym.wall(-6, 4.14, 0.15, 12, 1.86, 0x1d7f0dd, letters('PUREGYM'), true);
+  oppositeBlock(m, night);
+  m.floor(-30, 0.07, 61, 22, 20, 0xa79886, asphalt);
+  for (let i = 0; i < 5; i++) car(m.at(-24 + i * 3, 0.1, 69, turn), i);
+  pizzeria(m, night);
+  for (const [x, z] of [
+    [-39, 18],
+    [-51, 9],
+    [-49, 23],
+    [-50, -47],
+    [-58, -37],
+    [-24, 59],
+    [59, -29],
+    [62, -43],
+    [84, -46],
+    [-51, -2],
+    [-40, -70],
+    [-46, -59],
+    [-56, -97],
+    [-11, -119],
+    [57, -102],
+    [82, -87],
+    [93, -82],
+  ]) {
+    tree(m.at(x, 0.1, z), 9 + rng() * 4, green);
+  }
+  // Tree belt between the business plots and the gardens on Levkøjvej.
+  for (let i = 0; i < 18; i++) tree(m.at(-12 - 9 * i, 0, -128 - 3.9 * i), 7 + 6 * rng(), green);
+}
+
+function streetLamps(m: Model, night: boolean) {
+  const fixture = (p: Model) => {
+    p.box(-0.08, 0, -0.08, 0.16, 7.8, 0.16, metal);
+    p.box(-0.14, 0.12, -0.14, 0.28, 0.84, 0.28, dark);
+    p.box(0, 7.72, -0.06, 3, 0.1, 0.12, metal);
+    p.box(2.42, 7.62, -0.23, 1, 0.16, 0.46, metal);
+    p.box(2.48, 7.55, -0.19, 0.88, 0.08, 0.38, night ? 0x1fff2c1 : white);
+    if (night) p.light(2.92, 7.56, 0);
+  };
+  for (const side of [1, -1]) {
+    const x = side === 1 ? 0 : EAST;
+    for (const z of [-182, -147, -114, -79, -49, -26, 18, 40, 65, 112, 143, 177]) {
+      if (Math.abs(z - x * SKEW) < 14 || Math.abs(z - (side === 1 ? STOPS.south.z : STOPS.north.z)) < 18) continue;
+      fixture(m.at(x - side * 7.42, 0, z, side === 1 ? 0 : PI));
+    }
+    for (const distance of [-160, -122, -86, -53, -23, 89, 125, 154, 189]) {
+      const p = roadPose(distance, side * (distance < 0 ? 9.13 : 9.66));
+      fixture(m.at(p.x, 0, p.z, p.angle - side * turn));
+    }
+  }
+}
+
+export function neighbourhood(night: boolean) {
+  const mesh: Mesh = [],
+    m = new Model(mesh);
+  roads(m);
+  district(m, night);
+  m.floor(-43, 0.08, -80, 34, 19, 0x918a84, asphalt);
+  m.floor(-9.1, 0.098, -75, 4, 7, 0x918a84, asphalt);
+  m.floor(-46, 0.11, -57, 38.5, 28, 0xc3b69e, paving);
+  m.floor(-42, 0.12, -61, 33, 4, 0x899648, lawn);
+  m.floor(-42, 0.13, -59, 33, 2, 0xc3b69e, paving);
+  for (const u of entrances.parking) m.floor(-9 - u - 0.8, 0.14, -61, 1.6, 4, 0xc3b69e, paving);
+  m.floor(-9, 0.125, -57, 3.61, 38, 0xb5ab9b, paving);
+  m.at(market.x, 0, market.z, market.angle).floor(-2, 0.132, -4, 12, 8.2, 0xbeb5a5, paving);
+  m.at(market.x, 0, market.z, WEST).floor(-33, 0.119, -1, 34, 5.9, 0xb5ab9b, paving);
+  m.floor(-16, 0.12, -20, 10.6, 11.1, 0xb5ab9b, paving);
+  corner(m, night);
+  for (let i = 0; i <= 11; i++) {
+    const x = parkingBay(i) - 1.35;
+    m.floor(x, 0.123, -66, 0.1, 5, white);
+    if (i < 11 && i % 4) car(m.at(parkingBay(i), 0.1, -63.5, turn), i);
+  }
+  m.box(-26, 0, -60, 0.11, 2.9, 0.11, metal);
+  m.box(-26.44, 2, -60, 0.96, 0.96, 0.09, 0x345989);
+  m.at(-25.5, 2, -60.02, PI).wall(0.17, 0.13, 0, 0.62, 0.7, white, letters('P'), true);
+  for (const x of [-36, -27, -17]) tree(m.at(x, 0.1, -82), 8.5, green);
+  streetLamps(m, night);
+  return mesh;
+}
+
+// Closed sections keep the sleeves visible head-on, from behind and from
+// overhead. The same geometry gives the knees and bicycle riders solid limbs.
+function limb(m: Model, x: number, y: number, u: number, v: number, z: number, r: number, colour: number) {
+  const scale = r / Math.max(0.001, Math.hypot(u - x, v - y));
+  const a = (y - v) * scale,
+    b = (u - x) * scale;
+  const ring = (d: number): Point[] => [
+    [x + a, y + b, d],
+    [u + a, v + b, d],
+    [u - a, v - b, d],
+    [x - a, y - b, d],
+  ];
+  const near = ring(z - r),
+    far = ring(z + r);
+  m.face(near, colour, solid, 0.84);
+  m.face(far, colour, solid, 0.91);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    m.face([near[i], near[j], far[j], far[i]], colour, solid, i % 2 ? 0.79 : 1);
+  }
+}
+
+// Steps 0–7 are a gait cycle, then standing, checking a phone, holding
+// the nozzle, and a second gait with a shopping bag in the right hand.
+const plaid = texture(0.47, (x, y) => (x % 32 < 5 || y % 32 < 5 ? 11 : ((x >> 5) + (y >> 5)) % 2 ? 15 : 19));
+const quilt = texture(0.65, (_, y) => (y % 20 < 4 ? 12 : 17));
+const jackets = [
+  0xc9473b, 0x236779, 0xe29b38, 0x626438, 0xad6d98, 0x39435d, 0xe4ddca, 0x38856b, 0x80483b, 0x5076a9, 0xc97934,
+  0x373341,
+];
+function pedestrian(m: Model, step: number, i: number, child = false) {
+  const jacket = jackets[i];
+  const senior = i === 4 && !child;
+  const carry = step >= 19 && step <= 26,
+    eat = step >= 27;
+  const skin = [0xf2bd8e, 0x9a5d40, 0xd89868, 0x77412e, 0xe4a278][i % 5];
+  const hair = [0xc08248, 0x302427, 0x5c3324, 0x1e1b21, 0xd6c6af, 0xe3b66b][i % 6];
+  const trousers = [0x30394b, 0x42404f, 0x334f70, 0x715946, 0x263346, 0x506382][i % 6];
+  const bag = step >= 11 && step < 19,
+    phone = step === 9,
+    pump = step === 10;
+  const moving = step < 8 || bag || carry;
+  const phase = ((carry ? step - 19 : bag ? step - 11 : step) * PI) / 4;
+  const swing = moving ? Math.sin(phase) : 0;
+  const rise = moving ? 0.035 * Math.cos(phase) ** 2 : 0;
+  const height = rise + ((i % 4) - 1.5) * 0.043;
+  const body = m.at(0, height, 0);
+  const coat = i % 4 === 1,
+    cap = i % 4 === 2,
+    pack = i % 4 === 0;
+  m.floor(-0.43, 0.025, -0.26, 0.79, 0.52, 0x51474a);
+  body.box(
+    -0.16,
+    coat ? 0.69 : 0.83,
+    -0.215,
+    child ? 0.31 : 0.325,
+    coat ? 0.8 : 0.66,
+    0.43,
+    jacket,
+    i % 3 === 0 ? plaid : i % 3 === 1 ? quilt : solid,
+  );
+  if (child) {
+    body.box(-0.34, 0.91, -0.2, 0.19, 0.5, 0.4, 0x3479aa);
+    body.box(-0.36, 1.03, -0.17, 0.04, 0.15, 0.34, gold);
+  }
+  if (carry) pizzaBox(body.at(0.51, 1.205, 0));
+  if (senior) {
+    body.box(-0.14, 1.41, -0.23, 0.36, 0.095, 0.46, 0x6a364b);
+  }
+  body.box(0.166, 0.89, -0.014, 0.012, 0.55, 0.028, coat ? gold : dark);
+  if (coat) {
+    body.box(-0.17, 1.395, -0.24, 0.37, 0.115, 0.48, i === 1 ? gold : 0xcd5a46);
+    body.box(0.17, 1.11, 0.07, 0.036, 0.33, 0.085, i === 1 ? gold : 0xcd5a46);
+  } else if (pack) {
+    body.box(-0.34, 0.94, -0.18, 0.21, 0.48, 0.36, 0x29354a);
+    body.box(-0.37, 1, -0.15, 0.04, 0.18, 0.3, 0x566988);
+    for (const s of [-1, 1]) body.box(-0.175, 1.24, s * 0.135 - 0.027, 0.35, 0.26, 0.054, dark);
+  } else if (i % 3 === 0) body.box(-0.17, 1.19, -0.22, 0.35, 0.09, 0.44, white);
+  const head = body.at(phone ? 0.06 : 0.025, phone ? 1.425 : 1.47, 0, step === 8 ? 0.34 : swing * 0.09);
+  head.box(-0.14, 0, -0.14, 0.28, 0.325, 0.28, skin);
+  head.box(-0.175, 0.245, -0.16, 0.325, 0.118, 0.32, cap ? jacket : hair);
+  head.box(-0.18, coat ? -0.07 : 0.095, -0.15, 0.085, coat ? 0.36 : 0.18, 0.3, hair);
+  for (const s of [-1, 1]) head.box(0.138, 0.15, s * 0.069 - 0.017, 0.012, 0.043, 0.034, dark);
+  if (cap) head.box(0.1, 0.245, -0.15, 0.17, 0.03, 0.3, jacket);
+  if (i === 3 || i === 7) head.box(-0.21, 0.31, -0.097, 0.18, 0.14, 0.194, hair);
+  for (const s of [-1, 1]) {
+    const z = s * 0.105,
+      hip = 0.89 + height;
+    const stride = s * swing * (senior ? 0.19 : 0.29 + 0.022 * (i % 3));
+    const lift = moving ? Math.max(0, s * Math.cos(phase)) * 0.135 : 0;
+    const knee = stride * 0.47 + lift * 1.3 + 0.025;
+    const ky = (hip + 0.12 + lift) / 2;
+    limb(m, -0.02, hip, knee, ky - 0.035, z, 0.093, trousers);
+    limb(m, knee, ky + 0.03, stride, 0.08 + lift, z, 0.082, trousers);
+    m.box(stride - 0.102, lift, z - 0.088, 0.29, 0.125, 0.176, i % 3 ? dark : 0xd9d3bb);
+    const cane = senior && s === -1 && !bag && !carry && !eat;
+    const bite = eat && s === 1;
+    const hold = carry || cane || bite || (bag ? s === -1 : s === 1 && (pump || phone));
+    const elbow = hold ? 0.055 : -stride * 0.57 - 0.04;
+    const hand = cane
+      ? 0.26 - stride * 0.49
+      : bite
+        ? 0.48 - (step - 27) * 0.064
+        : hold
+          ? bag
+            ? 0.095
+            : 0.35
+          : 0.06 - stride * 0.88;
+    const wrist = cane
+      ? 0.93
+      : carry
+        ? 1.15
+        : bite
+          ? 1.21 + 0.12 * (step - 27)
+          : phone && hold
+            ? 1.36
+            : pump && hold
+              ? 1.13
+              : 0.91 + 0.1 * Math.abs(swing);
+    const arm = s * 0.272;
+    limb(body, 0, 1.415, elbow, 1.125, arm, 0.079, jacket);
+    limb(body, elbow, 1.19, hand, wrist, arm, 0.066, i === 6 ? skin : jacket);
+    body.box(hand - 0.061, wrist - 0.075, arm - 0.063, 0.13, 0.139, 0.126, skin);
+    if (cane) {
+      limb(m, hand, 0.94 + height, hand + 0.045, 0.021 + lift, arm, 0.025, 0x62452c);
+      body.box(hand - 0.1, 0.95, arm - 0.032, 0.19, 0.047, 0.064, metal);
+    }
+    if (bite) {
+      body.face(
+        [
+          [hand + 0.06, wrist + 0.055, arm + 0.075],
+          [hand + 0.06, wrist + 0.055, arm - 0.11],
+          [hand - 0.15, wrist + 0.086, arm - 0.25],
+        ],
+        gold,
+      );
+      body.box(hand + 0.035, wrist + 0.04, arm - 0.12, 0.053, 0.052, 0.21, 0xd47e36);
+      body.box(hand - 0.034, wrist + 0.071, arm - 0.078, 0.046, 0.024, 0.056, 0xbd3024);
+    }
+    if (hold && phone && s === 1) {
+      body.box(hand + 0.02, wrist, -0.074 + arm, 0.035, 0.207, 0.148, dark);
+      body.box(hand + 0.016, wrist + 0.038, arm - 0.061, 0.01, 0.15, 0.122, 0x1ccefff);
+    }
+    if (hold && bag) {
+      for (const x of [-0.08, 0.08]) body.box(hand + x, 0.7, arm, 0.021, wrist - 0.69, 0.022, 0xd9bb85);
+      body.box(hand - 0.173, 0.35, arm - 0.123, 0.35, 0.38, 0.2, 0xe1b978);
+      body.box(hand - 0.176, 0.47, arm - 0.128, 0.36, 0.088, 0.21, 0x48835a);
+    }
+  }
+}
+
+// A bicycle faces +x. The cranks are half a turn apart and the knee
+// follows the moving pedal, including the stationary pose at a signal.
+function bicycle(m: Model, step: number, jacket: number, parked = false) {
+  const phase = (step * PI) / 4;
+  const skin = 0xd79c6f;
+  function bar(x: number, y: number, u: number, v: number, z: number, r: number, colour: number) {
+    const angle = Math.atan2(v - y, u - x),
+      a = -r * Math.sin(angle),
+      b = r * Math.cos(angle);
+    m.face(
+      [
+        [x + a, y + b, z],
+        [u + a, v + b, z],
+        [u - a, v - b, z],
+        [x - a, y - b, z],
+      ],
+      colour,
+    );
+    m.face(
+      [
+        [x, y, z - r],
+        [u, v, z - r],
+        [u, v, z + r],
+        [x, y, z + r],
+      ],
+      colour,
+    );
+  }
+  m.floor(-0.91, 0.013, -0.092, 1.82, 0.184, 0x43414a);
+  for (const x of [-0.54, 0.56]) {
+    for (let i = 0; i < 12; i++) {
+      const a = (PI * i) / 6,
+        b = a + PI / 6;
+      bar(
+        x + 0.338 * Math.cos(a),
+        0.35 + 0.338 * Math.sin(a),
+        x + 0.338 * Math.cos(b),
+        0.35 + 0.338 * Math.sin(b),
+        0,
+        0.028,
+        dark,
+      );
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = (i * PI) / 3 + phase;
+      bar(
+        x - 0.31 * Math.cos(a),
+        0.35 - 0.31 * Math.sin(a),
+        x + 0.31 * Math.cos(a),
+        0.35 + 0.31 * Math.sin(a),
+        0,
+        0.008,
+        white,
+      );
+    }
+  }
+  for (const [x, y, a, b] of [
+    [-0.54, 0.35, 0, 0.32],
+    [-0.54, 0.35, -0.18, 0.81],
+    [-0.19, 0.93, 0, 0.32],
+    [0, 0.32, 0.4, 0.75],
+    [-0.15, 0.74, 0.4, 0.75],
+    [0.56, 0.35, 0.34, 1.08],
+  ])
+    bar(x, y, a, b, 0, 0.031, 0x288e99);
+  m.box(-0.34, 0.9, -0.095, 0.32, 0.088, 0.19, dark);
+  m.box(0.31, 1.05, -0.27, 0.063, 0.062, 0.54, metal);
+  m.box(0.43, 0.88, -0.05, 0.08, 0.08, 0.1, 0x1fffed4);
+  m.box(-0.6, 0.72, -0.05, 0.1, 0.07, 0.1, 0x1ff3427);
+  if (parked) return;
+  m.box(-0.28, 0.97, -0.19, 0.34, 0.38, 0.38, jacket);
+  m.box(-0.18, 1.29, -0.21, 0.33, 0.2, 0.42, jacket);
+  m.box(0.025, 1.47, -0.145, 0.27, 0.3, 0.29, skin);
+  m.box(-0.02, 1.69, -0.177, 0.39, 0.148, 0.354, dark);
+  m.box(0.03, 1.84, -0.125, 0.25, 0.054, 0.25, white);
+  m.box(-0.36, 1.16, -0.145, 0.18, 0.32, 0.29, 0x533e38);
+  for (const side of [-1, 1]) {
+    const z = 0.14 * side;
+    const x = 0.175 * side * Math.cos(phase),
+      y = 0.32 + 0.175 * side * Math.sin(phase);
+    const dx = x + 0.14,
+      dy = y - 0.96;
+    const bend = Math.sqrt(Math.max(0, 0.445 ** 2 / (dx * dx + dy * dy) - 0.25));
+    const kneeX = -0.14 + dx / 2 - dy * bend,
+      kneeY = 0.96 + dy / 2 + dx * bend;
+    limb(m, -0.14, 0.96, kneeX, kneeY, z, 0.086, 0x344267);
+    limb(m, kneeX, kneeY, x, y, z, 0.067, 0x253450);
+    m.box(x - 0.08, y - 0.04, z - 0.052, 0.21, 0.093, 0.104, dark);
+    limb(m, 0.005, 1.41, 0.2, 1.16, side * 0.21, 0.074, jacket);
+    limb(m, 0.2, 1.16, 0.35, 1.1, side * 0.21, 0.064, jacket);
+    m.box(0.3, 1.04, side * 0.21 - 0.06, 0.13, 0.12, 0.12, skin);
+  }
+}
+const riders = [jackets[0], 0xffbf34, 0x419589, 0x345481, 0xa55085, 0xc6ce64].map((jacket) =>
+  Array.from({ length: 8 }, (_, i) => model((m) => bicycle(m, i, jacket))),
+);
+
+function lights(m: Model, phase: number, across: boolean) {
+  const state = signal(phase, across);
+  m.box(-0.08, 0.1, -0.08, 0.16, 4.32, 0.16, dark);
+  m.box(-0.33, 2.95, -0.16, 0.66, 1.62, 0.35, dark);
+  m.at(0, 0, -0.17, PI).wall(-0.25, 3, 0, 0.5, 1.52, 0x353942);
+  for (const y of [3.15, 4.27]) m.box(-0.11, y, -0.235, 0.22, 0.11, 0.08, metal);
+  m.box(-0.29, 3.01, 0.19, 0.58, 1.49, 0.02, metal);
+  for (const [index, colour] of ['red', 'amber', 'green'].entries()) {
+    const value = state.colour === colour ? [0x1ff3121, 0x1ffb020, 0x143ff97][index] : 0x25212b;
+    m.box(-0.19, 4.03 - index * 0.46, 0.2, 0.38, 0.38, 0.06, value);
+  }
+  m.box(-0.25, 1.86, -0.14, 0.5, 0.68, 0.3, dark);
+  m.wall(-0.14, 2, 0.17, 0.28, 0.4, state.walk ? 0x159ff89 : 0x1ff3825);
+}
+
+function model(draw: (m: Model) => void) {
+  const mesh: Mesh = [];
+  draw(new Model(mesh));
+  return mesh;
+}
+
+// All moving meshes are shared, including eight steps per walk. Frame
+// updates only change poses, never rebuild the block or its textures.
+const homeLeaf = model((m) => stairLeaf(m.at(0.625, 0, -0.117)));
+const doors = paints.map((colour) =>
+  model((m) => {
+    m.box(-1.15, 0.34, -0.045, 1.15, 0.55, 0.09, colour);
+    m.box(-1.14, 0.89, -0.032, 1.06, 0.51, 0.064, glass);
+    m.box(-1.15, 1.4, -0.045, 1.09, 0.049, 0.09, colour);
+    m.box(-1.15, 0.89, -0.045, 0.055, 0.51, 0.09, dark);
+    m.box(-1.06, 0.735, -0.074, 0.2, 0.044, 0.15, metal);
+  }),
+);
+const hoses = [-1, 1].map((side) =>
+  model((m) => {
+    // The local horizontal axis runs from the filler towards the pump.
+    // Loop the hose behind the driver rather than through their legs.
+    const hose = m.at(-1.87, 0, 0, side * turn);
+    limb(hose, 1.98, 1.42, 1.78, 0.43, 0, 0.043, dark);
+    limb(hose, 1.78, 0.43, 1.37, 0.29, 0, 0.043, dark);
+    limb(hose, 1.37, 0.29, 1.08, 0.86, 0, 0.043, dark);
+    limb(m, -1.87, 0.86, -1.44, 0.97, side * 1.08, 0.044, dark);
+    limb(m, -1.45, 0.96, -1.21, 0.94, side * 1.08, 0.065, 0x299e4b);
+    m.box(-1.45, 0.84, side * 0.94 - 0.15, 0.12, 0.095, 0.3, metal);
+  }),
+);
+const brakingCars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i, true)));
+const cars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i)));
+const buses = new Map(['184', '150S', '164'].map((line) => [line, model((m) => bus(m, line))]));
+const motorwayCars = [...cars, model((m) => commercial(m, false)), model((m) => commercial(m, true))];
+const walkers: Mesh[] = [];
+function walker(outfit: number, step: number, child = false) {
+  const key = (outfit + (child ? 12 : 0)) * 31 + step;
+  if (!walkers[key]) {
+    const mesh = model((m) => pedestrian(m, step, outfit, child));
+    if (child || outfit === 4)
+      for (const face of mesh)
+        for (const v of face.points) {
+          if (child) {
+            v[0] *= 0.78;
+            v[2] *= 0.78;
+            v[1] = 0.66 * v[1] + 0.22 * Math.max(0, v[1] - 1.46);
+          } else {
+            v[0] += 0.18 * Math.max(0, v[1] - 0.92);
+            v[1] *= 0.94;
+          }
+        }
+    walkers[key] = mesh;
+  }
+  return walkers[key];
+}
+const lamps = [0, 3, 22, 25].map((t) => model((m) => lights(m, t, false)));
+function lightMesh(t: number, across: boolean) {
+  const { colour, walk } = signal(t, across);
+  return lamps[colour === 'red' ? 3 : colour === 'amber' ? 2 : walk ? 1 : 0];
+}
+
+// Both halves are built facing the street, including the pull bars and
+// decals. Only their translation changes, so no blank reverse side appears.
+function shopLeaf(side: number, market: boolean) {
+  return model((m) => {
+    const w = 0.875;
+    const p = m.at(side < 0 ? -w : 0, 0, 0);
+    const trim = market ? 0x366045 : 0x365466;
+    p.box(0, 0.026, 0, w, 2.199, 0.045, trim);
+    p.wall(0.063, 0.24, 0.055, w - 0.126, 1.916, white);
+    p.wall(0.097, 0.284, 0.066, w - 0.194, 1.829, 0x65818c, reflection);
+    p.wall(0.05, 0.035, 0.063, w - 0.1, 0.139, 0xb4b3a5);
+    const x = side < 0 ? w - 0.13 : 0.074;
+    p.wall(0.095, 1.016, 0.087, w - 0.19, 0.099, market ? 0x83a744 : 0xc2cbca);
+    p.wall(0.095, 1.118, 0.088, w - 0.19, 0.03, white);
+    if (side > 0) {
+      p.wall(0.231, 1.439, 0.088, 0.406, 0.32, white);
+      p.wall(0.25, 1.684, 0.093, 0.37, 0.056, 0xbf4730);
+      for (let i = 0; i < 3; i++) p.wall(0.29, 1.494 + i * 0.061, 0.095, 0.269, 0.024, metal);
+    }
+
+    for (const y of [0.76, 1.41]) p.box(x, y, 0.084, 0.067, 0.068, 0.12, dark);
+    p.box(x, 0.757, 0.192, 0.067, 0.716, 0.058, 0xe6d4ad);
+  });
+}
+const sliding = [false, true].map((market) => [shopLeaf(-1, market), shopLeaf(1, market)]);
+const parkedBike = model((m) => bicycle(m, 0, 0, true));
+const bikeRack = model((m) => {
+  m.box(-0.88, 0.78, -0.23, 0.6, 0.052, 0.46, metal);
+  m.box(-0.73, 0.5, -0.037, 0.04, 0.3, 0.074, dark);
+});
+const bikeOrder = model((m) => pizzaBox(m.at(-0.62, 0.84, 0)));
+const outdoorOrder = model((m) => {
+  m.box(-0.31, 0, -0.31, 0.62, 0.055, 0.62, white);
+  m.box(0.28, 0.04, -0.31, 0.032, 0.51, 0.62, 0xe3b98e);
+  pie(m.at(0, 0.052, 0));
+});
+function pizzaTraffic(result: Actor[], seconds: number, seed: number) {
+  let opening = 0;
+  for (const customer of pizzaCustomers(seconds, seed)) {
+    const { person, destination, door, carDoor } = customer;
+    opening = Math.max(opening, door);
+    if (person)
+      result.push({
+        ...person,
+        mesh: walker(person.outfit, person.step),
+        y: 0.16 - person.crouch,
+        id: 'pizza-' + destination,
+      });
+    if (customer.eating) result.push({ ...pizzaTable, angle: 0, y: 1.174, mesh: outdoorOrder });
+    if (carDoor > 0) result.push({ mesh: doors[3], x: -14.11, z: 69.79, y: 0.1, angle: turn + 0.78 * carDoor });
+  }
+  for (const bike of pizzaBicycles(seconds, seed)) {
+    const pose = { ...bike, y: 0.156 };
+    result.push({ ...pose, mesh: bike.parked ? parkedBike : riders[0][bike.step], id: 'pizza-cycle' + bike.cycle });
+    result.push({ ...pose, mesh: bikeRack });
+    if (bike.loaded) result.push({ ...pose, mesh: bikeOrder });
+  }
+  for (const side of [-1, 1])
+    result.push({
+      x: pizzaDoor.x - side * opening * 0.86,
+      z: pizzaDoor.z - 0.18,
+      y: 0.17,
+      angle: PI,
+      mesh: sliding[1][side === 1 ? 1 : 0],
+    });
+}
+export type Actor = Instance & { id?: string };
+export function traffic(seconds: number, trips: Bus[], night = false, seed = 0) {
+  const result: Actor[] = [];
+  pizzaTraffic(result, seconds, seed);
+  const visiting = visitors(seconds, seed);
+  const obstacles = [...visiting, ...trips];
+  let shellDoor = 0;
+  const homeDoors = [0, 0];
+  for (const car of visiting) {
+    const stop = errand(car, seconds, seed);
+    const id = car.destination + car.minute;
+    result.push({ ...car, mesh: (stop.braking ? brakingCars : cars)[car.paint], y: 0.215, id });
+    if (stop.door > 0) {
+      const c = Math.cos(car.angle),
+        s = Math.sin(car.angle);
+      result.push({
+        mesh: doors[car.paint % paints.length],
+        x: car.x + 0.79 * c + 0.89 * s,
+        z: car.z + 0.79 * s - 0.89 * c,
+        angle: car.angle + stop.door * (car.destination === 'parking' ? 0.76 : 1.04),
+        y: 0.215,
+      });
+    }
+    if (stop.driver) {
+      const d = stop.driver;
+      result.push({ ...d, id: 'owner' + id, mesh: walker(d.paint, d.step), y: 0.16 - d.crouch });
+    }
+    if (stop.fuel) result.push({ ...car, mesh: hoses[stop.fuel > 0 ? 1 : 0], y: 0.215 });
+    if (car.destination === 'parking')
+      homeDoors[car.minute & 1 ? 0 : 1] = Math.max(homeDoors[car.minute & 1 ? 0 : 1], stop.opening ?? 0);
+    else shellDoor = Math.max(shellDoor, stop.opening ?? 0);
+  }
+  for (const [index, u] of entrances.parking.entries()) {
+    const p = fronts.parking.at(u - 0.625, 0.117);
+    result.push({ ...p, mesh: homeLeaf, y: 0, angle: PI + 1.32 * homeDoors[index] });
+  }
+  const t = seconds + SIGNAL_OFFSET;
+  const along = lightMesh(t, false),
+    across = lightMesh(t, true);
+  for (const side of [1, -1]) {
+    for (const bike of [false, true]) {
+      const group = stream(t, seed, side, false, bike, obstacles);
+      group.push(...stream(t, seed, side, true, bike, obstacles));
+      if (!bike) group.push(...stream(t, seed, side, true, false, obstacles, true));
+      const arrival = !bike && branch(t, seed, side);
+      if (arrival) group.push(arrival);
+      for (const a of group) {
+        result.push({
+          ...a,
+          mesh: bike ? riders[a.paint][a.step ?? 0] : (a.braking ? brakingCars : cars)[a.paint],
+          y: 0.23,
+        });
+      }
+    }
+    for (const a of motorway(t, seed, side)) result.push({ ...a, mesh: motorwayCars[a.paint], y: -5.68 });
+  }
+  for (const j of junctions) {
+    const { x, z, side, north, serviceOffset, slope } = j;
+    const lampsAt = (acrossDeck: boolean) => {
+      if (!north) return acrossDeck ? across : along;
+      const colour = northSignal(t, side < 0, acrossDeck);
+      return lamps[colour === 'red' ? 3 : colour === 'amber' ? 2 : 0];
+    };
+    for (const sign of [-1, 1]) {
+      const dx = sign * (sign === -side ? 7.53 : 5.72);
+      result.push({
+        mesh: lampsAt(false),
+        x: x + dx,
+        y: 0,
+        z: z + dx * slope - side * (serviceOffset + 2.35),
+        angle: side === 1 ? PI : 0,
+      });
+      result.push({
+        mesh: lampsAt(true),
+        x: j.walkX - side * 1.72,
+        y: 0,
+        z: j.mid + sign * (north ? 6.35 : 11.49) - side * 1.72 * slope,
+        angle: side === 1 ? turn : -turn,
+      });
+    }
+    if (north) continue;
+    for (const arm of [-1, 0, 1]) {
+      for (const person of walkersAt(t, seed, j, arm)) {
+        result.push({ ...person, mesh: walker(person.paint, person.step ?? 8, person.child), y: 0.25 });
+      }
+    }
+  }
+  for (const [i, d] of visits.entries()) {
+    const customer = i < 4 ? shopper(seconds + d.offset, seed + i * 31, d.reach, d.along, d.pause, d.inside) : null;
+    const person = customer ?? visit(seconds + d.offset, d.reach, d.along, d.pause, d.inside, d.bay ? 0.83 : 1.35);
+    const c = Math.cos(d.angle),
+      s = Math.sin(d.angle);
+    if (d.bay) {
+      const mesh = windowLeaves[d.bay.hand === 1 ? 1 : 0][night && d.bay.lit ? 1 : 0];
+      // The resident moves towards the picture window. Keep the hinged
+      // leaf open through the stay, until they step back indoors.
+      const openness = Math.min(1, Math.max(0, (person.z + 0.65) / 0.49));
+      result.push({ mesh, ...windowPose(d.bay, openness), y: d.y });
+    } else {
+      for (const side of [-1, 1]) {
+        const slide = side * (i === visits.length - 1 ? shellDoor : person.opening) * 0.82;
+        const mesh = sliding[i === 0 ? 1 : 0][side === 1 ? 1 : 0];
+        result.push({ mesh, x: d.x + c * slide - s * 0.235, z: d.z + s * slide + c * 0.235, y: d.y, angle: d.angle });
+      }
+    }
+    if (person.z < -0.21 || i === visits.length - 1) continue;
+    const step = person.moving ? Math.floor((seconds + d.offset) * 8) % 8 : 8;
+    result.push({
+      mesh: walker(customer?.paint ?? (i + 2) % 12, customer?.step ?? step),
+      x: d.x + c * person.x - s * person.z,
+      z: d.z + s * person.x + c * person.z,
+      y: d.y,
+      angle: d.angle + person.angle,
+    });
+  }
+  for (const trip of trips) {
+    const mesh = buses.get(trip.line);
+    if (mesh) result.push({ mesh, x: trip.x, z: trip.z, y: 0.23, angle: trip.angle });
+  }
+  return result;
+}

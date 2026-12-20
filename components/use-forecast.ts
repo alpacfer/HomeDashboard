@@ -50,7 +50,7 @@ export function useForecast(): Forecast {
     if (mode !== 'live') {
       const placeholder = window.setTimeout(() => {
         const at = pinnedNow(flags.time, new Date());
-        const hours = demoWeatherHours(at);
+        const hours = demoWeatherHours(at, flags.condition);
         setForecast({
           hours: mode === 'dry' ? hours.map(hour => ({ ...hour, rain: 0, snow: 0, precipitation: 0 })) : hours,
           source: flags.source,

@@ -8,6 +8,10 @@ Only the server route `app/api/departures/route.ts` talks to either provider.
 The browser receives filtered, normalized public departure information, never a
 credential. There are no simulated departure times in the production dashboard.
 
+The street display shows expected departure times in Copenhagen as HH:MM.
+It sorts by the full instant so a bus just after midnight follows the last
+one before midnight. The first departure stays visible above the next pair.
+
 ## Why these two, and not an official keyless one
 
 There is no official Danish source that answers a departure-board request over
@@ -51,12 +55,10 @@ Transitous asks for open-source, non-commercial use, an identifying
 every two minutes is about 170 MB a day; if the display ever asks for more,
 write to them first.
 
-**The primary is still worth having**, but it no longer fits the free tier as
-it stands. Request an access ID at <https://labs.rejseplanen.dk>; it is free
-for non-commercial use at 50,000 calls a month, and three stop boards every two
-minutes is about 66,960 — see "Requests and caching" below before switching
-the primary on. Set `REJSEPLANEN_ACCESS_ID` in the ignored `.env.local` and the
-route prefers it automatically, with no other change. Never use a
+Request an access ID at <https://labs.rejseplanen.dk>. The daytime window
+keeps normal use below the monthly allowance as described in “Requests and
+caching” below. Set `REJSEPLANEN_ACCESS_ID` in the ignored `.env.local` and the
+route prefers it automatically during that window. Never use a
 `NEXT_PUBLIC_` variable for this key.
 
 ## Stops and directions
@@ -187,18 +189,15 @@ the line, it does not promise it.
 
 ## Requests and caching
 
-Three departure boards — one per mast — are requested at most once per
-two-minute cache window. One continuously running display uses roughly 66,960
-board requests in 31 days, plus location lookups for Rejseplanen; additional
-server processes increase that. Recheck the provider's quota before sharing.
+With `REJSEPLANEN_ACCESS_ID` set, the route prefers API 2.0 from 05:00 until
+22:00 Copenhagen time. Transitous covers nights, missing credentials and
+provider failures. Both use the same two-minute result cache.
 
-**That is past Rejseplanen's free 50,000 a month**, so the arithmetic has to be
-settled before an access ID is used rather than after. Transitous, which is
-what answers today, publishes no call ceiling and asks to be contacted before
-heavy use. The refresh interval is not the place to find the difference: the
-live time of the next departure is the most valuable thing on the board and two
-minutes is what keeps it current. Ask Labs for the quota, or fold the two
-Kildegårds Plads masts into one main-mast request, before cutting it.
+Three boards × 30 refreshes × 17 hours × 31 days gives 47,430 board calls.
+Three daily location lookups bring the estimate to 47,523 of 50,000 calls.
+The two-minute primary cooldown also applies after errors. This estimate
+assumes one process and successful location caching. Restarts, repeated lookup
+failures and other clients sharing the key can increase usage.
 
 Both providers are tried inside the twelve seconds the browser waits: six
 seconds for Rejseplanen, five for Transitous, each request with its own
@@ -226,8 +225,10 @@ granted, so the value cannot be checked against a live response, and a wrong
 HAFAS enum would fail the primary over to the fallback. Set it explicitly when
 verifying that path after a key arrives.
 
-Realtime departures override scheduled times. Each provider retains twelve
-upcoming matches per line and direction, and the ticker shows the first. Board
+Realtime departures override scheduled times. Each provider retains up to twelve
+upcoming matches per line and direction. The street view displays the returned
+bus departures due within 60 minutes, excluding cancellations. It keeps the
+next one visible and cycles through the others. Home TV's ticker shows the first. Board
 keys combine the line and direction (for example `184:north`, `184:south`).
 
 **A board older than five minutes is not shown** (`BOARD_EXPIRED_MS` in

@@ -7,6 +7,9 @@
 // GitHub runners, all of which have Chrome.
 //
 //   --url <url>            Page to capture. Default http://127.0.0.1:3000/tv
+//   --street-frame <s>     Render the street canvas directly at s seconds,
+//                          without Chrome. Requires --offline or --demo and --transit-demo.
+//   --condition <name>     Pin the current demo hour, e.g. snow, heavy-rain, fog or clear.
 //   --scene <name>         Pin Home TV to studio, weather, week or leave.
 //                          LEAVE NOW is otherwise only on air in the minutes
 //                          before a watched bus.
@@ -113,6 +116,7 @@ function parseArgs(argv, seed) {
     const value = () => inline ?? next();
     const spec = name => arg.startsWith(name + '=') ? arg.slice(name.length + 1) : arg.length > name.length ? arg.slice(name.length) : next();
     switch (flag) {
+      case '--street-frame': options.streetFrame = Number(value()); break;
       case '--scale': options.scale = Number(value()); break;
       case '--clip': options.clip = value(); break;
       case '--pad': options.pad = Number(value()); break;
@@ -255,6 +259,21 @@ async function main() {
   if (base.help) { await printHelp(import.meta.url); return; }
   const groups = [base, ...rest.map(args => parseArgs(args, base))];
   const outs = outputPaths(groups);
+
+  if (groups.some(group => group.streetFrame !== undefined)) {
+    const { register } = await import('tsx/esm/api');
+    const unregister = register();
+    try {
+      const { streetFrame } = await import('./lib/street-frame.mjs');
+      for (const [index, group] of groups.entries()) {
+        const bytes = streetFrame(group);
+        await mkdir(path.dirname(outs[index]), { recursive: true });
+        await writeFile(outs[index], bytes);
+        console.log(path.relative(ROOT, outs[index]) + '  1280x720  direct canvas frame (no browser)');
+      }
+    } finally { unregister(); }
+    return;
+  }
 
   await waitForServer(pageUrl(base));
   const binary = findChrome(base.chrome);

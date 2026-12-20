@@ -1,4 +1,4 @@
-import { boardKey, filterDepartures, LINES, rawDepartures, resolveStop, type Departure, type TransitData } from '@/lib/transit';
+import { boardKey, filterDepartures, LINES, preferRejseplanen, rawDepartures, resolveStop, type Departure, type TransitData } from '@/lib/transit';
 import { parseStopTimes, stopTimesQuery, TRANSITOUS_ENDPOINT, TRANSITOUS_STOPS, TRANSITOUS_USER_AGENT } from '@/lib/transitous';
 import { demoTransitData } from '@/lib/transit-demo';
 import { applyTranslations, deeplEndpoint, parseTranslations, translatableTexts, translationRequest } from '@/lib/translation';
@@ -19,6 +19,7 @@ const TRANSLATION_TTL_MS = 86400000;
 const TRANSLATION_CACHE_MAX = 200;
 let recent: { data: TransitData; expires: number } | null = null;
 let inFlight: Promise<TransitData> | null = null;
+let nextPrimary = 0;
 
 type Boards = Record<string, Departure[]>;
 
@@ -133,7 +134,7 @@ async function translate(data: TransitData): Promise<TransitData> {
   return applyTranslations(data, known);
 }
 
-// Rejseplanen first when there is a key, Transitous when there is not or when
+// Rejseplanen first during the daytime window, Transitous otherwise or when
 // Rejseplanen fails. Provider errors are logged for `npm run probe:transit` to
 // corroborate but never returned: a message can carry the credentialed URL.
 async function loadChain(key: string | undefined): Promise<TransitData> {
@@ -164,14 +165,18 @@ export async function GET(request: Request) {
     // would really print rather than the Danish the demo is written in.
     return Response.json(await translate(demoTransitData(Date.now() - age)), { headers });
   }
-  // Three stop boards every two minutes (~66,960 calls in a 31-day month;
-  // past Rejseplanen's free tier, see docs/TRANSPORT.md).
+  // Limit primary attempts even if both providers fail and nothing is cached.
   // Cache only public transit results, never the API key or request URL.
   if (recent && recent.expires > Date.now()) return Response.json(recent.data, { headers });
   try {
-    if (!inFlight) inFlight = loadChain(key).then(translate);
+    if (!inFlight) {
+      const now = Date.now();
+      const primary = key && now >= nextPrimary && preferRejseplanen(now) ? key : undefined;
+      if (primary) nextPrimary = now + 120_000;
+      inFlight = loadChain(primary).then(translate);
+    }
     const data = await inFlight;
-    recent = { data, expires: Date.now() + 120000 };
+    recent = { data, expires: Date.now() + 120_000 };
     return Response.json(data, { headers });
   } catch (error) {
     console.warn('[transit] every provider failed:', (error as Error).message);

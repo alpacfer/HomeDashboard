@@ -308,7 +308,7 @@ export function splitGroups(argv, separator = '--then') {
 // measuring "the same" scene quietly differ. That drift is not hypothetical:
 // extracting this function dropped --transit-demo from the URL while both
 // scripts still advertised it. scripts/check-rules.mjs enforces the list.
-export const URL_FLAGS = ['--url', '--scene', '--offline', '--demo', '--dry', '--no-weather', '--transit-demo', '--transit', '--time', '--sky'];
+export const URL_FLAGS = ['--url', '--scene', '--offline', '--demo', '--dry', '--no-weather', '--transit-demo', '--transit', '--time', '--sky', '--condition'];
 
 /**
  * Handle one of URL_FLAGS, or report that it is not one.
@@ -336,6 +336,7 @@ export function takeUrlFlag(flag, options, value, arg = flag) {
     case '--transit-demo': options.transit = 'demo'; return true;
     case '--transit': options.transit = value(); return true;
     case '--time': options.time = value(); return true;
+    case '--condition': options.condition = value(); return true;
     case '--sky': options.sky = value(); return true;
     default: return false;
   }
@@ -401,6 +402,7 @@ export function pageUrl(options) {
   // The light in the studio window: night, dawn, day or dusk. Without it the
   // window shows the light the sun really gives, which cannot be captured to
   // order.
+  if (options.condition && (options.offline || options.demo)) url.searchParams.set('condition', options.condition);
   if (options.sky) url.searchParams.set('sky', options.sky);
   return url.toString();
 }

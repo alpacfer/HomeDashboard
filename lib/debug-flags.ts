@@ -10,6 +10,7 @@
 //                  screenshot that is not about the weather.
 //   ?weather=demo  The same placeholder. Kept as its own word so a capture
 //                  that is about the weather says so in its URL.
+//   ?condition=   Pin the current hour of a demo to a weather condition.
 //   ?weather=dry   The placeholder with every drop of rain taken out: the sun
 //                  on the weather map instead of the rain cloud, and the dry
 //                  headline. A live forecast will not produce it to order.
@@ -57,6 +58,7 @@ export type Weather = 'live' | 'off' | 'demo' | 'dry' | 'none';
 export type Transit = 'live' | 'demo' | 'stale' | 'expired' | 'down';
 export type DebugFlags = {
   weather: Weather;
+  condition: string | null;
   transit: Transit;
   time: PinnedTime | null;
   source: SourceName | null;
@@ -69,6 +71,7 @@ export function debugFlags(search: string): DebugFlags {
   const weather = params.get('weather');
   return {
     weather: weather === 'off' || weather === 'demo' || weather === 'dry' || weather === 'none' ? weather : 'live',
+    condition: weather === 'demo' || weather === 'off' ? params.get('condition') : null,
     transit: parseTransit(params.get('transit')),
     time: parseTime(params.get('time')),
     source: parseSource(params.get('source')),

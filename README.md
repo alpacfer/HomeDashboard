@@ -1,12 +1,40 @@
 # HomeDashboard
 
-**Home TV**: a home display drawn as a little pixel-art television channel.
-Ramona, a small EarthBound-style anchor, sits at a studio desk and reads out
-the next bus and the weather; a weather wall and the week ahead take turns with
-her; and when it is time to catch the bus, the programme cuts to LEAVE NOW. The
-time, the temperature and every departure stay on screen throughout. It runs
-on a Render free-plan web service and is shown continuously in the browser on a
-Fire TV Stick HD.
+The main display follows street life in a low-poly model of Kildegårds Plads. It shows
+Copenhagen time, weather and local departures. The Fire TV Stick HD loads
+the app from a Render free-plan service.
+
+The street plan uses [map data © OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+under the ODbL. The [square and surrounding blocks](https://www.openstreetmap.org/#map=18/55.7379/12.5391)
+are modelled in local metres. Aerial and Street View references informed
+the junctions and façades. Dimensions and bus bays are approximate, and
+the outer rows of houses are illustrative. The display requests no imagery
+or map tiles.
+
+Cars, cyclists and walkers follow simulated signals. The 184 and 150S use the two
+Lyngbyvej stops and the 164 towards Vangede uses Ellegårdsvej. A bus waits
+at its kerb until its expected departure, using the timetable when a live
+estimate is unavailable. The path is simulated. All five bus directions
+stay visible. The board displays expected Copenhagen times in 24-hour
+format. The next bus stays in place while later departures in the next
+hour rotate in pairs every eight seconds. A dashed clock means no
+upcoming trip was returned for that direction within the hour.
+
+The street follows the current forecast hour. Sunlight, clouds and fog
+change the sky and visibility. Wind carries rain, sleet and snow through
+the scene. Snow settles on roofs and verges, and puddles reflect traffic
+and lamps. The coverage is simulated and resets when the display reloads.
+
+The shops have sliding glass doors. Each balcony has a hinged glazed
+door beside a fixed window. Cars turn into the rear lot, park in a free
+bay and reverse out. Others stop at the Circle K and Shell pumps before
+rejoining Kildegårdsvej.
+
+The camera mixes flyovers, fixed views and CCTV angles with first-person
+and following shots of cars, cyclists and pedestrians. Each session shuffles
+the shots around the signals and arrivals. The map credit collapses to a
+linked information icon beside the board after five seconds.
+For a repeatable view with simulated data, see [Debugging](docs/DEBUGGING.md#street-view).
 
 ## Project map
 
@@ -20,8 +48,8 @@ The implementation and operational notes are split by responsibility:
 - [Home TV](docs/HOME_TV.md) — the grid, the palette, Ramona, the scenes, what she says and when LEAVE NOW fires.
 - [AGENTS.md](AGENTS.md) — the working contract for AI coding agents. `CLAUDE.md` imports it.
 
-The display has two page routes, each one canvas (`/`, the level, and `/tv`,
-Home TV; see [docs/LEVEL.md](docs/LEVEL.md)), and two server API
+The display has three page routes, each one canvas (`/` for the street,
+`/level` for [the level](docs/LEVEL.md) and `/tv` for Home TV), and two server API
 routes (`/api/departures` and `/api/weather`, each holding one credential).
 There is no client-side router.
 
@@ -75,10 +103,10 @@ twice while a watched bus is three to six minutes away. To hold one scene on scr
 in the URL:
 
 ```text
-http://localhost:3000/?scene=studio
-http://localhost:3000/?scene=weather
-http://localhost:3000/?scene=week
-http://localhost:3000/?scene=leave
+http://localhost:3000/tv?scene=studio
+http://localhost:3000/tv?scene=weather
+http://localhost:3000/tv?scene=week
+http://localhost:3000/tv?scene=leave
 ```
 
 An unrecognised value is ignored and the programme runs as usual, so a

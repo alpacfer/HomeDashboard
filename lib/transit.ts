@@ -267,11 +267,13 @@ export function departureTimestamp(date?: string, time?: string, offset?: number
   }
   return result;
 }
-// The departure list out of a Rejseplanen board answer: one object, a list of
-// them, or nothing. Only objects are kept. The route used to cast the list
-// and let filterDepartures dereference each entry, so a single null in an
-// otherwise good answer threw, and the whole board fell back to the thinner
-// provider for nothing.
+// Three boards per two minutes for 17 hours uses 47,430 calls in 31 days.
+export function preferRejseplanen(now: number): boolean {
+  const hour = Number(localParts.formatToParts(now).find(part => part.type === 'hour')?.value);
+  return hour >= 5 && hour < 22;
+}
+
+// A board can contain a single departure, a list with null entries, or neither.
 export function rawDepartures(payload: unknown): RawDeparture[] {
   const field = (payload as { Departure?: unknown } | null)?.Departure;
   const list = field === undefined || field === null ? [] : Array.isArray(field) ? field : [field];

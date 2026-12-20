@@ -23,6 +23,62 @@ npm run check:rules           the AGENTS.md rules a script can check
 /?transit=demo                synthetic departures, with a disruption in them
 ```
 
+## Street view
+
+The browser tools default to Home TV. Pass the main URL for the street.
+The demo places a 164 and a 150S within the first minute. The direct frame
+command runs the same software renderer in Node when a browser or local
+server is unavailable. It cannot verify layout, browser errors or pacing.
+
+```sh
+npm run audit -- --url http://127.0.0.1:3000/ --offline --transit-demo
+npm run motion -- --url http://127.0.0.1:3000/ --offline --transit-demo
+npm run motion -- --url http://127.0.0.1:3000/ --offline --transit-demo --reduced-motion
+npm run shot -- --url http://127.0.0.1:3000/ --offline --transit-demo
+npm run shot -- --street-frame 7 --offline --transit-demo --sky dusk
+```
+
+Pin the first demo hour with `--demo --condition` and one of `clear`,
+`partly`, `cloudy`, `overcast`, `fog`, `drizzle`, `rain`, `heavy-rain`,
+`sleet` or `snow`. For example, compare the same bridge under two forecasts.
+
+```sh
+npm run shot -- --demo --transit-demo --street-frame 165 --sky day --condition snow --out screenshots/snow.png --then --condition heavy-rain --out screenshots/rain.png
+```
+
+In the browser use `/?weather=demo&condition=snow&transit=demo`.
+Live forecasts ignore the condition override.
+
+Demo departures also fix the camera seed. In live use the camera changes
+with each session. Direct frames sample seconds since the start, including
+the signal phase and visiting cars. Use `--then --street-frame` and a new
+`--out` for each additional view.
+
+| Seconds | Demo view |
+| --- | --- |
+| 8 | Market and balcony |
+| 16, 45 | Cyclist on Lyngbyvej and on the bridge |
+| 22, 27, 33 | Parking arrival, turn and stop |
+| 35.25, 39, 41 | Getting out, walking home and opening the apartment door |
+| 61.9, 68.7 | Leaving the pizzeria and returning to the car |
+| 246.5, 248.3 | Loading a pizza onto the bike and riding away |
+| 427, 608 | Walking home with pizza and eating on the terrace |
+| 274, 180.8 | Refuelling at Circle K and Shell |
+| 1091, 1094 | Entering Shell and returning with shopping |
+| 75, 255 | Following a pedestrian and walking at eye level |
+| 54, 83, 97 | Bridge reveal, motorway and overhead crossing |
+| 105, 127 | Boarding island and shopfront |
+| 315, 375, 435 | Moving alongside a bicycle, leading a car and facing a walker |
+| 708, 716, 1796 | Pizzeria terrace, motorway tracking and neighbourhood panorama |
+| 443, 447, 451 | Shell departure |
+| 404, 134 | Driver's view on the bridge and Lyngbyvej |
+| 111, 115, 119, 123 | Reversing out and rejoining the street |
+| 147, 655 | Fixed parking and junction cameras |
+| 165, 675 | Following a car across the bridge and on Lyngbyvej |
+| 171, 175, 179 | Shell arrival |
+| 196, 585 | Handlebars on Lyngbyvej and the bridge |
+| 265, 273, 286, 292 | Circle K arrival, stop and departure |
+
 ## URL flags
 
 Every flag defaults to normal behaviour when absent or misspelt, so a bad URL
@@ -41,8 +97,8 @@ can never leave the wall display stuck. They combine:
 | `?transit=stale`, `expired`, `down` | `stale` dates the synthetic answer four minutes back, still inside the five-minute expiry, so its times still show; `expired` dates it seven, so the ticker shows dashes rather than times that may be wrong; `down` makes the route answer 503, so the browser takes its real failure path and the ticker says the bus times are off the air. |
 | `?time=HH:MM` | The clock reads that Copenhagen time; seconds still tick. Everything that reads the clock follows: the greeting, the window's light, the forecast's window, LEAVE NOW's quiet hours. The departures are moved by the same offset, so their countdowns stay true at the pinned time. |
 | `?sky=night`, `dawn`, `day`, `dusk` | Pins the light in the studio window, which otherwise follows the sun's real elevation. |
-| `/?at=NN` | The level only ([LEVEL.md](LEVEL.md)): runs it NN seconds with a fixed seed and holds it there, so one moment of its loop can be photographed and the same URL is the same picture. Parsed by `levelHold` in `lib/level-world.ts`. |
-| `/?wish=a,b` | The level only: asks its generator for these things by name instead of rolling them, every time they come up (a way onto a bus, a roof moment, a way off, a rider, what a forecast hour is made of; all listed in `WISHES`), so one can be looked at on purpose. Unknown names are ignored. Parsed by `levelWish` in `lib/level-world.ts`; `npm run strip -- --wish` takes the same names. |
+| `/level?at=NN` | The level only ([LEVEL.md](LEVEL.md)): runs it NN seconds with a fixed seed and holds it there, so one moment of its loop can be photographed and the same URL is the same picture. Parsed by `levelHold` in `lib/level-world.ts`. |
+| `/level?wish=a,b` | The level only: asks its generator for these things by name instead of rolling them, every time they come up (a way onto a bus, a roof moment, a way off, a rider, what a forecast hour is made of; all listed in `WISHES`), so one can be looked at on purpose. Unknown names are ignored. Parsed by `levelWish` in `lib/level-world.ts`; `npm run strip -- --wish` takes the same names. |
 | `?source=google`, `dmi`, `open-meteo`, `met` | Puts that provider's credit link in the page while the weather is a placeholder, so each one can be checked without asking anyone for a forecast. **Ignored when the weather is live**, where the credit names whoever actually answered. |
 
 Use `weather=off` for any capture that is not about the weather, and

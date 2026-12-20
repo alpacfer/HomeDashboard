@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  GroundWeather,
+  SurfaceMaps,
+  atmosphere,
+  mapCell,
+  ROAD,
+  ROOF,
+  GRASS,
+  PAVEMENT,
+  paintSurfaces,
+  MAP_SIZE,
+} from '../lib/street-weather.ts';
+import { forecastView } from '../lib/tv-script.ts';
+import { demoWeatherHours } from '../lib/weather-demo.ts';
+import { debugFlags } from '../lib/debug-flags.ts';
+import { StreetView, Model, texture } from '../lib/street-render.ts';
+import { Street } from '../lib/street.ts';
+
+const now = new Date('2026-12-19T13:12:00Z');
+const forecast = (kind) => forecastView(demoWeatherHours(now, kind), now);
+const maps = new SurfaceMaps();
+
+test('demo conditions use the forecast classifier, only the present hour controls the weather', () => {
+  const ground = new GroundWeather();
+  for (const name of ['clear', 'partly', 'cloudy', 'overcast', 'fog', 'drizzle', 'rain', 'heavy-rain', 'sleet', 'snow']) {
+    const view = forecast(name);
+    assert.equal(view.kind, name);
+    const conditions = ground.update(view, 0);
+    assert.equal(conditions.snow > 0, ['snow', 'sleet'].includes(name));
+    assert.equal(conditions.rain > 0, ['drizzle', 'rain', 'heavy-rain', 'sleet'].includes(name));
+  }
+  assert.equal(ground.update(forecast('clear'), 1).rain, 0);
+  assert.equal(debugFlags('?weather=live&condition=snow').condition, null);
+  assert.equal(debugFlags('?weather=demo&condition=snow').condition, 'snow');
+  assert.equal(forecast('constructor').kind, 'partly');
+  assert.ok(atmosphere('fog', 'day').hazeRate > atmosphere('rain', 'day').hazeRate);
+  assert.equal(atmosphere('overcast', 'day').sun, 0);
+});
+test('cold snow persists, then thaws and dries and rain leaves puddles after the shower', () => {
+  const ground = new GroundWeather();
+  const snow = ground.update(forecast('snow'), 10);
+  const frost = ground.update({ ...forecast('clear'), temperature: -5 }, 80);
+  assert.equal(snow.cover, frost.cover);
+  assert.equal(frost.snow, 0);
+  const thaw = ground.update(forecast('clear'), 240);
+  assert.ok(thaw.cover < snow.cover && thaw.wet > 0);
+  const clear = ground.update(forecast('clear'), 3000);
+  assert.equal(clear.cover, 0);
+  assert.equal(clear.wet, 0);
+  const downpour = ground.update(forecast('heavy-rain'), 3030);
+  const damp = ground.update(forecast('partly'), 3040);
+  assert.ok(damp.wet > 0 && damp.wet < downpour.wet);
+  assert.equal(damp.rain, 0);
+  assert.equal(ground.update(forecast('clear'), 1).wet, 0);
+});
+test('snow coverage follows wheel tracks and water collects only on hard surfaces', () => {
+  let damp = 0,
+    deep = 0;
+  for (let i = 0; i < 512 * 512; i += 23) {
+    assert.equal(maps.waterAt(i, 1, ROOF), 0);
+    assert.equal(maps.waterAt(i, 1, GRASS), 0);
+    assert.equal(maps.waterAt(i, 0, ROAD), 0);
+    assert.ok(maps.waterAt(i, 1, PAVEMENT) <= maps.waterAt(i, 1, ROAD));
+    damp += maps.waterAt(i, 0.55, ROAD);
+    deep += maps.waterAt(i, 1, ROAD);
+    const wheel = maps.snowAt(i, 1, ROAD, 0.76, -49, 0);
+    assert.ok(wheel <= maps.snowAt(i, 1, ROAD, 0, -49, 0));
+    assert.ok(wheel < maps.snowAt(i, 1, ROOF, 0.76, -49, 8));
+  }
+  assert.ok(damp > 100 && deep > damp * 2 && deep < 16000);
+  assert.notDeepEqual(maps.snow, maps.puddles);
+  assert.equal(mapCell(-0.01, -0.01), 512 * 512 - 1);
+});
+test('two camera positions sample the same snow and a canopy keeps the street below bare', () => {
+  const depth = Float32Array.of(0.25),
+    material = Uint8Array.of(ROAD);
+  const pixels = new Uint32Array(1);
+  const base = 0xff405060;
+  const shelter = new Float32Array(MAP_SIZE * MAP_SIZE);
+  const climate = new GroundWeather().update(forecast('snow'), 0);
+  function paint(x, z, d) {
+    const camera = { x, z, c: 1, s: 0, height: d * 0.6 };
+    depth[0] = 1 / d;
+    pixels[0] = base;
+    paintSurfaces(
+      {
+        pixels,
+        depth,
+        material,
+        width: 1,
+        height: 1,
+        focal: 386,
+        camera,
+        cp: 0.8,
+        sp: 0.6,
+        sky: atmosphere('snow', 'day'),
+        climate,
+        shelter,
+      },
+      maps,
+    );
+    return pixels[0];
+  }
+  // Sample a strip, since individual road cells can be bare tyre tracks.
+  const strip = (z, d) => Array.from({ length: 64 }, (_, i) => paint(i / 8, z, d));
+  const open = strip(3.2, 4);
+  assert.ok(new Set(open).size > 8);
+  assert.deepEqual(open, strip(1.6, 2));
+  shelter.fill(4.5);
+  assert.ok(strip(3.2, 4).every((p) => p === base));
+});
+test('precipitation animates on the open street and freezes with reduced motion', () => {
+  const screen = new Street();
+  for (const kind of ['snow', 'heavy-rain']) {
+    const state = { time: +now, now: +now, seconds: 12, light: 'night', weather: forecast(kind), transit: null };
+    const a = screen.draw(state, true).data.slice();
+    assert.deepEqual(screen.draw({ ...state, seconds: 29 }, true).data, a);
+    const view = new StreetView(),
+      block = [];
+    const m = new Model(block);
+    m.floor(
+      -60,
+      0,
+      -80,
+      120,
+      110,
+      0x777078,
+      texture(9, () => 16, ROAD),
+    );
+    const camera = { x: 0, z: 0, height: 2, c: 1, s: 0, pitch: 0.16, angle: 0 };
+    const draw = (t) => view.draw(camera, 'night', block, [], state.weather, t).data.slice();
+    const first = draw(0),
+      later = draw(0.25);
+    assert.ok(first.some((v, i) => v !== later[i]));
+    assert.ok(later.every((v, i) => (i % 4 === 3 ? v === 255 : v % 8 === 0)));
+  }
+});

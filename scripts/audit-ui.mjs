@@ -129,7 +129,7 @@ function judge(facts, colours, options) {
   const problems = [];
   const add = (level, kind, detail) => problems.push({ level, kind, detail });
   if (facts.missing) { add('error', 'missing', 'no .tv-screen canvas on the page'); return problems; }
-  const [canvasWidth, canvasHeight] = options.level ? [320, 180] : [160, 90];
+  const [canvasWidth, canvasHeight] = options.street ? [640, 360] : options.level ? [320, 180] : [160, 90];
   if (facts.width !== canvasWidth || facts.height !== canvasHeight) {
     add('error', 'grid', 'the canvas is ' + facts.width + ' x ' + facts.height + ', expected ' + canvasWidth + ' x ' + canvasHeight);
   }
@@ -145,12 +145,13 @@ function judge(facts, colours, options) {
   }
   if (facts.rendering !== 'pixelated' && facts.rendering !== 'crisp-edges') add('error', 'smoothing', 'image-rendering is ' + facts.rendering + ', so the scale-up blurs every pixel');
   if (facts.transparent) add('error', 'unpainted', facts.transparent + ' pixels were never painted; a canvas shows the last scene through them');
-  const off = Object.keys(facts.colours).filter(hex => !colours.includes(hex));
+  const off = Object.keys(facts.colours).filter(hex =>
+    !colours.includes(hex) && !(options.street && (Number.parseInt(hex,16) & 0x070707) === 0));
   if (off.length) add('error', 'palette', off.length + ' colours off the palette: ' + off.slice(0, 6).map(hex => '#' + hex + ' (' + facts.colours[hex] + ' px)').join(', '));
   const used = Object.keys(facts.colours).length;
   if (used < 6) add('error', 'blank', 'only ' + used + ' colours on screen; the scene did not draw');
-  if (options.level ? !facts.label.trim() : !facts.label.startsWith('Home TV')) add('warning', 'label', 'the canvas has no spoken summary for a screen reader');
-  add('note', 'colours', used + ' of ' + colours.length + ' palette colours in use');
+  if (options.level || options.street ? !facts.label.trim() : !facts.label.startsWith('Home TV')) add('warning', 'label', 'the canvas has no spoken summary for a screen reader');
+  add('note', 'colours', used + ' of ' + (colours.length + (options.street ? 32768 : 0)) + ' palette colours in use');
   return problems;
 }
 
@@ -163,7 +164,7 @@ async function main() {
   let states = options.scenes.length ? MATRIX.filter(scene => options.scenes.includes(scene.name)) : MATRIX;
   // Debug flags on the command line make a one-off state out of the first row
   // chosen (or the studio): the flags given win over the row's own.
-  const custom = ['offline', 'demo', 'dry', 'noWeather', 'transit', 'time', 'sky'].filter(key => options[key] !== undefined);
+  const custom = ['offline', 'demo', 'dry', 'noWeather', 'transit', 'time', 'sky', 'condition'].filter(key => options[key] !== undefined);
   if (custom.length) {
     const from = states[0];
     const args = { ...from.args };
@@ -178,7 +179,8 @@ async function main() {
     for (const state of states) {
       const url = pageUrl({ url: options.url, ...state.args });
       const { send, evaluate, logged } = await openPage(devtools, { url, width, height, reducedMotion: !!state.reducedMotion, wait: options.wait ?? 2500 });
-      const problems = judge(await evaluate(INSPECT), colours, { width, height, level: new URL(url).pathname === '/' });
+      const route = new URL(url).pathname;
+      const problems = judge(await evaluate(INSPECT), colours, { width, height, level: route === '/level', street: route === '/' });
       for (const entry of logged) {
         if (state.expected?.test(entry.text)) problems.push({ level: 'note', kind: 'console', detail: 'expected: ' + entry.text });
         else if (entry.level === 'error' || entry.level === 'exception') problems.push({ level: 'error', kind: 'console', detail: entry.text });

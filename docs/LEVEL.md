@@ -1,6 +1,6 @@
 # Today is a level
 
-The display as a platform game that plays itself. It is the main page, `/`,
+The display as a platform game that plays itself. It is at `/level`,
 and shows the same information from the same hooks: the time,
 the weather now, six forecast hours, the week and three bus boards, with the
 train in the footer.
@@ -721,8 +721,8 @@ For the page itself the dev server must be running. No capture should ask a
 weather provider:
 
 ```sh
-npm run shot -- --offline --transit-demo --url "http://127.0.0.1:3000/?at=4"
-npm run motion -- --offline --transit-demo --url http://127.0.0.1:3000/
+npm run shot -- --offline --transit-demo --url "http://127.0.0.1:3000/level?at=4"
+npm run motion -- --offline --transit-demo --url http://127.0.0.1:3000/level
 ```
 
 `?at=NN` runs the level NN seconds and holds it there, with a fixed seed, so
@@ -763,7 +763,7 @@ has a fixed size, including when a loop rebases the level. Palette sprites
 and props live in [level-pets.ts](../lib/level-pets.ts).
 
 To force an encounter for testing, combine a pet and a route:
-`/?wish=lantern-bat,pet-tunnel&transit=demo&weather=demo`.
+`/level?wish=lantern-bat,pet-tunnel&transit=demo&weather=demo`.
 The route wish picks the first crossing. Names are `pet-gap`, `pet-wall`, `pet-tunnel`, `pet-bridge`, and
 `pet-hurdles`. To inspect just the encounter, without waiting for a bus:
 

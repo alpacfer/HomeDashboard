@@ -1,6 +1,6 @@
 # Architecture and route map
 
-HomeDashboard is a small, client-rendered Next.js display that runs continuously on a 16:9 screen: Home TV, a pixel-art television channel drawn into one canvas ([HOME_TV.md](HOME_TV.md)). The browser owns the live display state; the server only holds the two credentials that must not reach the browser.
+HomeDashboard is a client-rendered Next.js display that runs continuously on a 16:9 screen. The default view follows a camera through Kildegårds Plads. The browser owns the display state and the server keeps provider credentials private.
 
 It is deployed to a Render free-plan web service and viewed in the Silk browser on a Fire TV Stick HD. Both ends of that chain are resource-constrained and shape most design decisions here. Read [DEPLOYMENT.md](DEPLOYMENT.md) before changing anything that affects bundle size, memory, animation, or polling.
 
@@ -8,7 +8,8 @@ It is deployed to a Render free-plan web service and viewed in the Silk browser 
 
 | URL or command | Source | Responsibility |
 | --- | --- | --- |
-| `/` | `app/page.tsx` | Mounts `KeepAwake` and `LevelGame`: the display since December 2026, a platform game that plays itself. See [LEVEL.md](LEVEL.md). |
+| `/` | `app/page.tsx` | Mounts `KeepAwake` and `StreetDashboard` for the street views of Kildegårds Plads. |
+| `/level` | `app/level/page.tsx` | Mounts `KeepAwake` and `LevelGame` for the platform game. See [LEVEL.md](LEVEL.md). |
 | `/tv` | `app/tv/page.tsx` | Mounts `KeepAwake` and `HomeTv`: the display it replaced, kept whole. The debugging tools open this page by default. |
 | `/tv?scene=leave` | `lib/debug-flags.ts`, `components/home-tv.tsx` | Debug mode. Pins Home TV to `studio`, `weather`, `week` or `leave` and stops the running order. Unrecognised values are ignored. |
 | `/?weather=off` | `lib/debug-flags.ts` | Debug mode. No weather or week request is made, so a capture spends no provider quota. See [DEBUGGING.md](DEBUGGING.md) for every flag. |
@@ -17,7 +18,53 @@ It is deployed to a Render free-plan web service and viewed in the Silk browser 
 | `npm run facts:generate` | `scripts/generate-daily-facts.mjs` | Deliberate rebuild of the 366 daily-fact files. Not shown on screen at present; see [DAILY_FACTS.md](DAILY_FACTS.md). |
 | `npm run shot`, `npm run audit`, `npm run motion`, `npm run probe`, `npm run probe:transit` | `scripts/` | Debugging tools: a headless-Chrome capture, the canvas audit, the paint-cadence measurement, and a check of every forecast and departure provider through the project's own parsers. See [DEBUGGING.md](DEBUGGING.md). |
 
-Next.js App Router file names define the routes. There are two pages. Home TV changes scene inside its canvas, so its URL never changes; the level at `/` is a second display built on the same hooks and the same `lib/` data modules, with its own drawing.
+The three displays share the data hooks. On the main page,
+`components/street-dashboard.tsx` copies one 640 × 360 frame to the canvas
+at up to 15 frames per second. It skips hidden frames. Reduced motion holds
+the camera and traffic still while the information pages continue to update.
+
+`lib/street.ts` draws Copenhagen time, current weather and the next hour of
+departures. `lib/street-plan.ts` defines the street layout and building
+frontages. It checks oriented building plots against road corridors when
+filling distant streets. Shop doors and walking paths share positions along
+each wall. `lib/street-traffic.ts` supplies common paths for zebra markings
+and walkers, cycle tracks and riders. It also times signals and expected
+bus departures. `lib/street-agents.ts` samples individual journeys from the
+session seed and signal cycle. Drivers vary braking, following distance and
+gap acceptance. Riders and walkers choose turns and adjust their position
+around others. Sampling directly avoids replaying missed frames after sleep.
+
+`lib/street-drives.ts` varies the approach and departure on each visit
+to the car park and both petrol stations. The driver walks relative to
+the parked car. The stop clock also controls the car door, hose, shop
+entrance and apartment door. The driver must return before departure.
+`lib/street-pizza.ts` coordinates the sliding entrance, customers,
+takeaway boxes and bicycle rack. Each visit uses the same clock for the
+walk into the shop, time indoors and return to the car, house, table or bike.
+Walking poses and accessories are cached by outfit and gait phase.
+`lib/street-camera.ts` times tracking shots to the lights and holds through
+long manoeuvres. Between them it alternates wide and close views with
+varying cut lengths. The clock and session seed reconstruct each view
+without replaying frames after sleep.
+It follows the same actors the renderer draws, hiding the subject's own
+mesh in first person. The live session uses its start time as the seed.
+`lib/street-model.ts` builds the block and reusable
+meshes for vehicles, people, bicycles and moving door panels.
+`lib/street-render.ts` clips, projects and depth-tests textured triangles
+in software and bakes a shadow map or a night lighting map when the block
+changes. Depth testing hides the glow of obscured streetlights. The
+travelling shots use sections of a 192-second orbit. The lit surfaces use
+RGB555, the instruments use the TV palette, and CSS doubles each pixel
+at 1280 × 720.
+
+`lib/street-weather.ts` reads the condition and wind from the current
+forecast hour. It keeps two coverage values for the session, so standing
+water can dry and snow can melt between updates. The renderer projects
+two reusable 512 × 512 maps onto world coordinates. A vertical height map
+keeps sheltered ground dry, and the depth buffer hides precipitation
+behind geometry. Reflections sample the current frame and fall back to
+the sky outside the view. The camera foreground and timetable are drawn
+last. No extra timers, weather requests or map downloads are involved.
 
 ## Directory layout
 
@@ -38,7 +85,7 @@ That split is why `npm test` needs no renderer, no jsdom and no network: every r
 ## UI composition
 
 ```text
-app/page.tsx (Home)
+app/tv/page.tsx (Home TV)
 ├── KeepAwake                      components/keep-awake.tsx
 └── HomeTv                         components/home-tv.tsx   one canvas, one 8 fps timer, the data
     ├── useForecast                components/use-forecast.ts   the hours: storage, demo modes
@@ -134,7 +181,7 @@ Home TV replaced a dashboard of DOM panels in October 2026: a painted clock with
 | --- | --- | --- |
 | Anything Home TV draws | `lib/tv-scenes.ts` | `tests/tv-scenes.test.mjs`, `npm run audit`, [HOME_TV.md](HOME_TV.md) |
 | What is on air, what Ramona says, LEAVE NOW | `lib/tv-script.ts` | `tests/tv-script.test.mjs` |
-| Anything the level at `/` shows, generates or draws | `lib/level-facts.ts`, `lib/level-world.ts`, `lib/level-art.ts`, `lib/level-draw.ts`, `lib/level-obstacles.ts`, `lib/level-events.ts` | their tests in `tests/`, `npm run motion`, [LEVEL.md](LEVEL.md) |
+| Anything the level at `/level` shows, generates or draws | `lib/level-facts.ts`, `lib/level-world.ts`, `lib/level-art.ts`, `lib/level-draw.ts`, `lib/level-obstacles.ts`, `lib/level-events.ts` | their tests in `tests/`, `npm run motion`, [LEVEL.md](LEVEL.md) |
 | The palette, Ramona, the icons | `lib/tv-art.ts` | `tests/tv-art.test.mjs` |
 | Fonts, shapes, sprites, text wrapping | `lib/pixel.ts` | `tests/pixel.test.mjs` |
 | The frame rate, the scale, the canvas | `components/home-tv.tsx`, `app/globals.css` | `npm run motion`, `npm run audit`, `DEPLOYMENT.md` |

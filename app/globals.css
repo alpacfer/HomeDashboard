@@ -12,6 +12,8 @@
 html,body { margin:0; height:100%; background:var(--ground); overflow:hidden; }
 .tv { height:100vh; }
 .tv-screen { display:block; width:100vw; height:100vh; image-rendering:crisp-edges; image-rendering:pixelated; }
+/* The information glyph is drawn at (12,273) on the 640 × 360 street canvas. */
+.street-map-credit { position:absolute; left:1%; top:74.3%; width:3.6%; height:6.4%; }
 /* The provider's licence link: in the page for anyone who reads it, off the
    picture, because the credit is drawn on the weather map itself. */
 .tv-credit { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }

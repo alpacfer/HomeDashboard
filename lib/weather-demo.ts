@@ -53,6 +53,21 @@ const GUST_FACTOR = 1.5;
 
 
 
+// Demo values still go through the ordinary condition classifier. Cloud
+// fraction, rain, snow (mm), temperature (°C), visibility (m) and wind (m/s).
+const conditions = new Map<string, number[]>([
+  ['clear', [0.05, 0, 0, 21, 30000, 2]],
+  ['partly', [0.35, 0, 0, 18, 20000, 4]],
+  ['cloudy', [0.72, 0, 0, 14, 15000, 6]],
+  ['overcast', [0.97, 0, 0, 10, 10000, 6]],
+  ['fog', [0.96, 0, 0, 5, 210, 1]],
+  ['drizzle', [0.95, 0.2, 0, 9, 6000, 3]],
+  ['rain', [0.98, 1.8, 0, 8, 4200, 5]],
+  ['heavy-rain', [1, 6.5, 0, 7, 1800, 10]],
+  ['sleet', [1, 0.8, 0.6, 1, 1600, 5]],
+  ['snow', [1, 0, 1.5, -3, 900, 3]],
+]);
+
 function temperatureAt(clockHour: number): number {
   const phase = ((clockHour - WARMEST_HOUR) / 24) * 2 * Math.PI;
   return Math.round((MEAN_C + SWING_C * Math.cos(phase)) * 10) / 10;
@@ -63,10 +78,15 @@ function temperatureAt(clockHour: number): number {
  * produce. Cloud follows the wet spell so the icon, the headline and the bars
  * cannot disagree with each other.
  */
-export function demoWeatherHours(now: Date): WeatherHour[] {
+export function demoWeatherHours(now: Date, condition?: string | null): WeatherHour[] {
   const start = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
   return Array.from({ length: DEMO_HOURS }, (unused, index) => {
     const timestamp = start + index * HOUR_MS;
+    const sample = index === 0 && condition ? conditions.get(condition) : null;
+    if (sample) {
+      const [cloud, rain, snow, temperature, visibility, windSpeed] = sample;
+      return { timestamp, cloud, rain, snow, temperature, visibility, windSpeed, windFrom: 235, precipitation: rain + snow };
+    }
     const millimetres = SPELL_MM[index - SPELL_START] ?? 0;
     // Overcast through the spell, thickening an hour ahead of it and clearing
     // an hour after, so the monitor is not sunny above a downpour.

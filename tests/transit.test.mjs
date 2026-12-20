@@ -1,5 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { preferRejseplanen } from '../lib/transit.ts';
+
+test('primary provider window follows Copenhagen in winter and summer', () => {
+  for (const date of ['2026-01-15', '2026-07-15']) {
+    const offset = date.includes('-01-') ? '+01:00' : '+02:00';
+    const active = time => preferRejseplanen(Date.parse(`${date}T${time}:00${offset}`));
+    assert.equal(active('04:59'), false);
+    assert.equal(active('05:00'), true);
+    assert.equal(active('21:59'), true);
+    assert.equal(active('22:00'), false);
+  }
+});
 import { alertText, BOARD_EXPIRED_MS, BOARD_STALE_MS, boardFreshness, boardIncidents, departureIncidents, departureTimestamp, filterDepartures, rawDepartures, resolveStop, serviceHeadway, validTransitData } from '../lib/transit.ts';
 
 const now = Date.parse('2026-08-31T18:00:00Z');

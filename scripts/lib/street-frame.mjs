@@ -1,0 +1,33 @@
+// An offline frame of the same renderer the page uses. This cannot verify
+// browser layout or frame pacing. Those still need the Chrome tools.
+import { Street, streetDemo } from '../../lib/street.ts';
+import { debugFlags, pinnedNow } from '../../lib/debug-flags.ts';
+import { demoTransitData } from '../../lib/transit-demo.ts';
+import { demoWeatherHours } from '../../lib/weather-demo.ts';
+import { forecastView, lightAt } from '../../lib/tv-script.ts';
+import { createFrame } from '../../lib/pixel.ts';
+import { pageUrl } from './browser.mjs';
+import { png } from './png.mjs';
+
+export function streetFrame(options) {
+  const seconds = options.streetFrame;
+  const flags = debugFlags(new URL(pageUrl(options)).search);
+  if (!Number.isFinite(seconds) || seconds < 0 || flags.transit !== 'demo' || !['off', 'demo'].includes(flags.weather)) {
+    throw new Error('Use --street-frame <seconds> --offline --transit-demo for direct rendering.');
+  }
+  const instant = pinnedNow(flags.time, new Date('2026-12-19T14:30:25Z'));
+  const time = instant.getTime();
+  const weather = forecastView(demoWeatherHours(instant, flags.condition), instant);
+  const transit = streetDemo(demoTransitData(time - (seconds % 120) * 1000));
+  const frame = new Street().draw(
+    { seconds, now: time, time, weather, transit, light: flags.sky ?? lightAt(time) },
+    options.reducedMotion,
+  );
+  const output = createFrame(frame.width * 2, frame.height * 2);
+  const source = new Uint32Array(frame.data.buffer),
+    target = new Uint32Array(output.data.buffer);
+  for (let y = 0; y < output.height; y++) {
+    for (let x = 0; x < output.width; x++) target[y * output.width + x] = source[(y >> 1) * frame.width + (x >> 1)];
+  }
+  return png(output);
+}
