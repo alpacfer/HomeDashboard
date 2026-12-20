@@ -11,7 +11,8 @@ import { png } from './png.mjs';
 
 export function streetFrame(options) {
   const seconds = options.streetFrame;
-  const flags = debugFlags(new URL(pageUrl(options)).search);
+  const url = new URL(pageUrl(options));
+  const flags = debugFlags(url.search);
   if (
     !Number.isFinite(seconds) ||
     seconds < 0 ||
@@ -24,11 +25,11 @@ export function streetFrame(options) {
   const time = instant.getTime();
   const weather = forecastView(demoWeatherHours(instant, flags.condition), instant);
   const transit = streetDemo(demoTransitData(time - (seconds % 120) * 1000));
-  const street = new Street(options.streetSeed ?? 0);
+  const street = new Street(options.streetSeed ?? 0, url.searchParams.get('quality') === 'full');
   // Run in at the same cadence as the display to capture local reactions.
   if (!options.reducedMotion) {
-    for (let i = Math.min(150, Math.floor(seconds * 15)); i > 0; i--) {
-      const dt = i / 15;
+    for (let i = Math.min(300, Math.floor(seconds * 30)); i > 0; i--) {
+      const dt = i / 30;
       street.advance({
         seconds: seconds - dt,
         now: time - dt * 1000,

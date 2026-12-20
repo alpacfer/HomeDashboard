@@ -247,6 +247,7 @@ export type WeatherBuffer = {
   height: number;
   focal: number;
   sideRay?: Float64Array;
+  zoom?: 1 | 2;
   camera: Camera;
   cp: number;
   sp: number;
@@ -352,6 +353,7 @@ export function paintSurfaces(b: WeatherBuffer, maps: SurfaceMaps) {
 // Mirror each lamp below the road plane. Rough wet paving stretches the
 // highlight toward the camera. Only open, visible road pixels receive it.
 export function lampReflections(b: WeatherBuffer, maps: SurfaceMaps, lamps: Point[]) {
+  const zoom = b.zoom ?? 1;
   const { pixels, width, height, depth, material, camera, cp, sp, focal, climate, shelter } = b;
   const { x, z, c, s } = camera;
   for (const [lx, ly, lz] of lamps) {
@@ -363,8 +365,8 @@ export function lampReflections(b: WeatherBuffer, maps: SurfaceMaps, lamps: Poin
     const d = f * cp + sp * drop;
     const u = width / 2 + (focal * (c * dx - s * dz)) / d;
     const v = height / 2 + (focal * (cp * drop - sp * f)) / d;
-    const span = Math.min(65, 12 + 1200 / d),
-      radius = Math.min(12, 2 + 164 / d);
+    const span = Math.min(65, 12 + 1200 / d) / zoom,
+      radius = Math.min(12, 2 + 164 / d) / zoom;
     if (u < -radius || u >= width + radius || v < -span || v >= height + span) continue;
     for (let row = Math.max(0, Math.floor(v - span)); row < Math.min(height, v + span); row++) {
       const fall = 1 - Math.abs(row - v) / span;
@@ -399,6 +401,7 @@ function wrap(v: number) {
   return v - 36 * Math.floor(v / 36 + 0.5);
 }
 export function precipitation(b: WeatherBuffer, maps: SurfaceMaps) {
+  const zoom = b.zoom ?? 1;
   const { climate, camera, depth, pixels, width, height, focal, cp, sp, shelter, material, sky } = b;
   const { seconds, wx, wz, rain, snow } = climate;
   const { x, z, c, s } = camera;
@@ -408,7 +411,7 @@ export function precipitation(b: WeatherBuffer, maps: SurfaceMaps) {
   for (let mode = 0; mode < 2; mode++) {
     const flake = mode === 1,
       amount = flake ? snow : rain;
-    const count = Math.floor(amount * (flake ? 8200 : 8800));
+    const count = Math.floor(amount * (flake ? 8200 : 8800) / zoom);
     const vx = wx * (flake ? 0.39 : 0.55),
       vz = wz * (flake ? 0.39 : 0.55);
     for (let i = 0; i < count; i++) {
@@ -445,7 +448,7 @@ export function precipitation(b: WeatherBuffer, maps: SurfaceMaps) {
         )
           continue;
         const hit = Math.round(row - (ground - y) * cp * scale);
-        const radius = Math.min(8, Math.round((ground - y) * scale * 0.17));
+        const radius = Math.min(8 / zoom, Math.round((ground - y) * scale * 0.17));
         if (hit < 3 || hit >= height - 3 || col < radius || col >= width - radius || radius < 2) continue;
         for (let j = -radius; j <= radius; j++) {
           const offset = Math.round(1.6 * (1 - (j / radius) ** 2));
@@ -460,7 +463,7 @@ export function precipitation(b: WeatherBuffer, maps: SurfaceMaps) {
       if (depth[at] * d > 1) continue;
       const alpha = clamp((23 - d) * 0.19) * clamp((d - 1.6) * 0.6) * (0.64 + (seed & 31) * 0.011);
       if (flake) {
-        const size = d < 6 ? 3 : d < 14 ? 2 : 1;
+        const size = Math.ceil((d < 6 ? 3 : d < 14 ? 2 : 1) / zoom);
         for (let j = 0; j < size; j++)
           for (let k = 0; k < size; k++) {
             const n = at + j * width + k;

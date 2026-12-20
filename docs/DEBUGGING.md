@@ -54,7 +54,11 @@ with each session. Direct frames sample seconds since the start, including
 the signal phase and visiting cars. Use `--then --street-frame` and a new
 `--out` for each additional view.
 
-The offline renderer advances up to ten seconds of traffic at 15 Hz before
+Use `/?quality=full` to compare the original 640 × 360 world with the
+default 320 × 180 street. Both keep the same 640 × 360 instruments. Direct
+captures also accept `--url "http://127.0.0.1:3000/?quality=full"`.
+
+The offline renderer advances up to ten seconds of traffic at 30 Hz before
 drawing a frame. Use `--street-seed 10 --street-frame 50.6` for the Circle K
 exit or `--street-seed 24 --street-frame 27.8` for a rear-end impact with
 `--offline --transit-demo --condition clear --sky day`. Long-running live

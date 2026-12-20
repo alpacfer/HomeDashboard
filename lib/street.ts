@@ -9,6 +9,33 @@ import { StreetPhysics } from './street-physics';
 import { StreetView, type Mesh } from './street-render';
 import { streetBuses, type Bus } from './street-traffic';
 
+// Leave room for compositing and data refreshes. These rates divide a
+// 60 Hz display evenly. Separate thresholds keep a busy shot from making
+// the cadence oscillate. A single slow frame (e.g. baking shadows) is capped.
+export class StreetCadence {
+  private average = 0;
+  private rate = 30;
+  private next = 0;
+  private frozen = false;
+
+  due(stamp: number, reduced: boolean) {
+    if (reduced === this.frozen && stamp < this.next - 1) return false;
+    const interval = 1000 / (reduced ? 1 : this.rate);
+    if (this.frozen !== reduced || stamp - this.next > interval / 2) this.next = stamp;
+    this.frozen = reduced;
+    this.next += interval;
+    return true;
+  }
+
+  record(milliseconds: number) {
+    if (this.frozen) return;
+    this.average += (Math.min(100, milliseconds) - this.average) / 12;
+    if (this.average > 45) this.rate = 15;
+    else if (this.average < 24) this.rate = 30;
+    else if ((this.rate === 30 && this.average > 30) || (this.rate === 15 && this.average < 39)) this.rate = 20;
+  }
+}
+
 type StreetState = {
   time: number;
   now: number;
@@ -187,8 +214,10 @@ export function drawStreet(
 }
 
 export class Street {
-  constructor(private readonly seed = 0) {}
-  private view = new StreetView();
+  private readonly view: StreetView;
+  constructor(private readonly seed = 0, fullDetail = false) {
+    this.view = new StreetView(fullDetail ? 1 : 2);
+  }
   private physics = new StreetPhysics();
   private assets: Actor[] = [];
   private night = false;

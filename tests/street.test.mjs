@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Street, busHour, streetDemo, streetSummary } from '../lib/street.ts';
+import { Street, StreetCadence, busHour, streetDemo, streetSummary } from '../lib/street.ts';
 import { neighbourhood, traffic } from '../lib/street-model.ts';
 import { Model, StreetView, orbit, texture, solid } from '../lib/street-render.ts';
 import { demoTransitData } from '../lib/transit-demo.ts';
@@ -8,6 +8,63 @@ import { PALETTE } from '../lib/tv-art.ts';
 
 const now = Date.parse('2026-07-12T12:15:00Z');
 const state = { time: now, now, weather: null, transit: streetDemo(demoTransitData(now)), light: 'day', seconds: 0 };
+
+test('street cadence adapts to sustained load, recovers and skips missed frames', () => {
+  const pace = new StreetCadence();
+  let tick = 0;
+  function second(cost, reduced = false) {
+    let frames = 0;
+    for (let i = 0; i < 60; i++) {
+      if (!pace.due((tick++ * 1000) / 60, reduced)) continue;
+      frames++;
+      pace.record(cost);
+    }
+    return frames;
+  }
+  for (const [cost, target] of [[12, 30], [35, 20], [56, 15], [12, 30]]) {
+    for (let i = 0; i < 4; i++) second(cost);
+    assert.equal(second(cost), target);
+  }
+  assert.equal(second(100, true), 1);
+  assert.equal(second(10), 30);
+  assert.ok(pace.due(500000, false));
+  assert.ok(!pace.due(500010, false));
+});
+
+test('the lighter street doubles world pixels while preserving the original clock and line badges', () => {
+  const world = new StreetView(2).draw(orbit(5), 'day', neighbourhood(false));
+  const pixels = new Uint32Array(world.data.buffer);
+  assert.deepEqual([world.width, world.height], [640, 360]);
+  for (let y = 0; y < 360; y += 2) {
+    for (let i = y * 640; i < (y + 1) * 640; i += 2) {
+      assert.equal(pixels[i], pixels[i + 1]);
+      assert.equal(pixels[i], pixels[i + 640]);
+      assert.equal(pixels[i], pixels[i + 641]);
+    }
+  }
+  const fast = new Street().draw(state, false);
+  const full = new Street(0, true).draw(state, false);
+  assert.notDeepEqual(fast.data, full.data);
+  // The white glyphs in the clock must occupy the same individual pixels.
+  const white = PALETTE.white;
+  const clock = ({ data }) => {
+    const points = [];
+    for (let y = 12; y < 33; y++)
+      for (let x = 540; x < 628; x++) {
+        const i = 4 * (y * 640 + x);
+        if (white.every((value, j) => data[i + j] === value)) points.push(i);
+      }
+    return points;
+  };
+  assert.ok(clock(fast).length > 100);
+  assert.deepEqual(clock(fast), clock(full));
+  for (const [x, y, w, h] of [[60, 271, 24, 16], [304, 271, 32, 16]]) {
+    for (let row = y; row < y + h; row++) {
+      const offset = (row * 640 + x) * 4;
+      assert.deepEqual(fast.data.slice(offset, offset + w * 4), full.data.slice(offset, offset + w * 4));
+    }
+  }
+});
 
 test('static group culling and solid fills match ungrouped textured geometry across the frustum', () => {
   const view = new StreetView();

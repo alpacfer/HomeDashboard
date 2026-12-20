@@ -20,8 +20,10 @@ It is deployed to a Render free-plan web service and viewed in the Silk browser 
 
 The three displays share the data hooks. On the main page,
 `components/street-dashboard.tsx` wraps the renderer's reusable 640 × 360
-buffer in one ImageData and paints at up to 15 frames per second. It skips
-hidden frames. Reduced motion holds
+buffer in one ImageData. The street targets 30 frames per second, stepping
+down to 20 or 15 when drawing takes too long and recovering as load falls.
+The simulation uses elapsed time at every cadence. It skips hidden frames.
+Reduced motion holds
 the camera and traffic still while the information pages continue to update.
 
 `lib/street.ts` draws Copenhagen time, current weather and the next hour of
@@ -75,6 +77,11 @@ in software and bakes a shadow map or a night lighting map when the block
 changes. Bounding spheres let the camera skip consecutive groups of static
 faces outside the view without changing draw order or physics. Solid faces
 skip texture sampling, and constant-depth spans share fog calculations.
+The default 320 × 180 scene expands in place before painting the 640 × 360
+camera overlays and instruments. The 3D pass uses quieter road textures,
+fewer precipitation particles and simplified models beyond 36 m. The
+full-detail option keeps the same projection at 640 × 360. Neither mode
+changes the list of simulated actors or obstacles.
 Depth testing hides the glow of obscured streetlights. The
 travelling shots use sections of a 192-second orbit. The lit surfaces use
 RGB555, the instruments use the TV palette, and CSS doubles each pixel

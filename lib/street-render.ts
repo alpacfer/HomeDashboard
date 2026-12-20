@@ -25,9 +25,9 @@ const FOCAL = 386,
   NEAR = 0.65;
 export type Point = [number, number, number];
 type Vertex = [number, number, number, number, number];
-export type Texture = { pixels: Uint8Array; size: number; surface?: number };
+export type Texture = { pixels: Uint8Array; size: number; surface?: number; coarse?: Uint8Array };
 type Face = { points: Vertex[]; texture: Texture; colour: number; shade: number; surface: number };
-export type Mesh = Face[] & { lights?: Point[] };
+export type Mesh = Face[] & { lights?: Point[]; distant?: Mesh };
 export const solid: Texture = { pixels: new Uint8Array(128 * 128).fill(16), size: 1 };
 
 export function texture(size: number, sample: (x: number, y: number) => number, surface = 0): Texture {
@@ -343,9 +343,6 @@ function heightMap(mesh: Mesh, vertical = false) {
 const SKY_WIDTH = 2048,
   SKY_HEIGHT = 174,
   bearings = SKY_WIDTH / (Math.PI * 2);
-const skyColumn = Int16Array.from({ length: WIDTH }, (_, i) =>
-  Math.round(bearings * Math.atan((i - WIDTH / 2) / FOCAL)),
-);
 function skyStrip({ horizon, top, cloud }: Air) {
   const sky = new Uint32Array(SKY_WIDTH * SKY_HEIGHT);
   for (let y = 0; y < SKY_HEIGHT; y++) {
@@ -389,7 +386,6 @@ function skyStrip({ horizon, top, cloud }: Air) {
 const GROUP = 16;
 const halfX = WIDTH / (2 * FOCAL), halfY = HEIGHT / (2 * FOCAL);
 const planeX = Math.hypot(1, halfX), planeY = Math.hypot(1, halfY);
-const sideRay = Float64Array.from({ length: WIDTH }, (_, i) => (i + 0.5 - WIDTH / 2) / FOCAL);
 
 // Rigid parts rotate about their local origin. Cache a conservative radius
 // per shared mesh, never per actor or frame.
@@ -433,7 +429,13 @@ export class StreetView {
   private strip?: Uint32Array;
   readonly frame: Frame = createFrame(WIDTH, HEIGHT);
   private pixels = new Uint32Array(this.frame.data.buffer);
-  private depth = new Float32Array(WIDTH * HEIGHT);
+  private readonly depth: Float32Array;
+  private readonly materials: Uint8Array;
+  private readonly width: number;
+  private readonly height: number;
+  private readonly focal: number;
+  private readonly skyColumn: Int16Array;
+  private readonly sideRay: Float64Array;
   private ramps = new Map<number, Uint32Array>();
   private light: Light = 'day';
   private block?: Mesh;
@@ -441,10 +443,36 @@ export class StreetView {
   private hazeStart = 0;
   private air = atmosphere('partly', 'day');
   private weather = new GroundWeather();
-  private materials = new Uint8Array(WIDTH * HEIGHT);
   private maps?: SurfaceMaps;
   private shelter = new Float32Array(0);
   private shadows = new Float32Array(0);
+
+  constructor(private readonly zoom: 1 | 2 = 1) {
+    this.width = WIDTH / zoom;
+    this.height = HEIGHT / zoom;
+    this.focal = FOCAL / zoom;
+    this.depth = new Float32Array(this.width * this.height);
+    this.materials = new Uint8Array(this.depth.length);
+    this.skyColumn = Int16Array.from({ length: this.width }, (_, i) =>
+      Math.round(bearings * Math.atan((i - this.width / 2) / this.focal)),
+    );
+    this.sideRay = Float64Array.from({ length: this.width }, (_, i) => (i + 0.5 - this.width / 2) / this.focal);
+  }
+
+  // The world occupies the first quarter of the output buffer. Expand
+  // backwards so unread rows survive. The HUD is drawn afterwards at 1:1.
+  private doublePixels() {
+    const p = this.pixels;
+    for (let y = this.height - 1; y >= 0; y--) {
+      const source = y * this.width, target = y * 2 * WIDTH;
+      for (let x = this.width - 1; x >= 0; x--) {
+        const colour = p[source + x];
+        p[target + 2 * x] = colour;
+        p[target + 2 * x + 1] = colour;
+      }
+      p.copyWithin(target + WIDTH, target, target + WIDTH);
+    }
+  }
 
   draw(
     camera: ReturnType<typeof orbit>,
@@ -454,6 +482,7 @@ export class StreetView {
     forecast: ForecastView | null = null,
     seconds = 0,
   ) {
+    const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, skyColumn, zoom } = this;
     const climate = this.weather.update(forecast, seconds);
     if (light !== this.light || climate.kind !== this.air.kind) {
       this.light = light;
@@ -478,18 +507,18 @@ export class StreetView {
     const skyline = HEIGHT / 2 - FOCAL * Math.tan(pitch);
     if (light === 'night') {
       for (let y = 0; y < HEIGHT; y++) {
-        const a = clamp((skyline - y) / 157);
+        const a = clamp(((skyline - y) * zoom) / 157);
         this.pixels.fill(
           streetColour(mix(horizon[0], top[0], a), mix(horizon[1], top[1], a), mix(horizon[2], top[2], a)),
           y * WIDTH,
           (y + 1) * WIDTH,
         );
       }
-      for (let i = 0; i < 180 * sun; i++) {
+      for (let i = 0; i < (180 * sun) / zoom; i++) {
         const angle = camera.angle - i * 2.4;
         if (Math.cos(angle) < 0.62) continue;
         const x = Math.round(WIDTH / 2 + FOCAL * Math.tan(angle)),
-          y = Math.round(skyline - 14 - ((i * 83) % 140));
+          y = Math.round(skyline - (14 + ((i * 83) % 140)) / zoom);
         if (x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT) this.pixels[y * WIDTH + x] = streetColour(162, 177, 203);
       }
     } else {
@@ -497,9 +526,9 @@ export class StreetView {
       const drift = seconds * (climate.wx * 0.00034 + climate.wz * 0.00017);
       const origin = Math.round((camera.angle + drift) * bearings);
       const last = Math.max(0, Math.min(HEIGHT, Math.round(skyline)));
-      this.pixels.fill(strip[0], last * WIDTH);
+      this.pixels.fill(strip[0], last * WIDTH, HEIGHT * WIDTH);
       for (let row = 0; row < last; row++) {
-        const base = Math.min(SKY_HEIGHT - 1, Math.round(skyline) - row) * SKY_WIDTH;
+        const base = Math.min(SKY_HEIGHT - 1, (Math.round(skyline) - row) * zoom) * SKY_WIDTH;
         for (let col = 0; col < WIDTH; col++)
           this.pixels[row * WIDTH + col] = strip[base + ((origin - skyColumn[col]) & (SKY_WIDTH - 1))];
       }
@@ -513,7 +542,7 @@ export class StreetView {
         const distance = (camera.s * rx + camera.c * rz) * cp + (camera.height - item.y) * sp;
         if (distance < -8 || Math.abs(camera.c * rx - camera.s * rz) > (distance * WIDTH) / (2 * FOCAL) + 11) continue;
         if (item.assemble) {
-          visible.push(...item.assemble(this.ground, rx * rx + rz * rz < 42 * 42));
+          visible.push(...item.assemble(this.ground, rx * rx + rz * rz < (42 / zoom) ** 2));
           continue;
         }
         if (!item.pitch && !item.roll) {
@@ -539,7 +568,10 @@ export class StreetView {
       const fixed = item.mesh === mesh && item === visible[0];
       const spin = item.spin, pitch = item.pitch ?? 0, roll = item.roll ?? 0, pivot = item.pivot ?? 0.54;
       const tilt = pitch || roll;
-      const faces = item.mesh;
+      // Distant models only affect drawing. Physics and the camera still
+      // follow the original actor, including its wheels and steering.
+      const faces = zoom === 2 && item.mesh.distant && rx * rx + rz * rz > 36 * 36
+        ? item.mesh.distant : item.mesh;
       let inside = false;
       for (let index = 0; index < faces.length; index++) {
         if (fixed && index % GROUP === 0) {
@@ -618,13 +650,14 @@ export class StreetView {
       }
     }
     const sunX = WIDTH / 2 + FOCAL * Math.sin(camera.angle - 1.61);
-    const sunY = skyline - (light === 'day' ? 98 : 47);
+    const sunY = skyline - (light === 'day' ? 98 : 47) / zoom;
+    const glow = 96 / zoom;
     if (sun > 0 && Math.cos(camera.angle - 1.61) > 0) {
-      for (let y = Math.max(0, Math.floor(sunY - 96)); y < Math.min(HEIGHT, sunY + 96); y++) {
-        for (let i = Math.max(0, Math.floor(sunX - 96)); i < Math.min(WIDTH, sunX + 96); i++) {
+      for (let y = Math.max(0, Math.floor(sunY - glow)); y < Math.min(HEIGHT, sunY + glow); y++) {
+        for (let i = Math.max(0, Math.floor(sunX - glow)); i < Math.min(WIDTH, sunX + glow); i++) {
           // Foreground fragments completely replace the sky.
           if (this.depth[y * WIDTH + i]) continue;
-          const xx = (i - sunX) ** 2, yy = (y - sunY) ** 2;
+          const xx = ((i - sunX) * zoom) ** 2, yy = ((y - sunY) * zoom) ** 2;
           const r = xx + yy;
           if (r >= 96 * 96) continue;
           let ray = 0;
@@ -684,6 +717,7 @@ export class StreetView {
         height: HEIGHT,
         focal: FOCAL,
         sideRay,
+        zoom,
         camera,
         cp,
         sp,
@@ -695,6 +729,7 @@ export class StreetView {
       if (light === 'night' && climate.wet && mesh.lights) lampReflections(buffer, this.maps, mesh.lights);
       if (climate.snow || climate.rain) precipitation(buffer, this.maps);
     }
+    if (zoom === 2) this.doublePixels();
     return this.frame;
   }
 
@@ -703,6 +738,7 @@ export class StreetView {
   // Bake illumination once for each night scene, then sample it with the
   // surface position from the depth buffer. Road paint and kerbs stay visible.
   private nightLights(camera: ReturnType<typeof orbit>, mesh: Mesh, cp: number, sp: number) {
+    const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, zoom } = this;
     const { x, z, height, c, s } = camera;
     const lamps = mesh.lights ?? [];
     const size = 1024,
@@ -758,7 +794,7 @@ export class StreetView {
         v = Math.round(HEIGHT / 2 - (FOCAL * (sp * f + cp * dy)) / d);
       if (u < 0 || u >= WIDTH || v < 0 || v >= HEIGHT || this.depth[v * WIDTH + u] > 1 / Math.max(0.1, d - 0.65))
         continue;
-      const radius = Math.min(46, 4 + 450 / d) * (this.air.kind === 'fog' ? 1.65 : 1);
+      const radius = Math.min(46, 4 + 450 / d) * (this.air.kind === 'fog' ? 1.65 : 1) / zoom;
       for (let row = Math.max(0, Math.floor(v - radius)); row < Math.min(HEIGHT, v + radius); row++)
         for (let col = Math.max(0, Math.floor(u - radius)); col < Math.min(WIDTH, u + radius); col++) {
           const r = ((row - v) ** 2 + (col - u) ** 2) / (radius * radius);
@@ -773,6 +809,7 @@ export class StreetView {
   }
 
   private wire(a: Vertex, b: Vertex, colours: Uint32Array) {
+    const { width: WIDTH, height: HEIGHT } = this;
     const dx = b[0] - a[0],
       dy = b[1] - a[1];
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
@@ -792,6 +829,7 @@ export class StreetView {
   }
 
   private triangle(a: Vertex, b: Vertex, c: Vertex, face: Face, colours: Uint32Array, surface: number) {
+    const { width: WIDTH, height: HEIGHT } = this;
     if (b[1] < a[1]) [a, b] = [b, a];
     if (c[1] < a[1]) [a, c] = [c, a];
     if (c[1] < b[1]) [b, c] = [c, b];
@@ -808,7 +846,7 @@ export class StreetView {
     const dx = (b[2] - mix(a[2], c[2], k)) / width;
     const du = (b[3] - mix(a[3], c[3], k)) / width,
       dv = (b[4] - mix(a[4], c[4], k)) / width;
-    const texture = face.texture.pixels,
+    const texture = this.zoom === 2 && face.texture.coarse ? face.texture.coarse : face.texture.pixels,
       shade = face.shade;
     const flat = texture === solid.pixels;
     const level = Math.min(31, 16 * shade + 0.5) | 0;

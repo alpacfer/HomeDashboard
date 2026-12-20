@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { debugFlags, pinnedNow } from '@/lib/debug-flags';
 import { SOURCES } from '@/lib/forecast-sources';
 import { WIDTH, HEIGHT } from '@/lib/street-render';
-import { Street, streetDemo, streetSummary } from '@/lib/street';
+import { Street, StreetCadence, streetDemo, streetSummary } from '@/lib/street';
 import { forecastView, lightAt } from '@/lib/tv-script';
 import { useDepartures } from './use-departures';
 import { useForecast } from './use-forecast';
@@ -27,10 +27,11 @@ export default function StreetDashboard() {
     if (!screen || !context) return;
     const flags = debugFlags(window.location.search);
     const start = Date.now();
-    const street = new Street(flags.transit === 'demo' ? 0 : start);
+    const fullDetail = new URLSearchParams(window.location.search).get('quality') === 'full';
+    const street = new Street(flags.transit === 'demo' ? 0 : start, fullDetail);
+    const cadence = new StreetCadence();
     let image: ImageData | undefined;
     let request = 0,
-      next = 0,
       update = 0,
       minute = -1;
     let previous = null as typeof latest.current | null;
@@ -39,10 +40,9 @@ export default function StreetDashboard() {
 
     const paint = (stamp: number) => {
       request = window.requestAnimationFrame(paint);
-      if (document.hidden || stamp < next - 1) return;
       const state = latest.current;
-      const interval = state.reduced ? 1000 : 1000 / 15;
-      next = next < stamp - interval ? stamp + interval : next + interval;
+      if (document.hidden || !cadence.due(stamp, state.reduced)) return;
+      const began = performance.now();
       const now = Date.now();
       if (state !== previous || now >= update) {
         const at = pinnedNow(flags.time, new Date(now));
@@ -70,6 +70,7 @@ export default function StreetDashboard() {
       // StreetView repaints the same tightly packed RGBA buffer every frame.
       if (image?.data !== frame.data) image = new ImageData(frame.data as Uint8ClampedArray<ArrayBuffer>, WIDTH, HEIGHT);
       context.putImageData(image, 0, 0);
+      cadence.record(performance.now() - began);
     };
     request = window.requestAnimationFrame(paint);
     return () => window.cancelAnimationFrame(request);

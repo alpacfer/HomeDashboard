@@ -67,10 +67,15 @@ const noise = random(18);
 const brick = texture(3.2, (x, y) => (y % 5 === 0 || (x + 10 * Math.floor(y / 5)) % 20 === 0 ? 18 : 14 + noise() * 4));
 const tile = texture(3.2, (x, y) => (y % 12 < 2 ? 11 : 14 + 2 * Math.sin((x * PI) / 4) + noise() * 3), ROOF);
 const asphalt = texture(9, () => 14 + noise() * 3, ROAD);
+// At four TV pixels per sample, individual grains shimmer during pans.
+// Keep road paint and weather as separate layers over a quiet base.
+asphalt.coarse = solid.pixels;
 const roofFelt = { ...asphalt, surface: ROOF };
 const awning = { ...solid, surface: ROOF };
 const lawn = texture(6, (x, y) => 12 + noise() * 6 + Math.sin(x * 0.2) * Math.cos(y * 0.25) * 2, GRASS);
 const paving = texture(5, (x, y) => (x % 16 === 0 || y % 16 === 0 ? 10 : 14 + noise() * 4), PAVEMENT);
+paving.coarse = texture(5, (x, y) => (x % 32 < 2 || y % 32 < 2 ? 14 : 16)).pixels;
+lawn.coarse = texture(6, (x, y) => 15 + Math.round(1.5 * Math.sin(x * 0.098) * Math.cos(y * 0.147))).pixels;
 const windows = texture(3.2, (x, y) => {
   if (x < 26 || x > 99 || y < 19 || y > 93) return y > 93 && y < 99 && x > 25 && x < 100 ? 9 : 14 + noise() * 3;
   return x < 31 || x > 94 || y < 24 || y > 88 || Math.abs(x - 58) < 3 ? 28 : 5 + y / 18;
@@ -1626,7 +1631,7 @@ const jackets = [
   0xc9473b, 0x236779, 0xe29b38, 0x626438, 0xad6d98, 0x39435d, 0xe4ddca, 0x38856b, 0x80483b, 0x5076a9, 0xc97934,
   0x373341,
 ];
-function pedestrian(m: Model, step: number, i: number, child = false) {
+function pedestrian(m: Model, step: number, i: number, child = false, distant = false) {
   const jacket = jackets[i];
   const senior = i === 4 && !child;
   const carry = step >= 19 && step <= 26,
@@ -1646,6 +1651,16 @@ function pedestrian(m: Model, step: number, i: number, child = false) {
   const coat = i % 4 === 1,
     cap = i % 4 === 2,
     pack = i % 4 === 0;
+  // At this distance a person is under ten pixels tall. Keep the colour,
+  // silhouette and stride, but skip tiny clothing details and accessories.
+  if (distant) {
+    body.box(-0.18, coat ? 0.69 : 0.83, -0.28, 0.36, coat ? 0.8 : 0.66, 0.56, jacket);
+    body.box(-0.14, 1.47, -0.15, 0.31, 0.32, 0.3, skin);
+    body.box(-0.16, 1.71, -0.17, 0.34, 0.13, 0.34, cap ? jacket : hair);
+    for (const side of [-1, 1])
+      limb(m, 0, 0.89 + height, side * swing * (senior ? 0.19 : 0.3), 0.06, side * 0.11, 0.105, trousers);
+    return;
+  }
   m.floor(-0.43, 0.025, -0.26, 0.79, 0.52, 0x51474a);
   body.box(
     -0.16,
@@ -2130,13 +2145,18 @@ const motorwayCars = Array.from({ length: 18 }, (_, i) =>
     }
   }),
 );
+// A four-metre car beyond 36 m spans about 21 scene pixels. Reuse
+// the motorway silhouettes for parked cars and distant moving cars.
+for (const [i, mesh] of distantCars.entries()) mesh.distant = motorwayCars[i];
+
 const walkers: Mesh[] = [];
 function walker(outfit: number, step: number, child = false) {
   const key = (outfit + (child ? 12 : 0)) * 31 + step;
   if (!walkers[key]) {
     const mesh = model((m) => pedestrian(m, step, outfit, child));
+    mesh.distant = model((m) => pedestrian(m, step, outfit, child, true));
     if (child || outfit === 4)
-      for (const face of mesh)
+      for (const face of [...mesh, ...mesh.distant])
         for (const v of face.points) {
           if (child) {
             v[0] *= 0.78;
