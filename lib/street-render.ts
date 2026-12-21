@@ -26,7 +26,7 @@ const FOCAL = 386,
 export type Point = [number, number, number];
 type Vertex = [number, number, number, number, number];
 export type Texture = { pixels: Uint8Array; size: number; surface?: number; coarse?: Uint8Array };
-type Face = { points: Vertex[]; texture: Texture; colour: number; shade: number; surface: number };
+type Face = { outward?: boolean; points: Vertex[]; texture: Texture; colour: number; shade: number; surface: number };
 export type Mesh = Face[] & { lights?: Point[]; distant?: Mesh };
 export const solid: Texture = { pixels: new Uint8Array(128 * 128).fill(16), size: 1 };
 
@@ -137,6 +137,9 @@ export class Model {
     this.at(x + w, y, z, Math.PI).wall(0, 0, 0, w, h, colour, tex);
     this.at(x + w, y, z + d, -Math.PI / 2).wall(0, 0, 0, d, h, colour, tex);
     this.at(x, y, z, Math.PI / 2).wall(0, 0, 0, d, h, colour, tex);
+    // Closed sides, open underside. Only cull sides seen from above.
+    if (w > 0 && h > 0 && d > 0)
+      for (let i = this.mesh.length - 4; i < this.mesh.length; i++) this.mesh[i].outward = true;
   }
 }
 
@@ -243,6 +246,8 @@ export type Instance = {
   roll?: number;
   spin?: number;
   pivot?: number;
+  bulb?: number;
+  broken?: boolean;
   assemble?: (ground: Ground, near: boolean) => Instance[];
 };
 
@@ -425,6 +430,12 @@ function blockBounds(mesh: Mesh) {
 }
 
 export class StreetView {
+  // One background layer, populated only on a second identical view.
+  // Keep depth and surface IDs so traffic, precipitation and lighting still
+  // composite against the actual street. Sky pixels remain live.
+  private previous?: ReturnType<typeof orbit>;
+  private cached = false;
+  private layer?: { pixels: Uint32Array; depth: Float32Array; materials: Uint8Array };
   private bounds: ReturnType<typeof blockBounds> = [];
   private strip?: Uint32Array;
   readonly frame: Frame = createFrame(WIDTH, HEIGHT);
@@ -487,10 +498,12 @@ export class StreetView {
     if (light !== this.light || climate.kind !== this.air.kind) {
       this.light = light;
       this.air = atmosphere(climate.kind, light);
+      this.previous = undefined;
       this.strip = undefined;
       this.ramps.clear();
     }
     if (this.block !== mesh) {
+      this.previous = undefined;
       this.block = mesh;
       this.bounds = blockBounds(mesh);
       this.ground = roadSurface(mesh);
@@ -500,7 +513,15 @@ export class StreetView {
     const { pitch } = camera;
     const cp = Math.cos(pitch),
       sp = Math.sin(pitch);
-    this.depth.fill(0);
+    const lastCamera = this.previous;
+    const stationary = lastCamera && camera.x === lastCamera.x && camera.z === lastCamera.z &&
+      camera.height === lastCamera.height && camera.pitch === lastCamera.pitch &&
+      camera.s === lastCamera.s && camera.c === lastCamera.c;
+    if (!stationary) {
+      this.cached = false;
+      this.previous = { ...camera };
+    }
+    if (!this.cached) this.depth.fill(0);
     const { top, horizon, sun, cloud } = this.air;
     // Keep detail immediately below a high camera above the fog layer.
     this.hazeStart = this.air.start + Math.max(0, camera.height - 8) * cloud * 0.78;
@@ -533,9 +554,19 @@ export class StreetView {
           this.pixels[row * WIDTH + col] = strip[base + ((origin - skyColumn[col]) & (SKY_WIDTH - 1))];
       }
     }
-    const scratch: Vertex[] = Array.from({ length: 4 }, () => [0, 0, 0, 0, 0]);
+    // Distant wheel silhouettes use a single convex octagon.
+    const scratch: Vertex[] = Array.from({ length: 8 }, () => [0, 0, 0, 0, 0]);
     const visible: Instance[] = [{ mesh, x: 0, y: 0, z: 0, angle: 0 }, ...actors];
     for (const item of visible) {
+      if (item === visible[0] && this.cached) {
+        const layer = this.layer!;
+        this.depth.set(layer.depth);
+        this.materials.set(layer.materials);
+        for (let i = 0; i < layer.depth.length; i++) {
+          if (layer.depth[i]) this.pixels[i] = layer.pixels[i];
+        }
+        continue;
+      }
       const rx = camera.x - item.x,
         rz = camera.z - item.z;
       if (item.mesh !== mesh) {
@@ -588,6 +619,11 @@ export class StreetView {
           inside = d - group.radius > NEAR && marginX > group.radius * planeX && marginY > group.radius * planeY;
         }
         const face = faces[index];
+        if (fixed && face.outward) {
+          const a = face.points[0], b = face.points[1];
+          if (height >= face.points[2][1] &&
+              (b[0] - a[0]) * (z - a[2]) < (b[2] - a[2]) * (x - a[0])) continue;
+        }
         let mask = inside ? 0 : 31,
           near = false;
         const count = face.points.length;
@@ -648,6 +684,17 @@ export class StreetView {
         for (let i = 2; i < n; i++)
           this.triangle(points[0], points[i - 1], points[i], face, colours, faces === mesh ? face.surface : 0);
       }
+      if (fixed && stationary) {
+        const layer = this.layer ??= {
+          pixels: new Uint32Array(this.depth.length),
+          depth: new Float32Array(this.depth.length),
+          materials: new Uint8Array(this.depth.length),
+        };
+        layer.pixels.set(this.pixels.subarray(0, this.depth.length));
+        layer.depth.set(this.depth);
+        layer.materials.set(this.materials);
+        this.cached = true;
+      }
     }
     const sunX = WIDTH / 2 + FOCAL * Math.sin(camera.angle - 1.61);
     const sunY = skyline - (light === 'day' ? 98 : 47) / zoom;
@@ -681,7 +728,7 @@ export class StreetView {
         }
       }
     }
-    if (light === 'night') this.nightLights(camera, mesh, cp, sp);
+    if (light === 'night') this.nightLights(camera, mesh, cp, sp, actors);
     else if (sun > 0) {
       if (!this.shadows.length) this.shadows = heightMap(mesh);
       const { x, z, height, c, s } = camera;
@@ -726,7 +773,8 @@ export class StreetView {
         shelter: this.shelter,
       };
       paintSurfaces(buffer, this.maps);
-      if (light === 'night' && climate.wet && mesh.lights) lampReflections(buffer, this.maps, mesh.lights);
+      if (light === 'night' && climate.wet && this.activeLamps.length)
+        lampReflections(buffer, this.maps, this.activeLamps);
       if (climate.snow || climate.rain) precipitation(buffer, this.maps);
     }
     if (zoom === 2) this.doublePixels();
@@ -735,18 +783,24 @@ export class StreetView {
 
   private pools = new Uint8Array(0);
   private lamps?: Mesh;
+  private activeLamps: Point[] = [];
+  private outages = '';
   // Bake illumination once for each night scene, then sample it with the
   // surface position from the depth buffer. Road paint and kerbs stay visible.
-  private nightLights(camera: ReturnType<typeof orbit>, mesh: Mesh, cp: number, sp: number) {
+  private nightLights(camera: ReturnType<typeof orbit>, mesh: Mesh, cp: number, sp: number, actors: Instance[]) {
     const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, zoom } = this;
     const { x, z, height, c, s } = camera;
-    const lamps = mesh.lights ?? [];
+    let outages = '';
+    for (const actor of actors) if (actor.broken && actor.bulb !== undefined) outages += '/' + actor.bulb + '/';
     const size = 1024,
       scale = 2;
-    if (this.lamps !== mesh) {
+    if (this.lamps !== mesh || outages !== this.outages) {
       this.lamps = mesh;
-      this.pools = new Uint8Array(size * size);
-      for (const [lx, , lz] of lamps) {
+      this.outages = outages;
+      this.activeLamps = (mesh.lights ?? []).filter((_, i) => !outages.includes('/' + i + '/'));
+      if (this.pools.length) this.pools.fill(0);
+      else this.pools = new Uint8Array(size * size);
+      for (const [lx, , lz] of this.activeLamps) {
         const cx = Math.round(lx * scale) + 512,
           cz = Math.round(lz * scale) + 512;
         for (let v = -25; v <= 25; v++)
@@ -783,7 +837,7 @@ export class StreetView {
       }
     }
     // A small warm halo only where the actual bulb is visible.
-    for (const [lx, ly, lz] of lamps) {
+    for (const [lx, ly, lz] of this.activeLamps) {
       const dx = lx - x,
         dz = lz - z,
         dy = ly - height,

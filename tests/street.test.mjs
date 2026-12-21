@@ -9,6 +9,19 @@ import { PALETTE } from '../lib/tv-art.ts';
 const now = Date.parse('2026-07-12T12:15:00Z');
 const state = { time: now, now, weather: null, transit: streetDemo(demoTransitData(now)), light: 'day', seconds: 0 };
 
+test('stationary street cache matches fresh geometry as actors move, light changes and the camera cuts', () => {
+  const block = neighbourhood(false);
+  const view = new StreetView(2);
+  for (let i = 0; i < 7; i++) {
+    const camera = orbit(i < 4 ? 6 : 35);
+    const actors = traffic(i * 3, []);
+    const light = i === 3 ? 'dusk' : 'day';
+    const pixels = view.draw(camera, light, block, actors, null, i).data;
+    const expected = new StreetView(2).draw(camera, light, block, actors, null, i).data;
+    assert.deepEqual(pixels, expected);
+  }
+});
+
 test('street cadence adapts to sustained load, recovers and skips missed frames', () => {
   const pace = new StreetCadence();
   let tick = 0;

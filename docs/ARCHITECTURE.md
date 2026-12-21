@@ -42,13 +42,27 @@ around others. Sampling directly avoids replaying missed frames after sleep.
 
 `lib/street-physics.ts` treats the sampled journeys as intended positions.
 It keeps the actual pose, velocity, wheel travel and impact response for
-each active trip. It predicts conflicts along the road and across it, then
+each active trip. It reuses state records and collision buffers, dropping
+expired trips. The collision sweep also checks merging gaps at staggered
+intervals. A driver or rider holds a passing line until the rear clears.
+Previous-frame traffic on both exits informs route choices at the main
+fork. Delays, fear and attention decay during a trip. It predicts conflicts along the road and across it, then
 resolves oriented footprints in steps of at most 25 ms. Pedestrians can
 step aside or turn to watch. Drivers and cyclists can brake or steer if
 there is space. Weather changes available grip. Signals and streetlights
 share coordinates with the route search. Parked cars can move under impact.
 The solver drops departed trips on each frame and resets after sleep.
 Motorway traffic stays outside this simulation.
+
+`lib/street-events.ts` samples four independent conditions at 5 Hz from the
+session seed. Through traffic reacts to speed surges and main junction
+outages. The ramp uses the same dimensions for the model and physics.
+Cars carry their entry velocity into flight, with gravity and landing
+integrated in the existing contact steps. Loose cargo uses the same
+collision sweep and retains its displacement. Hard impacts break lamp
+and signal posts for 48 seconds. Broken street lamps leave the active
+light list, and a damaged main signal also trips its junction circuit.
+A sleeping tab skips missed events and clears transient damage.
 
 `lib/street-routing.ts` searches candidate positions and speeds through
 driveways and forecourts. It rejects obstructed manoeuvres and scores
@@ -64,18 +78,30 @@ entrance and apartment door. The driver must return before departure.
 takeaway boxes and bicycle rack. Each visit uses the same clock for the
 walk into the shop, time indoors and return to the car, house, table or bike.
 Walking poses and accessories are cached by outfit and gait phase.
-`lib/street-camera.ts` times tracking shots to the lights and holds through
-long manoeuvres. Between them it alternates wide and close views with
-varying cut lengths. The clock and session seed reconstruct each view
-without replaying frames after sleep.
-It follows the same actors the renderer draws, hiding the subject's own
-mesh in first person. The live session uses its start time as the seed.
+`lib/street-services.ts` dispatches at most one police car, ambulance and
+flatbed from observed speeds and impacts. Each unit rechecks progress on its
+road at 5 Hz. The ordinary solver handles motion between decisions. A hard
+crash can immobilise a through car. A flatbed waits for medics and winches
+the car within loading range before removing its independent footprint.
+Calls expire after 80 seconds or on resume. Blocked drivers use nearby
+footprints to check the rear and side corridors before reversing and
+steering back around a persistent obstruction.
+
+`lib/street-camera.ts` selects a fixed view every 36–61 seconds. The
+director weighs nearby activity, avoids recent angles and can frame a
+ramp, bus or incident at a cut. The camera transform stays constant
+throughout each shot so the background cache can be reused. The earlier
+moving views are available in diagnostic captures only.
 `lib/street-model.ts` builds the block and reusable
 meshes for vehicles, people, bicycles and moving door panels.
 `lib/street-render.ts` clips, projects and depth-tests textured triangles
 in software and bakes a shadow map or a night lighting map when the block
 changes. Bounding spheres let the camera skip consecutive groups of static
-faces outside the view without changing draw order or physics. Solid faces
+faces outside the view without changing draw order or physics. Box sides
+facing away from the camera can be culled above their base. For a stationary
+camera a single colour, material and depth layer caches the block. The sky,
+actors, lighting and weather still update. A cut, new block, new light or
+different atmosphere invalidates the layer. Solid faces
 skip texture sampling, and constant-depth spans share fog calculations.
 The default 320 × 180 scene expands in place before painting the 640 × 360
 camera overlays and instruments. The 3D pass uses quieter road textures,

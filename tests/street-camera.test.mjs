@@ -1,9 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { streetCamera } from '../lib/street-camera.ts';
+import { StreetDirector, streetCamera } from '../lib/street-camera.ts';
 import { traffic } from '../lib/street-model.ts';
 import { orbit } from '../lib/street-render.ts';
 import { Street } from '../lib/street.ts';
+
+test('live cameras stay locked through movement, missing subjects and nearby impacts', () => {
+  const director = new StreetDirector();
+  const car = { key: 'stream:solo', x: 0, z: -30, angle: Math.PI / 2, kind: 'car', y: 0.1 };
+  let last;
+  for (let i = 0; i <= 34 * 15; i++) {
+    const t = i / 15;
+    car.z = -30 + t;
+    const impact = { time: t, speed: 5, x: 50, z: 50, angle: 0, a: 'other', b: 'pole' };
+    const { camera } = director.frame(t, [car], 0, t > 1 ? impact : undefined);
+    if (last) assert.deepEqual(camera, last);
+    last = camera;
+  }
+  const gone = director.frame(34.1, [], 0);
+  assert.equal(gone.hide, undefined);
+  assert.deepEqual(gone.camera, last);
+  assert.deepEqual(director.frame(90, [], 17), new StreetDirector().frame(90, [], 17));
+});
+
+test('fixed angles vary across a long session without pans or early cuts', () => {
+  const d = new StreetDirector();
+  let last, start = 0;
+  const seen = new Set();
+  for (let i = 0; i < 1800; i++) {
+    const { camera, hide } = d.frame(i, [], 613);
+    assert.equal(hide, undefined);
+    const key = JSON.stringify(camera);
+    if (key !== last) {
+      if (last) assert.ok(i - start >= 36);
+      seen.add(key);
+      start = i;
+      last = key;
+    }
+  }
+  assert.ok(seen.size >= 12);
+});
 
 test('exit shots hold the same car past the turn onto the road', () => {
   for (const [seed, start, end, shot] of [

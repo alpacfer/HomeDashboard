@@ -1,8 +1,10 @@
+import type { StreetPhysics } from './street-physics';
 import { drivePose, pedalStep, type Ride } from './street-chassis';
 import {
   CROSS,
   EAST,
   SKEW,
+  SIGNAL_OFFSET,
   WEST,
   bridgeLane,
   cycleLane,
@@ -57,6 +59,7 @@ type Traveller = Pose & {
   step?: number;
   child?: boolean;
   turning?: boolean;
+  passLane?: number;
 };
 const span = EAST / Math.cos(CROSS);
 const halfPi = Math.PI / 2;
@@ -115,6 +118,7 @@ export function stream(
   bike: boolean,
   obstacles: Pose[],
   north = false,
+  planner?: StreetPhysics,
 ) {
   const actors: Traveller[] = [];
   const green = north ? (side > 0 ? 28 : 29) : across ? 30 : 0;
@@ -126,7 +130,7 @@ export function stream(
     const key = seed + wave * 7919 + side * 331 + Number(across) * 107 + Number(bike) * 307 + Number(north) * 151;
     const count = north ? 2 : bike ? 3 : across ? 4 : 4 + Math.floor(random(key) * 3);
     let front = Infinity;
-    let insideFree = !across && !bike && (random(key + 701) < 0.21 || random(key + 702) < 0.76);
+
     let stop = -(across ? (bike ? 15 : 12) : bike ? 18 : 17);
     let release = bike ? (across ? 0.1 : side > 0 ? 3.5 : 6.9) : 0.15;
     for (let i = 0; i < count; i++) {
@@ -160,21 +164,17 @@ export function stream(
               roll(-phase - (bike && !across && side > 0 ? 2.4 : 9) + i * 1.45 + reaction, ramp));
       const previous = front;
       const constrained = follow(free, front, gap, bike ? 1.9 : style.buffer);
-      // Only one driver can claim the passing lane. Compare desired
-      // speeds before committing, then accelerate once clear of the leader.
-      const passing = insideFree && i > 0 && pace > 0.71 && pace > random(k - 19 + 1) + 0.09;
-      if (passing) insideFree = false;
-      const change = (reckless ? 22 : 32) + random(k + 10) * 6;
-      const begin = (reckless ? 11 : 17) + random(k + 11) * 5;
-      const run = Math.max(0, constrained - begin - change * 0.8);
-      const gain = (reckless ? 0.32 : 0.19) * roll(run, 16);
-      const d = passing ? constrained + Math.min(gain, Math.max(0, free - constrained) + run * 0.08) : constrained;
+      const d = constrained;
       front = constrained;
       stop -= gap + 0.45;
       release += (bike ? 1.7 : north ? 1.28 : 1.42) + random(k + 5) * 0.45;
       if (Math.abs(d) > 245) continue;
       const bias = (random(k + 6) - 0.5) * (bike ? 0.44 : 0.75);
-      const turning = bike && !across && i === 0 && random(k + 8) < 0.44;
+      let turning = bike && !across && i === 0 && random(k + 8) < 0.44;
+      const trip = 'stream:' + k;
+      if (planner && bike && !across && i === 0 && phase >= -1) {
+        turning = planner.chooseExit(t - SIGNAL_OFFSET, trip, turning, lane(side, false, true, 12, 0), right(side, true, 10, bias, 2.8));
+      }
       const steering = (s: number) => {
         let offset = bias + (bike ? 0.095 : style.drift) * Math.sin(s / (bike ? 4 : reckless ? 6 : 10) + pace * 7);
         // Keep clear of the kerb lane when a bus or a merging visitor
@@ -196,7 +196,7 @@ export function stream(
         }
         // Riders move out to the left when catching a slower bicycle.
         if (bike && i) offset += (across ? -side : side) * 0.23 * smooth((7 - (previous - s)) / 4);
-        return offset + (passing ? side * 3.52 * smooth((s - begin) / change) : 0);
+        return offset;
       };
       const paint = Math.floor(random(k + 7) * (bike ? 6 : 16));
       const path = (s: number) =>
@@ -223,7 +223,9 @@ export function stream(
                 : undefined;
       actors.push({
         ...pose,
-        key: 'stream:' + k,
+        key: trip,
+        passLane: turning ? undefined : bike ? (across ? -0.63 : -0.66) :
+          !across && (d > 14 || d < -35) ? -3.52 : undefined,
         turning,
         id,
         style: bike ? undefined : style.name,
@@ -239,13 +241,16 @@ export function stream(
 // A kerb-side arrival can take the side street or continue through.
 // Reserve the conflict area for the last through rider and the slower
 // of the two walkers before the driver starts crossing the blue strip.
-export function branch(t: number, seed: number, side: number, buses: Bus[] = []): Traveller | null {
+export function branch(t: number, seed: number, side: number, buses: Bus[] = [], planner?: StreetPhysics): Traveller | null {
   const wave = Math.floor((t + 20) / 60);
   const phase = t - wave * 60;
   const key = seed + wave * 7919 + side * 331;
   const k = key + 701;
   if (random(k) < 0.21) return null;
-  const turning = random(k + 1) < 0.76;
+  const preferred = random(k + 1) < 0.76;
+  const turning = planner && phase >= 4
+    ? planner.chooseExit(t - SIGNAL_OFFSET, 'branch:' + k, preferred, lane(side, false, false, 14, -side * 3.55), right(side, false, 13, 0, 6))
+    : preferred;
   const pace = random(k + 2);
   const style = temperament(pace);
   const start = 8.95 - pace;
@@ -275,7 +280,7 @@ export function branch(t: number, seed: number, side: number, buses: Bus[] = [])
   if (d < -210 || d > 210) return null;
   const bias = (random(k + 4) - 0.5) * 0.32;
   const path = (s: number) =>
-    turning ? right(side, false, s, bias, 5.9 + random(k + 6) * 1.8) : lane(side, false, false, s, side * 3.55 + bias);
+    turning ? right(side, false, s, bias, 5.9 + random(k + 6) * 1.8) : lane(side, false, false, s, -side * 3.55 + bias);
   const paint = Math.floor(random(k + 5) * 14);
   const p = drivePose(paint, path, d, velocity(0), (velocity(0) - velocity(-0.3)) / 0.3);
   return {

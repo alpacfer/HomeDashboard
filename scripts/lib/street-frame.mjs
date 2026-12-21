@@ -25,10 +25,10 @@ export function streetFrame(options) {
   const time = instant.getTime();
   const weather = forecastView(demoWeatherHours(instant, flags.condition), instant);
   const transit = streetDemo(demoTransitData(time - (seconds % 120) * 1000));
-  const street = new Street(options.streetSeed ?? 0, url.searchParams.get('quality') === 'full');
+  const street = new Street(options.streetSeed ?? 0, url.searchParams.get('quality') === 'full', url.searchParams.get('camera') === 'diagnostic');
   // Run in at the same cadence as the display to capture local reactions.
   if (!options.reducedMotion) {
-    for (let i = Math.min(300, Math.floor(seconds * 30)); i > 0; i--) {
+    for (let i = Math.min(2700, Math.floor(seconds * 30)); i > 0; i--) {
       const dt = i / 30;
       street.advance({
         seconds: seconds - dt,
@@ -39,6 +39,22 @@ export function streetFrame(options) {
         light: flags.sky ?? lightAt(time),
       });
     }
+  }
+  // Optional close inspection of a subject in the final offline frame.
+  // Leave the live director and every simulation step unchanged.
+  const subject = url.searchParams.get('inspect');
+  if (subject && street.director && !options.reducedMotion) {
+    street.director.frame = (_, actors) => {
+      const a = actors.find(a => a.service === subject || a.key === subject ||
+        (subject === 'mechanic' && a.key?.startsWith('mechanic:')) ||
+        (subject === 'reverse' && a.kind === 'bike' && a.intent === 'reverse'));
+      if (!a) throw new Error('No visible subject in simulation for ' + subject);
+      const angle = -a.angle + Number(url.searchParams.get('offset') ?? 0.6);
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const distance = subject === 'reverse' ? 4 : 8;
+      return { camera: { x: a.x + distance * s, z: a.z + distance * c, height: 2.2,
+        angle, c, s, pitch: Math.atan2(1, distance) } };
+    };
   }
   const frame = street.draw(
     { seconds, now: time, time, weather, transit, light: flags.sky ?? lightAt(time) },

@@ -33,6 +33,33 @@ function trial(style, kind, blocked = false) {
   return frames;
 }
 
+test('cars and cyclists change destination for a blocked exit and remember it until the trip ends', () => {
+  for (const kind of ['car', 'bike']) {
+    const p = new StreetPhysics();
+    const direct = actor('queue', 'parked', 14);
+    const turn = actor('turn', 'car', 0, 14);
+    p.step(0, [actor('agent', kind, -14), actor('queue', 'car', 14)]);
+    assert.equal(p.chooseExit(0.1, 'agent', false, direct, turn), true);
+    p.step(0.1, [actor('agent', kind, -13), turn]);
+    assert.equal(p.chooseExit(0.2, 'agent', false, direct, turn), true);
+    assert.equal(p.chooseExit(5, 'agent', false, direct, turn), false);
+    p.step(0.2, []);
+    assert.equal(p.chooseExit(0.3, 'agent', false, direct, turn), false);
+  }
+});
+
+test('approaching pedestrians sidestep locally and resume their route once clear', () => {
+  const p = new StreetPhysics();
+  p.step(0, [actor('one', 'walker', 0), actor('two', 'walker', 1.6, 0, Math.PI)]);
+  const one = actor('one', 'walker', 0.1), two = actor('two', 'walker', 1.5, 0, Math.PI);
+  p.step(0.1, [one, two]);
+  assert.equal(one.intent, 'sidestep');
+  assert.ok(one.z > 0 && two.z < 0);
+  const free = actor('one', 'walker', 0.2);
+  p.step(0.2, [free]);
+  assert.equal(free.intent, undefined);
+});
+
 test('the Circle K exit uses the actual signal base in both routing and collision response', () => {
   const assets = [];
   neighbourhood(false, assets);
@@ -109,6 +136,26 @@ test('a driver can pass a narrow pole, or brake when both escape lanes are block
   const blocked = trial('steady', 'pole', true);
   assert.ok(blocked.some((f) => f.car.reaction === 'brake'));
   assert.ok(blocked.every((f) => f.car.x < 10 && Math.abs(f.car.z) < 0.36));
+});
+
+test('a crashed driver checks behind, reverses and steers past a pole only when there is room', () => {
+  for (const hz of [15, 30]) {
+    const physics = new StreetPhysics();
+    let reverse = false, bypass = false, final;
+    for (let i = 0; i < hz * 15; i++) {
+      const t = i / hz;
+      const car = driver(t * 10, 10, 'reckless');
+      const bodies = [car, actor('post', 'pole', 9)];
+      if (t >= 2 && t < 5) bodies.push(actor('behind', 'walker', 3.8));
+      physics.step(t, bodies);
+      if (t < 5) assert.notEqual(car.intent, 'reverse');
+      reverse ||= car.intent === 'reverse' && car.ride.speed < -1;
+      bypass ||= car.intent === 'bypass' && Math.abs(car.z) > 1.6;
+      final = car;
+    }
+    assert.ok(reverse && bypass);
+    assert.ok(final.x > 20 && Math.abs(final.z) < 0.6);
+  }
 });
 
 test('late braking hits the post and flexes it without moving its base', () => {
@@ -197,6 +244,27 @@ test('a stopped car stays put as its planned lane shifts sideways', () => {
 function rider(key, x, z, speed) {
   return { ...actor(key, 'bike', x, z), ride: { speed, distance: x, pitch: 0, roll: 0.3, curvature: 0.4 } };
 }
+
+test('riders back up only with room, clear the post and limit lean changes during avoidance', () => {
+  for (const rate of [15, 30, 60]) for (const blocked of [true, false]) {
+    const p = new StreetPhysics();
+    let backed = false, bypass = false, lean = 0, bike;
+    for (let i = 0; i <= 7 * rate; i++) {
+      const t = i / rate;
+      bike = rider('cyclist', 4 * t, 0, 4);
+      const bodies = [bike, actor('post', 'pole', 1.15)];
+      if (blocked) bodies.push(actor('rear', 'pole', -1.32));
+      p.step(t, bodies);
+      assert.ok(Math.abs(bike.ride.roll - lean) <= 0.861 / rate);
+      lean = bike.ride.roll;
+      if (bike.intent === 'reverse' && bike.ride.speed < -0.5) backed = true;
+      if (bike.intent === 'bypass') bypass = true;
+    }
+    assert.equal(backed, !blocked);
+    assert.equal(bypass, !blocked);
+    assert.ok(blocked ? Math.abs(bike.x) < 0.5 : bike.x > 4);
+  }
+});
 
 test('close parallel riders keep their sides and settle upright despite planned lean', () => {
   for (const hz of [15, 30]) {

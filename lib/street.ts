@@ -1,10 +1,11 @@
 import { copenhagenClock } from './copenhagen';
-import { cameraDetails, streetCamera, platformCamera, impactCamera } from './street-camera';
+import { StreetDirector, cameraDetails, streetCamera, platformCamera, impactCamera } from './street-camera';
 import { sprite, drawSprite, drawText, fillRect, FONT_TEXT, textWidth, type Frame, type Rgb } from './pixel';
 import { conditionIcon, ICONS, PALETTE as P } from './tv-art';
 import { type ForecastView, type Light } from './tv-script';
 import { LINES, BOARD_EXPIRED_MS, BOARD_STALE_MS, boardKey, type TransitData } from './transit';
-import { neighbourhood, traffic, interact, type Actor } from './street-model';
+import { Services } from './street-services';
+import { neighbourhood, traffic, responders, interact, type Actor } from './street-model';
 import { StreetPhysics } from './street-physics';
 import { StreetView, type Mesh } from './street-render';
 import { streetBuses, type Bus } from './street-traffic';
@@ -177,14 +178,19 @@ function instruments(f: Frame, state: StreetState) {
   }
 }
 
-function simulate(state: StreetState, seed: number, physics: StreetPhysics, assets: Actor[]) {
+function simulate(state: StreetState, seed: number, physics: StreetPhysics, assets: Actor[], services?: Services) {
   const seconds = state.frozen ? 0 : state.seconds;
   const night = state.light === 'night';
-  const actors = traffic(seconds, state.trips, night, seed, state.now);
+  const actors = traffic(seconds, state.trips, night, seed, state.now, physics);
   const kind = state.weather?.kind;
   const grip =
     kind === 'snow' || kind === 'sleet' ? 0.68 : kind === 'heavy-rain' ? 0.78 : state.weather?.wet ? 0.88 : 1;
-  interact(physics, seconds, actors, assets, grip);
+  if (services) {
+    services.prepare(seconds);
+    responders(services, seconds, actors);
+  }
+  const bodies = interact(physics, seconds, actors, assets, grip);
+  services?.update(seconds, bodies, physics.impact);
   return { actors, seconds, night };
 }
 
@@ -195,11 +201,14 @@ export function drawStreet(
   seed = 0,
   physics = new StreetPhysics(),
   assets: Actor[] = [],
+  director?: StreetDirector,
+  services?: Services,
 ) {
-  const { actors, seconds, night } = simulate(state, seed, physics, assets);
-  const framing = streetCamera(seconds, actors, seed);
-  const { camera, hide, overlay } =
-    impactCamera(physics.impact, seconds) ?? platformCamera(state.trips, state.now, framing.shot) ?? framing;
+  const { actors, seconds, night } = simulate(state, seed, physics, assets, services);
+  const diagnostic = director ? undefined : streetCamera(seconds, actors, seed);
+  const { camera, hide, overlay } = diagnostic
+    ? impactCamera(physics.impact, seconds) ?? platformCamera(state.trips, state.now, diagnostic.shot) ?? diagnostic
+    : director!.frame(seconds, actors, seed, physics.impact, state.trips, state.now);
   const f = view.draw(
     camera,
     state.light,
@@ -215,10 +224,13 @@ export function drawStreet(
 
 export class Street {
   private readonly view: StreetView;
-  constructor(private readonly seed = 0, fullDetail = false) {
+  private director?: StreetDirector;
+  constructor(private readonly seed = 0, fullDetail = false, diagnostic = false) {
+    if (!diagnostic) this.director = new StreetDirector();
     this.view = new StreetView(fullDetail ? 1 : 2);
   }
   private physics = new StreetPhysics();
+  private services = new Services();
   private assets: Actor[] = [];
   private night = false;
   private block?: Mesh;
@@ -237,7 +249,9 @@ export class Street {
   // Direct captures can advance the same simulation without rasterising
   // every intermediate frame. The live display never replays lost frames.
   advance(state: Omit<StreetState, 'trips'>) {
-    simulate(this.prepare(state, false), this.seed, this.physics, this.assets);
+    const prepared = this.prepare(state, false);
+    const { actors, seconds } = simulate(prepared, this.seed, this.physics, this.assets, this.services);
+    this.director?.frame(seconds, actors, this.seed, this.physics.impact, prepared.trips, state.now);
   }
   draw(state: Omit<StreetState, 'trips'>, reduced: boolean) {
     const prepared = this.prepare(state, reduced);
@@ -248,6 +262,8 @@ export class Street {
       this.seed,
       reduced ? new StreetPhysics() : this.physics,
       this.assets,
+      reduced ? undefined : this.director,
+      reduced ? undefined : this.services,
     );
   }
 }

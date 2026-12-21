@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { StreetPhysics } from '../lib/street-physics.ts';
 import { branch, follow, motorway, shopper, stream, walkersAt } from '../lib/street-agents.ts';
 import { junctions, northSignal, signal, EAST, SKEW, NORTH } from '../lib/street-traffic.ts';
 
@@ -89,12 +90,27 @@ test('driver temperament persists through braking and launch and changes actual 
 });
 
 test('a reckless driver pulls out from behind a slower car and gets ahead', () => {
-  const pair = (t) => stream(t, 0, 1, false, false, []).filter((a) => a.id);
-  const [leader, driver] = pair(125);
-  assert.equal(driver.style, 'reckless');
-  assert.ok(driver.z < leader.z && Math.abs(driver.x) < 1);
-  const [slow, fast] = pair(135);
-  assert.ok(fast.x > 2.6 && fast.z > slow.z);
+  // Passing is decided by the live driver, so run the actual solver.
+  for (const blocked of [false, true]) {
+    const physics = new StreetPhysics();
+    let ahead = false;
+    for (let i = 0; i <= 150; i++) {
+      const t = 125 + i / 15;
+      const pair = stream(t, 0, 1, false, false, [], false, physics).filter(a => a.id)
+        .map(a => ({ ...a, kind: 'car', length: 4.24, width: 1.86 }));
+      const [slow, fast] = pair;
+      if (blocked) pair.push({ key: 'barrier', kind: 'wall', length: 170, width: 0.3, x: 3.5, z: 70, angle: Math.PI / 2 });
+      physics.step(t - 53, pair);
+      if (!i) {
+        assert.equal(fast.style, 'reckless');
+        assert.ok(fast.z < slow.z && Math.abs(fast.x) < 1);
+      }
+      if (fast.x > 2.6 && fast.z > slow.z) ahead = true;
+      if (blocked) assert.notEqual(fast.intent, 'pass');
+      if (!blocked && i === 150) assert.ok(fast.z > slow.z && Math.abs(fast.x) < 1);
+    }
+    assert.equal(ahead, !blocked);
+  }
 });
 
 test('the crossing mixes lone walkers, companions, idle gestures and different outfits', () => {

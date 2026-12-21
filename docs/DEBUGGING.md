@@ -58,11 +58,19 @@ Use `/?quality=full` to compare the original 640 × 360 world with the
 default 320 × 180 street. Both keep the same 640 × 360 instruments. Direct
 captures also accept `--url "http://127.0.0.1:3000/?quality=full"`.
 
-The offline renderer advances up to ten seconds of traffic at 30 Hz before
-drawing a frame. Use `--street-seed 10 --street-frame 50.6` for the Circle K
-exit or `--street-seed 24 --street-frame 27.8` for a rear-end impact with
-`--offline --transit-demo --condition clear --sky day`. Long-running live
-sessions may differ after earlier collisions.
+To see a ramp with loose cargo during a speed surge, use this direct
+capture. The seed fixes the conditions. Vehicle positions still depend
+on the integration cadence and surrounding traffic.
+
+```sh
+npm run shot -- --offline --transit-demo --condition clear --sky dusk --street-seed 82616 --street-frame 11.8 --out screenshots/ramp-dusk.png
+```
+
+The offline renderer advances up to 90 seconds of traffic at 30 Hz before
+drawing a frame. The live director remembers earlier decisions, so long
+sessions can differ. To reproduce the older scheduled views in the table
+below, add `--url "http://127.0.0.1:3000/?camera=diagnostic"` to a direct
+frame command. This switch only applies to offline rendering.
 
 | Seconds | Demo view |
 | --- | --- |
