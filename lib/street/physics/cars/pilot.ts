@@ -190,7 +190,21 @@ function unstick(d: Driver) {
   d.swings = pushes && !wrong && !yields;
   d.vain = 0;
   if (wrong) d.lane = d.from = 0;
+  // Halfway into another lane, with a post before the nose: the nearer lane will do for now.
+  const near = Math.round(d.off / LANE) * LANE;
+  if (!wrong && near !== d.lane && near > -way.left[here] - 0.6 && near < way.right[here] + 0.6 && isFixed(d.ahead.who) && misses(d, d.ahead.who!, near)) {
+    d.lane = d.from = near;
+    d.wants = 0;
+    d.changed = now.time + 9;
+  }
   if (yields || (asked && !his)) d.lets = d.back / 1.2 + 2.5 + 3 * d.polite;
+}
+
+// Whether somebody who drives straight on in this lane gets by a thing that stands there.
+function misses({ way, at, nose, ahead, make }: Driver, { x, z, length, width }: ObjectState, lane: number) {
+  const i = Math.max(0, Math.min(way.count - 1, Math.round((at + nose + ahead.gap) / way.step)));
+  const off = (z - way.z[i]) * way.c[i] - (x - way.x[i]) * way.s[i];
+  return Math.abs(off - lane) > Math.max(length, width) / 2 + make.width / 2 + 0.25;
 }
 
 // Backwards, at a walking pace, for as long as there is room.
@@ -260,6 +274,8 @@ function idle(o: ObjectState, d: Driver) {
   move(o, d);
 }
 
+// For how long somebody tries to get to the very place where they want to stop.
+const TRIES = 15;
 function decide(d: Driver, events: StreetEvents) {
   const v = Math.abs(d.speed), { time } = now;
   if (d.dazed > 0) {
@@ -304,8 +320,11 @@ function decide(d: Driver, events: StreetEvents) {
   const { call } = d;
   if (call) {
     const left = call.at - d.at;
-    // Out of a bay, somewhere there is good enough.
-    if ((left < 0.4 || (d.way.gear < 0 && left < 4 && d.stood > 1)) && v < 0.05 && call.since === Infinity) {
+    if (left < 3) call.near ??= now.time;
+    // Out of a bay, somewhere there is good enough. So it is in the road for whoever has
+    // tried for a while and cannot get nearer.
+    const there = left < 0.4 || (d.way.gear < 0 && left < 4 && d.stood > 1) || (left < 3 && !d.legs && now.time > call.near! + TRIES);
+    if (there && v < 0.05 && call.since === Infinity) {
       call.since = now.time;
       call.until = Math.max(call.until, now.time + call.stay);
     }
@@ -315,7 +334,9 @@ function decide(d: Driver, events: StreetEvents) {
     }
     else if (left > -3) {
       wish = call.since < Infinity ? -1 : stop(d, left, wish);
-      reason ||= left < 3;
+      // With something in the way just before the place they are not there yet, and that is
+      // no reason to wait.
+      reason ||= left < 3 && !(call.since === Infinity && d.ahead.gap < left + d.gap + 1 && forGood(d.ahead.who));
     }
   }
   const { who } = d.ahead, his = who?.driver;

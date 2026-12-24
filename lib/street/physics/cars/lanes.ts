@@ -55,7 +55,8 @@ export function choose(d: Driver) {
     settle(d, 0);
     return;
   }
-  if (!borrowed && !must && !stands && d.home === undefined && time < d.changed + 2.5 + 3 * (1 - d.nerve)) return;
+  // `changed` is still to come when they have just backed away from something over there.
+  if (!borrowed && !must && (time < d.changed || (!stands && d.home === undefined && time < d.changed + 2.5 + 3 * (1 - d.nerve)))) return;
   const here = follow(d, d.ahead.gap, d.ahead.speed);
   let best = 0.55 - 0.35 * d.nerve, way = 0;
   for (let dir = -1; dir < 2; dir += 2) {

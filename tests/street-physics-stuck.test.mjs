@@ -7,7 +7,7 @@ import { room } from '../lib/street/physics/cars/lanes.ts';
 import { isFixed } from '../lib/street/physics/cars/sight.ts';
 import { free } from '../lib/street/physics/cars/yards.ts';
 import { strays } from '../lib/street/physics/cars/driver.ts';
-import { Road, abandoned, straight } from './helpers/road.mjs';
+import { Road, abandoned, paintOf, straight } from './helpers/road.mjs';
 
 const calm = { nerve: 0.5, care: 1, eager: 1, forgets: false };
 const post = (x, z) => ({ key: 'post:' + x + ':' + z, kind: 'pole', length: 0.1, width: 0.1, x, z, angle: 0 });
@@ -220,4 +220,35 @@ test('those in a queue make room for somebody who stands beside it on the wrong 
   assert.equal(next.merging.who?.driver, d, 'they see them');
   road.run(40, () => !strays(d) && Math.abs(d.off) < 0.5);
   assert.ok(Math.abs(d.off) < 0.5 && d.at > next.at, 'and let them in before them');
+});
+
+test('whoever pulls in to a stop and gets a post before the nose backs, stops there all the same and drives on', () => {
+  // Askew over both lanes and a little before the place: they were pushed out of the lane
+  // at the kerb on the way here. The post stands on the pavement, and somebody close behind.
+  let cases = 0;
+  for (const angle of [0.35, 0.54, 0.7]) for (const off of [0.4, 1.2, 2]) for (const before of [1.2, 2.4]) for (const left of [0.8, 2.6]) {
+    const road = new Road(), way = straight({ lanes: 2 }), kerb = LANE + 1.8, c = Math.cos(angle), s = Math.sin(angle);
+    const d = road.add(way, { key: 'bus', at: 100, lane: LANE, paint: paintOf('freight'), mood: { ...calm, home: LANE } });
+    d.off = d.aim = off;
+    d.call = { at: 100 + left, since: Infinity, until: 0, stay: 5 };
+    road.run(1 / 30);
+    Object.assign(d.state, { angle, c, s });
+    const bow = d.make.length / 2 + before, z = d.state.z + bow * s;
+    // Only where the nose points at the edge of the pavement.
+    if (Math.abs(z - 2000 - kerb) > d.make.width / 2) continue;
+    road.fixed.push(post(d.state.x + bow * c, 2000 + kerb));
+    road.add(way, { key: 'next', at: 100 - d.tail - 6, mood: calm });
+    let called = Infinity, hit = 0;
+    const past = road.run(120, (t) => {
+      if (d.call?.since < Infinity) called = Math.min(called, t);
+      hit = Math.max(hit, d.state.body.impactSpeed ?? 0);
+      return d.at > 140;
+    });
+    const which = `${angle} ${off} ${before} ${left}`;
+    assert.ok(past, `${which}: still at ${d.at.toFixed(1)}`);
+    assert.ok(called < 60, `${which}: at the stop after ${called.toFixed(0)} s`);
+    assert.ok(hit < 1, `${which}: hits it at ${hit.toFixed(1)}`);
+    cases++;
+  }
+  assert.ok(cases > 8, cases + ' of them');
 });

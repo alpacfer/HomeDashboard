@@ -165,7 +165,7 @@ test('a crate that somebody drops lies there until the next one has picked it up
     } else if (first && thing?.worker) {
       next = thing.worker;
       // Not carried by somebody who is still on the way there, or indoors.
-      if (thing.carried === undefined) assert.ok(next.load !== POSE.box);
+      if (thing.carried === undefined) assert.ok(next.load !== POSE.crate);
       else {
         when = t;
         assert.ok(outdoors(next) && off(next, thing.load) < 1.5);
