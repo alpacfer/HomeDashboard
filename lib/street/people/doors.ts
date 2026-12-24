@@ -10,13 +10,20 @@ import type { Scene } from './scene';
 import { headFor } from './way';
 
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+// Turns somebody, quickly but not at once. Returns how far it was still to go.
+export function face(p: Pick<Person, 'facing'>, angle: number, dt: number) {
+  const off = wrap(angle - p.facing), most = 6 * dt;
+  p.facing += Math.max(-most, Math.min(most, off * Math.min(1, 9 * dt)));
+  return off;
+}
 // Takes somebody straight to a point, turning as they go. Returns whether they are there.
-export function lead(p: Pick<Person, 'x' | 'z' | 'facing'>, x: number, z: number, pace: number, dt: number, facing?: number) {
-  const dx = x - p.x, dz = z - p.z, gap = Math.hypot(dx, dz), most = pace * dt;
-  const angle = facing ?? (gap > 0.02 ? Math.atan2(dz, dx) : p.facing), off = wrap(angle - p.facing);
-  p.facing += Math.max(-6 * dt, Math.min(6 * dt, off));
+export function lead(p: Pick<Person, 'x' | 'z' | 'facing' | 'speed'>, x: number, z: number, pace: number, dt: number, facing?: number) {
+  const dx = x - p.x, dz = z - p.z, gap = Math.hypot(dx, dz);
+  // Nobody is at full pace at once, or stops from it.
+  p.speed = Math.min(pace, p.speed + 4.5 * dt, 0.25 + Math.sqrt(6 * gap));
+  const most = p.speed * dt;
   // They turn first, and then go.
-  const share = facing === undefined ? Math.max(0, Math.cos(off)) : 1;
+  const off = face(p, facing ?? (gap > 0.02 ? Math.atan2(dz, dx) : p.facing), dt), share = Math.max(0, Math.cos(off));
   if (gap <= most) {
     p.x = x;
     p.z = z;

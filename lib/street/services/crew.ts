@@ -3,11 +3,11 @@
 // of the door of a vehicle, find their way round cars and people as everybody does
 // (lib/street/people), and get back in when they are done.
 import { createBody, type Body } from '@/lib/street/physics';
-import { APART, headFor, lead, look, roomAt, type Around, type Walker } from '@/lib/street/people';
+import { APART, face, headFor, lead, look, roomAt, type Around, type Walker } from '@/lib/street/people';
 import { localPose } from '@/lib/street/platform';
 import type { Pose } from '@/lib/street/traffic';
 
-const SEATED = 0, OUT = 1, AFOOT = 2, IN = 3;
+const SEATED = 0, OUT = 1, AFOOT = 2, IN = 3, BESIDE = 4;
 // What their hands do.
 export const DOES = { nothing: 0, work: 1, push: 2 } as const;
 
@@ -108,11 +108,20 @@ export function tend(h: Hand, vehicle: Body, goal: Pose | undefined, scene: Arou
     const { x, z, angle } = atDoor(vehicle, h.by, h.out);
     h.x = x;
     h.z = z;
-    h.facing = out ? angle : angle + Math.PI;
+    if (out) h.facing = angle;
+    else face(h, angle + Math.PI, dt);
     h.speed = 0;
     h.state = out ? (h.out < 1 ? OUT : AFOOT) : h.out > 0 ? IN : SEATED;
     show(h, true, dt);
     return h.state === SEATED && !goal;
+  }
+  if (h.state === BESIDE) {
+    // Close to the door, and round to it.
+    const door = atDoor(vehicle, h.by);
+    swing(h, true, dt);
+    if (lead(h, door.x, door.z, 0.5, dt, door.angle + Math.PI) && h.door > 0.9) h.state = IN;
+    show(h, true, dt);
+    return false;
   }
   // Where the last step has really taken them.
   if (!body.guided) {
@@ -138,7 +147,7 @@ export function tend(h: Hand, vehicle: Body, goal: Pose | undefined, scene: Arou
     swing(h, Math.hypot(door.x - h.x, door.z - h.z) < 1.3, dt);
     // After a while there is nothing for it but to climb over whatever is in between.
     const past = h.late > 25, near = past ? lead(h, door.x, door.z, 0.9, dt) : walk(h, door, scene) < 0.3;
-    if (near) h.state = IN;
+    if (near) h.state = BESIDE;
     show(h, past, dt);
     return false;
   }
@@ -186,6 +195,7 @@ function walk(h: Hand, to: Pose, scene: Around) {
 
 function show(h: Hand, guided: boolean, dt: number) {
   const { body } = h, moves = !guided && h.speed > 0;
+  if (guided && !body.guided && h.state !== OUT && h.state !== AFOOT) h.facing = body.angle;
   body.guided = guided;
   body.x = h.x + (moves ? h.aimX * h.speed * dt : 0);
   body.z = h.z + (moves ? h.aimZ * h.speed * dt : 0);

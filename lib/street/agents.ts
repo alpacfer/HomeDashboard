@@ -10,5 +10,4 @@
 // The physics then lets them get in each other's way: ./physics.ts.
 export { follow } from './agents/temper';
 export { branch, stream } from './agents/stream';
-export { shopper, walkersAt } from './agents/walkers';
 export { motorway } from './agents/motorway';

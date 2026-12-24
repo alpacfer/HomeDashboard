@@ -84,7 +84,6 @@ export function stanceOf(step: number): Stance {
 // Those who come to help. A mechanic bends over an engine, and a medic kneels by
 // whoever is on the ground.
 export function crewStance(step: number, kneels: boolean): Stance {
-  if (step >= CREW.carry) return { ...walk(step - CREW.carry), bend: -0.09, left: ahead(0.4, -0.56, 0.05), right: ahead(0.4, -0.56, 0.05), free: false };
   if (step >= CREW.work) {
     const other = step > CREW.work;
     return kneels

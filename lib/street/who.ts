@@ -62,7 +62,5 @@ export const CREW = {
   push: 9,
   // Bent over the engine or over somebody on the ground, two pictures.
   work: 17,
-  // Walking with something heavy held in front, in both hands.
-  carry: 19,
 } as const;
-export const CREW_POSES = 27;
+export const CREW_POSES = 19;

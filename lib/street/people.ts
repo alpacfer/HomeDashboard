@@ -23,7 +23,7 @@ import type { StreetPhysics } from './physics';
 import type { Bus } from './traffic';
 import { SIGNAL_OFFSET } from './traffic';
 import { converse, gape, meet, recover, struck, together } from './people/company';
-import { buses, claim, departed, doors, lead, letGo } from './people/doors';
+import { buses, claim, departed, doors, face, lead, letGo } from './people/doors';
 import { beside, census, choose, enjoy, tire } from './people/errands';
 import { LADEN, askAround, begin, fetch, letBe, shelf, spillAt } from './people/fetch';
 import { edges, nodes } from './people/paths';
@@ -36,7 +36,7 @@ import { POSE, childOf } from './who';
 export { homes, places } from './people/places';
 export type { Person } from './people/person';
 // How to get somewhere on foot, for those who come to help.
-export { lead } from './people/doors';
+export { face, lead } from './people/doors';
 export { Scene } from './people/scene';
 export { APART, look, roomAt } from './people/steer';
 export { besides, headFor, type Around, type Walker } from './people/way';
@@ -190,7 +190,7 @@ export class People {
   private arrive(p: Person, place = places[p.goal]) {
     const { time, random } = this.scene;
     p.since = time;
-    p.stuck = 0;
+    p.speed = p.stuck = 0;
     p.facing = place.angle;
     if (place.kind === 'door') {
       p.state = DO.queue;
@@ -377,11 +377,16 @@ export class People {
         else this.accompany(p, list[p.leader]);
         return;
       case DO.queue: {
-        p.speed = 0;
         p.pose = POSE.stand;
         if (time - p.since > 0.25 && claim(p, scene)) {
+          p.speed = 0;
           if (scene.openings[p.goal] > 0.6) p.state = DO.enter;
-        } else if (time - p.since > 14) this.decide(p);
+          return;
+        }
+        // Out of the way of whoever comes out, beside the door.
+        const beside = p.hand * 1.05, off = headFor(p, place.x - Math.sin(place.angle) * beside - Math.cos(place.angle) * 0.35, place.z + Math.cos(place.angle) * beside - Math.sin(place.angle) * 0.35, 0.9, scene);
+        if (off < 0.25) p.speed = p.stuck = 0;
+        if (time - p.since > 14) this.decide(p);
         return;
       }
       case DO.enter:
@@ -409,8 +414,7 @@ export class People {
       case DO.visit: {
         const seated = p.pose === POSE.sit;
         p.speed = 0;
-        p.facing = place.angle;
-        if (p.pose === POSE.eat) p.pose = POSE.eat;
+        face(p, place.angle, dt);
         if (place.kind === 'stop' && place.pose !== POSE.sit) p.pose = place.pose === POSE.phone && ((time * 0.13 + p.taste) & 1) === 0 ? POSE.phone : POSE.stand;
         // Rain drives everybody off the benches, and a bus gets those in the shelter up.
         const call = place.stop && scene.calls[place.stop], due = !!call && call.due > 0 && time - call.seen < 1 && call.out >= 0;
@@ -480,6 +484,7 @@ export class People {
     p.z = place.inZ;
     p.facing = Math.atan2(place.z - place.inZ, place.x - place.inX);
     p.state = DO.leave;
+    p.speed = 0;
     p.since = time;
   }
 
@@ -509,9 +514,11 @@ export class People {
   private show(p: Person) {
     const { body } = p, { dt, wet, time } = this.scene;
     const led = guided(p), place = places[p.goal];
+    // From here on it is up to them which way they look, from the way they do now.
+    if (led && !body.guided && dt && p.state !== DO.leave && p.state !== DO.alight) p.facing = body.angle;
     body.pitch = body.roll = body.pivot = undefined;
     body.guided = led;
-    const moves = !led && (p.state === DO.walk || p.state === DO.kerb || p.state === DO.aside || p.state === DO.fetch || p.state === DO.hurt || p.state === DO.board || p.state === DO.chat) && p.speed > 0;
+    const moves = !led && (p.state === DO.walk || p.state === DO.kerb || p.state === DO.queue || p.state === DO.aside || p.state === DO.fetch || p.state === DO.hurt || p.state === DO.board || p.state === DO.chat) && p.speed > 0;
     body.x = p.x + (moves ? p.aimX * p.speed * dt : 0);
     body.z = p.z + (moves ? p.aimZ * p.speed * dt : 0);
     body.angle = led || !moves ? p.facing : Math.atan2(p.aimZ, p.aimX);

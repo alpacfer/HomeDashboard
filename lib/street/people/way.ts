@@ -16,7 +16,8 @@ export type Around = Pick<Scene, 'time' | 'dt' | 'ground' | 'vehicles' | 'crowd'
 
 // How far ahead they look for where to go, how near is near enough, and how often
 // they make up their mind about the next step, in metres and seconds.
-const AHEAD = 2.2, THERE = 0.42, OFTEN = 0.09;
+// How much of a turn they make each time.
+const AHEAD = 2.2, THERE = 0.42, OFTEN = 0.09, TURNS = 0.5;
 const at = { x: 0, z: 0, u: 1, w: 0, on: 0, off: 0, length: 1 };
 
 // The leg from the node `leg` of their way to the next.
@@ -113,8 +114,11 @@ export function headFor(p: Walker, x: number, z: number, pace: number, scene: Ar
     if (back && scene.time < p.turnAt) p.speed = 0;
     else if (back && p.speed) p.turnAt = scene.time + 1.7;
     if (p.speed) {
-      p.aimX = way.x;
-      p.aimZ = way.z;
+      // Two ways that are as good as each other take turns. Their feet go in between.
+      const share = back ? 1 : TURNS, turnX = p.aimX + (way.x - p.aimX) * share, turnZ = p.aimZ + (way.z - p.aimZ) * share;
+      const length = Math.hypot(turnX, turnZ);
+      p.aimX = turnX / length;
+      p.aimZ = turnZ / length;
     }
   }
   if (gap < 0.5) p.speed = Math.min(p.speed, 0.35 + gap * 1.6);

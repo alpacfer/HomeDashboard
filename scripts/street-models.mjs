@@ -70,8 +70,8 @@ const sheets = {
         bench.box(-0.3, 0.55, -2.2, 0.06, 0.35, 4.4, 0x96673f);
       }]),
       [near, row([[2, 11], [45, 56], [50, 38], [22, 18]], 1.9, ([one, two], x, i) => [put(walker(one, i % 2 ? POSE.tell : POSE.listen), x - 0.45), put(walker(two, i % 2 ? POSE.listen : POSE.tell), x + 0.45, 0, Math.PI)]).flat()],
-      [from(0, 1.8, 7.2, 0.9), [put(mechanics[CREW.carry + 1], -3.2), { ...put(furniture.crate, -2.4), y: 0.64 }, put(mechanics[CREW.work], -0.9), wheeled(4, 1.2, Math.PI), put(otherMechanics[CREW.push + 1], 3.9, 0, Math.PI)]],
-      ...[medics, mechanics, otherMechanics].flatMap((cast) => [crew(cast, [0, 3, CREW.stand, CREW.push, CREW.push + 3], -0.4), crew(cast, [CREW.work, CREW.work + 1, CREW.carry, CREW.carry + 3], -0.4)]),
+      [from(0, 1.8, 7.2, 0.9), [put(walker(4, POSE.box + 1), -3.2), { ...put(furniture.crate, -2.7), y: 0.62 }, put(mechanics[CREW.work], -0.9), wheeled(4, 1.2, Math.PI), put(otherMechanics[CREW.push + 1], 3.9, 0, Math.PI)]],
+      ...[medics, mechanics, otherMechanics].flatMap((cast) => [crew(cast, [0, 3, CREW.stand, CREW.push, CREW.push + 3], -0.4), crew(cast, [CREW.work, CREW.work + 1], -0.4)]),
     ];
   },
   // Everybody at the sizes they mostly have, and what a device that falls behind draws.

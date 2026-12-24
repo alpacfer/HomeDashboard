@@ -1,5 +1,5 @@
 // The roads as the services see them: a road, a direction and how far along it.
-import { CUT, EAST, chainage, keepRight, roadPose, type Pose } from '@/lib/street/traffic';
+import { EAST, chainage, keepRight, roadPose, type Pose } from '@/lib/street/traffic';
 
 export type Road = 'west' | 'east' | 'bridge' | 'north';
 export type Route = { road: Road; dir: number };
@@ -25,14 +25,6 @@ export function along({ road, dir }: Route, p: Pose) {
   return chainage(p.x, p.z, road === 'north').along * dir;
 }
 
-// Whoever is on foot stays in the street: away from the bridges there is only the
-// motorway between its two halves. `most` is how far to move them at once.
-export function stayAshore(p: Pose, most = Infinity) {
-  if (p.x <= 1.6 || p.x >= EAST - 1.6) return;
-  if (Math.abs(chainage(p.x, p.z).off) < 9 || Math.abs(chainage(p.x, p.z, true).off) < 7) return;
-  p.x = p.x < EAST / 2 ? Math.max(1.6, p.x - most) : Math.min(EAST - 1.6, p.x + most);
-}
-
 // Project incidents onto the closest road, favouring the vehicle's
 // original heading near a junction. Never take a shortcut across the cut.
 export function routeTo(p: Pose): Route | undefined {
@@ -45,17 +37,6 @@ export function routeTo(p: Pose): Route | undefined {
     return p.x < EAST / 2 ? { road: 'west', dir: 1 } : { road: 'east', dir: -1 };
   if (cross < 12) return { road: 'bridge', dir };
   if (north < 9) return { road: 'north', dir };
-}
-// Where a mechanic steps out for a car: beside it, but never past the parapet of a
-// bridge, over the motorway.
-export function ashore(p: Pose) {
-  if (p.x < CUT.west || p.x > CUT.east) return p;
-  const south = chainage(p.x, p.z), north = chainage(p.x, p.z, true), far = Math.abs(north.off) < Math.abs(south.off);
-  const { along, off } = far ? north : south, most = far ? 6.5 : 8.8;
-  const { x, z } = roadPose(along, Math.max(-most, Math.min(most, off)), far);
-  p.x = x;
-  p.z = z;
-  return p;
 }
 export const distance2 = (a: Pose, b: Pose) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 export const dual = (r: Route) => r.road === 'west' || r.road === 'east';
