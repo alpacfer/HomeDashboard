@@ -2,7 +2,7 @@ import { drivePose } from './street-chassis';
 import { entrances, fronts, stations, type Plot } from './street-plan';
 import { CROSS, signals, streetLights, roadPose, type Bus, type Pose } from './street-traffic';
 
-import { interpolate, route, type Gate, type State } from './street-routing';
+import { interpolate, search, type Gate, type State } from './street-routing';
 
 const posts = [...streetLights, ...signals];
 const shell = stations[1],
@@ -18,7 +18,7 @@ export const parkingBay = (index: number) => -42 + 2.8 * index + 1.35;
 
 // Road entries and occupied space are map constraints. Sample across the
 // available width and vary approach speed, turn-in point and steering.
-function planDrive(area: District, minute: number, key: number): Drive | null {
+function* planDrive(area: District, minute: number, key: number): Generator<void, Drive | null> {
   const gates: Gate[] = [],
     obstacles: Plot[] = [];
   const reserve = (...state: State) => gates.push([state]);
@@ -128,7 +128,7 @@ function planDrive(area: District, minute: number, key: number): Drive | null {
       reserve(107, 275, 5.3, 10, 0);
     }
   }
-  const path = route(gates, obstacles, key);
+  const path = yield* search(gates, obstacles, key);
   return path ? { ...area, path, reverse: home ? [48.75, 53.75] : undefined } : null;
 }
 function sample(drive: Drive, time: number): Pose {
@@ -193,12 +193,16 @@ function routePoint(drive: Drive, time: number, plan: ReturnType<typeof visitPla
 
 // Convert the timed spline to metres once per trip. Separate gears allow
 // the rear axle to lead on the way out and trail on the way in.
-function profile(drive: Drive, n: number, seed: number) {
+function* profile(drive: Drive, n: number, seed: number) {
   const plan = visitPlan(drive.destination, n, seed);
   const first = drive.path[0][0],
     last = drive.path[drive.path.length - 1][0];
   const hz = 24;
-  const points = Array.from({ length: (last - first) * hz + 1 }, (_, i) => routePoint(drive, first + i / hz, plan));
+  const points: ReturnType<typeof routePoint>[] = [];
+  for (let i = 0; i < (last - first) * hz + 1; i++) {
+    points.push(routePoint(drive, first + i / hz, plan));
+    if (i % 6 === 5) yield;
+  }
   const lengths = new Float64Array(points.length);
   for (let i = 1; i < points.length; i++) {
     const p = points[i - 1],
@@ -252,8 +256,40 @@ function profile(drive: Drive, n: number, seed: number) {
   }
   return pose;
 }
-// Two overlapping minutes, three destinations. Bound storage across sleeps.
-const profiles = new Map<string, ReturnType<typeof profile>>();
+function* planTrip(area: District, n: number, seed: number) {
+  const drive = yield* planDrive(area, n, visitPlan(area.destination, n, seed).character);
+  return drive && (yield* profile(drive, n, seed));
+}
+type Pilot = ReturnType<typeof profile> extends Generator<void, infer T> ? T : never;
+type Trip = { n: number; seed: number; work?: ReturnType<typeof planTrip>; pose?: Pilot | null };
+// Two overlapping minutes and the one being planned, three destinations each.
+// A slot is reused every third minute, which bounds storage across sleeps.
+const trips: Trip[] = [];
+function tripAt(area: District, n: number, seed: number) {
+  const slot = 3 * (((n % 3) + 3) % 3) + area.paint;
+  const trip = trips[slot];
+  if (trip?.n === n && trip.seed === seed) return trip;
+  return (trips[slot] = { n, seed, work: planTrip(area, n, seed) } as Trip);
+}
+function advance(trip: Trip, steps: number) {
+  for (; trip.work && steps > 0; steps--) {
+    const step = trip.work.next();
+    if (!step.done) continue;
+    trip.pose = step.value;
+    trip.work = undefined;
+  }
+}
+// Three trips set off on the minute, and planning them all at once stopped a
+// slow display for a fifth of a second. Take a few of the 2100 steps on every
+// frame of the minute before. The plan is the same however it is divided.
+function planAhead(minute: number, seed: number) {
+  for (const n of [minute, minute + 1]) {
+    for (const area of districts) {
+      const trip = tripAt(area, n, seed);
+      if (trip.work) return advance(trip, 3);
+    }
+  }
+}
 export function visitors(seconds: number, seed = 0, buses: Bus[] = []) {
   const minute = Math.floor(seconds / 60);
   const cars = [];
@@ -263,15 +299,11 @@ export function visitors(seconds: number, seed = 0, buses: Bus[] = []) {
     for (const drive of districts) {
       if (time < drive.first || time > drive.last) continue;
       const paint = (((n * 5 + drive.paint * 3 + 6) % 14) + 14) % 14;
-      const key = drive.destination + ':' + n + ':' + seed;
-      let pose = profiles.get(key);
-      if (!pose) {
-        if (profiles.size >= 6) profiles.delete(profiles.keys().next().value!);
-        const planned = planDrive(drive, n, visitPlan(drive.destination, n, seed).character);
-        if (!planned) continue;
-        pose = profile(planned, n, seed);
-        profiles.set(key, pose);
-      }
+      // Plan the rest now on the first frame, or after the clock jumped.
+      const trip = tripAt(drive, n, seed);
+      advance(trip, Infinity);
+      const { pose } = trip;
+      if (!pose) continue;
       // Hold inside the driveway until the tail clears the cycle track.
       // Ease back up to road speed before joining the through lane.
       let clock = time;
@@ -333,6 +365,7 @@ export function visitors(seconds: number, seed = 0, buses: Bus[] = []) {
       });
     }
   }
+  planAhead(minute, seed);
   return cars;
 }
 

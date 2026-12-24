@@ -4,6 +4,7 @@ import { overlaps, type Plot } from './street-plan';
 // lane, driveway or open area. A singleton reserves a stop or a crossing.
 export type State = [time: number, x: number, z: number, vx: number, vz: number];
 export type Gate = State[];
+const LENGTH = 4.24, WIDTH = 1.88;
 // Each candidate curve can be sampled hundreds of times during planning.
 // Compute the Hermite coefficients once for both position and velocity.
 function curve(a: State, b: State) {
@@ -29,7 +30,8 @@ export function interpolate(a: State, b: State, time: number) {
 
 // Search a directed lattice in increasing time order. Unlike choosing
 // the cheapest next move, this retains alternatives up to the destination.
-export function route(gates: Gate[], obstacles: Plot[], seed: number) {
+// It pauses after every candidate curve, for a caller with a frame to draw.
+export function* search(gates: Gate[], obstacles: Plot[], seed: number): Generator<void, State[] | null> {
   function random() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -40,7 +42,10 @@ export function route(gates: Gate[], obstacles: Plot[], seed: number) {
   // before sampling its full length. Preserve obstacle order and margins.
   const bounds = obstacles.map((plot) => {
     const r = 3 + plot[2] / 2 + plot[3] / 2;
-    return { plot, r };
+    // Beyond the sum of the half diagonals nothing touches. The margin's
+    // corners reach out by its own diagonal.
+    const far = Math.hypot(LENGTH, WIDTH) / 2 + Math.hypot(plot[2], plot[3]) / 2 + 0.43 * Math.SQRT2 + 1e-6;
+    return { plot, r, far: far * far };
   });
   const nearby: typeof bounds = [];
   function cost(a: State, b: State) {
@@ -77,11 +82,13 @@ export function route(gates: Gate[], obstacles: Plot[], seed: number) {
       }
       previous = angle;
       speed = next;
-      for (const { plot: obstacle, r } of nearby) {
-        if (Math.abs(x - obstacle[0]) > r || Math.abs(z - obstacle[1]) > r) continue;
-        const footprint: Plot = [x, z, 4.24, 1.88, angle, 0, 0];
+      for (const { plot: obstacle, r, far } of nearby) {
+        const dx = x - obstacle[0], dz = z - obstacle[1];
+        if (Math.abs(dx) > r || Math.abs(dz) > r || dx * dx + dz * dz > far) continue;
+        const footprint: Plot = [x, z, LENGTH, WIDTH, angle, 0, 0];
+        if (!overlaps(footprint, obstacle, 0.43)) continue;
         if (overlaps(footprint, obstacle, 0.07)) return Infinity;
-        if (overlaps(footprint, obstacle, 0.43)) score += caution / count;
+        score += caution / count;
       }
     }
     return score + random() * 0.22;
@@ -95,6 +102,7 @@ export function route(gates: Gate[], obstacles: Plot[], seed: number) {
       for (const path of paths) {
         const start = path.states[path.states.length - 1];
         const score = path.score + cost(start, goal);
+        yield;
         if (score < best) {
           best = score;
           states = [...path.states, goal];
@@ -106,4 +114,10 @@ export function route(gates: Gate[], obstacles: Plot[], seed: number) {
     paths = next;
   }
   return paths.sort((a, b) => a.score - b.score)[0].states;
+}
+export function route(gates: Gate[], obstacles: Plot[], seed: number) {
+  const work = search(gates, obstacles, seed);
+  let step = work.next();
+  while (!step.done) step = work.next();
+  return step.value;
 }

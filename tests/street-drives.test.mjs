@@ -128,3 +128,15 @@ test('drivers vary approach and departure while preserving the same destination'
     for (const t of [approach, exit]) assert.notDeepEqual(sample(t, 0), sample(t, 19));
   }
 });
+test('a trip planned a little on every frame is the trip planned at once', () => {
+  const trip = () => Array.from({ length: 60 }, (_, i) => visitors(60 * 41 + i * 0.97, 12));
+  for (let t = 60 * 40; t < 60 * 41; t += 1 / 30) visitors(t, 12);
+  const ahead = trip();
+  // A clock that jumps away and back leaves no time to prepare.
+  visitors(60 * 900, 12);
+  assert.deepEqual(trip(), ahead);
+  // Nor does one that comes back halfway through the planning.
+  visitors(60 * 900, 12);
+  for (let t = 60 * 41 - 3; t < 60 * 41; t += 1 / 30) visitors(t, 12);
+  assert.deepEqual(trip(), ahead);
+});
