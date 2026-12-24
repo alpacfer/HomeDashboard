@@ -118,7 +118,10 @@ test('what changes while a shot is made does not leave the old state in it', () 
   assert.equal(player('day').view.ready(there, 2), true);
   const other = player('day');
   other.show();
-  for (let i = 0; i < 5; i++) assert.equal(other.view.ready(there, 1 + (i + 2) / 30), false), other.show();
+  for (let i = 0; i < 5; i++) {
+    assert.equal(other.view.ready(there, 1 + (i + 2) / 30), false);
+    other.show();
+  }
   other.cut(elsewhere);
   assert.equal(differ(other.show(), other.fresh()), 0);
 });
