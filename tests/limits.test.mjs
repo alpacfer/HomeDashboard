@@ -5,10 +5,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { ESLint } from 'eslint';
 import { cycles, importsOf } from '../scripts/lib/imports.mjs';
-import { limitDisabled, lineCount, MAX_LINES, NEARLY, SPLITTING } from '../scripts/lib/limits.mjs';
+import { limitDisabled, lineCount, MAX_LINES, NEARLY } from '../scripts/lib/limits.mjs';
 
 const eslint = new ESLint();
 const refusals = async (filePath, source) => (await eslint.lintText(source, { filePath }))[0].messages.map(message => message.ruleId);
@@ -23,13 +22,10 @@ test('a file past the limit is refused wherever it is, and one at the limit is n
   }
 });
 
-test('no source file has a limit of its own, but for those still being split', async () => {
+test('no source file has a limit of its own', async () => {
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'app', 'components', 'lib', 'scripts', 'tests'], { encoding: 'utf8' }).trim().split('\n').filter(file => /\.(ts|tsx|mjs)$/.test(file));
   assert.ok(files.length > 150);
-  for (const file of SPLITTING) {
-    assert.ok(lineCount(readFileSync(file, 'utf8')) > MAX_LINES, file + ' is under the limit now. Take it out of SPLITTING in scripts/lib/limits.mjs');
-  }
-  for (const file of files.filter(file => !SPLITTING.includes(file))) {
+  for (const file of files) {
     const [severity, { max } = {}] = (await eslint.calculateConfigForFile(file)).rules['max-lines'] ?? [];
     assert.deepEqual([severity, max], [2, MAX_LINES], file + ' is let off in eslint.config.mjs. Split it instead');
   }

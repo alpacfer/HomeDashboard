@@ -1,7 +1,7 @@
 import { defineConfig, globalIgnores } from 'eslint/config';
 import nextVitals from 'eslint-config-next/core-web-vitals';
 import nextTs from 'eslint-config-next/typescript';
-import { MAX_LINES, SPLITTING } from './scripts/lib/limits.mjs';
+import { MAX_LINES } from './scripts/lib/limits.mjs';
 
 // lib/ holds pure logic: parsing, validation, time conversion, selection.
 // Nothing in it may reach for React, the DOM, the network, or Next.js.
@@ -42,7 +42,6 @@ const eslintConfig = defineConfig([
     // exceptions. scripts/check-rules.mjs refuses a comment that turns this
     // off, and tests/limits.test.mjs an override in this file.
     files: ['**/*.{ts,tsx,mjs}'],
-    ignores: SPLITTING,
     rules: { 'max-lines': ['error', { max: MAX_LINES }] },
   },
   {

@@ -60,7 +60,7 @@ export { doorProgress, PET_FOLLOW_MIN, WARDROBE_SECONDS } from './world/obstacle
 export { AVALANCHE_TALL, avalancheFront, girderX, hookX, TREE_LOOKS } from './world/obstacles-places';
 export {
   asleepAt, cubDistance, eventAge, eventNow, EVENTS, GEAR, GHOST_BUS, GHOST_LOOKS, HABIT_SECONDS, HABITS, habitsFor, onTheHour, rushHour, SLEIGH, trailY,
-  VISITOR_SECONDS, WITCH, type Gear, type Habit, type Visitor,
+  VISITOR_SECONDS, VISITORS, WITCH, type Gear, type Habit, type Visitor,
 } from './world/events';
 
 export { COIN_FADE, loopSeconds, PUFF_SECONDS, ROLL_DROP, ROLL_SECONDS, stepLevel } from './world/step';

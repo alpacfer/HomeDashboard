@@ -73,7 +73,7 @@ export function trailY(l: Level, frames: number) {
 // A ghost bus also says which bus it was, each part for its own place on the
 // sign, and which of the ways a bus can be taken from the world it went by.
 export type Visitor = { kind: number; at: number; y: number; text: string; line: string; destination: string; clock: string; livery: number; look: number };
-const VISITORS = 7;
+export const VISITORS = 7;
 export const GHOST_LOOKS = 5;
 export const GHOST_BUS = VISITORS;
 // On their days: the nisse's sleigh all December, a witch at Halloween.
