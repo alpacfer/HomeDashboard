@@ -2,10 +2,10 @@
 import type { StreetEvents } from '@/lib/street/events';
 import { clamp, extent, now, type Impact, type Kind, type ObjectState } from './body';
 
+const solid = (kind: Kind) => kind === 'crate' || kind === 'bike' || kind === 'car' || kind === 'parked';
 // People and buses pass through each other and fixtures, and people through
 // parked cars. Their own paths already lead around those.
 export function collides(a: Kind, b: Kind) {
-  const solid = (kind: Kind) => kind === 'crate' || kind === 'bike' || kind === 'car' || kind === 'parked';
   if (!solid(a) && !solid(b)) return false;
   return !((a === 'walker' && b === 'parked') || (b === 'walker' && a === 'parked'));
 }

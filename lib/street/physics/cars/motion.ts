@@ -25,11 +25,15 @@ function engine(d: Driver, grip: number) {
   return Math.min(0.46 * G * grip, (720 * power) / (mass * Math.max(3.5, Math.abs(d.speed))));
 }
 
+// How much of the grip of a dry road the brakes can use: all of it in a car, less in a
+// lorry, and not two thirds in a bus.
+export const stops = (mass: number) => 1 / (1 + Math.max(0, mass - 1500) / 12000);
+
 // The pedals: what the foot does takes time, in the leg, the pipes and the engine. Above
 // nothing it is the engine, below it the brakes, and those only ever hold a car back.
 const GEARS = [4.6, 8.8, 13.6];
 function pedals(d: Driver, dt: number) {
-  const { grip } = now, hold = RUBBER * G * grip;
+  const { grip } = now, hold = RUBBER * G * Math.min(grip, stops(d.make.mass));
   let ask = d.wish;
   if (d.stalled > 0 && ask > 0) ask = 0;
   if (ask > 0) {

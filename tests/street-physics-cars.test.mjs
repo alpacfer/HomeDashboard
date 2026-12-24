@@ -182,6 +182,24 @@ test('whoever waits at the kerb for a bus holds nobody up, and nobody is held up
   }
 });
 
+test('the heavier it is, the longer it takes to get going and to stop', () => {
+  const metres = {}, seconds = {};
+  for (const style of ['hatch', 'lorry', 'freight']) {
+    const road = new Road(), d = road.add(straight(), { at: 40, paint: paintOf(style), mood: { eager: 1 } });
+    road.run(40, (t) => {
+      seconds[style] = t;
+      return d.speed > 9.5;
+    });
+    const from = d.at, wall = abandoned(d.at + 12, 2000);
+    road.things.push(wall);
+    d.next = 0;
+    road.run(8, () => d.speed < 0.1 || d.state.shock > 0);
+    metres[style] = d.state.shock ? 99 : d.at - from;
+  }
+  assert.ok(seconds.hatch < seconds.lorry && seconds.lorry < seconds.freight, JSON.stringify(seconds));
+  assert.ok(metres.hatch < 12 && metres.freight === 99, JSON.stringify(metres));
+});
+
 test('a queue pulls away one after the other, and never all at once', () => {
   const steps = [];
   for (const seed of [11, 40, 90, 200]) {
