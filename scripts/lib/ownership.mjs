@@ -41,21 +41,32 @@ export function agentLimit(agentsMd) {
   return word ? { two: 2, three: 3, four: 4, five: 5, six: 6 }[word] : null;
 }
 
-// `lib/level-*.ts` stays inside one folder; `app/api/` is everything under it.
-function covers(pattern, file) {
-  if (pattern.endsWith('/')) return file.startsWith(pattern);
-  return new RegExp('^' + pattern.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*') + '$').test(file);
+// `app/api/` is everything under it. A module is also its parts, which live in
+// a folder of the same name beside it (AGENTS.md, "Files stay small").
+const covers = (entry, file) => file === entry || file.startsWith(entry.endsWith('/') ? entry : entry.replace(/\.tsx?$/, '/'));
+
+// The module a test is named after: `weather` is in lib/data/ or lib/shared/, or
+// it is a tool in scripts/. `street-weather` is lib/street/weather.ts and
+// `street` is the page's own lib/street/street.ts. A name with a page in front
+// needs no module, so `level-bag` belongs to the level all the same.
+function testedModule(name, exists) {
+  const plain = ['lib/shared/' + name + '.ts', 'lib/data/' + name + '.ts', 'scripts/lib/' + name + '.mjs', 'scripts/hooks/' + name + '.mjs'].find(exists);
+  if (plain) return plain;
+  const [, page, rest] = /^(street|level|tv)(?:-(.+))?$/.exec(name) ?? [];
+  return page ? 'lib/' + page + '/' + (rest ?? page) + '.ts' : null;
 }
 
 /**
- * The rows that own a file: one when all is well. A test belongs with the
- * module it is named after unless the table names the test itself.
+ * The rows that own a file: one when all is well. `table` is { rows, exists },
+ * where exists says whether a path is in the same checkout. A test belongs with
+ * the module it is named after unless the table names the test itself.
  */
-export function rowsFor(file, areas) {
-  const named = areas.filter(row => row.files.some(pattern => covers(pattern, file)));
-  const tested = /^tests\/([\w.-]+)\.test\.mjs$/.exec(file)?.[1];
-  if (named.length || !tested) return named;
-  return areas.filter(row => row.files.some(pattern => covers(pattern, 'lib/' + tested + '.ts')));
+export function rowsFor(file, { rows, exists }) {
+  const holding = path => rows.filter(row => row.files.some(entry => covers(entry, path)));
+  const named = holding(file);
+  const test = /^tests\/([\w.-]+)\.test\.mjs$/.exec(file)?.[1];
+  const tested = test && !named.length ? testedModule(test, exists) : null;
+  return tested ? holding(tested) : named;
 }
 
 /**
@@ -63,16 +74,18 @@ export function rowsFor(file, areas) {
  * row, and only against another area's file: a shared one is the brief's to
  * give, which no hook can read, and `npm run agents:merged` catches two writers.
  */
-export function foreignReason(agent, file, areas) {
-  const own = agent && areas.find(row => row.agent === agent);
-  const owner = own && rowsFor(file, areas).find(row => row.agent && row !== own);
+export function foreignReason(agent, file, table) {
+  const own = agent && table.rows.find(row => row.agent === agent);
+  const owner = own && rowsFor(file, table).find(row => row.agent && row !== own);
   return owner ? 'owned by the ' + owner.agent + ' agent (' + owner.area + '), and you are ' + agent
     + '. Leave it as it is and put the change it needs, as a patch if you can, in your report.' : null;
 }
 
 /** The table of a checkout, or no rows when it cannot be read: a hook fails open, check:rules does not. */
-export function areasOf(root) {
-  try { return parseAreas(readFileSync(path.join(root, 'AGENTS.md'), 'utf8')); } catch { return []; }
+export function tableOf(root) {
+  let rows = [];
+  try { rows = parseAreas(readFileSync(path.join(root, 'AGENTS.md'), 'utf8')); } catch { /* no rows */ }
+  return { rows, exists: file => existsSync(path.join(root, file)) };
 }
 
 /** Everything the rules are checked against, as plain data a test can break. */
@@ -83,7 +96,7 @@ export function readRepository(root) {
   const folder = path.join(root, '.claude/agents');
   return {
     agentsMd: text('AGENTS.md'),
-    files: ['app', 'components', 'docs', 'lib', 'tests'].flatMap(walk).filter(file => !path.basename(file).startsWith('.')),
+    files: ['app', 'components', 'docs', 'lib', 'scripts', 'tests'].flatMap(walk).filter(file => !path.basename(file).startsWith('.')),
     definitions: Object.fromEntries((existsSync(folder) ? readdirSync(folder) : []).filter(name => name.endsWith('.md'))
       .map(name => [name.slice(0, -3), text('.claude/agents/' + name)])),
     settings: JSON.parse(text('.claude/settings.json')),
@@ -96,6 +109,7 @@ export function ownershipProblems({ agentsMd, files, definitions, settings, requ
   const problems = [];
   const fail = (file, message) => problems.push([file, message]);
   const areas = parseAreas(agentsMd);
+  const table = { rows: areas, exists: file => files.includes(file) };
   const owners = areas.filter(row => row.agent);
   const limit = agentLimit(agentsMd);
   if (owners.length < 2 || areas.length !== owners.length + 1) {
@@ -105,11 +119,11 @@ export function ownershipProblems({ agentsMd, files, definitions, settings, requ
   if (!limit) fail('AGENTS.md', '"' + SECTION + '" no longer says "at most four" agents, or another number in words.');
 
   // The table and the files.
-  for (const row of areas) for (const pattern of row.files) {
-    if (!files.some(file => covers(pattern, file))) fail('AGENTS.md', 'the ownership table gives ' + row.area + ' ' + pattern + ', which does not exist.');
+  for (const row of areas) for (const entry of row.files) {
+    if (!files.some(file => entry.endsWith('/') ? file.startsWith(entry) : file === entry)) fail('AGENTS.md', 'the ownership table gives ' + row.area + ' ' + entry + ', which does not exist.');
   }
   for (const file of files) {
-    const rows = rowsFor(file, areas);
+    const rows = rowsFor(file, table);
     if (rows.length > 1) fail(file, 'is in ' + rows.length + ' rows of the ownership table in AGENTS.md (' + rows.map(row => row.area).join(', ') + '). Two agents would both think it is theirs.');
     if (!rows.length && OWNED_FOLDERS.includes(file.split('/')[0])) {
       fail(file, 'is in no row of the ownership table in AGENTS.md. Add it to the area that changes it, or to the shared row.'

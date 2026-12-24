@@ -2,15 +2,15 @@
 // from, `watch`, which plays it and hands over frames, and ways to draw one
 // thing alone. Not a suite: `npm test` runs nothing in this folder.
 import assert from 'node:assert/strict';
-import { drawLevel } from '../../lib/level-draw.ts';
-import { BASE, CAMERA_X, createLevel, FOOTER_TOP, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../../lib/level-world.ts';
-import { levelFacts } from '../../lib/level-facts.ts';
-import { createFrame, getPixel } from '../../lib/pixel.ts';
-import { PALETTE } from '../../lib/tv-art.ts';
-import { demoTransitData } from '../../lib/transit-demo.ts';
-import { demoWeatherHours } from '../../lib/weather-demo.ts';
-import { forecastView } from '../../lib/tv-script.ts';
-import { pinnedNow } from '../../lib/debug-flags.ts';
+import { drawLevel } from '../../lib/level/draw.ts';
+import { BASE, CAMERA_X, createLevel, FOOTER_TOP, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../../lib/level/world.ts';
+import { levelFacts } from '../../lib/level/facts.ts';
+import { createFrame, getPixel } from '../../lib/shared/pixel.ts';
+import { PALETTE } from '../../lib/shared/tv-art.ts';
+import { demoTransitData } from '../../lib/data/transit-demo.ts';
+import { demoWeatherHours } from '../../lib/data/weather-demo.ts';
+import { forecastView } from '../../lib/data/forecast-view.ts';
+import { pinnedNow } from '../../lib/shared/debug-flags.ts';
 
 const AT = pinnedNow({ hour: 18, minute: 42 }, new Date(Date.UTC(2026, 9, 4, 12)));
 const T = AT.getTime();

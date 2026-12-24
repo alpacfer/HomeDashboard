@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, wri
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { REMINDER, agentLimit, foreignReason, ownershipProblems, parseAreas, readRepository, rowsFor } from '../scripts/lib/ownership.mjs';
+import { REMINDER, agentLimit, foreignReason, ownershipProblems, readRepository, rowsFor, tableOf } from '../scripts/lib/ownership.mjs';
 import { mergeProblems, readMerge, testTitles } from '../scripts/check-merge.mjs';
 import { decisionOf, difference, refusal } from '../scripts/rehearse-split.mjs';
 
@@ -16,7 +16,7 @@ import { decisionOf, difference, refusal } from '../scripts/rehearse-split.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const real = readRepository(ROOT);
-const areas = parseAreas(real.agentsMd);
+const table = tableOf(ROOT);
 
 /** The problems after `change` has been made to a copy of the repository. */
 function broken(change) {
@@ -39,16 +39,17 @@ test('the rules hold in this repository', () => {
 });
 
 test('a file in no row, and a file in two, are both reported', () => {
-  only(broken(copy => copy.files.push('lib/street-trams.ts')), /^lib\/street-trams\.ts: is in no row/);
+  only(broken(copy => copy.files.push('lib/street/trams.ts')), /^lib\/street\/trams\.ts: is in no row/);
   only(broken(copy => copy.files.push('components/new-thing.tsx')), /^components\/new-thing\.tsx: is in no row/);
   only(broken(copy => copy.files.push('tests/orphan.test.mjs')), /^tests\/orphan\.test\.mjs: is in no row/);
-  only(broken(copy => edit(copy, '`lib/tv-scenes.ts`', '`lib/tv-scenes.ts`, `components/street-perf.ts`')), /^components\/street-perf\.ts: is in 2 rows/);
-  // A new module of the level is the level's already, and so is its test.
-  assert.deepEqual(broken(copy => copy.files.push('lib/level-boats.ts', 'tests/level-boats.test.mjs')), []);
+  only(broken(copy => edit(copy, '| `home-tv` | ', '| `home-tv` | `components/street-perf.ts`, ')), /^components\/street-perf\.ts: is in 2 rows/);
+  // A new module of the level is the level's already, and so are its test and a
+  // part taken out of a module of the street. None of them needs a row.
+  assert.deepEqual(broken(copy => copy.files.push('lib/level/boats.ts', 'tests/level-boats.test.mjs', 'lib/street/render/rain.ts', 'lib/street/model/cars.ts')), []);
 });
 
 test('a path in the table that does not exist is reported', () => {
-  only(broken(copy => edit(copy, '`lib/pixel.ts`', '`lib/pixel.ts`, `lib/gone.ts`')), /lib\/gone\.ts, which does not exist/);
+  only(broken(copy => edit(copy, '`lib/street/model.ts`', '`lib/street/model.ts`, `lib/gone.ts`')), /lib\/gone\.ts, which does not exist/);
   only(broken(copy => edit(copy, '`app/tv/`', '`app/tv/`, `app/radio/`')), /app\/radio\/, which does not exist/);
 });
 
@@ -85,16 +86,23 @@ test('the example requests must fit the rules', () => {
 });
 
 test('a test belongs with its module, and a shared file to nobody', () => {
-  const agents = file => rowsFor(file, areas).map(row => row.agent);
+  const agents = file => rowsFor(file, table).map(row => row.agent);
+  assert.deepEqual(agents('lib/street/render/rain.ts'), ['street-picture']);
+  assert.deepEqual(agents('tests/street-weather.test.mjs'), ['street-picture']);
+  assert.deepEqual(agents('tests/weather.test.mjs'), ['data']);
+  assert.deepEqual(agents('tests/tv-scenes.test.mjs'), ['home-tv']);
+  assert.deepEqual(agents('tests/tv-art.test.mjs'), [null]);
   assert.deepEqual(agents('tests/street.test.mjs'), ['street-page']);
   assert.deepEqual(agents('tests/level-draw-bus.test.mjs'), ['level']);
   assert.deepEqual(agents('app/api/weather/route.ts'), ['data']);
-  assert.deepEqual(agents('lib/street-model.ts'), [null]);
-  assert.deepEqual(agents('scripts/worktrees.mjs'), []);
-  assert.match(foreignReason('level', 'tests/street.test.mjs', areas), /owned by the street-page agent/);
-  for (const [agent, file] of [['level', 'lib/level-draw.ts'], ['level', 'lib/street-model.ts'], ['level', 'docs/ARCHITECTURE.md'],
-    ['Explore', 'lib/street.ts'], ['general-purpose', 'lib/street.ts'], [undefined, 'lib/street.ts']]) {
-    assert.equal(foreignReason(agent, file, areas), null, agent + ' ' + file);
+  assert.deepEqual(agents('lib/street/model.ts'), [null]);
+  assert.deepEqual(agents('scripts/worktrees.mjs'), [null]);
+  assert.deepEqual(agents('tests/street-inspector.test.mjs'), [null]);
+  assert.deepEqual(agents('package.json'), []);
+  assert.match(foreignReason('level', 'tests/street.test.mjs', table), /owned by the street-page agent/);
+  for (const [agent, file] of [['level', 'lib/level/draw.ts'], ['level', 'lib/street/model.ts'], ['level', 'docs/ARCHITECTURE.md'],
+    ['Explore', 'lib/street/street.ts'], ['general-purpose', 'lib/street/street.ts'], [undefined, 'lib/street/street.ts']]) {
+    assert.equal(foreignReason(agent, file, table), null, agent + ' ' + file);
   }
 });
 
@@ -104,7 +112,7 @@ const hook = (name, input, project = ROOT) => spawnSync(process.execPath, [path.
 });
 
 test('the guards refuse an area agent the files of another area, by either road', () => {
-  const file = path.join(ROOT, 'lib/street-render.ts');
+  const file = path.join(ROOT, 'lib/street/render.ts');
   const write = agent_type => hook('guard-generated.mjs', { agent_type, tool_input: { file_path: file } });
   const shell = (agent_type, command) => hook('guard-bash.mjs', { agent_type, tool_input: { command } }).status;
   assert.equal(write('level').status, 2);
@@ -112,11 +120,11 @@ test('the guards refuse an area agent the files of another area, by either road'
   assert.equal(write('street-picture').status, 0);
   assert.equal(write('general-purpose').status, 0);
   assert.equal(write(undefined).status, 0);
-  assert.equal(shell('level', "sed -i '' 's/a/b/' lib/street-render.ts"), 2);
-  assert.equal(shell('level', 'cat x > lib/street-render.ts'), 2);
-  assert.equal(shell('level', 'cat lib/street-render.ts > /tmp/copy.ts'), 0);
-  assert.equal(shell('street-picture', "sed -i '' 's/a/b/' lib/street-render.ts"), 0);
-  assert.equal(shell(undefined, 'cat x > lib/street-render.ts'), 0);
+  assert.equal(shell('level', "sed -i '' 's/a/b/' lib/street/render.ts"), 2);
+  assert.equal(shell('level', 'cat x > lib/street/render.ts'), 2);
+  assert.equal(shell('level', 'cat lib/street/render.ts > /tmp/copy.ts'), 0);
+  assert.equal(shell('street-picture', "sed -i '' 's/a/b/' lib/street/render.ts"), 0);
+  assert.equal(shell(undefined, 'cat x > lib/street/render.ts'), 0);
 });
 
 test('the reminder comes with a request, and only with a request', () => {
@@ -134,17 +142,17 @@ test('titles are read as written, whatever the quotes', () => {
 });
 
 test('a merge is searched for two writers, strays, and tests lost or brought back', () => {
-  const merge = { start: ['a', 'b', 'c'], merged: ['a', 'c', 'new'], areas, branches: [
-    { name: 'one', files: ['lib/street-render.ts'], titles: ['a', 'c'] },
-    { name: 'two', files: ['lib/level-draw.ts'], titles: ['a', 'b', 'c', 'new'] },
+  const merge = { start: ['a', 'b', 'c'], merged: ['a', 'c', 'new'], table, branches: [
+    { name: 'one', files: ['lib/street/render.ts'], titles: ['a', 'c'] },
+    { name: 'two', files: ['lib/level/draw.ts'], titles: ['a', 'b', 'c', 'new'] },
   ] };
   assert.deepEqual(mergeProblems(merge), []);
   only(mergeProblems({ ...merge, merged: ['a', 'c'] }), /test lost in the merge: "new"/);
   only(mergeProblems({ ...merge, merged: ['a', 'new'] }), /test lost in the merge: "c"/);
   only(mergeProblems({ ...merge, merged: ['a', 'b', 'c', 'new'] }), /test back after one removed it: "b"/);
   const files = (one, two) => mergeProblems({ ...merge, branches: [{ ...merge.branches[0], files: one }, { ...merge.branches[1], files: two }] });
-  only(files(['lib/pixel.ts'], ['lib/pixel.ts']), /lib\/pixel\.ts was written by one and two/);
-  only(files(['lib/street-render.ts', 'tests/street.test.mjs'], []), /one wrote files of street-picture and street-page/);
+  only(files(['lib/shared/pixel.ts'], ['lib/shared/pixel.ts']), /lib\/shared\/pixel\.ts was written by one and two/);
+  only(files(['lib/street/render.ts', 'tests/street.test.mjs'], []), /one wrote files of street-picture and street-page/);
 });
 
 let base;
@@ -182,11 +190,11 @@ test('a merge and an owner are read from the right checkout', () => {
   const tree = path.join(base, '.claude/worktrees/one');
   git('worktree', 'add', '-q', '--detach', tree, start);
   const table = readFileSync(path.join(tree, 'AGENTS.md'), 'utf8');
-  writeFileSync(path.join(tree, 'AGENTS.md'), table.replace('`lib/street-render.ts`, ', '').replace('| `level` | ', '| `level` | `lib/street-render.ts`, '));
+  writeFileSync(path.join(tree, 'AGENTS.md'), table.replace('`lib/street/render.ts`, ', '').replace('| `level` | ', '| `level` | `lib/street/render.ts`, '));
   for (const [root, agent, status] of [[base, 'level', 2], [base, 'street-picture', 0], [tree, 'level', 0], [tree, 'street-picture', 2]]) {
-    const file = path.join(root, 'lib/street-render.ts');
+    const file = path.join(root, 'lib/street/render.ts');
     assert.equal(hook('guard-generated.mjs', { agent_type: agent, tool_input: { file_path: file } }, base).status, status, agent + ' ' + root);
-    assert.equal(hook('guard-bash.mjs', { agent_type: agent, cwd: root, tool_input: { command: 'echo x > lib/street-render.ts' } }, base).status, status, agent + ' in the shell, ' + root);
+    assert.equal(hook('guard-bash.mjs', { agent_type: agent, cwd: root, tool_input: { command: 'echo x > lib/street/render.ts' } }, base).status, status, agent + ' in the shell, ' + root);
   }
 });
 

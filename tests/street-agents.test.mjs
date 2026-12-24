@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StreetPhysics } from '../lib/street-physics.ts';
-import { branch, follow, motorway, shopper, stream, walkersAt } from '../lib/street-agents.ts';
-import { junctions, northSignal, signal, EAST, SKEW, NORTH } from '../lib/street-traffic.ts';
+import { StreetPhysics } from '../lib/street/physics.ts';
+import { branch, follow, motorway, shopper, stream, walkersAt } from '../lib/street/agents.ts';
+import { junctions, northSignal, signal, EAST, SKEW, NORTH } from '../lib/street/traffic.ts';
 
 test('drivers match a slower leader and steer away from a nearby bus', () => {
   assert.equal(follow(12, 30, 6, 4), 12);

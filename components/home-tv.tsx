@@ -1,16 +1,16 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DAILY_SOURCES, type ForecastDay } from '@/lib/daily-forecast';
-import { SOURCES } from '@/lib/forecast-sources';
-import { debugFlags, pinnedNow } from '@/lib/debug-flags';
-import { createFrame } from '@/lib/pixel';
-import { FRAME_MS, TV_HEIGHT, TV_WIDTH, drawTv } from '@/lib/tv-scenes';
-import {
-  WEATHER_STALE_MS, bubblePage, forecastView, leaveNow, lightAt, messages, onAir, shiftTransit, spokenSummary, tickerItems, tickerText,
-  type ForecastView,
-} from '@/lib/tv-script';
-import type { TransitData } from '@/lib/transit';
+import { DAILY_SOURCES, type ForecastDay } from '@/lib/data/daily-forecast';
+import { SOURCES } from '@/lib/data/forecast-sources';
+import { debugFlags, pinnedNow } from '@/lib/shared/debug-flags';
+import { createFrame } from '@/lib/shared/pixel';
+import { FRAME_MS, TV_HEIGHT, TV_WIDTH, drawTv } from '@/lib/tv/scenes';
+import { WEATHER_STALE_MS, bubblePage, leaveNow, messages, onAir, spokenSummary, tickerItems, tickerText } from '@/lib/tv/script';
+import { forecastView, type ForecastView } from '@/lib/data/forecast-view';
+import { lightAt } from '@/lib/shared/light';
+import { shiftTransit } from '@/lib/data/transit-shift';
+import type { TransitData } from '@/lib/data/transit';
 import { useDepartures } from './use-departures';
 import { useForecast } from './use-forecast';
 import { useReducedMotion } from './use-reduced-motion';
@@ -18,7 +18,7 @@ import { useWeek } from './use-week';
 
 // Home TV: the whole display, one 160 x 90 canvas that the stylesheet scales
 // up by a whole factor. React owns the data; one timer draws the frame from
-// it eight times a second through lib/tv-scenes.ts, which is pure. Nothing on
+// it eight times a second through lib/tv/scenes.ts, which is pure. Nothing on
 // the canvas re-renders React, so the only renders are the data arriving and
 // the minute changing.
 

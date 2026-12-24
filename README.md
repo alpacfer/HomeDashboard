@@ -120,7 +120,7 @@ too.
 ### Switch the weather off, and other flags
 
 `/?weather=off` makes no weather or week request at all and fills both with the
-placeholder forecast in `lib/weather-demo.ts`, so a capture of something else
+placeholder forecast in `lib/data/weather-demo.ts`, so a capture of something else
 still shows the forecast in context. Use it for any check that is not about the
 weather: Open-Meteo's daily quota is shared with every machine on the same
 connection. `/?weather=dry` is the placeholder with no rain in it (the sun on
@@ -130,7 +130,7 @@ placeholder either: the studio monitor shows snow and NO SIGNAL.
 `/?time=08:46` pins the clock to a Copenhagen time, and `/?sky=night`,
 `dawn`, `day` or `dusk` pins the light in the studio window. `/?transit=demo`
 draws the departures from a synthetic answer with a disruption in it. Every
-flag is parsed in `lib/debug-flags.ts` and explained in
+flag is parsed in `lib/shared/debug-flags.ts` and explained in
 [docs/DEBUGGING.md](docs/DEBUGGING.md).
 
 ### Capture and diagnose

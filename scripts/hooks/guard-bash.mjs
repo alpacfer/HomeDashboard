@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { locate } from '../lib/checkout.mjs';
-import { areasOf, foreignReason } from '../lib/ownership.mjs';
+import { tableOf, foreignReason } from '../lib/ownership.mjs';
 import { PROTECTED } from './protected.mjs';
 
 let input = {};
@@ -119,7 +119,7 @@ for (const write of command.matchAll(WRITES)) {
     }
     // An area agent and another area's file, as in guard-generated.mjs.
     const located = input.agent_type && locate(path.resolve(input.cwd ?? root, target.replace(/^["']|["']$/g, '')), root);
-    const foreign = located && foreignReason(input.agent_type, located.relative, areasOf(located.root));
+    const foreign = located && foreignReason(input.agent_type, located.relative, tableOf(located.root));
     if (foreign) { console.error('Blocked: ' + located.relative + ' is ' + foreign); process.exit(2); }
   }
 }

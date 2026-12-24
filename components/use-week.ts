@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { DAILY_SOURCES } from '@/lib/daily-forecast';
-import { debugFlags, pinnedNow } from '@/lib/debug-flags';
-import { demoDailyPayload } from '@/lib/weather-demo';
-import { restorableWeek, validStoredWeek, type StoredWeek } from '@/lib/stored-shapes';
+import { DAILY_SOURCES } from '@/lib/data/daily-forecast';
+import { debugFlags, pinnedNow } from '@/lib/shared/debug-flags';
+import { demoDailyPayload } from '@/lib/data/weather-demo';
+import { restorableWeek, validStoredWeek, type StoredWeek } from '@/lib/data/stored-shapes';
 import { readStored, writeStored } from './device-storage';
 import { useProviderChain } from './use-provider-chain';
 
@@ -23,7 +23,7 @@ const REQUEST_TIMEOUT_MS = 15_000;
 // and moves at Copenhagen midnight, so the same body is re-read against the
 // clock. Stored with the name of the provider that answered, because only that
 // provider's parser can read it, and when, because a week from before an
-// outage is not restored (lib/stored-shapes.ts).
+// outage is not restored (lib/data/stored-shapes.ts).
 const STORAGE_KEY = 'home-dashboard:forecast-week:v2';
 
 export function useWeek(): StoredWeek | null {

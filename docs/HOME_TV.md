@@ -14,16 +14,16 @@ coarse enough that every pixel is meant.
 
 ```text
 components/home-tv.tsx     data in, one timer, the canvas         the only part with effects
-lib/tv-script.ts           what is on air and what she says        pure, tested
-lib/tv-scenes.ts           the four scenes, drawn into a frame     pure, tested
-lib/tv-art.ts              the palette, Ramona, the icons          pure, tested
-lib/pixel.ts               framebuffer, shapes, fonts, sprites     pure, tested
+lib/tv/script.ts           what is on air and what she says        pure, tested
+lib/tv/scenes.ts           the four scenes, drawn into a frame     pure, tested
+lib/shared/tv-art.ts              the palette, Ramona, the icons          pure, tested
+lib/shared/pixel.ts               framebuffer, shapes, fonts, sprites     pure, tested
 ```
 
 ## The grid
 
 Everything is drawn into a **160 x 90** framebuffer (`TV_WIDTH`, `TV_HEIGHT` in
-`lib/tv-scenes.ts`) and copied onto a canvas of the same size, which
+`lib/tv/scenes.ts`) and copied onto a canvas of the same size, which
 `app/globals.css` scales by exactly **eight**, edge to edge: 1280 x 720 on the
 Fire TV. A whole factor is what keeps every pixel the same size;
 `image-rendering: pixelated` is what keeps it square rather than smoothed.
@@ -41,12 +41,12 @@ The bottom of every scene is the broadcast layer: Ramona's speech bubble from
 shows sits above y 58.
 
 Nothing antialiases. A pixel is inside a shape or it is not, decided at its
-centre (`lib/pixel.ts`), so the only colours on screen are the palette's, and
+centre (`lib/shared/pixel.ts`), so the only colours on screen are the palette's, and
 the audit fails any other.
 
 ## The palette
 
-About thirty-five colours in ramps (`PALETTE` in `lib/tv-art.ts`): a shadow,
+About thirty-five colours in ramps (`PALETTE` in `lib/shared/tv-art.ts`): a shadow,
 a base and a light for each material — pink hair, skin, wood, leaves, sea,
 sky — which is what lets a handful of pixels read as something rounded and lit
 from the top left. A colour that is not in the palette is not on screen, and
@@ -58,7 +58,7 @@ adding a colour.
 Ramona is an EarthBound-style overworld sprite: 14 x 23 pixels of fill before
 her outline, a head half her height, two one-by-two dots for eyes, a two-pixel
 smile, blush, two-tone hair with a shine, a shaded jacket with its stripes, her
-bag's strap across her and the star bag at her hip. She is authored once as ASCII in `lib/tv-art.ts`, where each letter
+bag's strap across her and the star bag at her hip. She is authored once as ASCII in `lib/shared/tv-art.ts`, where each letter
 names a colour, and every pose is that drawing with a few pixels edited — an
 arm moved, a boot lifted, the eyes closed. The outline is added afterwards,
 around whatever the pose's fill is, so a new pose never needs one drawn by
@@ -93,7 +93,7 @@ private household display.
 | `leave` | LEAVE NOW: a flashing banner, the bus at the stop with its countdown, Ramona running for it. | 12 s, twice a cycle, while a watched bus is in its window |
 
 The running order is a fixed cycle read off the clock (`onAir()` in
-`lib/tv-script.ts`), so it needs no state and survives a reload where it was. A
+`lib/tv/script.ts`), so it needs no state and survives a reload where it was. A
 scene with nothing to show leaves the cycle rather than appearing empty.
 `?scene=` pins one ([DEBUGGING.md](DEBUGGING.md)).
 
@@ -109,7 +109,7 @@ The rows they took went to the map, the week and the window.
 
 `messages()` writes one or more thoughts per scene from what is known: a
 greeting for the time of day and the next bus, the temperature and the rain
-headline from `lib/forecast-summary.ts`, the warmest and wettest day, and the
+headline from `lib/data/forecast-summary.ts`, the warmest and wettest day, and the
 first disruption on any board. The bubble wraps them to its width and pages
 through them two lines at a time, six seconds a page, typing each page out at
 a character every 35 ms. Everything is upper case because the font has no
@@ -118,7 +118,7 @@ air." — rather than the bubble going quiet.
 
 ## LEAVE NOW
 
-`LEAVE_NOW` in `lib/tv-script.ts` names the boards worth putting on air and
+`LEAVE_NOW` in `lib/tv/script.ts` names the boards worth putting on air and
 the window that makes leaving the right advice: by default the 184 towards
 Lyngby, three to six minutes before it leaves, and never between 23:00 and
 06:00. **Change the boards to the journeys the household actually makes.**
@@ -132,7 +132,7 @@ ticker uses, so a cancelled or expired departure never sends anyone running.
 
 ## Fonts
 
-Two bitmap fonts in `lib/pixel.ts`. `FONT_TEXT`, 5 x 7, is everything that is
+Two bitmap fonts in `lib/shared/pixel.ts`. `FONT_TEXT`, 5 x 7, is everything that is
 read rather than glanced at: what Ramona says, the ticker, the titles, the
 clock, and the LEAVE NOW banner at double size. At eight screen pixels to a
 grid pixel its capitals are 56 px tall. `FONT_SMALL`, 3 x 5, is only for the
@@ -178,11 +178,11 @@ CC BY licence asks.
 
 | To change | Start here | Check with |
 | --- | --- | --- |
-| A colour | `PALETTE` in `lib/tv-art.ts` | `npm run audit` |
-| Ramona, or a new pose | `RAMONA` and `RAMONA_POSES` in `lib/tv-art.ts` | `tests/tv-art.test.mjs`, `npm run shot` |
-| A scene's layout | `lib/tv-scenes.ts` | `tests/tv-scenes.test.mjs`, `npm run audit -- --shots` |
-| What she says | `messages()` in `lib/tv-script.ts` | `tests/tv-script.test.mjs` |
-| How long a scene is on air | `SCENE_MS` in `lib/tv-script.ts` | `tests/tv-script.test.mjs` |
-| Which bus puts LEAVE NOW on air | `LEAVE_NOW` in `lib/tv-script.ts` | `?scene=leave`, `tests/tv-script.test.mjs` |
-| A glyph | `FONT_SMALL`, `FONT_LARGE` in `lib/pixel.ts` | `tests/pixel.test.mjs` |
-| The frame rate or the scale | `FRAME_MS` in `lib/tv-scenes.ts`, `.tv-screen` in `app/globals.css` | `npm run motion`, `npm run audit` |
+| A colour | `PALETTE` in `lib/shared/tv-art.ts` | `npm run audit` |
+| Ramona, or a new pose | `RAMONA` and `RAMONA_POSES` in `lib/shared/tv-art.ts` | `tests/tv-art.test.mjs`, `npm run shot` |
+| A scene's layout | `lib/tv/scenes.ts` | `tests/tv-scenes.test.mjs`, `npm run audit -- --shots` |
+| What she says | `messages()` in `lib/tv/script.ts` | `tests/tv-script.test.mjs` |
+| How long a scene is on air | `SCENE_MS` in `lib/tv/script.ts` | `tests/tv-script.test.mjs` |
+| Which bus puts LEAVE NOW on air | `LEAVE_NOW` in `lib/tv/script.ts` | `?scene=leave`, `tests/tv-script.test.mjs` |
+| A glyph | `FONT_SMALL`, `FONT_LARGE` in `lib/shared/pixel.ts` | `tests/pixel.test.mjs` |
+| The frame rate or the scale | `FRAME_MS` in `lib/tv/scenes.ts`, `.tv-screen` in `app/globals.css` | `npm run motion`, `npm run audit` |

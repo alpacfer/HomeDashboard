@@ -23,10 +23,10 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { Street, streetDemo } from '../lib/street.ts';
-import { demoTransitData } from '../lib/transit-demo.ts';
-import { demoWeatherHours } from '../lib/weather-demo.ts';
-import { forecastView } from '../lib/tv-script.ts';
+import { Street, streetDemo } from '../lib/street/street.ts';
+import { demoTransitData } from '../lib/data/transit-demo.ts';
+import { demoWeatherHours } from '../lib/data/weather-demo.ts';
+import { forecastView } from '../lib/data/forecast-view.ts';
 import { printHelp } from './lib/browser.mjs';
 
 const { values } = parseArgs({ options: {

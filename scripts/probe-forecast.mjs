@@ -12,12 +12,12 @@
 // the line says so and the run carries on: that is exactly what the display
 // does. The key is never printed.
 
-import { SOURCES } from '../lib/forecast-sources.ts';
-import { googleUpstreamUrl } from '../lib/google-weather.ts';
-import { FORECAST_LATITUDE, FORECAST_LONGITUDE } from '../lib/weather.ts';
-import { DAILY_SOURCES } from '../lib/daily-forecast.ts';
-import { buildRibbon } from '../lib/forecast-summary.ts';
-import { describeLockout, EXPECTED_DAY, expectedDailySpend, OPEN_METEO_LIMITS, refusalLockout } from '../lib/open-meteo-quota.ts';
+import { SOURCES } from '../lib/data/forecast-sources.ts';
+import { googleUpstreamUrl } from '../lib/data/google-weather.ts';
+import { FORECAST_LATITUDE, FORECAST_LONGITUDE } from '../lib/data/weather.ts';
+import { DAILY_SOURCES } from '../lib/data/daily-forecast.ts';
+import { buildRibbon } from '../lib/data/forecast-summary.ts';
+import { describeLockout, EXPECTED_DAY, expectedDailySpend, OPEN_METEO_LIMITS, refusalLockout } from '../lib/data/open-meteo-quota.ts';
 
 const now = new Date();
 // Google is asked directly rather than through /api/weather, which only exists
@@ -32,7 +32,7 @@ function sourceUrl(source, kind) {
 }
 
 // What the display cannot tell you from a screenshot: whether Google's `qpf`
-// is the rain alone or the hour's whole total. lib/google-weather.ts adds
+// is the rain alone or the hour's whole total. lib/data/google-weather.ts adds
 // `snowQpf` to it on the strength of the schema calling one rain and the other
 // snow, and the first hour that carries both settles it against DMI's split.
 function precipitationFields(body) {
@@ -106,7 +106,7 @@ for (const source of DAILY_SOURCES) {
 }
 const spend = expectedDailySpend();
 console.log('\nQuota: Open-Meteo allows ' + OPEN_METEO_LIMITS.day + ' weighted calls a day and ' + OPEN_METEO_LIMITS.minute
-  + ' a minute per client address (lib/open-meteo-quota.ts). A day of the display weighs at most about ' + Math.round(spend.total)
+  + ' a minute per client address (lib/data/open-meteo-quota.ts). A day of the display weighs at most about ' + Math.round(spend.total)
   + ' (' + spend.hours + ' for ' + EXPECTED_DAY.hourlyRefreshes + ' hourly refreshes, ' + spend.week + ' for ' + EXPECTED_DAY.dailyRefreshes + ' weekly).');
 if (!hourlyWorking) {
   console.error('\nNo hourly provider is answering. Home TV will keep its last stored forecast and the studio monitor will say it is old.');

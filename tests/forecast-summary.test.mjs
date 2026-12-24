@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRibbon, copenhagenHour, MIN_RIBBON_HOURS, rainHeadline, RIBBON_HOURS, temperatureTrack } from '../lib/forecast-summary.ts';
-import { RIBBON_CEILING_MM } from '../lib/weather.ts';
+import { buildRibbon, copenhagenHour, MIN_RIBBON_HOURS, rainHeadline, RIBBON_HOURS, temperatureTrack } from '../lib/data/forecast-summary.ts';
+import { RIBBON_CEILING_MM } from '../lib/data/weather.ts';
 
 // 2026-09-02T04:00Z is 06:00 in Copenhagen summer time.
 const START = Date.UTC(2026, 8, 2, 4, 0, 0);

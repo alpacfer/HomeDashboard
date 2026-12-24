@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { easterSunday, solstice, specialDay, specialDays } from '../lib/level-calendar.ts';
-import { FONT_TEXT, textWidth } from '../lib/pixel.ts';
+import { easterSunday, solstice, specialDay, specialDays } from '../lib/level/calendar.ts';
+import { FONT_TEXT, textWidth } from '../lib/shared/pixel.ts';
 
 // Noon in Copenhagen in either half of the year: 11:00Z is 12:00 in winter and
 // 13:00 in summer, well clear of midnight on both sides.

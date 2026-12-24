@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { platform } from '../lib/street-platform.ts';
-import { STOPS, streetBuses } from '../lib/street-traffic.ts';
-import { traffic } from '../lib/street-model.ts';
-import { overlaps } from '../lib/street-plan.ts';
-import { demoTransitData } from '../lib/transit-demo.ts';
+import { platform } from '../lib/street/platform.ts';
+import { STOPS, streetBuses } from '../lib/street/traffic.ts';
+import { traffic } from '../lib/street/model.ts';
+import { overlaps } from '../lib/street/plan.ts';
+import { demoTransitData } from '../lib/data/transit-demo.ts';
 
 test('passengers wait for a docked bus, alight, board and clear the doors before departure', () => {
   for (const [direction, stop] of Object.entries(STOPS)) {

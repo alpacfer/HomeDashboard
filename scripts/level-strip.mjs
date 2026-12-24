@@ -4,7 +4,7 @@
 // A screenshot cannot show a movement, and thirty frames a second is too fast
 // to judge one in the browser: whether a paw lands on the crate it vaults, or
 // her head jumps a pixel between two poses, is only seen frame by frame. The
-// level is pure (lib/level-world.ts steps it, lib/level-draw.ts paints it), so
+// level is pure (lib/level/world.ts steps it, lib/level/draw.ts paints it), so
 // this needs no browser and no server: it plays the level in Node on the demo
 // data and writes what it drew. One seed is one level, so a strip can be
 // taken again after a change and compared.
@@ -60,16 +60,16 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { png } from './lib/png.mjs';
-import * as art from '../lib/level-art.ts';
-import { drawLevel } from '../lib/level-draw.ts';
-import { levelFacts } from '../lib/level-facts.ts';
-import { BASE, busHeight, busRows, CAMERA_X, createLevel, FEATURES, LEVEL_HEIGHT, LEVEL_WIDTH, levelWish, ROOF_TINTS, STEP_SECONDS, stepLevel, TINTS } from '../lib/level-world.ts';
-import { createFrame, drawSprite, drawText, fillRect, FONT_SMALL } from '../lib/pixel.ts';
-import { PALETTE } from '../lib/tv-art.ts';
-import { demoTransitData } from '../lib/transit-demo.ts';
-import { demoWeatherHours } from '../lib/weather-demo.ts';
-import { forecastView } from '../lib/tv-script.ts';
-import { pinnedNow } from '../lib/debug-flags.ts';
+import * as art from '../lib/level/art.ts';
+import { drawLevel } from '../lib/level/draw.ts';
+import { levelFacts } from '../lib/level/facts.ts';
+import { BASE, busHeight, busRows, CAMERA_X, createLevel, FEATURES, LEVEL_HEIGHT, LEVEL_WIDTH, levelWish, ROOF_TINTS, STEP_SECONDS, stepLevel, TINTS } from '../lib/level/world.ts';
+import { createFrame, drawSprite, drawText, fillRect, FONT_SMALL } from '../lib/shared/pixel.ts';
+import { PALETTE } from '../lib/shared/tv-art.ts';
+import { demoTransitData } from '../lib/data/transit-demo.ts';
+import { demoWeatherHours } from '../lib/data/weather-demo.ts';
+import { forecastView } from '../lib/data/forecast-view.ts';
+import { pinnedNow } from '../lib/shared/debug-flags.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawPet, drawPetNest, drawPetShelter, eggFootLift, EGG_HEIGHT, HATCH_REVEAL, SHELL_BREAK, PETS, PET_COLORS, PET_ROUTES } from '../lib/level-pets.ts';
-import { NO_FACTS } from '../lib/level-facts.ts';
-import { BASE, createLevel, FEATURES, levelWish, NOTHING, PET_FOLLOW_MIN, petPosition, STEP_SECONDS, stepLevel, surfaceAt } from '../lib/level-world.ts';
-import { createFrame } from '../lib/pixel.ts';
-import { PALETTE } from '../lib/tv-art.ts';
+import { drawPet, drawPetNest, drawPetShelter, eggFootLift, EGG_HEIGHT, HATCH_REVEAL, SHELL_BREAK, PETS, PET_COLORS, PET_ROUTES } from '../lib/level/pets.ts';
+import { NO_FACTS } from '../lib/level/facts.ts';
+import { BASE, createLevel, FEATURES, levelWish, NOTHING, PET_FOLLOW_MIN, petPosition, STEP_SECONDS, stepLevel, surfaceAt } from '../lib/level/world.ts';
+import { createFrame } from '../lib/shared/pixel.ts';
+import { PALETTE } from '../lib/shared/tv-art.ts';
 
 test('five silhouettes, all 15 colorways and all pet poses use the existing palette', () => {
   const palette = new Set(Object.values(PALETTE).map(color => color.join(',')));

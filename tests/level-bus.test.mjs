@@ -4,7 +4,7 @@ import {
   BASE, BUS_WIDTH, busHeight, busRows, createLevel, CYCLE_SECONDS, DUCK_CLEAR, LEVEL_WIDTH, NOTHING, riddenX, RIDE_AT, SPRING_HEIGHT, stepLevel,
   surfaceAt, busLag, busX, truckX, cubDistance, seesawHeight, CAMERA_X, LATE_WAIT, LATE_DRIVE_IN, WISHES, ENTRIES, EXITS, MOMENTS, RAMP_LENGTH, rampY,
   BEAM_CARRY,
-} from '../lib/level-world.ts';
+} from '../lib/level/world.ts';
 import { demo, body, hazards, overlap, play, BUS_WISHES } from './helpers/level-world.mjs';
 
 test('a bus grows a deck for every four times, and a ridden thing stays under her', () => {

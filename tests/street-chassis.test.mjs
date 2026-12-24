@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chassis, drivePose, pedal, pedalStep, steer, spring } from '../lib/street-chassis.ts';
-import { neighbourhood, traffic } from '../lib/street-model.ts';
-import { roadSurface } from '../lib/street-render.ts';
-import { visitors } from '../lib/street-drives.ts';
+import { chassis, drivePose, pedal, pedalStep, steer, spring } from '../lib/street/chassis.ts';
+import { neighbourhood, traffic } from '../lib/street/model.ts';
+import { roadSurface } from '../lib/street/render.ts';
+import { visitors } from '../lib/street/drives.ts';
 
 test('rear tyres follow a circular track and front tyres share its turn centre', () => {
   const path = (s) => ({ x: 6 * Math.sin(s / 6), z: 6 * (1 - Math.cos(s / 6)) });

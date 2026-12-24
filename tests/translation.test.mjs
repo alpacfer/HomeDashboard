@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyTranslations, DEEPL_FREE, DEEPL_PRO, deeplEndpoint, parseTranslations, TARGET_LANGUAGE, TRANSLATION_BATCH_LIMIT, translatableTexts, translationRequest } from '../lib/translation.ts';
-import { ALERT_TEXT_LIMIT } from '../lib/transit.ts';
+import { applyTranslations, DEEPL_FREE, DEEPL_PRO, deeplEndpoint, parseTranslations, TARGET_LANGUAGE, TRANSLATION_BATCH_LIMIT, translatableTexts, translationRequest } from '../lib/data/translation.ts';
+import { ALERT_TEXT_LIMIT } from '../lib/data/transit.ts';
 
 const now = 1_800_000_000_000;
 const departure = (id, alerts = []) => ({ id, scheduled: now, expected: now, cancelled: false, realtime: true, delay: 0, track: null, scheduledTrack: null, alerts });

@@ -32,11 +32,11 @@ test('every shape of a forced push is refused, an ordinary push is not', () => {
 
 test('the commands that discard uncommitted work are refused', () => {
   for (const command of ['git reset --hard HEAD~1', 'git checkout -- app/page.tsx', 'git checkout .',
-    'git restore lib/weather.ts', 'git clean -fd', 'git stash drop', 'git branch -D topic']) {
+    'git restore lib/data/weather.ts', 'git clean -fd', 'git stash drop', 'git branch -D topic']) {
     assert.equal(guard(command).blocked, true, command);
   }
   // Staging and stashing keep the work, so they are ordinary commands.
-  assert.equal(guard('git restore --staged lib/weather.ts').blocked, false);
+  assert.equal(guard('git restore --staged lib/data/weather.ts').blocked, false);
   assert.equal(guard('git stash').blocked, false);
   assert.equal(guard('git reset HEAD~1').blocked, false);
 });
@@ -46,7 +46,7 @@ test('recursive deletion is allowed only where the files are rebuildable', () =>
     assert.equal(guard(command).blocked, true, command);
   }
   for (const command of ['rm -rf .next', 'rm -rf screenshots/audit', 'rm -rf node_modules',
-    'rm -rf .cache/agent-turns', 'rm -rf /tmp/scratch/x', 'rm -f lib/weather.ts']) {
+    'rm -rf .cache/agent-turns', 'rm -rf /tmp/scratch/x', 'rm -f lib/data/weather.ts']) {
     assert.equal(guard(command).blocked, false, command);
   }
 });
@@ -67,7 +67,7 @@ test('a shell write to a generated file is refused, whichever way it is spelt', 
   }
   // Reading one is fine, and so is writing anywhere else.
   assert.equal(guard('sed -n "1,5p" render.yaml').blocked, false);
-  assert.equal(guard('sed -i "s/a/b/" lib/weather.ts').blocked, false);
+  assert.equal(guard('sed -i "s/a/b/" lib/data/weather.ts').blocked, false);
   assert.equal(guard('echo x > screenshots/notes.txt').blocked, false);
 });
 

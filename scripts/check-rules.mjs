@@ -7,12 +7,20 @@ import { readFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cycles, importsOf } from './lib/imports.mjs';
+import { limitDisabled, lineCount, MAX_LINES, NEARLY } from './lib/limits.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const problems = [];
 const fail = (file, message) => problems.push(file + ': ' + message);
 const read = file => readFile(path.join(ROOT, file), 'utf8');
-const list = async (dir, pattern) => (await readdir(path.join(ROOT, dir))).filter(name => pattern.test(name)).map(name => dir + '/' + name);
+// Every file under a folder, however deep. A rule that finds nothing to check
+// passes for ever, so an empty answer is a failure of its own.
+const list = async (dir, pattern) => {
+  const found = (await readdir(path.join(ROOT, dir), { recursive: true })).map(name => dir + '/' + name.split(path.sep).join('/')).filter(name => pattern.test(name)).sort();
+  if (!found.length) fail(dir, 'has no file matching ' + pattern + ', so the rules about those files checked nothing');
+  return found;
+};
 
 // 1. There is no pointer on the wall. Hover, cursor and pointer-only styles are
 //    invisible to the only user this display has (docs/DEPLOYMENT.md, rule 5).
@@ -191,12 +199,17 @@ for (const file of sheets) {
 
 // 2. Every lib/ module has a test that imports it. lib/ is where logic goes so
 //    that it can be tested without a renderer; a module nothing imports from
-//    tests/ has escaped that.
-const tests = await Promise.all((await list('tests', /\.test\.mjs$/)).map(read));
-for (const file of await list('lib', /\.ts$/)) {
-  const name = path.basename(file, '.ts');
-  if (!tests.some(test => new RegExp("lib/" + name.replace(/[.-]/g, '\\$&') + "\\.ts'").test(test))) {
-    fail(file, 'no test in tests/ imports it. Add tests/' + name + '.test.mjs or import it from an existing suite.');
+//    tests/ has escaped that. A module split into parts keeps its own path as
+//    the way in (lib/street/model.ts) with the parts in a folder of the same
+//    name, and a test may reach a part through it.
+const tests = await Promise.all((await list('tests', /\.mjs$/)).map(read));
+const tested = stem => tests.some(test => test.includes(stem + ".ts'"));
+const modules = await list('lib', /\.ts$/);
+for (const file of modules) {
+  const stem = file.replace(/\.ts$/, '');
+  const folder = path.posix.dirname(stem);
+  if (!tested(stem) && !(modules.includes(folder + '.ts') && tested(folder))) {
+    fail(file, 'no test in tests/ imports it. Add tests/' + folder.split('/').at(-1) + '-' + path.basename(stem) + '.test.mjs or import it from an existing suite.');
   }
 }
 
@@ -356,10 +369,31 @@ for (const script of BROWSER_TOOLS) {
   }
 }
 
+// 9. Files stay small enough to read whole and to share between agents. eslint
+//    stops one that grows past the limit; this stops the comment that would let
+//    it, holds the stylesheets to the same size, and speaks up before the limit.
+const sources = (await Promise.all(['app', 'components', 'lib', 'scripts', 'tests'].map(dir => list(dir, /\.(ts|tsx|mjs|css)$/)))).flat();
+const nearly = [];
+for (const file of sources) {
+  const source = await read(file), lines = lineCount(source);
+  const off = file === 'tests/limits.test.mjs' ? null : limitDisabled(source);
+  if (off) fail(file, 'turns off a limit with "' + off + '". Split the file, or move what both pages need to lib/shared or lib/data (AGENTS.md, "Files stay small")');
+  if (file.endsWith('.css') && lines > MAX_LINES) fail(file, 'is ' + lines + ' lines long; the limit is ' + MAX_LINES + '. Split it');
+  if (lines > NEARLY && lines <= MAX_LINES) nearly.push(file + ' (' + lines + ')');
+}
+
+// 10. No two modules load each other, however far round. The one that loads
+//     first finds the other half empty, and which one that is changes with
+//     whoever imports them. Types are gone by then and do not count.
+const graph = new Map();
+for (const file of sources.filter(name => /^(app|components|lib)\/.*\.tsx?$/.test(name))) graph.set(file.replace(/\.tsx?$/, ''), importsOf(file, await read(file)));
+for (const ring of cycles(graph)) fail(ring[0], 'imports itself by way of ' + ring.slice(1).join(', ') + '. Move what they share into a module of its own');
+
+if (nearly.length) console.log('Near the limit of ' + MAX_LINES + ' lines, so split before adding to them: ' + nearly.join(', ') + '.');
 if (problems.length) {
   console.error('Project rules check failed with ' + problems.length + ' problem(s):\n');
   for (const problem of problems) console.error('  ' + problem);
   console.error('\nThe rules are explained in AGENTS.md and docs/DEPLOYMENT.md.');
   process.exit(1);
 }
-console.log('Project rules check passed: no hover styles, no keyframe scaled through nothing, every lib module tested, effects paired with cleanup, every fetch on a deadline, no public credentials, Render start script valid, hooks present, Codex config in step with .claude/, every file with one owner and every area with its agent.');
+console.log('Project rules check passed: no hover styles, no keyframe scaled through nothing, every lib module tested, effects paired with cleanup, every fetch on a deadline, no public credentials, Render start script valid, hooks present, Codex config in step with .claude/, no limit turned off, no import rings, every file with one owner and every area with its agent.');

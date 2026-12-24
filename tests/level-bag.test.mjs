@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BASE, createLevel, CYCLE_SECONDS, FEATURES, HUD_HEIGHT, stepLevel, surfaceAt, WISHES, levelWish, doorProgress, lookOf, REMEMBER } from '../lib/level-world.ts';
-import { NO_FACTS } from '../lib/level-facts.ts';
-import { HERO_HEIGHT } from '../lib/level-art.ts';
+import { BASE, createLevel, CYCLE_SECONDS, FEATURES, HUD_HEIGHT, stepLevel, surfaceAt, WISHES, levelWish, doorProgress, lookOf, REMEMBER } from '../lib/level/world.ts';
+import { NO_FACTS } from '../lib/level/facts.ts';
+import { HERO_HEIGHT } from '../lib/level/art.ts';
 import { demo, body, hazards, overlap, play, playHours } from './helpers/level-world.mjs';
 
 test('every obstacle in the bag clears itself and takes no longer than it says, whatever it rolls', () => {

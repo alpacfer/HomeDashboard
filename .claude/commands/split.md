@@ -51,8 +51,9 @@ subagents) is not launched. Do the parts one after another instead.
 3. `npm run agents:merged -- <start> <branch> <branch>`: files with two writers,
    branches outside their area, and tests a merge lost or brought back.
 4. Make the changes the reports asked for in files nobody owned.
-5. `npm run check` once, in the joined tree. Then `/deliver` for what is on
-   screen.
+5. `npm run check` once, in the joined tree. If no picture was meant to change,
+   `npm run same -- --save` at the start and `--compare` now. Then `/deliver` for
+   what is on screen.
 6. With every agent finished, measure speed yourself, old and new side by side.
 7. Remove only your own agents' worktrees, `git worktree remove <path>`, once
    merged. Tell Alejandro who did what, what you changed after reading it, and

@@ -2,10 +2,10 @@
 import { parseArgs } from 'node:util';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Street, streetDemo } from '../lib/street.ts';
-import { demoTransitData } from '../lib/transit-demo.ts';
-import { demoWeatherHours } from '../lib/weather-demo.ts';
-import { forecastView } from '../lib/tv-script.ts';
+import { Street, streetDemo } from '../lib/street/street.ts';
+import { demoTransitData } from '../lib/data/transit-demo.ts';
+import { demoWeatherHours } from '../lib/data/weather-demo.ts';
+import { forecastView } from '../lib/data/forecast-view.ts';
 import { Inspector } from './lib/street-inspector.mjs';
 import { strip, measureVisibility } from './lib/street-report.mjs';
 

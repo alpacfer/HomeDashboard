@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { debugFlags, pinnedNow } from '@/lib/debug-flags';
-import { SOURCES } from '@/lib/forecast-sources';
-import type { Frame } from '@/lib/pixel';
-import { WIDTH, HEIGHT } from '@/lib/street-render';
-import { Street, streetDemo, streetSummary } from '@/lib/street';
-import { StreetCadence, StreetClock } from '@/lib/street-pace';
-import { forecastView, lightAt, type Light } from '@/lib/tv-script';
+import { debugFlags, pinnedNow } from '@/lib/shared/debug-flags';
+import { SOURCES } from '@/lib/data/forecast-sources';
+import type { Frame } from '@/lib/shared/pixel';
+import { WIDTH, HEIGHT } from '@/lib/street/render';
+import { Street, streetDemo, streetSummary } from '@/lib/street/street';
+import { StreetCadence, StreetClock } from '@/lib/street/pace';
+import { forecastView } from '@/lib/data/forecast-view';
+import { lightAt, type Light } from '@/lib/shared/light';
 import { useDepartures } from './use-departures';
 import { useForecast } from './use-forecast';
 import { useReducedMotion } from './use-reduced-motion';

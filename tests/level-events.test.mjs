@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawLevel } from '../lib/level-draw.ts';
-import { auroraWeather, cuckooOut, gardenHeight, raceHeight, streetAt, towerFloors, trafficCount } from '../lib/level-events.ts';
-import { createLevel, EVENTS, eventNow, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../lib/level-world.ts';
-import { levelFacts } from '../lib/level-facts.ts';
-import { createFrame } from '../lib/pixel.ts';
-import { PALETTE } from '../lib/tv-art.ts';
-import { demoTransitData } from '../lib/transit-demo.ts';
-import { pinnedNow } from '../lib/debug-flags.ts';
+import { drawLevel } from '../lib/level/draw.ts';
+import { auroraWeather, cuckooOut, gardenHeight, raceHeight, streetAt, towerFloors, trafficCount } from '../lib/level/events.ts';
+import { createLevel, EVENTS, eventNow, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../lib/level/world.ts';
+import { levelFacts } from '../lib/level/facts.ts';
+import { createFrame } from '../lib/shared/pixel.ts';
+import { PALETTE } from '../lib/shared/tv-art.ts';
+import { demoTransitData } from '../lib/data/transit-demo.ts';
+import { pinnedNow } from '../lib/shared/debug-flags.ts';
 
 const palette = new Set(Object.values(PALETTE).map(colour => colour.join(',')));
 

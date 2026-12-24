@@ -10,9 +10,9 @@ hooks and the pixel layer, and nothing else:
 
 | Page | Shows | Code |
 | --- | --- | --- |
-| `/` | **The street: what the TV shows.** Kildegårds Plads in 3D, drawn in software at 320 x 180 under 640 x 360 instruments, 30 frames a second | `lib/street*.ts`, `components/street-dashboard.tsx` |
-| `/level` | A platform game that plays itself | `lib/level-*.ts`, `components/level-game.tsx` |
-| `/tv` | Home TV: Ramona, a small EarthBound-style anchor, 160 x 90, eight frames a second | `lib/tv-*.ts`, `components/home-tv.tsx` |
+| `/` | **The street: what the TV shows.** Kildegårds Plads in 3D, drawn in software at 320 x 180 under 640 x 360 instruments, 30 frames a second | `lib/street/`, `components/street-dashboard.tsx` |
+| `/level` | A platform game that plays itself | `lib/level/`, `components/level-game.tsx` |
+| `/tv` | Home TV: Ramona, a small EarthBound-style anchor, 160 x 90, eight frames a second | `lib/tv/`, `components/home-tv.tsx` |
 
 It is deployed to a **Render free-plan web service** and shown in the **Silk
 browser on a Fire TV Stick (3rd Gen)**, running 24/7 without a reload.
@@ -71,16 +71,18 @@ and split the rest. Reading is not writing: `Explore` agents need no area.
 
 | Area | Agent | Files |
 | --- | --- | --- |
-| Street: movement | `street-movement` | `lib/street-physics.ts`, `lib/street-agents.ts`, `lib/street-traffic.ts`, `lib/street-drives.ts`, `lib/street-routing.ts`, `lib/street-services.ts`, `lib/street-events.ts`, `lib/street-chassis.ts`, `lib/street-plan.ts`, `lib/street-platform.ts`, `lib/street-pizza.ts` |
-| Street: picture | `street-picture` | `lib/street-render.ts`, `lib/street-weather.ts`, `lib/street-camera.ts` |
-| Street: page, instruments, pacing | `street-page` | `lib/street.ts`, `lib/street-pace.ts`, `lib/street-perf.ts`, `components/street-dashboard.tsx`, `components/street-perf.ts`, `app/page.tsx` |
-| The level | `level` | `lib/level-*.ts`, `components/level-game.tsx`, `app/level/`, `docs/LEVEL.md` |
-| Home TV | `home-tv` | `lib/tv-scenes.ts`, `lib/tv-script.ts`, `components/home-tv.tsx`, `app/tv/`, `docs/HOME_TV.md` |
-| Data | `data` | `app/api/`, `components/use-departures.ts`, `components/use-forecast.ts`, `components/use-week.ts`, `components/use-provider-chain.ts`, `components/open-meteo-lockout.ts`, `components/refresh-triggers.ts`, `components/device-storage.ts`, `lib/transit.ts`, `lib/transit-demo.ts`, `lib/transitous.ts`, `lib/translation.ts`, `lib/weather.ts`, `lib/weather-demo.ts`, `lib/daily-forecast.ts`, `lib/forecast-*.ts`, `lib/google-weather.ts`, `lib/met-norway.ts`, `lib/open-meteo-quota.ts`, `lib/source-penalty.ts`, `lib/stored-shapes.ts`, `lib/sky-arc.ts`, `lib/daily-facts.ts`, `tests/compact-transit.test.mjs`, `docs/TRANSPORT.md`, `docs/DAILY_FACTS.md` |
-| Shared: the lead's, or one agent's when its brief says so | none | `lib/street-model.ts`, `lib/pixel.ts`, `lib/tv-art.ts`, `lib/copenhagen.ts`, `lib/debug-flags.ts`, `components/keep-awake.tsx`, `components/use-reduced-motion.ts`, `app/layout.tsx`, `app/globals.css`, `tests/browser-tools.test.mjs`, `tests/checkout.test.mjs`, `tests/fact-selection.test.mjs`, `tests/guard-bash.test.mjs`, `tests/ownership.test.mjs`, `tests/street-inspector.test.mjs`, `tests/fixtures/`, `tests/helpers/`, and everything the table does not name |
+| Street: movement | `street-movement` | `lib/street/physics.ts`, `lib/street/agents.ts`, `lib/street/traffic.ts`, `lib/street/drives.ts`, `lib/street/routing.ts`, `lib/street/services.ts`, `lib/street/events.ts`, `lib/street/chassis.ts`, `lib/street/plan.ts`, `lib/street/platform.ts`, `lib/street/pizza.ts` |
+| Street: picture | `street-picture` | `lib/street/render.ts`, `lib/street/weather.ts`, `lib/street/camera.ts` |
+| Street: page, instruments, pacing | `street-page` | `lib/street/street.ts`, `lib/street/pace.ts`, `lib/street/perf.ts`, `components/street-dashboard.tsx`, `components/street-perf.ts`, `app/page.tsx` |
+| The level | `level` | `lib/level/`, `components/level-game.tsx`, `app/level/`, `docs/LEVEL.md` |
+| Home TV | `home-tv` | `lib/tv/`, `components/home-tv.tsx`, `app/tv/`, `docs/HOME_TV.md` |
+| Data | `data` | `lib/data/`, `app/api/`, `components/use-departures.ts`, `components/use-forecast.ts`, `components/use-week.ts`, `components/use-provider-chain.ts`, `components/open-meteo-lockout.ts`, `components/refresh-triggers.ts`, `components/device-storage.ts`, `tests/compact-transit.test.mjs`, `docs/TRANSPORT.md`, `docs/DAILY_FACTS.md` |
+| Shared: the lead's, or one agent's when its brief says so | none | `lib/shared/`, `lib/street/model.ts`, `components/keep-awake.tsx`, `components/use-reduced-motion.ts`, `app/layout.tsx`, `app/globals.css`, `scripts/`, `tests/browser-tools.test.mjs`, `tests/fixtures/`, `tests/helpers/`, and everything the table does not name |
 
-A test belongs with the module it is named after. A new file goes in a row in
-the same change; `npm run check:rules` fails until it does.
+A module stands for its parts too: `lib/street/render.ts` is also everything in a
+folder `render/` beside it. A test belongs with the module it is named after.
+Only a new module at the top of `lib/street/` or `components/` needs a row, in the
+same change; `npm run check:rules` fails until it has one.
 
 **If you were given an area:**
 
@@ -128,6 +130,7 @@ npm run audit                          # every scene at 1280 x 720: scale, fill,
 npm run motion -- --scene leave --offline        # how evenly the canvas paints
 npm run strip -- --pose vault          # the level frame by frame, as one PNG; no browser, no server
 npm run bench                          # the street's cost a frame, and whether its pictures changed
+npm run same -- --save before.json     # fingerprint what all three pages draw; --compare after a refactor
 npm run bench:page                     # the page in a Chrome slowed 20 times; needs a built site
 npm run probe                          # ask every forecast provider as the browser would
 npm run probe:transit                  # ask every departure provider as the route would
@@ -150,6 +153,7 @@ index and the two rules that are not negotiable.
 | `npm run audit` | **After any change to what is drawn**, before a screenshot. Nine states in ~25 s, as text: a fractional scale, a canvas that does not fill the screen, an unpainted pixel, a colour off the palette, a console error. `node scripts/audit-ui.mjs --json` for the findings as data. Exits 1 on an error. |
 | `npm run motion` | **After any change that animates something**, and again with `--reduced-motion`. A screenshot cannot show whether the canvas paints evenly or holds still when asked to. Exits 1 on a fault. |
 | `npm run bench` | **Before and after any change to the street meant to make it faster.** `--save before.json`, then `--compare before.json`: exits 1 if a single sampled frame differs. |
+| `npm run same` | **Before and after moving code about.** Plays the three pages in Node and names the first frame that differs, in about 20 s. Exits 1 on a difference. |
 | `npm run strip` | **After any change to how the fox moves or how anything in the level is drawn.** Consecutive frames of one move as a PNG, played in Node: `--pose vault`, `--feature wall`, `--sprites`; `--gallery` for every asset stood on flat ground, `--full` for whole frames. Needs no server. |
 | `npm run shot` | The picture, once the two above are clean. `--scene` and `--time` to fix the moment; `--then` for several states in one browser (about 5 s each, not 35). |
 | `npm run probe` | The studio monitor shows no signal, or its dot is blinking. |
@@ -163,7 +167,7 @@ Two rules:
   whole quota and left the display on a stale forecast. So: `--offline`
   (`?weather=off`) for every capture that is not about the weather, `--demo`
   or `--dry` when it is, and `npm run probe` once, never in a loop. The
-  arithmetic is in `lib/open-meteo-quota.ts`; a `429` locks Open-Meteo out for
+  arithmetic is in `lib/data/open-meteo-quota.ts`; a `429` locks Open-Meteo out for
   every hook until the limit it names resets. Google's tier is monthly, so a
   spent one stays spent until the first of the month.
 - **Do not screenshot through the browser pane.** Its crop is unsupported, and
@@ -205,17 +209,43 @@ Dependencies point inward: `app/` → `components/` → `lib/`. Nothing points b
 | --- | --- |
 | `app/` | Route entry points and the stylesheet only: `layout.tsx`, `page.tsx`, `globals.css`, Home TV's page `app/tv/page.tsx`, and the two routes `app/api/departures/route.ts` and `app/api/weather/route.ts`. |
 | `components/` | React components and hooks that own browser effects: the canvas and its timer, fetches, storage, wake lock. |
-| `lib/` | Pure logic: parsing, validation, time conversion, selection, what is on air, and every pixel Home TV draws. |
-| `tests/` | One `node:test` suite per `lib/` module. |
+| `lib/` | Pure logic, and every pixel the pages draw. One folder a page, `street/`, `level/` and `tv/`, standing on `data/` (providers, forecasts, buses, facts, storage) and `shared/` (pixels, palette, light, clock, debug flags). |
+| `tests/` | `node:test` suites, flat, named after what they test: `tests/street-weather.test.mjs`. |
 | `scripts/` | Maintenance and debugging tooling, and the Claude Code hooks in `scripts/hooks/`. Plain Node, no dependencies. |
 
 `lib/` may not import React, the DOM, `fetch`, or Next.js. This is enforced by
 `eslint.config.mjs`, so lint will tell you before review does. That includes
-the drawing: `lib/tv-scenes.ts` paints into a plain typed array, and only
+the drawing: `lib/tv/scenes.ts` paints into a plain typed array, and only
 `components/home-tv.tsx` touches the canvas.
 
-Cross-directory imports use the `@/` alias (`@/lib/weather`). Relative imports
-are for siblings only.
+A page's folder never imports another page's, and `lib/data/` and `lib/shared/`
+never import a page. What two pages need moves down to one of those two.
+
+Cross-directory imports use the `@/` alias (`@/lib/data/weather`). Relative
+imports are for siblings only.
+
+## Files stay small
+
+**No source file is longer than 700 lines, and there are no exceptions.** A file
+past that is one nobody reads whole and two agents cannot work in at once. Lint
+refuses it as you write, `npm run check:rules` names the files past 600, and
+`tests/limits.test.mjs` fails if anything is let off. Aim for 150 to 400.
+
+- **Look for the file that already holds the subject**, then add to it. The
+  header of each large module says what is where.
+- **No such file? Make one**, named after the subject, with its test. A new
+  subject is a new file, not a new section at the bottom of an old one.
+- **Near the limit? Split first, in a commit of its own**, then make your
+  change. Divide by subject, never by line count: `helpers.ts` and `part-2.ts`
+  are the same big file with a door in it.
+- **A module that outgrows its file keeps its path as the way in.**
+  `lib/street/model.ts` says what is where and re-exports what others use; the
+  parts are in `lib/street/model/`. Everyone outside imports the way in, the
+  parts import each other, and no part imports the way in.
+- **Prove a split changed nothing**: `npm run same -- --save before.json` first,
+  `npm run same -- --compare before.json` after. It plays all three pages.
+- **No two modules import each other**, however far round. Move what they share
+  into a third.
 
 ## Rules
 
@@ -226,15 +256,15 @@ it is a pure function and move that part out first.
 
 **Validate every external response at the boundary** before it reaches React
 state, and add a fixture test for the malformed case. `validWeatherHours`
-(`lib/weather.ts`), `validTransitData` (`lib/transit.ts`) and
-`validDailyFacts` (`lib/daily-facts.ts`) are the pattern to copy.
+(`lib/data/weather.ts`), `validTransitData` (`lib/data/transit.ts`) and
+`validDailyFacts` (`lib/data/daily-facts.ts`) are the pattern to copy.
 
 **Use `Europe/Copenhagen` in every formatter.** Never rely on the device's time
 zone. Dates, hours, departures, and daily-fact keys are Copenhagen-local unless
 an API contract explicitly says otherwise.
 
 **Draw with the palette.** Every colour on screen is in `PALETTE` in
-`lib/tv-art.ts`, and `npm run audit` fails any other. Nothing antialiases:
+`lib/shared/tv-art.ts`, and `npm run audit` fails any other. Nothing antialiases:
 shapes, text and sprites land on whole pixels. Layout that is not the canvas
 belongs in `app/globals.css`, not in inline styles.
 
@@ -265,7 +295,8 @@ arithmetic and the flags are under "Debugging tools" above.
 
 These run without being asked, so a violation is reported before review:
 
-- `eslint.config.mjs`: `lib/` purity; `components/` never imports `app/`;
+- `eslint.config.mjs`: no file over 700 lines; `lib/` purity; no page's folder
+  imports another's; `components/` never imports `app/`;
   every `Intl.DateTimeFormat` names a `timeZone`; no `toLocale*String`.
 - `scripts/check-rules.mjs` (in `npm run check` and CI): no `:hover` or
   `cursor` in the CSS; a tiling layer's travel equals its tile, and no
@@ -274,8 +305,9 @@ These run without being asked, so a violation is reported before review:
   its canvas); every `lib/` module has a test; every timer, listener and
   animation frame in a component has its teardown; every fetch has an
   `AbortController` armed on a timer; no `NEXT_PUBLIC_` credential names;
-  Render's start script exists; hooks exist; the guarded files match the list
-  below; the Codex copies of the agent configuration match `.claude/`; every
+  Render's start script exists; hooks exist; no comment turns off the size or
+  import limits; no stylesheet over 700 lines; no two modules import each other;
+  the guarded files match the list below; the Codex copies of the agent configuration match `.claude/`; every
   file in `lib/`, `components/`, `app/` and `tests/` has exactly one row in the
   ownership table, every path in it exists, and every area has its agent in
   `.claude/agents/`, in a worktree of its own.
@@ -307,7 +339,7 @@ in the same change.
 - `public/facts/daily/*.json` — 366 dated files and an index, all generated. Change
   `data/daily-fact-overrides.json` and run `npm run facts:generate` instead.
   See [docs/DAILY_FACTS.md](docs/DAILY_FACTS.md).
-- `lib/transit.ts` stop names and `lib/transitous.ts` headsigns — these match
+- `lib/data/transit.ts` stop names and `lib/data/transitous.ts` headsigns — these match
   a live provider's exact strings and fail closed when wrong. The two providers
   do not use the same destination strings; `docs/TRANSPORT.md` has the table.
 - `render.yaml` — must stay in step with the live Render dashboard, which is

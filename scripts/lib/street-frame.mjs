@@ -1,11 +1,12 @@
 // An offline frame of the same renderer the page uses. This cannot verify
 // browser layout or frame pacing. Those still need the Chrome tools.
-import { Street, streetDemo } from '../../lib/street.ts';
-import { debugFlags, pinnedNow } from '../../lib/debug-flags.ts';
-import { demoTransitData } from '../../lib/transit-demo.ts';
-import { demoWeatherHours } from '../../lib/weather-demo.ts';
-import { forecastView, lightAt } from '../../lib/tv-script.ts';
-import { createFrame } from '../../lib/pixel.ts';
+import { Street, streetDemo } from '../../lib/street/street.ts';
+import { debugFlags, pinnedNow } from '../../lib/shared/debug-flags.ts';
+import { demoTransitData } from '../../lib/data/transit-demo.ts';
+import { demoWeatherHours } from '../../lib/data/weather-demo.ts';
+import { forecastView } from '../../lib/data/forecast-view.ts';
+import { lightAt } from '../../lib/shared/light.ts';
+import { createFrame } from '../../lib/shared/pixel.ts';
 import { pageUrl } from './browser.mjs';
 import { png } from './png.mjs';
 

@@ -33,7 +33,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { HERE } from './lib/checkout.mjs';
-import { areasOf } from './lib/ownership.mjs';
+import { tableOf } from './lib/ownership.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const AT_ONCE = 3;
@@ -122,7 +122,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
       + (examples.length * budget).toFixed(2) + ' in all, or the same out of the subscription.');
     process.exit(0);
   }
-  if (!areasOf(HERE).length) { console.error('AGENTS.md has no ownership table to rehearse against.'); process.exit(1); }
+  if (!tableOf(HERE).rows.length) { console.error('AGENTS.md has no ownership table to rehearse against.'); process.exit(1); }
   const results = [], queue = [...examples];
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
     for (let next = queue.shift(); next; next = queue.shift()) {

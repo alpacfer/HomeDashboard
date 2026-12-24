@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { windDrift } from '../lib/level-draw.ts';
-import { CYCLE_SECONDS, LEVEL_WIDTH } from '../lib/level-world.ts';
-import { NO_FACTS } from '../lib/level-facts.ts';
+import { windDrift } from '../lib/level/draw.ts';
+import { CYCLE_SECONDS, LEVEL_WIDTH } from '../lib/level/world.ts';
+import { NO_FACTS } from '../lib/level/facts.ts';
 import { demo, wintry, palette, watch, paletteOnly } from './helpers/level-draw.mjs';
 
 test('the wind leans the rain and snow its way, and no further than a slant', () => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLevel, CYCLE_SECONDS, stepLevel, WISHES, HOURS, HOT, COLUMN_WIDTH, weekSink, CROSSINGS, TALLER } from '../lib/level-world.ts';
-import { NO_FACTS } from '../lib/level-facts.ts';
+import { createLevel, CYCLE_SECONDS, stepLevel, WISHES, HOURS, HOT, COLUMN_WIDTH, weekSink, CROSSINGS, TALLER } from '../lib/level/world.ts';
+import { NO_FACTS } from '../lib/level/facts.ts';
 import { demo, play, BUS_WISHES, HOUR_SETS, playHours } from './helpers/level-world.mjs';
 
 test('every kind of forecast hour is clean, and each comes up by itself in its own weather', () => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeHour, isDaylight, precipitationBand, solarElevation, WET_MM, windDirectionReading, windFields, windSpeedReading } from '../lib/weather.ts';
+import { describeHour, isDaylight, precipitationBand, solarElevation, WET_MM, windDirectionReading, windFields, windSpeedReading } from '../lib/data/weather.ts';
 
 function hour(overrides = {}) {
   return { timestamp: 0, temperature: 10, cloud: 1, visibility: 50000, rain: 0, snow: 0, precipitation: 0, ...overrides };

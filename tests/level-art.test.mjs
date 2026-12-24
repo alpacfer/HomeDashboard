@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {
   BALL_SIZE, COIN, DASH_GHOST, DASH_HEIGHT, DRIVER_HEIGHT, DRIVERS, PASSENGER_HEIGHT, PASSENGERS, DUCK_HEIGHT, HERO, HERO_DUCK, HERO_SURF, HERO_BALL, HERO_CLIMB, HERO_CROUCH, HERO_DASH, HERO_DIVE, HERO_HEIGHT, HERO_KONG, HERO_LAUNCH,
   HERO_PAWS, HERO_RUN, HERO_SLIDE, HERO_THROUGH, HERO_WIDTH, RAMPS, RUN_STEP, SKINS, SLIDE_HEIGHT, THING_LIMITS, thingGrip, thingSize, thingSprite, UMBRELLA, UMBRELLA_GRIP, VAULT_HEIGHT,
-} from '../lib/level-art.ts';
-import { DUCK_CLEAR, HANG } from '../lib/level-world.ts';
-import { PALETTE } from '../lib/tv-art.ts';
+} from '../lib/level/art.ts';
+import { DUCK_CLEAR, HANG } from '../lib/level/world.ts';
+import { PALETTE } from '../lib/shared/tv-art.ts';
 
 const palette = new Set(Object.values(PALETTE).map(colour => colour.join(',')));
 const colours = art => new Set(art.pixels.filter(Boolean).map(colour => colour.join(',')));

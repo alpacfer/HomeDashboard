@@ -318,7 +318,7 @@ export function splitGroups(argv, separator = '--then') {
 
 // The debug flags that go into the page URL. Each script parses its own
 // arguments, but they must agree about what the flags mean, so the URL is
-// built in one place. See lib/debug-flags.ts.
+// built in one place. See lib/shared/debug-flags.ts.
 //
 // Both tools must accept every one of these, or capturing a scene and
 // measuring "the same" scene quietly differ. That drift is not hypothetical:

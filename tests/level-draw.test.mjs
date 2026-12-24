@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawLevel, HUD_TEXT_HEIGHT, TEXT_HEIGHT, TEXT_SCALE } from '../lib/level-draw.ts';
+import { drawLevel, HUD_TEXT_HEIGHT, TEXT_HEIGHT, TEXT_SCALE } from '../lib/level/draw.ts';
 import {
   BASE, CAMERA_X, createLevel, CYCLE_SECONDS, DUCK_CLEAR, FOOTER_TOP, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel, WATER_TOP,
-} from '../lib/level-world.ts';
-import { NO_FACTS } from '../lib/level-facts.ts';
-import { createFrame, getPixel } from '../lib/pixel.ts';
-import { PALETTE } from '../lib/tv-art.ts';
-import { LIGHTS } from '../lib/tv-script.ts';
+} from '../lib/level/world.ts';
+import { NO_FACTS } from '../lib/level/facts.ts';
+import { createFrame, getPixel } from '../lib/shared/pixel.ts';
+import { PALETTE } from '../lib/shared/tv-art.ts';
+import { LIGHTS } from '../lib/shared/light.ts';
 import { demo, wintry, hud, palette, key, watch, plate, changed, passing } from './helpers/level-draw.mjs';
 
 test('every pixel of every frame is painted, and painted from the palette', () => {

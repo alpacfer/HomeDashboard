@@ -18,7 +18,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HERE } from './lib/checkout.mjs';
-import { areasOf, rowsFor } from './lib/ownership.mjs';
+import { rowsFor, tableOf } from './lib/ownership.mjs';
 
 /** The titles of the tests in a source text, as written, in order. */
 export function testTitles(source) {
@@ -30,7 +30,7 @@ export function testTitles(source) {
  * branch is { name, files, titles }. A title is followed wherever it moves, so
  * a test taken to another file is neither lost nor new.
  */
-export function mergeProblems({ start, merged, branches, areas }) {
+export function mergeProblems({ start, merged, branches, table }) {
   const problems = [];
   const writers = new Map();
   for (const { name, files } of branches) for (const file of files) writers.set(file, [...(writers.get(file) ?? []), name]);
@@ -38,7 +38,7 @@ export function mergeProblems({ start, merged, branches, areas }) {
     problems.push(file + ' was written by ' + names.join(' and ') + '. Read the joined file, not the two diffs.');
   }
   for (const { name, files } of branches) {
-    const touched = [...new Set(files.flatMap(file => rowsFor(file, areas)).filter(row => row.agent).map(row => row.agent))];
+    const touched = [...new Set(files.flatMap(file => rowsFor(file, table)).filter(row => row.agent).map(row => row.agent))];
     if (touched.length > 1) problems.push(name + ' wrote files of ' + touched.join(' and ') + '. One of those areas had another owner.');
   }
   const before = new Set(start), after = new Set(merged);
@@ -65,7 +65,7 @@ export function readMerge(root, start, names) {
     return spawnSync('git', ['-C', root, 'merge-base', '--is-ancestor', name, 'HEAD']).status !== 0;
   });
   return {
-    missing, start: titles(start), merged: titles('HEAD'), areas: areasOf(root),
+    missing, start: titles(start), merged: titles('HEAD'), table: tableOf(root),
     branches: names.map(name => ({ name, files: git('diff', '--name-only', start + '...' + name).split('\n').filter(Boolean), titles: titles(name) })),
   };
 }
@@ -81,7 +81,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   for (const { name, files } of merge.branches) {
     const byRow = new Map();
     for (const file of files) {
-      const where = rowsFor(file, merge.areas)[0]?.agent ?? 'shared';
+      const where = rowsFor(file, merge.table)[0]?.agent ?? 'shared';
       byRow.set(where, [...(byRow.get(where) ?? []), file]);
     }
     console.log(name + (files.length ? '' : '  wrote nothing'));

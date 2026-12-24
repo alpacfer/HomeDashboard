@@ -24,7 +24,7 @@ loop, or anything that runs on the server.
 2. **Client JavaScript is the scarce resource, not server CPU.** The Fire TV
    Stick decodes and executes every byte on a slow core. The display ships no
    client dependency beyond React and Next.js: Home TV draws its own pixels
-   (`lib/pixel.ts`), sets its own bitmap fonts, and loads no web font, icon
+   (`lib/shared/pixel.ts`), sets its own bitmap fonts, and loads no web font, icon
    set or map library. Leaflet and `lucide-react` left with the old dashboard
    and should stay gone. No UI framework, no runtime CSS-in-JS, no state
    library, no date library: `Intl` covers this display.
@@ -40,7 +40,7 @@ loop, or anything that runs on the server.
    away is collected later, in the middle of another frame. So does anything
    done only now and then: planning, baking and parsing all land inside one
    frame and are seen as a freeze. Home TV at `/tv` paints one 160 x 90 canvas
-   eight times a second (`FRAME_MS` in `lib/tv-scenes.ts`). See
+   eight times a second (`FRAME_MS` in `lib/tv/scenes.ts`). See
    [HOME_TV.md](HOME_TV.md).
 5. **Nothing may depend on interaction.** There is no pointer and no keyboard.
    `:hover` states, tooltips, and focus-only affordances are invisible to the
@@ -63,7 +63,7 @@ out and what now prevents that.
 | --- | --- | --- |
 | Google Weather API | 10,000 calls a month free against the Weather Usage SKU, then $0.15 per 1,000. Counted per Google Cloud project, not per address. A page is a call: `hours` caps `pageSize` at 24, `days` at 10. | Asked first for the hours and the week through `/api/weather`, which holds `GOOGLE_WEATHER_API_KEY`. One page each, sized so a second page is never needed: about 2,920 calls a month for the hours and 730 for the week, roughly a third of the tier. The route caches each kind for less than the asking hook's refresh interval, so reloads, `npm run audit` and `npm run shot` do not each buy a call. Set a daily cap in the Cloud console: the key cannot be IP-restricted, because Render's free plan has no static outbound address. |
 | DMI forecast EDR | 500 requests per 5 seconds, shared across all callers. Over it, `429 Server is busy` rather than a queue. | Asked first every refresh, and skipped for an hour after it fails so a long outage does not cost a request each time. |
-| Open-Meteo `dmi_seamless` | 10,000 weighted calls a day, 5,000 an hour, 600 a minute, **per client IP address**: every coordinate in a request is a call (`lib/open-meteo-quota.ts`). | The second opinion, used only when DMI does not answer. Carries the same DMI Harmonie run. Not asked at all while a `429` from any Open-Meteo request on the device says the quota is spent: the lockout in `components/open-meteo-lockout.ts` lasts until the limit it names resets, midnight UTC for the daily one, and is shared with the week. |
+| Open-Meteo `dmi_seamless` | 10,000 weighted calls a day, 5,000 an hour, 600 a minute, **per client IP address**: every coordinate in a request is a call (`lib/data/open-meteo-quota.ts`). | The second opinion, used only when DMI does not answer. Carries the same DMI Harmonie run. Not asked at all while a `429` from any Open-Meteo request on the device says the quota is spent: the lockout in `components/open-meteo-lockout.ts` lasts until the limit it names resets, midnight UTC for the daily one, and is shared with the week. |
 | MET Norway Locationforecast | 20 requests a second per application; honour the `Expires` header; coordinates truncated to four decimals; identification by `Origin` for browser clients. | The third opinion for the hours and the second for the week, on its own model and its own quota, so both DMI routes can be down without the display going stale. Fetched with the browser's HTTP cache enabled so `Expires` is respected, and one URL serves both. |
 | Open-Meteo daily forecast | The same per-address quota; one coordinate, so one call. MET Norway behind it. | The week. Fetched hourly from `components/use-week.ts`, about 24 calls a day, with the same backoff and keep-the-last-good-answer behaviour as the hours. |
 | Rejseplanen | 50,000 calls/month for free non-commercial access. | Set `REJSEPLANEN_ACCESS_ID` on Render. The route prefers it from 05:00 to 22:00 Copenhagen time. See [TRANSPORT.md](TRANSPORT.md). |
@@ -79,7 +79,7 @@ provider supplied it.
 providers.** The limit is shared, so a busy moment upstream is enough to trigger
 it. During DMI's supercomputer maintenance it answered `429` to every request
 for hours and the display had no forecast at all, which is not an acceptable
-failure mode for a screen nobody reloads. `lib/forecast-sources.ts` therefore
+failure mode for a screen nobody reloads. `lib/data/forecast-sources.ts` therefore
 asks DMI first and falls back to Open-Meteo's `dmi_seamless`, which is the same
 Harmonie run: values were checked field by field against a direct DMI capture
 and match. Both parsers return the identical `WeatherHour`, so which provider

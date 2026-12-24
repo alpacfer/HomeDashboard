@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { locate } from '../lib/checkout.mjs';
-import { areasOf, foreignReason } from '../lib/ownership.mjs';
+import { tableOf, foreignReason } from '../lib/ownership.mjs';
 import { protectedReason } from './protected.mjs';
 
 let input = {};
@@ -32,7 +32,7 @@ if (reason) {
 }
 // The table of the checkout the file is in: the project folder may be on another
 // commit, where the same file has another name or another owner.
-const foreign = input.agent_type && foreignReason(input.agent_type, relative, areasOf(located?.root ?? root));
+const foreign = input.agent_type && foreignReason(input.agent_type, relative, tableOf(located?.root ?? root));
 if (foreign) {
   console.error('Blocked: ' + relative + ' is ' + foreign);
   process.exit(2);

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {
   createLevel, CYCLE_SECONDS, levelHold, loopSeconds, stepLevel, GHOST_BUS, MAX_CYCLE_SECONDS, SLEIGH, WITCH, WISHES, levelWish, asleepAt, EVENTS,
   eventNow, onTheHour, rushHour,
-} from '../lib/level-world.ts';
-import { NO_FACTS } from '../lib/level-facts.ts';
+} from '../lib/level/world.ts';
+import { NO_FACTS } from '../lib/level/facts.ts';
 import { week, hours, demo, play } from './helpers/level-world.mjs';
 
 test('an hour of it never puts a foot wrong, on the demo data', () => {

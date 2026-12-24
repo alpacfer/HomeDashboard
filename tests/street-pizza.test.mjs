@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pizzaCustomers, pizzaBicycles, pizzaRack, pizzaHome } from '../lib/street-pizza.ts';
+import { pizzaCustomers, pizzaBicycles, pizzaRack, pizzaHome } from '../lib/street/pizza.ts';
 
 test('customers enter empty handed, order inside and leave through the open door with a pizza', () => {
   for (const [destination, stop] of Object.entries({ car: 61, terrace: 25, home: 37, bike: 49 })) {

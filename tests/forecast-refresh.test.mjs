@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { retryDelay } from '../lib/forecast-refresh.ts';
+import { retryDelay } from '../lib/data/forecast-refresh.ts';
 
 test('backoff doubles, then stops at the cap', () => {
   // Jitter pinned to its midpoint (0.5 -> x1.0) so the shape is visible.

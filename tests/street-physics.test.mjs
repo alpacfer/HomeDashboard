@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StreetPhysics } from '../lib/street-physics.ts';
-import { interact, neighbourhood, traffic } from '../lib/street-model.ts';
-import { roadPose, signals } from '../lib/street-traffic.ts';
-import { overlaps } from '../lib/street-plan.ts';
+import { StreetPhysics } from '../lib/street/physics.ts';
+import { interact, neighbourhood, traffic } from '../lib/street/model.ts';
+import { roadPose, signals } from '../lib/street/traffic.ts';
+import { overlaps } from '../lib/street/plan.ts';
 
 const dimensions = {
   car: [4.24, 1.86],

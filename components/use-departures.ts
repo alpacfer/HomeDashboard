@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { validTransitData, type TransitData } from '@/lib/transit';
-import { debugFlags } from '@/lib/debug-flags';
+import { validTransitData, type TransitData } from '@/lib/data/transit';
+import { debugFlags } from '@/lib/shared/debug-flags';
 import { onRefreshTriggers } from './refresh-triggers';
 
 // The departures behind the bus ticker and LEAVE NOW. The browser only ever
@@ -26,7 +26,7 @@ export function useDepartures(): Departures {
     let pending = false;
     let inFlight: AbortController | null = null;
     // Debug: `?transit=demo|stale|expired|down` asks the route for a synthetic
-    // board instead of a provider, dated or refused. See lib/debug-flags.ts.
+    // board instead of a provider, dated or refused. See lib/shared/debug-flags.ts.
     const transit = debugFlags(window.location.search).transit;
     const endpointQuery = transit === 'live' ? '' : '?demo=' + transit;
     const refresh = async () => {

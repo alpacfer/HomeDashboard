@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawCoat, drawLevel, upright, wornBy } from '../lib/level-draw.ts';
-import { createLevel, CYCLE_SECONDS, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../lib/level-world.ts';
-import { createFrame, getPixel, drawSprite } from '../lib/pixel.ts';
-import { COATS, HERO, HERO_RUN, HOLIDAY_HATS, WARDROBE } from '../lib/level-art.ts';
+import { drawCoat, drawLevel, upright, wornBy } from '../lib/level/draw.ts';
+import { createLevel, CYCLE_SECONDS, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../lib/level/world.ts';
+import { createFrame, getPixel, drawSprite } from '../lib/shared/pixel.ts';
+import { COATS, HERO, HERO_RUN, HOLIDAY_HATS, WARDROBE } from '../lib/level/art.ts';
 import { demo, palette, key, watch, paletteOnly } from './helpers/level-draw.mjs';
 
 test('every look in the wardrobe is drawn from the palette, in every pose she takes', () => {

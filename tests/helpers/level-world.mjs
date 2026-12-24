@@ -5,13 +5,13 @@ import assert from 'node:assert/strict';
 import {
   AVALANCHE_TALL, avalancheFront, BASE, BOAT_WIDTH, BOULDER_RADIUS, boulderX, boulderY, busX, CART_TALL, CRAB_TALL, crabX, createLevel, CYCLE_SECONDS, DUCK_CLEAR, HATCH_AT, hatchPop, HUD_HEIGHT, NOTHING,
   riddenX, RIDE_AT, stepLevel, surfaceAt, thingLift, thingX, WISHES, WRECK_BALL, wreckAngle,
-} from '../../lib/level-world.ts';
-import { levelFacts } from '../../lib/level-facts.ts';
-import { DASH_HEIGHT, HERO_HEIGHT, thingSize, VAULT_HEIGHT } from '../../lib/level-art.ts';
-import { demoTransitData } from '../../lib/transit-demo.ts';
-import { demoWeatherHours } from '../../lib/weather-demo.ts';
-import { forecastView } from '../../lib/tv-script.ts';
-import { pinnedNow } from '../../lib/debug-flags.ts';
+} from '../../lib/level/world.ts';
+import { levelFacts } from '../../lib/level/facts.ts';
+import { DASH_HEIGHT, HERO_HEIGHT, thingSize, VAULT_HEIGHT } from '../../lib/level/art.ts';
+import { demoTransitData } from '../../lib/data/transit-demo.ts';
+import { demoWeatherHours } from '../../lib/data/weather-demo.ts';
+import { forecastView } from '../../lib/data/forecast-view.ts';
+import { pinnedNow } from '../../lib/shared/debug-flags.ts';
 
 const AT = pinnedNow({ hour: 18, minute: 42 }, new Date(Date.UTC(2026, 9, 4, 12)));
 const T = AT.getTime();
