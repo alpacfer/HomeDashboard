@@ -5,7 +5,7 @@ import type { ObjectState } from '@/lib/street/physics';
 import { away, type Block, type Ground } from './ground';
 
 // Somebody else on foot, and somebody taking a step.
-export type Other = { x: number; z: number; vx: number; vz: number };
+export type Other = { x: number; z: number; vx: number; vz: number; key?: string };
 export type Stepper = Other & {
   // How far from the straight way they went last.
   turned: number;
@@ -81,8 +81,9 @@ function meet(o: Other, x: number, z: number, u: number, w: number, pace: number
 
 // What there is to look out for around `p`: the block, whatever vehicle stands or
 // crawls there, and everybody else on foot. A moving car is another matter: that one
-// has to be waited for, or run from (lib/street/physics/notice.ts).
-export function look(p: Stepper, ground: Ground, vehicles: readonly ObjectState[], people: readonly Other[], own?: string) {
+// has to be waited for, or run from (lib/street/physics/notice.ts). `own` is a vehicle
+// that does not count, and `self` is what they are called themselves.
+export function look(p: { x: number; z: number }, ground: Ground, vehicles: readonly ObjectState[], people: readonly Other[], own?: string, self?: string) {
   solid = crowd = 0;
   const near = ground.around(p.x, p.z);
   for (let i = 0; i < near.length; i++) if (away(near[i], p.x, p.z) < SIGHT) blocks[solid++] = near[i];
@@ -103,8 +104,17 @@ export function look(p: Stepper, ground: Ground, vehicles: readonly ObjectState[
   }
   for (let i = 0; i < people.length; i++) {
     const o = people[i], dx = o.x - p.x, dz = o.z - p.z;
-    if (o !== p && dx * dx + dz * dz < 16) others[crowd++] = o;
+    if (o !== p && dx * dx + dz * dz < 16 && (self === undefined || o.key !== self)) others[crowd++] = o;
   }
+}
+
+// How much room there is at a place that look() has just seen: nothing, or less, in a
+// wall, a car or somebody else.
+export function roomAt(x: number, z: number) {
+  let least = SIGHT;
+  for (let i = 0; i < solid; i++) least = Math.min(least, away(blocks[i], x, z));
+  for (let i = 0; i < crowd; i++) least = Math.min(least, Math.hypot(others[i].x - x, others[i].z - z) - BODY);
+  return least;
 }
 
 // How much further along (u, w) a point has to be so that it is not under a car, or in

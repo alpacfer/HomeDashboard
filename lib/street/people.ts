@@ -13,6 +13,7 @@
 //   crossing.ts  when one can cross
 //   doors.ts     through a door, onto a bench, on and off a bus
 //   company.ts   walking together, chatting, and looking on
+//   fetch.ts     getting out of the road what has fallen off a lorry
 //   scene.ts     what all of these share
 //   person.ts    what is kept of somebody
 //
@@ -21,9 +22,10 @@
 import type { StreetPhysics } from './physics';
 import type { Bus } from './traffic';
 import { SIGNAL_OFFSET } from './traffic';
-import { converse, gape, meet, together } from './people/company';
+import { converse, gape, meet, recover, struck, together } from './people/company';
 import { buses, claim, departed, doors, lead, letGo } from './people/doors';
 import { beside, census, choose, enjoy, tire } from './people/errands';
+import { LADEN, askAround, begin, fetch, letBe, shelf, spillAt } from './people/fetch';
 import { edges, nodes } from './people/paths';
 import { DO, createPerson, guided, outdoors, type Person } from './people/person';
 import { homes, levelOf, places } from './people/places';
@@ -33,6 +35,12 @@ import { POSE, childOf } from './who';
 
 export { homes, places } from './people/places';
 export type { Person } from './people/person';
+// How to get somewhere on foot, for those who come to help.
+export { lead } from './people/doors';
+export { Scene } from './people/scene';
+export { APART, look, roomAt } from './people/steer';
+export { besides, headFor, type Around, type Walker } from './people/way';
+export { LIFT, type Loose } from './people/fetch';
 
 // Who they are: by day about this many are out at a time, and fewer at night or in
 // the rain. The looks from `STRANGERS` on are for those the timetable moves.
@@ -165,9 +173,15 @@ export class People {
     p.before = p.last;
     p.last = p.goal;
     p.goal = -1;
-    census(this.list, scene);
     let at = from?.node ?? -1;
     if (at < 0 || !from || Math.hypot(from.x - p.x, from.z - p.z) > 6) at = nearestTo(p);
+    if (p.task) {
+      // Off to where it lies, or away with it.
+      const { load } = p.task;
+      if (setOut(p, p.load ? shelf(p) : spillAt(load.x).index, scene, at)) return;
+      letBe(p, scene);
+    }
+    census(this.list, scene);
     for (let i = 0; i < 4; i++) if (setOut(p, choose(p, scene, p.follower < 0 ? 1 : 2), scene, at)) break;
     p.pose = POSE.stand;
   }
@@ -180,6 +194,11 @@ export class People {
     p.facing = place.angle;
     if (place.kind === 'door') {
       p.state = DO.queue;
+      return;
+    }
+    if (place.kind === 'spill') {
+      if (p.task) begin(p, this.scene);
+      else this.decide(p);
       return;
     }
     if (place.kind === 'edge') {
@@ -224,7 +243,8 @@ export class People {
     }
     scene.vehicles.length = count;
     count = 0;
-    for (let i = 0; i < road.length; i++) if (road[i].kind === 'walker' && !road[i].minded) scene.crowd[count++] = road[i];
+    // Those who came with a vehicle belong to it, and are nobody of these.
+    for (let i = 0; i < road.length; i++) if (road[i].kind === 'walker' && (!road[i].minded || road[i].ownerOf)) scene.crowd[count++] = road[i];
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
       if (!outdoors(p)) continue;
@@ -237,6 +257,7 @@ export class People {
         this.slow = 0;
         meet(list, scene);
         this.letOut();
+        if (scene.loose.size) askAround(list, scene);
       }
       buses(list, trips, now, scene);
       for (let i = 0; i < list.length; i++) this.act(list[i], trips);
@@ -255,6 +276,7 @@ export class People {
     }
     p.x = body.x;
     p.z = body.z;
+    if (body.reaction === 'impact') struck(p, this.scene);
   }
 
   // Not everybody at once: as many as the street is used to at this time of day.
@@ -279,10 +301,21 @@ export class People {
   private act(p: Person, trips: readonly Bus[]) {
     const { scene, list } = this, { time, dt } = scene, place = places[p.goal];
     tire(p, dt);
+    // Somebody else has taken care of it. Whoever is on the way there does something else.
+    if (p.task && scene.loose.get(p.task.load.key) !== p.task) {
+      letBe(p, scene);
+      if (p.state === DO.walk || p.state === DO.fetch) this.decide(p);
+    }
     switch (p.state) {
       case DO.walk: {
-        if (gape(p, scene.vehicles, scene)) return;
-        const share = together(p, list, dt);
+        if (!p.task && gape(p, scene.vehicles, scene)) return;
+        // Asked on the way: that comes first.
+        if (p.task && !p.load && place.kind !== 'spill') {
+          p.goal = -1;
+          this.decide(p);
+          return;
+        }
+        const share = p.task ? (p.load ? Math.min(1, LADEN / p.pace) : 1.2) : together(p, list, dt);
         if (getUnstuck(p, scene, share < 0.1)) {
           // A child goes back to whoever it came with.
           if (p.leader >= 0) this.accompany(p, list[p.leader]);
@@ -311,6 +344,20 @@ export class People {
         }
         return;
       }
+      case DO.hurt:
+        if (!recover(p, scene)) return;
+        p.goal = -1;
+        p.waited = 0;
+        if (p.leader < 0) this.decide(p);
+        else this.accompany(p, list[p.leader]);
+        return;
+      case DO.fetch:
+        if (fetch(p, spillAt(p.x), scene)) {
+          if (!p.load) letBe(p, scene);
+          p.goal = -1;
+          this.decide(p);
+        }
+        return;
       case DO.aside: {
         const gap = headFor(p, p.spotX, p.spotZ, 1.1, scene), waited = time - p.since;
         if (gap < 0.3 || waited > 1.6) p.speed = 0;
@@ -344,6 +391,7 @@ export class People {
         p.since = time;
         p.until = time + place.least + scene.random() * (place.most - place.least);
         if (p.leader >= 0) p.until = Math.max(time + 1, list[p.leader].until + 0.5);
+        if (p.task) letBe(p, scene, true);
         enjoy(p, place);
         return;
       case DO.inside:
@@ -423,9 +471,9 @@ export class People {
   private comeOut(p: Person) {
     const { scene, list } = this, { time } = scene;
     const leader = list[p.leader];
-    if (leader ? leader.state === DO.inside || leader.state === DO.away : p.until > time) return;
+    if (leader ? leader.state === DO.inside || leader.state === DO.away : p.until > time && !p.task) return;
     const atHome = p.goal === p.home;
-    if (!leader && atHome && p.index !== this.called) return;
+    if (!leader && atHome && p.index !== this.called && !p.task) return;
     if (!claim(p, scene)) return;
     const place = places[p.goal];
     p.x = place.inX;
@@ -463,13 +511,13 @@ export class People {
     const led = guided(p), place = places[p.goal];
     body.pitch = body.roll = body.pivot = undefined;
     body.guided = led;
-    const moves = !led && (p.state === DO.walk || p.state === DO.kerb || p.state === DO.aside || p.state === DO.board || p.state === DO.chat) && p.speed > 0;
+    const moves = !led && (p.state === DO.walk || p.state === DO.kerb || p.state === DO.aside || p.state === DO.fetch || p.state === DO.hurt || p.state === DO.board || p.state === DO.chat) && p.speed > 0;
     body.x = p.x + (moves ? p.aimX * p.speed * dt : 0);
     body.z = p.z + (moves ? p.aimZ * p.speed * dt : 0);
     body.angle = led || !moves ? p.facing : Math.atan2(p.aimZ, p.aimX);
     if (moves) p.facing = body.angle;
     // Under an umbrella, unless both hands are full.
-    const load = p.load || (wet ? POSE.umbrella : POSE.walk);
+    const load = p.load || (wet && !p.task ? POSE.umbrella : POSE.walk);
     body.step = p.pose === POSE.eat ? POSE.eat + Math.round(3 * swing((Math.cos(time * 2.35 + p.taste) + 0.4) * 0.82))
       : p.pose === POSE.sit && p.state === DO.visit ? POSE.sit
         : moves || led || load || p.state === DO.watch && !p.pose ? load : p.pose;

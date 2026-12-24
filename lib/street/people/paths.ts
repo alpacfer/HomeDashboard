@@ -212,7 +212,13 @@ export class Router {
     for (let at = to, i = count - 1; at >= 0; at = before[at], i--) out[i] = at;
     return count;
   }
+  // How far it is on foot to every node there is, with what each crossing costs.
+  distances(from: number, time: number) {
+    this.find(from, -1, nowhere, time);
+    return this.cost;
+  }
 }
+const nowhere = new Int16Array(0);
 export const nearest = (x: number, z: number) => {
   let best = 0, least = Infinity;
   for (let i = 0; i < nodes.length; i++) {

@@ -6,7 +6,13 @@ import { away } from './ground';
 import { DO, type Person } from './person';
 import { places } from './places';
 import type { Scene } from './scene';
-import { APART, bend, beyond, corner, look, step, taken, way } from './steer';
+import type { Pose } from '@/lib/street/traffic';
+import { APART, bend, beyond, corner, look, roomAt, step, taken, way, type Stepper } from './steer';
+
+// Whoever is on foot, and what they see of the street: somebody who lives here, or one
+// of those who come to help (lib/street/services/crew.ts).
+export type Walker = Stepper & Pick<Person, 'body' | 'speed' | 'thinkAt' | 'turnAt' | 'stuck'>;
+export type Around = Pick<Scene, 'time' | 'dt' | 'ground' | 'vehicles' | 'crowd'>;
 
 // How far ahead they look for where to go, how near is near enough, and how often
 // they make up their mind about the next step, in metres and seconds.
@@ -82,7 +88,7 @@ export function mayCross(p: Person, scene: Scene) {
 
 // Heads for a point, past whatever is there. On the way to somewhere else, along
 // (u, w), any point beyond will do as well.
-export function headFor(p: Person, x: number, z: number, pace: number, scene: Scene, u = 0, w = 0) {
+export function headFor(p: Walker, x: number, z: number, pace: number, scene: Around, u = 0, w = 0) {
   let gap = Math.hypot(x - p.x, z - p.z);
   p.thinkAt -= scene.dt;
   if (gap < 0.06) {
@@ -91,7 +97,7 @@ export function headFor(p: Person, x: number, z: number, pace: number, scene: Sc
   }
   if (p.thinkAt <= 0) {
     p.thinkAt = OFTEN;
-    look(p, scene.ground, scene.vehicles, scene.crowd);
+    look(p, scene.ground, scene.vehicles, scene.crowd, undefined, p.body.key);
     const more = u || w ? beyond(x, z, u, w) : 0;
     if (more) {
       x += u * more;
@@ -202,18 +208,7 @@ function stepBack(p: Person, scene: Scene) {
 // climbs back over it to the pavement. Returns whether that is what they have to do.
 const LOW = 0.2, STEP = 6;
 function climb(p: Person, { ground, time }: Scene) {
-  let least = STEP;
-  for (let i = 0; i < links.length; i++) {
-    const { from, to, length, way } = links[i], a = nodes[from], b = nodes[to];
-    if (way !== 'walk') continue;
-    const u = (b.x - a.x) / length, w = (b.z - a.z) / length;
-    const on = Math.max(0, Math.min(length, (p.x - a.x) * u + (p.z - a.z) * w));
-    const x = a.x + u * on, z = a.z + w * on, gap = Math.hypot(x - p.x, z - p.z);
-    if (gap >= least) continue;
-    least = gap;
-    p.spotX = x;
-    p.spotZ = z;
-  }
+  const least = pavement(p, STEP);
   if (least >= STEP || least < 0.5) return false;
   // Only over what is low and thin, and only if there is something to climb over.
   let over = false;
@@ -231,6 +226,23 @@ function climb(p: Person, { ground, time }: Scene) {
   p.since = time;
   p.until = time + least / 0.7;
   return true;
+}
+// The nearest spot on a pavement, not further off than `most`, for them to go to.
+// Returns how far it is.
+export function pavement(p: Person, most: number) {
+  let least = most;
+  for (let i = 0; i < links.length; i++) {
+    const { from, to, length, way } = links[i], a = nodes[from], b = nodes[to];
+    if (way !== 'walk') continue;
+    const u = (b.x - a.x) / length, w = (b.z - a.z) / length;
+    const on = Math.max(0, Math.min(length, (p.x - a.x) * u + (p.z - a.z) * w));
+    const x = a.x + u * on, z = a.z + w * on, gap = Math.hypot(x - p.x, z - p.z);
+    if (gap >= least) continue;
+    least = gap;
+    p.spotX = x;
+    p.spotZ = z;
+  }
+  return least;
 }
 
 // Somebody who does not get on squeezes by, or tries the other side, then steps back,
@@ -285,4 +297,22 @@ export function getUnstuck(p: Person, scene: Scene, waits: boolean) {
     }
   }
   return false;
+}
+
+// A place beside somebody or something on the ground, as near to whoever goes there
+// as there is room for it. With `other` it is not to be the one that `out` has now.
+export function besides(at: { x: number; z: number }, from: { x: number; z: number }, near: number, scene: Around, own: string | undefined, self: string | undefined, out: Pose, other = false) {
+  let least = Infinity;
+  const lastX = out.x, lastZ = out.z;
+  look(at, scene.ground, scene.vehicles, scene.crowd, own, self);
+  for (let i = 0; i < 24; i++) {
+    const ring = near + 0.7 * Math.floor(i / 8), turn = (i % 8) * (Math.PI / 4), x = at.x + ring * Math.cos(turn), z = at.z + ring * Math.sin(turn);
+    const gap = Math.hypot(x - from.x, z - from.z) + 4 * Math.floor(i / 8);
+    if (gap >= least || roomAt(x, z) < 0.3 || (other && Math.hypot(x - lastX, z - lastZ) < 0.6)) continue;
+    least = gap;
+    out.x = x;
+    out.z = z;
+    out.angle = turn + Math.PI;
+  }
+  return least < Infinity;
 }

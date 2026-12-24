@@ -1,10 +1,12 @@
 // What people have to do with each other: those who walk together, those who meet and
-// stop for a chat, and those who stay to look at what has happened.
+// stop for a chat, those who stay to look at what has happened, and those it has
+// happened to.
 import type { ObjectState } from '@/lib/street/physics';
 import { POSE } from '@/lib/street/who';
+import { letBe } from './fetch';
 import { DO, type Person } from './person';
 import type { Scene } from './scene';
-import { legOf, remaining } from './way';
+import { headFor, legOf, pavement, remaining } from './way';
 
 // How much of their pace somebody takes, so that a pair stays together: the one in
 // front dawdles, and the one behind steps on it.
@@ -96,4 +98,45 @@ export function gape(p: Person, road: readonly ObjectState[], scene: Scene) {
     return true;
   }
   return false;
+}
+
+// Somebody whom a car has knocked over gets up, goes to the side of the road, and stands
+// there until the medic has seen to them, or until it is plain that nobody comes.
+const HARD = 0.45, WAITS = 26, CARE = 3.2;
+export function struck(p: Person, scene: Scene) {
+  const { reaction, shock = 0 } = p.body;
+  if (reaction !== 'impact' || shock < HARD || p.state === DO.hurt || p.state === DO.over) return;
+  if (p.task) letBe(p, scene);
+  p.state = DO.hurt;
+  p.since = scene.time;
+  p.until = scene.time + WAITS;
+  p.waited = 0;
+  p.speed = p.stuck = 0;
+  pavement(p, Infinity);
+}
+// Returns true when they can go on.
+export function recover(p: Person, scene: Scene) {
+  const { time, dt, vehicles, crowd } = scene;
+  // They lie there for a moment first.
+  if (time - p.since < 1.6) {
+    p.speed = 0;
+    p.pose = POSE.stand;
+    return false;
+  }
+  const gap = p.waited || time - p.since > 14 ? 0 : headFor(p, p.spotX, p.spotZ, 0.95, scene);
+  if (gap > 0.5) return false;
+  p.speed = 0;
+  p.pose = p.nerve > 0.5 ? POSE.stand : POSE.phone;
+  for (let i = 0; i < vehicles.length; i++) {
+    const { body, x, z } = vehicles[i];
+    if (body.service === 'ambulance' && body.urgent && Math.hypot(x - p.x, z - p.z) < 60 && time - p.since < 70) p.until = Math.max(p.until, time + 2);
+  }
+  for (let i = 0; i < crowd.length; i++) {
+    const { x, z, key } = crowd[i];
+    if (!key?.startsWith('medic') || Math.hypot(x - p.x, z - p.z) > 1.8) continue;
+    p.facing = Math.atan2(z - p.z, x - p.x);
+    p.pose = POSE.listen;
+    p.waited += dt;
+  }
+  return p.waited > CARE || time > p.until;
 }

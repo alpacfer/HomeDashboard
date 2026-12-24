@@ -9,6 +9,8 @@ import { castOf, type Body, type Cast } from '@/lib/street/physics';
 import { localPose } from '@/lib/street/platform';
 import type { Pose } from '@/lib/street/traffic';
 import { steer } from '@/lib/street/chassis';
+import { DOES, seated, stoop, type Hand } from '@/lib/street/services/crew';
+import { LIFT } from '@/lib/street/people';
 import { CREW } from '@/lib/street/who';
 import type { Mesh } from '@/lib/street/render';
 import { PI, metal, dark } from './materials';
@@ -16,10 +18,10 @@ import { model } from './shapes';
 import type { Actor } from './actor';
 import { Parts } from './parts';
 import { jump, crate } from './furniture';
-import { mechanics, medics } from './crews';
+import { mechanics, medics, otherMechanics } from './crews';
 import { wheels } from './cars';
 import { ambulanceBody, recoveryTruck } from './trucks';
-import { motorwayCars, distantCars, asCar } from './vehicles';
+import { motorwayCars, distantCars, doorPanel, asCar } from './vehicles';
 
 const hub: Pose = { x: 0, z: 0, angle: 0 };
 const ambulanceWheels = wheels.get(0.44)!;
@@ -99,16 +101,13 @@ function pickups(services: Services, cast: Cast, seconds: number) {
     }
   }
   if (services.cleanup.size) for (const { load, worker, carried } of services.cleanup.values()) {
-    const step = Math.floor(seconds * 8) % 8;
-    crew(cast, worker, mechanics[(carried === undefined ? CREW.walk : CREW.carry) + step]);
-    if (carried === undefined) cast.add(load as Actor);
+    if (!worker || carried === undefined) cast.add(load as Actor);
     else {
-      const lift = Math.min(1, (seconds - carried) / 0.6);
       const box = cast.place();
       box.mesh = crate;
-      box.parentKey = worker.key;
-      localPose(worker, 0.8, 0, 0, box);
-      box.y = 0.105 + lift * 0.64;
+      box.parentKey = worker.body.key;
+      localPose(worker.body, 0.62, 0, 0, box);
+      box.y = 0.105 + Math.min(1, (seconds - carried) / LIFT) * 0.64;
     }
   }
   if (services.pickups.size) for (const { load, altitude, approach, loaded } of services.pickups.values()) {
@@ -134,7 +133,21 @@ function stand(cast: Cast, at: Pose, mesh: Mesh, y: number) {
   a.y = y;
   return a;
 }
-// Somebody of a crew, who lasts for as long as the job does.
+// Somebody who came along with a vehicle, unless they sit in it. They only move their
+// feet when they get somewhere.
+function hand(cast: Cast, h: Hand, meshes: readonly Mesh[], seconds: number) {
+  if (seated(h)) return;
+  const { walked } = h.body, { does } = h, walk = does === DOES.push ? CREW.push : CREW.walk;
+  crew(cast, h.body, meshes[
+    does === DOES.work ? CREW.work + (Math.floor(seconds * 1.7) & 1)
+      : walked !== undefined ? walk + (Math.floor(walked * 5.6) & 7)
+        // Both feet are on the ground halfway through a stride.
+        : walk === CREW.walk ? CREW.stand : walk + 2]);
+  h.body.y! -= stoop(h);
+}
+const outfits = [mechanics, otherMechanics];
+
+// Whatever belongs to the services and lasts for as long as the job does.
 function crew(cast: Cast, body: Body, mesh: Mesh) {
   const a = body as Actor & Body;
   a.mesh = mesh;
@@ -157,15 +170,18 @@ function brokenDown({ incidents, retired }: Services, seconds: number, cast: Cas
     const key = a.parentKey ?? a.ownerOf ?? a.key;
     return !!key && (incidents.has(key) || retired.has(key));
   });
-  for (const { car, mechanic, work } of incidents.values()) {
+  for (const { car, mechanic } of incidents.values()) {
     // Keep using the original paint, suspension and tyre geometry.
     const actor = car as Actor & Body;
-    if (!actor.assemble) asCar(actor);
+    const open = !!mechanic && mechanic.door > 0 && mechanic.by < 0;
+    if (!actor.assemble || actor.open !== open) asCar(actor, open);
     crew(cast, car, actor.mesh);
-    if (mechanic) {
-      const step = work && car.disabled ? CREW.work + (Math.floor(seconds * 2) & 1) : (car.pushed ? CREW.push : CREW.walk) + Math.floor(seconds * 8) % 8;
-      crew(cast, mechanic, mechanics[step]);
+    if (open) {
+      const panel = cast.place();
+      doorPanel(panel, car, car.paint!, mechanic.door * 0.95);
+      panel.parentKey = car.key;
     }
+    if (mechanic) hand(cast, mechanic, outfits[mechanic.who], seconds);
   }
 }
 
@@ -191,10 +207,7 @@ function dispatched(services: Services, seconds: number, cast: Cast) {
     mount(cast, unit, beacons[Number(tow)][Math.floor(seconds * 5) & 1], police ? 0 : tow ? 1.94 : 1.73,
       police ? 1.49 : tow ? 2.29 : 2.58);
     if (call.loaded !== undefined) mount(cast, unit, distantCars[call.loaded], -0.95, 0.83);
-    if (call.medic && call.phase === 'attend') {
-      const walking = call.returning || call.work === 0;
-      crew(cast, call.medic, medics[walking ? CREW.walk + Math.floor(seconds * 8) % 8 : CREW.work + (Math.floor(seconds * 2) & 1)]);
-    }
+    if (call.medic) hand(cast, call.medic, medics, seconds);
   }
 }
 

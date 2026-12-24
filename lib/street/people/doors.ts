@@ -11,7 +11,7 @@ import { headFor } from './way';
 
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 // Takes somebody straight to a point, turning as they go. Returns whether they are there.
-export function lead(p: Person, x: number, z: number, pace: number, dt: number, facing?: number) {
+export function lead(p: Pick<Person, 'x' | 'z' | 'facing'>, x: number, z: number, pace: number, dt: number, facing?: number) {
   const dx = x - p.x, dz = z - p.z, gap = Math.hypot(dx, dz), most = pace * dt;
   const angle = facing ?? (gap > 0.02 ? Math.atan2(dz, dx) : p.facing), off = wrap(angle - p.facing);
   p.facing += Math.max(-6 * dt, Math.min(6 * dt, off));

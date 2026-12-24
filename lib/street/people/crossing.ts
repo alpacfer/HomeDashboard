@@ -23,25 +23,31 @@ const SIDE = 2, SPARE = 1.3, FAR = 60;
 // on the way. `pace` is how fast they go, `spare` the time that has to be left over.
 export function clear(link: Link, from: number, pace: number, vehicles: readonly ObjectState[], spare = SPARE) {
   const a = nodes[from], b = nodes[link.from === from ? link.to : link.from];
-  const u = (b.x - a.x) / link.length, w = (b.z - a.z) / link.length;
+  return clearLine(a.x, a.z, b.x, b.z, pace, vehicles, spare, link.way === 'track');
+}
+// The same from any place to any other.
+export function clearLine(
+  fromX: number, fromZ: number, toX: number, toZ: number, pace: number, vehicles: readonly ObjectState[], spare = SPARE, track = false,
+) {
+  const length = Math.hypot(toX - fromX, toZ - fromZ), u = (toX - fromX) / length, w = (toZ - fromZ) / length;
   for (let i = 0; i < vehicles.length; i++) {
     const o = vehicles[i];
-    if (link.way === 'track' && o.kind !== 'bike') continue;
-    const x = o.x - a.x, z = o.z - a.z;
+    if (track && o.kind !== 'bike') continue;
+    const x = o.x - fromX, z = o.z - fromZ;
     // Along the crossing, and away from it.
     const on = x * u + z * w, off = z * u - x * w, reach = o.length / 2 + 0.6;
-    if (Math.abs(off) > FAR || on < -FAR || on > link.length + FAR) continue;
+    if (Math.abs(off) > FAR || on < -FAR || on > length + FAR) continue;
     const speedOn = o.vx * u + o.vz * w, speedOff = o.vz * u - o.vx * w;
     if (Math.abs(speedOff) < 0.4) {
       // It stands on the crossing, or goes along it. The first one can go round.
-      if (Math.abs(off) < reach && Math.abs(speedOn) > 1 && on > -8 && on < link.length + 8) return false;
+      if (Math.abs(off) < reach && Math.abs(speedOn) > 1 && on > -8 && on < length + 8) return false;
       continue;
     }
     // When it gets to the crossing, when it has left it, and whereabouts.
     const near = (-off - Math.sign(speedOff) * reach) / speedOff, far = (-off + Math.sign(speedOff) * reach) / speedOff;
     if (far < 0) continue;
     const at = on + speedOn * Math.max(0, (near + far) / 2);
-    if (at < -SIDE || at > link.length + SIDE) continue;
+    if (at < -SIDE || at > length + SIDE) continue;
     if ((at - SIDE) / pace < far + spare / 2 && (at + SIDE) / pace > near - spare) return false;
   }
   return true;

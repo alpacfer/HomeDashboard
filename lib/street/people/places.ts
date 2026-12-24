@@ -4,12 +4,13 @@
 import { block, entrances, fronts, opposite, shops, visits } from '@/lib/street/plan';
 import { pizzaDoor, pizzaHome, pizzaTables } from '@/lib/street/pizza';
 import { localPose } from '@/lib/street/platform';
+import { originX, originZ } from '@/lib/street/events';
 import { land } from '@/lib/street/land';
 import { CROSS, STOPS, roadPose, type Direction } from '@/lib/street/traffic';
 import { POSE } from '@/lib/street/who';
 import { edges, nearest, nodes, nodeOf, type Name } from './paths';
 
-export type Kind = 'door' | 'seat' | 'view' | 'rest' | 'table' | 'stop' | 'edge';
+export type Kind = 'door' | 'seat' | 'view' | 'rest' | 'table' | 'stop' | 'spill' | 'edge';
 // What a visit is good for. Everybody runs short of each of these as time passes.
 export const wants = ['food', 'goods', 'rest', 'fun', 'care', 'away'] as const;
 export type Want = (typeof wants)[number];
@@ -140,6 +141,13 @@ for (const direction of ['south', 'north', 'west'] as const) {
     put('shelter', 'stop', front, { away: 1.02, rest: 0.3 }, [40, 60], { stop: direction, inX: seat.x, inZ: seat.z, pose: POSE.sit, ...via(node) });
   }
 }
+
+// The kerbs beside the two places where a lorry loses its crates (lib/street/events.ts).
+export const spills = [1, -1].map((side) => {
+  const along = originZ(side) + (side > 0 ? 35.4 : -56.4), x = originX(side) - side * 8.3;
+  put('spill', 'spill', { x, z: along, angle: side > 0 ? 0 : Math.PI }, {}, [1, 2], { room: 9 });
+  return places.length - 1;
+});
 
 // And out of the picture altogether.
 for (const node of edges) put('edge', 'edge', { ...nodes[node], angle: 0 }, { away: 0.55 }, [20, 60], { node, room: 99 });

@@ -3,18 +3,19 @@
 // that the code that reads them thirty times a second meets one shape.
 import { createBody, createRide, type Body } from '@/lib/street/physics';
 import type { Pose } from '@/lib/street/traffic';
+import { createHand, type Hand } from './crew';
 import { nearestLane, routeTo, type Route } from './routes';
 
 export type Service = 'police' | 'ambulance' | 'tow';
 export type Load = Pose & { key: string; paint?: number; service?: Service };
 export type Pickup = { load: Load; altitude: number; approach: number; loaded?: number };
-export type Cleanup = { load: Load; worker: Body; home: Pose; since: number; carried?: number };
 export type Incident = {
   car: Body;
   since: number;
   severe: boolean;
-  mechanic?: Body;
-  home?: Pose;
+  mechanic?: Hand;
+  // Whether they are to come back to the car, whatever they are at.
+  recalled: boolean;
   work: number;
   stalled: number;
   best: number;
@@ -45,21 +46,10 @@ export type Call = Route & {
   changeAfter: number;
   wreck?: Body;
   loaded?: number;
-  medic?: Body;
+  medic?: Hand;
   returning?: boolean;
-  side?: number;
 };
 
-// Somebody on foot who belongs to the services.
-export function helper(key: string, at: Pose, length: number, width: number, ownerOf?: string) {
-  const body = createBody(key, 'walker', length, width);
-  body.x = at.x;
-  body.z = at.z;
-  body.angle = at.angle;
-  body.ownerOf = ownerOf;
-  body.led = true;
-  return body;
-}
 // A car that lasts longer than a frame, with wheels of its own.
 function vehicle(key: string, at: Pose, length: number, width: number, paint: number) {
   const body = createBody(key, 'car', length, width);
@@ -80,7 +70,7 @@ export function createIncident(body: Body, t: number, damage: number): Incident 
   car.cruise = 8;
   car.ride!.speed = damage ? 0 : body.ride?.speed ?? 0;
   return {
-    car, since: t, severe: damage > 9.5, mechanic: undefined, home: undefined, work: 0, stalled: 0, best: -Infinity,
+    car, since: t, severe: damage > 9.5, mechanic: undefined, recalled: false, work: 0, stalled: 0, best: -Infinity,
     towAttempt: undefined, assistUntil: undefined, pushTime: undefined, repairDelay: undefined,
     route, lane: nearestLane(route, car),
   };
@@ -100,6 +90,7 @@ export function createCall(
   return {
     road, dir, role, key, target: target.key, started: t, phase: 'respond', point, unit, spare, lane, steerTo: lane,
     progress, speed, work: 0, stalled: 0, best: -Infinity, changeAfter: t, wreck: role === 'tow' ? target : undefined,
-    loaded: undefined, medic: undefined, returning: undefined, side: undefined,
+    loaded: undefined, returning: undefined,
+    medic: role === 'ambulance' ? createHand('medic:' + key, key) : undefined,
   };
 }
