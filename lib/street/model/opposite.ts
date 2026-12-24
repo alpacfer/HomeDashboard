@@ -73,8 +73,8 @@ function flatsFront(m: Model, night: boolean) {
     }
     if (!i) {
       pane(p.at(0, 0, 0.08), 1.96, 0.55, 3.33, 2.79, night);
-      stair(p, 0.94, false);
-      stair(p, 12.51, false);
+      stair(p, 0.94, false, '', true);
+      stair(p, 12.51, false, '', true);
     }
   }
 }
@@ -108,7 +108,7 @@ function lowShop(m: Model, night: boolean) {
       p.wall(0.88, 3.13, 0.39, length - 1.76, 0.65, 0x1fff5d5, letters('RØVERKØB'), true);
     }
   }
-  stair(edge(m, shop, 0).wall, 6.8, false);
+  stair(edge(m, shop, 0).wall, 6.8, false, '', true);
 }
 
 // Ellegårdsvej 1 turns the corner into Kildegårds Plads. The projecting

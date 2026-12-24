@@ -7,7 +7,7 @@ import type { Light } from '@/lib/shared/light';
 import { LINES, BOARD_EXPIRED_MS, BOARD_STALE_MS, boardKey, type TransitData } from '@/lib/data/transit';
 import { Film, type Note } from './film';
 import { Services } from './services';
-import { neighbourhood, traffic, responders, interact, type Actor } from './model';
+import { neighbourhood, populationOf, traffic, responders, interact, type Actor } from './model';
 import { StreetPhysics } from './physics';
 import { alone, HEIGHT, PlateMaker, StreetView, WIDTH, type Crew, type Mesh } from './render';
 import { streetBuses, type Bus } from './traffic';
@@ -181,12 +181,12 @@ function instruments(f: Frame, { credit, clock, temperature, icon, stale, rows }
 function simulate(state: StreetState, seed: number, physics: StreetPhysics, assets: Actor[], services?: Services) {
   const seconds = state.frozen ? 0 : state.seconds;
   const night = state.light === 'night';
-  const actors = traffic(seconds, state.trips, night, seed, state.now, physics);
-  const kind = state.weather?.kind;
+  const kind = state.weather?.kind, wet = kind === 'rain' || kind === 'heavy-rain' || kind === 'sleet';
+  const actors = traffic(seconds, state.trips, night, seed, state.now, physics, wet);
   const grip =
     kind === 'snow' || kind === 'sleet' ? 0.68 : kind === 'heavy-rain' ? 0.78 : state.weather?.wet ? 0.88 : 1;
   if (services) {
-    services.prepare(seconds);
+    services.prepare(seconds, populationOf(physics)?.scene);
     responders(services, seconds, actors);
   }
   const bodies = interact(physics, seconds, actors, assets, grip);

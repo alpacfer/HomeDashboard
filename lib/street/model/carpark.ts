@@ -37,21 +37,24 @@ function chargers(m: Model, assets?: Actor[]) {
 }
 
 // Wire between posts, open where a path goes through to a door.
-function fence(m: Model, doors: number[]) {
+function fence(m: Model, doors: number[], assets?: Actor[]) {
   const from = lot.west + 0.4, to = -12.4, z = -65.9;
   const gaps = doors.sort((a, b) => a - b);
   let x = from;
   for (const end of [...gaps.map((d) => d - 1.1), to]) {
     for (const y of [0.35, 0.95]) m.box(x, y, z, end - x, 0.05, 0.05, 0x59655f);
     for (let u = x; u <= end + 0.01; u += (end - x) / Math.max(1, Math.round((end - x) / 3))) m.box(u - 0.04, 0, z - 0.02, 0.08, 1.05, 0.08, 0x59655f);
+    obstacle(assets, m.at((x + end) / 2, 0, z), end - x, 0.1);
     x = end + 2.2;
   }
 }
 
 function entranceSigns(m: Model, assets?: Actor[]) {
-  // Striped bollards, so that nobody cuts the corner over the grass.
-  for (const x of [driveway.west - 0.5, driveway.east + 0.5]) {
+  // Striped bollards, so that nobody cuts the corner over the grass, and with room for
+  // whoever turns in off the road.
+  for (const x of [driveway.west - 0.8, driveway.east + 0.8]) {
     const post = m.at(x, 0, -86.4);
+    obstacle(assets, post, 0.18, 0.18);
     for (let i = 0; i < 4; i++) post.box(-0.09, 0.08 + i * 0.24, -0.09, 0.18, 0.24, 0.18, i % 2 ? white : 0xc23a2c);
   }
   const sign = m.at(-28.1, 0, -88);
@@ -66,12 +69,15 @@ function entranceSigns(m: Model, assets?: Actor[]) {
   }
   // Two black containers for glass and paper, a cabinet and a hydrant.
   for (const x of [-37.2, -35.6]) {
+    obstacle(assets, m.at(x + 0.65, 0, -87.65), 1.3, 1.1);
     m.box(x, 0.05, -88.2, 1.3, 1.45, 1.1, 0x2b2d33);
     m.box(x - 0.04, 1.5, -88.24, 1.38, 0.12, 1.18, 0x3b3e46);
     m.at(x + 0.65, 0, -88.2, PI).wall(-0.32, 0.95, 0.02, 0.64, 0.24, 0x9aa7a0);
   }
   m.box(-11.2, 0, -83, 0.9, 1.15, 0.45, 0x7f8c80);
+  obstacle(assets, m.at(-10.75, 0, -82.78), 0.9, 0.45);
   m.box(-9.2, 0, -84.3, 0.24, 0.75, 0.24, 0xb93a2c);
+  obstacle(assets, m.at(-9.08, 0, -84.18), 0.24, 0.24);
 }
 
 export function carPark(m: Model, assets?: Actor[]) {
@@ -88,7 +94,7 @@ export function carPark(m: Model, assets?: Actor[]) {
   m.floor(-46, 0.12, -65.8, 36.2, 3.7, slab, paving);
   for (const x of doors) m.floor(x - 0.8, 0.125, south, 1.6, 2.3, slab, paving);
   m.at(-15.6, 0, -71.2, 0.55).floor(0, 0.128, -0.8, 8, 1.6, slab, paving);
-  fence(m, doors);
+  fence(m, doors, assets);
   entranceSigns(m, assets);
   m.floor(-10.3, 0.09, -82, 2.4, 14, 0x86994a, lawn);
   for (const [i, [x, z, angle]] of parked.entries()) parkedCar(assets, m.at(x, z < -90 ? 0.14 : 0.1, z, angle), i);

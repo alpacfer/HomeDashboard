@@ -33,6 +33,11 @@ export type Body = Pose & {
   disabled?: boolean;
   // Somebody whose next step starts from wherever they are, as a crew's does.
   led?: boolean;
+  // Somebody who sees for themselves what stands in the way (lib/street/people/steer.ts).
+  // Only what comes driving is left to the physics.
+  minded?: boolean;
+  // Exactly where their own mind has them: in a doorway, on a bench, on the step of a bus.
+  guided?: boolean;
   // On a way that was planned round all that stands beside it.
   planned?: boolean;
   // Waiting at a stop line, or in the queue behind it.
@@ -156,6 +161,8 @@ export type ObjectState = State & {
   detour: boolean;
   leap: number;
   led: boolean;
+  minded: boolean;
+  guided: boolean;
   // Frames since it came, up to two. Its journey has no speed before the second.
   known: number;
   avoidX: number;

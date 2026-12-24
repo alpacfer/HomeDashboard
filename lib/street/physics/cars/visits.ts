@@ -5,9 +5,9 @@
 import { chassis, visiting } from '@/lib/street/chassis';
 import { stayOf, type Visitor } from '@/lib/street/drives';
 import { chance, createDriver, type Driver } from './driver';
-import { onto, pose } from './journeys';
+import { giveUp, onto, pose } from './journeys';
 import type { Way } from './ways';
-import { reach, yardOf, type Destination } from './yards';
+import { free, reach, yardOf, type Destination } from './yards';
 
 const destinations: readonly Destination[] = ['parking', 'circle', 'shell'];
 export type Visit = { driver: Driver; destination: Destination; minute: number; arrives: number; leaves: number };
@@ -51,6 +51,18 @@ export function nextLeg(d: Driver) {
   if (way.gear < 0) d.call = { at: endOf(way), since: Infinity, until: 0, stay: 0.4 + 0.8 * chance(d) };
 }
 
+// Whoever stands before the turn while the driveway is taken holds up everybody behind
+// them. If one of those stands where the queue has to go that keeps the driveway taken,
+// nobody would ever move again. So after a minute or so they have had enough and drive on.
+const PATIENT = 45;
+// Before a car that stands right across the way in they stop well short of the line.
+const NEAR = 8;
+export function fedUp(d: Driver) {
+  const gate = d.way.gates[d.gate];
+  return !!d.legs && d.leg === 0 && !d.broken && gate?.way === free && gate.hold - d.at - d.nose < NEAR && !d.going &&
+    d.stood > PATIENT * (2 - d.nerve);
+}
+
 export class Visits {
   readonly live: Visit[] = [];
   // The last minute whose visitor has set out, or stayed at home, for each destination.
@@ -66,7 +78,10 @@ export class Visits {
   run(seconds: number, seed: number, cold: boolean, free: (way: Way, lane: number) => number, drivers: Driver[]) {
     const { live, last } = this, now = Math.floor(seconds / 60);
     let n = 0;
-    for (let i = 0; i < live.length; i++) if (drivers.includes(live[i].driver)) live[n++] = live[i];
+    for (let i = 0; i < live.length; i++) if (drivers.includes(live[i].driver)) {
+      if (fedUp(live[i].driver)) giveUp(live[i].driver);
+      live[n++] = live[i];
+    }
     live.length = n;
     for (let k = 0; k < destinations.length; k++) {
       const destination = destinations[k];

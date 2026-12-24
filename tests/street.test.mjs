@@ -377,3 +377,16 @@ test('bike tyres stay continuous from the side and edge on at street resolution'
     }
   }
 });
+
+test('whoever and whatever is on the street has a picture, whatever happens to them', () => {
+  // The renderer draws what it is given, and one without a mesh would stop the display.
+  for (const [seed, condition, light] of [[0, 'heavy-rain', 'night'], [3, 'clear', 'day']]) {
+    const start = Date.parse('2026-12-19T14:30:25Z'), street = new Street(seed, false);
+    const weather = forecastView(demoWeatherHours(new Date(start), condition), new Date(start)), transit = streetDemo(demoTransitData(start));
+    for (let i = 0; i < 110 * 20; i++) {
+      const seconds = i / 20, now = start + seconds * 1000;
+      const { actors } = street.advance({ seconds, now, time: now, weather, transit, light });
+      for (const a of actors) assert.ok(a.mesh, `${seed}@${seconds.toFixed(2)} ${a.key} ${a.kind} ${a.paint}`);
+    }
+  }
+});

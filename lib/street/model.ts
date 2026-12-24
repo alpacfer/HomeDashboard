@@ -32,6 +32,6 @@
 // other and never from this file.
 
 export { neighbourhood } from './model/neighbourhood';
-export { interact, traffic } from './model/frame';
+export { interact, populationOf, traffic } from './model/frame';
 export { responders } from './model/emergency';
 export type { Actor } from './model/actor';

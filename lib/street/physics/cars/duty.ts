@@ -14,12 +14,14 @@ export type Service = keyof typeof garage;
 // Whether the blue lights are on, whom they are after, and whether they are on a job.
 export type Duty = { role: Service; urgent: boolean; pursuit: string | undefined; busy: boolean };
 
+// How far to the right of the last lane somebody may be, on the cycle track or at the kerb.
+const KERB = 8;
 // Where a place is beside a way: how far along, or -1 for one that is not on its road.
 function beside(way: Way, x: number, z: number, from: number) {
   const at = reach(way, x, z, from), i = Math.round(at / way.step);
   const off = (z - way.z[i]) * way.c[i] - (x - way.x[i]) * way.s[i];
   const past = (x - way.x[i]) * way.c[i] + (z - way.z[i]) * way.s[i];
-  return Math.abs(past) > 2 * way.step || off < -way.left[i] - 2.4 || off > way.right[i] + 4.5 ? -1 : at;
+  return Math.abs(past) > 2 * way.step || off < -way.left[i] - 2.4 || off > way.right[i] + KERB ? -1 : at;
 }
 
 let serial = 0;

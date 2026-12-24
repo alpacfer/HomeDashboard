@@ -43,15 +43,35 @@ frontages. The houses, the car park and what grows are in
 `lib/street/plan/greenery.ts`. It checks oriented building plots against road corridors when
 filling distant streets. Shop doors and walking paths share positions along
 each wall. `lib/street/traffic.ts` supplies common paths for zebra markings
-and walkers, cycle tracks and riders. It also times signals and expected
+and people, cycle tracks and riders. It also times signals and expected
 bus departures.
 `lib/street/platform.ts` uses each bus's actual time alongside the kerb
-to coordinate the queue, sliding doors and passengers.
+to say when its doors open, and for how long.
 `lib/street/agents.ts` samples individual journeys from the
-session seed and signal cycle: riders and walkers choose turns and adjust their position
-around others. For cars it only says who is in the street in the first moment. Whoever has crossed walks on along the pavement for 24 to 38 m,
-so that nobody vanishes at the kerb. Sampling directly avoids replaying missed
-frames after sleep.
+session seed and signal cycle. Riders choose turns and adjust their position around
+others. For cars it only says who is in the street in the first moment. Sampling
+directly avoids replaying missed frames after sleep.
+
+The people on foot are the exception: nobody samples them, they live there.
+`lib/street/people.ts` keeps the same forty for as long as the page is open, each
+with a home, a pace, needs that grow (food, rest, fun, company, to get away) and
+people they know. Whoever has nothing to do picks a place that serves what they need
+most (`errands.ts`, from the list in `places.ts`), finds a way there over the pavements
+and crossings (`paths.ts`), walks it leg by leg (`way.ts`), and does there what one
+does: sits, eats, looks, waits for a bus and takes it. They come into the picture and
+leave it only through a door, on a bus, or by the far end of a road. Each step is
+steered past what stands and moves there (`steer.ts`, `ground.ts`), so whatever is drawn
+where people walk needs an entry with `obstacle` or `post` in its model;
+`tests/street-people-paths.test.mjs` finds the ones without. Whoever is held up tries, in this
+order: wait, go round, give more ground, another way there, something else to do.
+What they do about each other and about what happens in the road is in `company.ts`
+and `fetch.ts`: talk, stay with whoever they came with, look at a breakdown, get up after
+a knock and wait at the kerb for the medic, clear lost crates out of the road.
+The steps are small and taken in order, so a jump of the clock moves nobody.
+
+The crews of the rescue vehicles, and drivers who have broken down, are moved by
+`lib/street/services/crew.ts`: out by the door that has room, round the vehicle to the
+place they work at, and back in the same way. Nobody drives off without their crew.
 
 **Nobody tells a car where to be.** Every car, bus and rescue vehicle has a driver
 (`lib/street/physics/cars/driver.ts`), who has a character, a way to go and what they
@@ -111,8 +131,10 @@ Without that everybody who brakes would let go in the next frame, because brakin
 enough. What touches is pushed apart where it touches, by its weight
 (`lib/street/physics/contact.ts`), and so a blow on the corner of a car turns it round.
 
-People on foot (`lib/street/physics/walk.ts`) turn towards where they are going and
-walk the way they face. They wait for whoever comes, walk round what stands in the way,
+Those of `lib/street/people.ts` and the crews bring a mind of their own (`minded` in
+`lib/street/physics/body.ts`): the solver only keeps them out of others. Anybody else
+on foot (`lib/street/physics/walk.ts`) turns towards where they are going and
+walks the way they face. They wait for whoever comes, walk round what stands in the way,
 step aside for each other or stop to watch. Which of the eight steps is drawn follows
 the metres they really walked, and whoever does not move stands (`inStep` in
 `lib/street/model/people.ts`).
@@ -170,13 +192,14 @@ recovery truck drives past the wreck in the other lane, pulls in ahead of it, wi
 up and takes it away with its driver (`lib/street/services/calls.ts`). If it cannot get there within
 a minute and a half, they get the car going somehow and limp on.
 The police go after some of those who speed or jump a light, and an ambulance comes for
-whoever was hurt. Drivers in front of a siren make room between the lanes. Crates are
-carried to the roadside by a crew (`lib/street/services/crates.ts`).
+somebody on foot who was knocked over and for the driver of a wreck, who both wait for it.
+Drivers in front of a siren make room between the lanes. Crates are
+fetched by whoever is out walking (`lib/street/people/fetch.ts`).
 
 Nothing may wait for ever. The display runs for days, and whatever blocks a
 junction for good fills the whole street behind it. So whoever stands in the
-road has an end to it: a medic who cannot get back to the ambulance is collected
-after 85 seconds, and a flatbed whose car is gone drives on. After a change to
+road has an end to it: a medic who cannot get back to the ambulance climbs over what is
+in between after 25 seconds, and a flatbed whose car is gone drives on. After a change to
 how anybody drives, queues or is rescued, play a few hours from several seeds
 and count the cars: it should stay near 40.
 
@@ -423,8 +446,10 @@ names the place that was forgotten.
 | Something drivers do | what they need to have seen in `lib/street/physics/cars/sight.ts`, kept in `driver.ts` | the decision in `pilot.ts` or `lanes.ts`, and a test in `tests/street-physics-cars.test.mjs`, or in `tests/street-physics-stuck.test.mjs` for a way out of a jam |
 | A building or a shop | a new file in `lib/street/model/`, from the pieces in `building.ts` | its place in `lib/street/plan.ts`, and a call in `lib/street/model/neighbourhood.ts` |
 | A road sign | its face in `faces`, `lib/street/model/signs.ts` | a line in `hung` puts it on a street lamp, one in `signPosts` on a post of its own; `npm run street:models -- signs` shows it near and far |
-| Something a person carries or does | `lib/street/model/people.ts`: a step in `stance`, drawn in `freeArm` | `lib/street/agents.ts` decides who |
-| A way riders and walkers react | a field in `lib/street/physics/body.ts`, its first value and its fading in `state.ts` | set it in `notice.ts`; act on it in `heed` in `walk.ts` (people) or in a step of `ride.ts`, where the order of the steps matters |
+| Something a person carries or does | its name in `POSE`, `lib/street/who.ts`; the arms and what they hold in `lib/street/model/people/stance.ts`, drawn in `lib/street/model/people/carry.ts` | a place that asks for it in `lib/street/people/places.ts` |
+| Somewhere people go, or something they do there | a `put` in `lib/street/people/places.ts`: where, which needs it serves, for how long, in which pose | nothing else; whoever needs it will come. A new pavement is a line in `lib/street/people/paths.ts` |
+| Another face or outfit | a row in `lib/street/model/people/looks.ts`; for a rider, in `lib/street/model/people/cyclists.ts` | `npm run street:models -- people` shows them side by side |
+| A way riders and people react | a field in `lib/street/physics/body.ts`, its first value and its fading in `state.ts` | set it in `notice.ts`; act on it in `heed` in `walk.ts` (people) or in a step of `ride.ts`, where the order of the steps matters |
 | Light on the street | a pass like `sunlight` in `lib/street/render/` | call it in `shine` in `lib/street/render/shot.ts`, over the kept block, and in `lightActors` in `lib/street/render/view.ts`, over the actors alone |
 | Weather on the ground | `paintSurfaces` in `lib/street/weather.ts` | anything new it depends on must make the kept ground be painted again |
 | An obstacle in the level | its entry in `lib/level/world/obstacles-*.ts`, and its name at the end of `FEATURES` in `lib/level/world/obstacles.ts` | its drawing in the `lib/level/draw/obstacles-*.ts` it fits, in the list at the top; its name in `NEWER` in `tests/level-bag.test.mjs` |

@@ -168,7 +168,7 @@ function unstick(d: Driver) {
   else d.stuck += dt;
   // Whoever is boxed in asks for room, and those behind make it if they can.
   // So does a cyclist who is wedged in before the bumper.
-  const asked = d.ahead.gap < 3 && !!(his ?? d.ahead.who)?.pleads;
+  const asked = (d.ahead.gap < 3 && !!(his ?? d.ahead.who)?.pleads) || (d.merging.gap < 3 && !!d.merging.who?.driver?.pleads);
   // Against something that they had not seen, or right in front of something that will
   // never move.
   const pushes = d.vain > 1.3 || (lingers(d) && d.stuck > 3 && d.behind.gap > 2.5) || (d.stuck > 1 && d.ahead.gap < 2.6 && isFixed(d.ahead.who));
@@ -188,6 +188,7 @@ function unstick(d: Driver) {
   d.pleads = free < 1.2;
   if (free <= 0.7) return;
   d.back = Math.min(free, wrong ? 8 + Math.max(0, room(d) - d.rightAhead.gap) : asked ? 2.6 : pushes || yields ? 3.4 : room(d) + 0.5 - d.ahead.gap);
+  d.swings = pushes && !wrong && !yields;
   d.vain = 0;
   if (wrong) d.lane = d.from = 0;
   if (yields || (asked && !his)) d.lets = d.back / 1.2 + 2.5 + 3 * d.polite;
@@ -262,8 +263,6 @@ function idle(o: ObjectState, d: Driver) {
 
 function decide(d: Driver, events: StreetEvents) {
   const v = Math.abs(d.speed), { time } = now;
-  // Once for each of them is enough. The rest of the queue has to get on as well.
-  if (d.merging.who?.driver?.emerges && d.stood > 6) d.enough = time + 60;
   if (d.dazed > 0) {
     d.waits = true;
     return v > 0.05 ? -6 : -1;
@@ -276,8 +275,19 @@ function decide(d: Driver, events: StreetEvents) {
   // Closer up than they like, to get out of somebody's way.
   const closer = d.siren > 0 ? Math.min(1, 0.55 * d.gap) : 0;
   let wish = follow(d, Math.max(0.3, d.ahead.gap - coach + closer), d.ahead.speed);
-  // Let somebody in: easy on the pedal, but no more than that.
-  if (d.merging.gap < 25 && d.polite > 0.3 && d.stood < 8 && time > d.enough) wish = Math.min(wish, Math.max(-1.2, follow(d, d.merging.gap + 1, d.merging.speed)));
+  // Let somebody in: easy on the pedal, but no more than that, and not for ever.
+  const other = d.merging.who?.driver, out = !!other?.emerges;
+  if (d.merging.gap < 25 && d.polite > 0.3 && (out || d.stood < 8) && d.stuck < (out ? 60 : 12) && time > d.enough) {
+    wish = Math.min(wish, Math.max(-1.2, follow(d, d.merging.gap + (out ? 0 : 1), d.merging.speed)));
+    // Out of a yard they need a gap, and while the light is red there is none to give. So it
+    // counts only while they could go. After that the rest of the queue has to get on.
+    if (out && !other.full) d.gave += now.dt;
+    if (d.gave > 7) {
+      d.enough = time + 60;
+      d.gave = 0;
+    }
+  }
+  else d.gave = 0;
   // Head on: both stop, and whoever is on the wrong side goes back in.
   if (d.oncoming.gap < 60) wish = Math.min(wish, stop(d, (d.oncoming.gap - 2) / 2, wish));
   const line = light(d, events), halt = Math.min(d.halt, line);

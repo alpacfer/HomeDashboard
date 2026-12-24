@@ -87,9 +87,10 @@ export function notice(a: ObjectState, b: ObjectState) {
   if (((b.shock > 0.09 && x * x + z * z < 64) ||
       (b.lift > 1.6 && x * x + z * z < 144)) && a.shock < 0.02) startle(a);
   if (person && other === 'walker') {
-    greet(a, b);
+    if (!a.minded) greet(a, b);
     return;
   }
+  if (a.guided) return;
   if (person && other !== 'car' && other !== 'bus' && other !== 'bike' && other !== 'crate') return;
   // People step through the doors. A crew goes round.
   if (person && other === 'bus' && !a.led) return;
@@ -155,7 +156,7 @@ function startle(a: ObjectState) {
   const { x, z, forward, side, width } = seen;
   if (a.kind === 'walker') {
     // One good look, and then on with the day. A crew has work to do.
-    if (a.led) return;
+    if (a.led && (!a.minded || a.guided)) return;
     if (!a.retry) {
       a.watch = 0.4 + a.nerve * 2;
       a.retry = a.watch + 6;
@@ -266,6 +267,7 @@ function foresee(a: ObjectState, b: ObjectState) {
 function stepAside(a: ObjectState, b: ObjectState, risk: number) {
   const { x, z } = seen;
   if (Math.abs(b.vx) + Math.abs(b.vz) < (a.dodgeHold ? 1 : 0.4)) {
+    if (a.minded) return;
     // It stands there. Whatever moves comes first.
     if ((a.risk && !a.detour) || risk <= a.risk) return;
     goRound(a, b, risk);

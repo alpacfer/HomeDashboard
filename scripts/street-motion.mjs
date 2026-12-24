@@ -10,6 +10,7 @@ import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
 import { Street, streetDemo } from '../lib/street/street.ts';
 import { junctions, zebra } from '../lib/street/traffic.ts';
+import { POSE, loadOf } from '../lib/street/who.ts';
 import { demoTransitData } from '../lib/data/transit-demo.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
 import { forecastView } from '../lib/data/forecast-view.ts';
@@ -54,7 +55,10 @@ const sample = (name, value) => {
   const bins = (samples[name] ??= {}), bin = Math.round(value * 100);
   bins[bin] = (bins[bin] ?? 0) + 1;
 };
-const walking = (step) => step < 8 || (step >= 11 && step <= 26);
+// The pictures of a walk, with empty hands or with something carried. Whoever carries
+// something stands in the middle of a stride, and that is one picture that stays.
+const walking = (step) => step < POSE.stand || loadOf(step) > 0 || (step >= POSE.umbrella && step < POSE.shelter);
+const marches = (step, last) => step < POSE.stand || (walking(step) && step !== last);
 
 function look(a, p, seconds, seed) {
   const dx = a.x - p.x, dz = a.z - p.z, v = Math.hypot(dx, dz) * HZ, turn = wrap(a.angle - p.angle) * HZ;
@@ -81,9 +85,11 @@ function look(a, p, seconds, seed) {
   if (a.kind === 'walker') {
     if (Math.abs(change) > 12) fault('walker speed jumps (> 12 m/s2)', at + ` ${p.v.toFixed(2)} -> ${v.toFixed(2)}`);
     if (a.step !== undefined) {
-      if (walking(a.step) && v < 0.15 && q.still > 0.3) fault('walker marches on the spot', at);
+      if (marches(a.step, p.step) && v < 0.15 && q.still > 0.3) fault('walker marches on the spot', at);
       if (!walking(a.step) && v > 0.45) fault('walker glides while standing', at + ' at ' + v.toFixed(2));
     }
+    // One goes backwards onto a bench.
+    if (a.guided && ahead < 0) return q;
     if (v > 0.5 && ahead < 0) fault('walker walks backwards', at);
     else if (v > 0.5 && side > 0.7 * v) fault('walker slides sideways', at);
     return q;

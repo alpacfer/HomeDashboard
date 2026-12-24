@@ -79,6 +79,12 @@ export function settle(d: Driver, x: number, z: number, c: number, s: number, le
   // The hands go on from where they are now, unless that is on another lane.
   const aim = off + d.aim - d.off;
   onto(d, way, at, laneAt(way, at, off));
+  // Whoever was on their way to a car park or a pump is not any more: their place and
+  // the end of their errand are measured along the way they have left.
+  if (d.legs) {
+    d.legs = d.call = undefined;
+    d.leg = 0;
+  }
   d.off = off;
   d.aim = Math.abs(aim - off) < 1.5 ? aim : off;
   return true;

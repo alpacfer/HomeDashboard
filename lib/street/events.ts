@@ -37,7 +37,8 @@ export class StreetEvents {
     if (this.tick === tick) return;
     this.tick = tick;
     this.ramp = windowAt(seconds, seed, 197, 77);
-    this.cargo = windowAt(seconds, seed, 167, 48);
+    // Not for long: people come and fetch it (./people/fetch.ts).
+    this.cargo = windowAt(seconds, seed, 167, 20);
     this.cargoId = Math.floor(seconds / 167);
     this.surge = !!windowAt(seconds, seed, 139, 23);
     this.outage = windowAt(seconds, seed, 251, 51);

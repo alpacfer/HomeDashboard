@@ -1,7 +1,7 @@
 // What is worked out once from the mesh of an actor, so that a frame can place
 // it with as little work as possible. Its outline the first time it could be in
 // view, and its faces the first time it is not behind something.
-import { solid, type Mesh, type Vertex } from './mesh';
+import { solid, worn, type Mesh, type Vertex } from './mesh';
 import { inkOf, OWN } from './raster';
 
 // Corners this close are one. `box()` turns its sides round in place, which
@@ -130,7 +130,7 @@ export function facesOf(mesh: Mesh): Faces {
       corners[used++] = OWN + at - base;
     }
     starts[index + 1] = used;
-    inks[index] = inkOf(colour);
+    inks[index] = inkOf(worn(mesh, colour));
     levels[index] = Math.min(31, 16 * shade + 0.5);
     flat[index] = !wire && level(points) ? 1 : 0;
     plain[index] = texture.pixels === solid.pixels && !texture.coarse ? 1 : 0;

@@ -218,16 +218,17 @@ function past(d: Driver, b: ObjectState, lane: number, room: number) {
   if (b.kind !== 'bus' && right < way.right[i] + LANE / 2 - own + kerb && right - middle < Math.abs(by)) by = right - middle;
   return Math.abs(by) > 1.8 ? NaN : by;
 }
-// Whether a post stands where somebody would drive who keeps so far to the side from here
-// to `until`.
+// Whether a post, or anything else as small, stands where somebody would drive who keeps
+// so far to the side from here to `until`. What is longer runs beside the road.
+const SMALL = 1.8;
 let posts: readonly ObjectState[] = [];
 export function posted(d: Driver, by: number, until: number) {
   const { way, make } = d, o = d.state!, reach = until - d.at + 3;
   for (let i = 0; i < posts.length; i++) {
     const w = posts[i], dx = w.x - o.x, dz = w.z - o.z;
-    if (w.kind !== 'pole' || Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
+    if (w.length > SMALL || w.width > SMALL || Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
     const p = locate(way, w.x, w.z, d.at + (dx * o.c + dz * o.s) * way.gear);
-    if (p.at > d.at + make.rear && p.at < until && Math.abs(p.off - d.lane - d.bias - by) < make.width / 2 + w.width / 2 + 0.15) return true;
+    if (p.at > d.at + make.rear && p.at < until && Math.abs(p.off - d.lane - d.bias - by) < make.width / 2 + Math.max(w.length, w.width) / 2 + 0.15) return true;
   }
   return false;
 }
@@ -337,7 +338,10 @@ function box({ way }: Gate, b: ObjectState) {
 // The point of the way that is so far ahead of the back axle.
 const at = ({ way, at }: Driver, ahead: number) => Math.max(0, Math.min(way.count - 1, Math.round((at + ahead) / way.step)));
 // Whether the car would touch something fixed on the next few metres, forwards or, if it
-// backs, backwards. The corners are what matters, on the bend that they mean to take.
+// backs, backwards, on the bend that they mean to take. For a wall the corners are what
+// matters. A post fits between them, and between two looks at the road, so where that
+// stands is measured.
+const FEELS = 4.6;
 const close: ObjectState[] = [];
 function feel(d: Driver, o: ObjectState, solid: readonly ObjectState[]) {
   let n = 0;
@@ -348,22 +352,40 @@ function feel(d: Driver, o: ObjectState, solid: readonly ObjectState[]) {
   close.length = n;
   if (!n) return;
   // `dir` is which end of the car goes first, and `on` whether that is along the way.
+  // Then they go along it, on the slant that takes them into their lane, or wherever the
+  // wheel takes somebody who stands across it.
   const { way, make } = d, dir = towards(d), on = d.back <= 0, half = make.width / 2 + 0.1, bend = veer(d, o.angle, dir);
   const straight = on && o.c * way.c[at(d, 0)] + o.s * way.s[at(d, 0)] > 0.85, bow = dir > 0 ? d.nose : d.tail;
-  for (let ahead = 0.2; ahead < 4.6; ahead += 0.7) {
+  const sees = on ? d.ahead : d.behind, near = on ? 0.6 * d.gap : 0;
+  seen.along = 0;
+  // Neither sets off, so they drive up to it.
+  for (let k = 0; k < n; k++) {
+    const w = close[k], size = Math.max(w.length, w.width) / 2;
+    if (size > SMALL / 2) continue;
+    let ahead, aside;
+    if (straight && Math.abs(d.speed) > 2) {
+      const p = locate(way, w.x, w.z, d.at + bow);
+      ahead = p.at - d.at - bow;
+      aside = p.off - sideways(d, bow + ahead);
+    } else {
+      const dx = w.x - o.x, dz = w.z - o.z, a = dx * o.c + dz * o.s;
+      ahead = dir * a - make.length / 2;
+      // The back axle rolls along the bend, and the bumper swings out before it.
+      const goes = Math.max(0, ahead);
+      aside = dz * o.c - dx * o.s - bend * goes * (goes / 2 + bow);
+    }
+    if (ahead > -0.5 && ahead < FEELS && Math.abs(aside) < half + size) nearer(sees, Math.max(0, ahead - size) - 0.2 + near, w);
+  }
+  for (let ahead = 0.2; ahead < FEELS; ahead += 0.7) {
     const a = dir * (make.length / 2 + ahead), i = at(d, bow + ahead), lies = sideways(d, bow + ahead);
     for (let side = -1; side < 2; side += 2) {
-      // Along the way, on the slant that takes them into their lane, or wherever the
-      // wheel takes somebody who stands across it.
       const b = 0.5 * bend * a * a + side * half, off = lies + side * half;
       const x = straight ? way.x[i] - off * way.s[i] : o.x + a * o.c - b * o.s;
       const z = straight ? way.z[i] + off * way.c[i] : o.z + a * o.s + b * o.c;
       for (let k = 0; k < n; k++) {
         const w = close[k], dx = x - w.x, dz = z - w.z;
         if (Math.abs(dx * w.c + dz * w.s) > w.length / 2 || Math.abs(dz * w.c - dx * w.s) > w.width / 2) continue;
-        seen.along = 0;
-        // A post does not set off, so they drive up to it.
-        nearer(on ? d.ahead : d.behind, ahead - 0.4 + (on ? 0.6 * d.gap : 0), w);
+        nearer(sees, ahead - 0.4 + near, w);
         return;
       }
     }

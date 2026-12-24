@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LANE, pave } from '../lib/street/physics/cars/ways.ts';
+import { room } from '../lib/street/physics/cars/lanes.ts';
 import { isFixed } from '../lib/street/physics/cars/sight.ts';
 import { free } from '../lib/street/physics/cars/yards.ts';
 import { Road, abandoned, straight } from './helpers/road.mjs';
@@ -59,14 +60,76 @@ test('with the nose against a post they back, and go by it', () => {
   assert.ok(isFixed({ kind: 'pole' }) && isFixed({ kind: 'wall' }) && !isFixed({ kind: 'car' }) && !isFixed(undefined));
 });
 
-test('nobody makes way for a wreck by driving into the post of a traffic island', () => {
+// Beside a traffic island, off their lane, with a post right before the bonnet and perhaps
+// somebody close behind. Returns when they were by, and how often they pushed against it.
+function island({ off, aside, room = Infinity, before = 0.4, share = 0.5 }) {
+  const road = new Road(), way = straight({ lanes: 2, over: true }), d = road.add(way, { at: 50, mood: calm });
+  d.off = d.aim = off;
+  road.fixed.push(post(50 + d.nose + before, 2000 + off + aside));
+  if (room < Infinity) {
+    const next = road.add(way, { at: 50 - d.tail - d.nose - room, mood: { ...calm, polite: 0.7 } });
+    next.off = next.aim = off * share;
+  }
+  let when = Infinity, pushed = 0, was = 0;
+  road.run(120, (t) => {
+    if (d.vain > 1 && was <= 1) pushed++;
+    was = d.vain;
+    if (d.at > 75) when = t;
+    return when < Infinity;
+  });
+  return { when, pushed };
+}
+
+test('a post between the corners of the bumper is seen as well, and they turn the nose away from it', () => {
+  for (const off of [-2.25, 1.8]) for (const aside of [-0.3, 0, 0.1, 0.3]) for (const room of [Infinity, 2.4, 1.2]) {
+    const { when, pushed } = island({ off, aside, room }), where = `${off} beside the lane, post at ${aside}, ${room} m behind`;
+    assert.equal(pushed, 0, `${where}: against it ${pushed} times`);
+    assert.ok(when < 40, `${where}: by it after ${when} s`);
+  }
+});
+
+test('whoever lets somebody in who cannot get in makes room for them, and does not do it for ever', () => {
+  // The one at the post asks for room, and the other one, a corner beside it, waits for it.
+  for (const [aside, before] of [[-0.3, 0.15], [-0.1, 0.4]]) {
+    const { when } = island({ off: -1.4, aside, before, room: 1.2, share: 0.3 });
+    assert.ok(when < 35, `post at ${aside}: by it after ${when} s`);
+  }
+});
+
+test('a wall as long as the street is no reason to back all the way down it', () => {
+  const road = new Road(), d = road.add(straight({ lanes: 1, over: true }), { at: 200, mood: calm });
+  road.fixed.push({ key: 'wall', kind: 'wall', length: 0.4, width: 240, x: 200 + d.nose + 4.5, z: 2000, angle: 0 });
+  let least = 200;
+  road.run(90, () => void (least = Math.min(least, d.at)));
+  assert.ok(least > 185, `backs ${(200 - least).toFixed(0)} m`);
+  assert.ok(room({ make: d.make, ahead: { who: { width: 240 } } }) < 6);
+});
+
+test('who rolls back past the beginning of their way still knows where they are', () => {
+  const road = new Road(), d = road.add(straight({ lanes: 1 }), { at: 1.5, mood: calm });
+  d.back = 6;
+  let least = 0, behind = 0;
+  road.run(30, () => {
+    least = Math.min(least, d.at);
+    behind = Math.min(behind, d.state.x - d.make.length / 2);
+    return d.at > 60;
+  });
+  assert.ok(behind < -3, 'does roll back past it');
+  assert.ok(least > -0.3, `at ${least.toFixed(0)} on it`);
+  assert.ok(d.at > 60, `at ${d.at.toFixed(0)}`);
+});
+
+test('nobody makes way for a wreck by driving into the post of a traffic island, or into a bench', () => {
+  const bench = { ...post(88, 1998.25), key: 'bench', kind: 'wall', length: 1.6, width: 0.5 };
+  for (const stood of [post(88, 1998.25), bench]) {
   const road = new Road(), d = road.add(straight({ lanes: 1, over: true }), { at: 20, speed: 8, mood: { ...calm, nerve: 0.2 } });
   // It leaves room in the lane, if it were not for the post on the other side.
   road.things.push(abandoned(90, 2001.9));
-  road.fixed.push(post(88, 1998.25));
+  road.fixed.push(stood);
   let hit = 0;
   road.run(30, () => { hit = Math.max(hit, d.state.body.impactSpeed ?? 0); });
-  assert.equal(hit, 0);
+  assert.equal(hit, 0, stood.kind);
+  }
 });
 
 test('a polite driver in a queue lets somebody out of a yard, and only once', () => {
@@ -93,6 +156,25 @@ test('a polite driver in a queue lets somebody out of a yard, and only once', ()
   assert.ok(kind.when < 40, `out after ${kind.when} s`);
   assert.ok(kind.gap < 4.5, `and then the queue closes up again, to ${kind.gap.toFixed(1)} m`);
   assert.ok(rude.when > kind.when, 'whoever does not care drives up first');
+});
+
+test('the polite do not count the time in which there was no gap to give', () => {
+  const road = new Road(), queue = straight({ lanes: 1 }), first = road.add(queue, { at: 100, mood: calm });
+  // At a red light the first of them stands right before the yard, for longer than anybody
+  // holds back, and the next one is polite. Those behind are not.
+  first.call = { at: 100, since: 0, until: 45, stay: 45 };
+  const next = road.add(queue, { at: 88, mood: { ...calm, polite: 0.8 } });
+  for (const at of [79, 71, 63, 55]) road.add(queue, { at, mood: { ...calm, polite: 0 } });
+  const points = [];
+  for (let z = 0; z < 32; z++) points.push([101, 2030 - z]);
+  for (let x = 1; x < 90; x++) points.push([101 + x, 1999]);
+  const way = lay(points, 5), at = 30, line = at - 2.6;
+  way.gates.push({ line, hold: line, clear: at + 3, turn: 1, way: free, side: 1, foes: [{ at, x: 101, z: 2000, c: 1, s: 0, bikes: false }] });
+  const out = road.add(way, { mood: calm });
+  out.at = line - out.nose - 0.3;
+  road.run(120, () => out.at > at + 8);
+  assert.ok(out.at > at + 8, 'is still in the yard after two minutes');
+  assert.ok(next.at < 101, 'and the polite one has let them go first');
 });
 
 test('on a lane that ends they go back to the one that leads on', () => {

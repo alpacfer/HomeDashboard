@@ -17,17 +17,17 @@ function car(z, speed = 10, x = 0) {
 
 test('independent events overlap and can be sampled after sleep without replay', () => {
   const e = new StreetEvents();
-  for (let i = 0; i <= 420; i++) e.update(i / 30, 47001);
+  for (let i = 0; i <= 420; i++) e.update(i / 30, 47129);
   const resumed = new StreetEvents();
-  resumed.update(14, 47001);
+  resumed.update(14, 47129);
   assert.deepEqual(resumed, e);
   assert.equal(e.ramp, 1);
   assert.ok(e.surge && e.cargo);
   const p = new StreetPhysics();
-  const scene = traffic(14, [], false, 47001, 14000, p);
+  const scene = traffic(14, [], false, 47129, 14000, p);
   assert.equal(scene.filter(a => a.kind === 'crate').length, 4);
   assert.ok(scene.some(a => a.key === 'ramp'));
-  assert.ok(!traffic(196, [], false, 47001, 196000, p).some(a => a.key === 'ramp'));
+  assert.ok(!traffic(196, [], false, 47129, 196000, p).some(a => a.key === 'ramp'));
 });
 
 test('jump height depends on entry speed and path, gravity lands the car at every display cadence', () => {

@@ -92,8 +92,9 @@ export function choose(d: Driver) {
   d.wants = 0;
   d.changed = time;
 }
-// How much room it takes to steer round whoever stands ahead, from a standstill.
-export const room = ({ make, ahead }: Driver) => 3 + 1.2 * Math.max(0, (ahead.who?.width ?? 0) - 1.8) + Math.max(0, make.rear + make.front - 2.9);
+// How much room it takes to steer round whoever stands ahead, from a standstill. Nothing
+// that can be gone round is wider than a bus, and a wall may be as long as the street.
+export const room = ({ make, ahead }: Driver) => 3 + 1.2 * Math.max(0, Math.min(2.8, ahead.who?.width ?? 0) - 1.8) + Math.max(0, make.rear + make.front - 2.9);
 
 // Want to go over to this side, and say so.
 function settle(d: Driver, way: number) {

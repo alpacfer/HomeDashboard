@@ -3,19 +3,18 @@
 //
 //   services/breakdowns.ts  a driver whose car has stopped, under its bonnet
 //   services/calls.ts       police, ambulances and recovery trucks on a job
-//   services/crates.ts      the crew who carry crates off the road
-//   services/afoot.ts       how those on foot get about
-//   services/jobs.ts        what is written down of each of these
+//   services/crew.ts        how all of these get out, about, and in again
+//   services/jobs.ts        what is written down of each job
 //
+// What has fallen off a lorry is fetched by whoever is out walking: ./people/fetch.ts.
 // How a unit drives, and how somebody sends for one, is ./physics/cars/duty.ts, and how
 // it all looks is ./model/emergency.ts.
-import { breakDown, chance, type Body, type Driver, type StreetPhysics } from './physics';
+import { Scene, type Loose } from './people';
+import { breakDown, chance, type Driver, type StreetPhysics } from './physics';
 import { PATIENCE } from './physics/cars/fleet';
-import { ashore, stroll } from './services/afoot';
 import { diagnosis, mend } from './services/breakdowns';
 import { attend, leave, respond } from './services/calls';
-import { carry, fetch } from './services/crates';
-import { createCall, createJob, type Call, type Cleanup, type Job, type Load, type Service } from './services/jobs';
+import { createCall, createJob, type Call, type Job, type Load, type Service } from './services/jobs';
 import { EAST, type Pose } from './traffic';
 
 export type { Service } from './services/jobs';
@@ -25,38 +24,45 @@ const WRECKS = 7;
 // How many units of each kind are out at once, and how long until the next one is.
 const most: Record<Service, number> = { police: 1, ambulance: 1, tow: 2 };
 const rest: Record<Service, number> = { police: 30, ambulance: 12, tow: 5 };
+// For how long somebody who was hit goes on calling for an ambulance.
+const CALLS = 26;
+// How long a driver waits for the medic who is on the way, in seconds.
+const WAITS = 100;
 
 export class Services {
   // The units on a job, and the cars that do not go, by the key of the car.
   readonly calls = new Map<string, Call>();
   readonly jobs = new Map<string, Job>();
-  // Loose things on the road, and those that somebody is carrying away.
+  // Loose things on the road, and those that somebody is to fetch.
   readonly props = new Map<string, Load>();
-  readonly cleanup = new Map<string, Cleanup>();
+  readonly cleanup = new Map<string, Loose>();
   ramp?: { load: Load; since: number };
-  // People whose work is done, on their way home on foot.
-  readonly homeward = new Map<string, { worker: Body; home: Pose }>();
   private last = -Infinity;
   private next = 0;
   private lastImpact = -Infinity;
   private ready: Record<Service, number> = { police: 0, ambulance: 0, tow: 0 };
+  // Who was hurt last, on foot or at the wheel, where it was, and until when they call.
+  private patient: string | undefined = undefined;
+  private hurt: Driver | undefined = undefined;
+  private readonly where: Pose = { x: 0, z: 0, angle: 0 };
+  private callUntil = 0;
+  // The street as whoever is on foot sees it. Without one there is only the job.
+  private readonly alone = new Scene(0);
+  private scene = this.alone;
 
   // One frame of everybody who is on foot.
-  prepare(t: number) {
+  prepare(t: number, scene?: Scene) {
     if (t < this.last || t - this.last > PATIENCE) this.clear(t);
     const dt = Math.min(0.6, t - this.last);
     this.last = t;
+    this.scene = scene ?? this.alone;
+    // Whoever is about sees what lies in the road, and does something about it.
+    this.scene.loose = this.cleanup;
+    this.alone.time = t;
+    this.alone.dt = dt;
     if (!(dt > 0)) return;
-    if (this.cleanup.size) for (const [key, task] of this.cleanup) if (carry(task, t, dt)) this.cleanup.delete(key);
-    if (this.homeward.size) for (const [key, { worker, home }] of this.homeward) {
-      if (stroll(worker, home.x, home.z, 1.8 * dt) < 0.5) this.homeward.delete(key);
-    }
-    if (this.calls.size) for (const call of this.calls.values()) {
-      if (call.phase !== 'attend') continue;
-      const lost = attend(call, this.jobOf(call.target), t, dt);
-      if (lost) this.home(lost);
-    }
-    if (this.jobs.size) for (const [key, job] of this.jobs) if (mend(job, t, dt) || (job.leaving && !job.hand)) this.jobs.delete(key);
+    if (this.calls.size) for (const call of this.calls.values()) if (call.phase === 'attend') attend(call, this.jobOf(call.target), t, this.scene);
+    if (this.jobs.size) for (const [key, job] of this.jobs) if (mend(job, t, this.scene) || (job.leaving && !job.hand)) this.jobs.delete(key);
   }
 
   // The street has been filled afresh, and nobody of before is in it.
@@ -65,8 +71,7 @@ export class Services {
     this.jobs.clear();
     this.props.clear();
     this.cleanup.clear();
-    this.homeward.clear();
-    this.ramp = undefined;
+    this.ramp = this.patient = this.hurt = undefined;
     this.last = this.next = t;
     this.lastImpact = -Infinity;
     this.ready = { police: t, ambulance: t, tow: t };
@@ -75,28 +80,23 @@ export class Services {
   private jobOf(car: Driver | undefined) {
     return car && this.jobs.get(car.key);
   }
-  // Off the road, by the shortest way, for somebody whose own car has left without them.
-  private home(worker: Body) {
-    const out = worker.x < EAST / 2 ? -9 : EAST + 9;
-    this.homeward.set(worker.key, { worker, home: ashore({ x: out, z: worker.z + 2, angle: 0 }) });
-  }
 
   // Something lies in the road that should not.
   clearProp(load: Load, t: number) {
     if (load.key === 'ramp') this.ramp = { load, since: t };
-    else this.cleanup.set(load.key, fetch(load, t));
+    else this.cleanup.set(load.key, { load, since: t, worker: undefined, carried: undefined });
   }
 
-  // Send for somebody. Returns whether anybody comes.
+  // Send for somebody. Returns the call if anybody comes.
   private send(role: Service, { fleet }: StreetPhysics, at: Pose, target: Driver | undefined, luck: number, t: number) {
-    if (t < this.ready[role]) return false;
+    if (t < this.ready[role]) return undefined;
     let out = 0;
     for (const call of this.calls.values()) if (call.role === role && call.phase !== 'leave') out++;
-    if (out >= most[role]) return false;
+    if (out >= most[role]) return undefined;
     // The next try if there is no way in just now.
     this.ready[role] = t + 3;
     const unit = fleet.send(role, at.x, at.z, Math.cos(at.angle), Math.sin(at.angle), luck);
-    if (!unit) return false;
+    if (!unit) return undefined;
     this.ready[role] = t + rest[role];
     const call = createCall(unit, role, target, at, t);
     // Somebody who calls at a job again still has the last one on their record.
@@ -104,7 +104,7 @@ export class Services {
     call.near = unit.at;
     unit.duty!.urgent = role !== 'tow';
     if (role === 'police') unit.duty!.pursuit = target?.key;
-    return true;
+    return call;
   }
 
   // After the physics: what has happened in this frame, and who does something about it.
@@ -123,19 +123,18 @@ export class Services {
       this.lastImpact = impact.time;
       this.injured(t, physics);
     }
+    if (this.patient !== undefined || this.hurt) this.help(t, physics);
     for (const [key, call] of this.calls) {
+      if (call.role === 'ambulance' && call.phase !== 'leave' && !call.returning && t - call.since < WAITS) this.expect(call.target, t);
       if (call.phase === 'respond') respond(call, this.jobOf(call.target), t);
-      if (call.unit.gone || (call.phase === 'leave' && call.loaded === undefined)) {
-        if (call.crew) this.home(call.crew);
-        if (call.phase !== 'leave') leave(call);
-        this.calls.delete(key);
-      }
+      if (!call.unit.gone && (call.phase !== 'leave' || call.loaded !== undefined)) continue;
+      if (call.phase !== 'leave') leave(call);
+      this.calls.delete(key);
     }
     for (const job of this.jobs.values()) {
       const { car } = job;
       if (car.gone && !job.leaving) {
-        // Rolled out of the picture, and whoever got out of it walks.
-        if (job.hand) this.home(job.hand);
+        // Rolled out of the picture, and its driver with it.
         this.jobs.delete(car.key);
         continue;
       }
@@ -156,23 +155,43 @@ export class Services {
     for (const call of this.calls.values()) if (call.target === car && call.role === 'tow' && call.phase !== 'leave') return call;
   }
   private stop(car: Driver, t: number, damage: number) {
-    const { severe, needs } = diagnosis(car, damage);
+    const { severe, needs } = diagnosis(car, damage), last = this.jobs.get(car.key);
     breakDown(car, damage > 0);
-    this.jobs.set(car.key, createJob(car, t, severe, needs));
+    const job = createJob(car, t, severe, needs);
+    // Hit again while somebody is at work on it: they go on with it.
+    job.hand = last?.hand;
+    this.jobs.set(car.key, job);
   }
 
-  // Whether somebody needs a doctor after what has just happened.
+  // Whether somebody needs a doctor after what has just happened. Not a cyclist who has
+  // touched a post: they are up and away before anybody could be there.
   private injured(t: number, physics: StreetPhysics) {
     const { impact, fleet } = physics, { count, who } = fleet.crowd;
-    let soft: Body | undefined, hard: Body | undefined;
     for (let i = 0; i < count; i++) {
-      const { key, kind, body } = who[i];
+      const { key, body, driver } = who[i];
       if (key !== impact!.a && key !== impact!.b) continue;
-      if (kind === 'walker' || kind === 'bike') soft = body;
-      else if (kind === 'car') hard = body;
+      const wreck = driver && this.jobs.has(driver.key) && impact!.speed > WRECKS;
+      if (!wreck && !(key.startsWith('person:') && impact!.speed > 1.5)) continue;
+      this.patient = wreck ? undefined : key;
+      this.hurt = wreck ? driver : undefined;
+      this.where.x = body.x;
+      this.where.z = body.z;
+      this.where.angle = body.angle;
+      this.callUntil = t + CALLS;
     }
-    const at = soft && impact!.speed > 1.5 ? soft : impact!.speed > 8 ? hard : undefined;
-    if (at) this.send('ambulance', physics, at, undefined, (t * 0.37) % 1, t);
+  }
+  // Whoever has a medic coming does not drive off before that.
+  private expect(car: Driver | undefined, t: number) {
+    const job = this.jobOf(car);
+    if (job) job.medic = t + 0.5;
+  }
+  // Whoever was hit keeps calling until an ambulance is free to come. It is sent to where
+  // it happened, since they do not stay in the road.
+  private help(t: number, physics: StreetPhysics) {
+    const call = this.send('ambulance', physics, this.where, this.hurt, (t * 0.37) % 1, t);
+    if (call) call.patient = this.patient;
+    this.expect(this.hurt, t);
+    if (call || t > this.callUntil) this.patient = this.hurt = undefined;
   }
 
   // Somebody has driven as one should not, and the police have seen it or heard of it.

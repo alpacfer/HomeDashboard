@@ -249,7 +249,7 @@ export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: numbe
     for (let index = firstFace[group], last = firstFace[group + 1]; index < last; index++) {
       const from = starts[index], sides = starts[index + 1] - from;
       if (close) {
-        drawClose(raster, mesh[index], corners, from, sides, surface);
+        drawClose(raster, mesh[index], corners, from, sides, shades.of(inks[index]), surface);
         continue;
       }
       const a = corners[from];
@@ -285,7 +285,7 @@ export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: numbe
         v[i] = p[4] * inv;
         haze[i] = haze[at];
       }
-      raster.polygon(0, sides, face, surface);
+      raster.polygon(0, sides, face, shades.of(inks[index]), surface);
     }
   }
   if (close && bounds[0] <= bounds[1]) touch(raster);
@@ -325,7 +325,7 @@ export function covered(lens: Lens, tiles: Pick<Tiles, 'farthest' | 'across'>) {
 // A face that may cross the near plane, its corners still in camera space. Widens the
 // bounds to where it lands.
 function drawClose(
-  raster: Raster, face: Face, corners: Uint8Array, from: number, sides: number, surface: number,
+  raster: Raster, face: Face, corners: Uint8Array, from: number, sides: number, ramp: Uint32Array, surface: number,
 ) {
   const { x, y, w, u, v } = slots, { halfX, halfY } = raster.lens;
   let mask = 31, near = false;
@@ -340,7 +340,7 @@ function drawClose(
       (d < NEAR ? 16 : 0);
   }
   if (mask || (sides < 3 && near)) return;
-  const first = near ? CLIPPED : 0, end = first + raster.project(face, sides, near, surface);
+  const first = near ? CLIPPED : 0, end = first + raster.project(face, sides, near, ramp, surface);
   for (let i = first; i < end; i++) {
     bounds[0] = Math.min(bounds[0], x[i]);
     bounds[1] = Math.max(bounds[1], x[i]);

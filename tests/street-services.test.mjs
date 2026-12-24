@@ -3,15 +3,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Services } from '../lib/street/services.ts';
-import { ashore, helper, round, stayAshore, stroll } from '../lib/street/services/afoot.ts';
-import { diagnosis, foot, getIn, getOut } from '../lib/street/services/breakdowns.ts';
+import { Scene, patientOf } from '../lib/street/people.ts';
+import { DO } from '../lib/street/people/person.ts';
+import { struck } from '../lib/street/people/company.ts';
+import { legOf } from '../lib/street/people/way.ts';
+import { populationOf } from '../lib/street/model.ts';
+import { diagnosis } from '../lib/street/services/breakdowns.ts';
 import { leave, respond } from '../lib/street/services/calls.ts';
-import { carry, fetch } from '../lib/street/services/crates.ts';
+import { seated } from '../lib/street/services/crew.ts';
 import { createCall, createJob } from '../lib/street/services/jobs.ts';
 import { chassis, garage } from '../lib/street/chassis.ts';
 import { createDriver } from '../lib/street/physics/cars/driver.ts';
 import { choices } from '../lib/street/physics/cars/network.ts';
-import { CROSS, CUT, EAST, chainage } from '../lib/street/traffic.ts';
 import { live } from './helpers/road.mjs';
 
 // Somebody who drives along in the middle of the picture, with nobody close.
@@ -22,11 +25,15 @@ const hit = (street, d, t, speed) => {
   d.state.body.impactSpeed = speed;
   street.services.update(t, street.physics);
 };
-// That nobody is lifted, set down or beamed about. Give it the frame, every frame.
+// That nobody is lifted, set down or beamed about, and that whoever has got out of a
+// vehicle is there until they are back in one. Give it the frame, every frame.
 function watchful() {
   const last = new Map();
+  let out = new Map(), ramp = -Infinity;
   return (street, t) => {
-    const { fleet } = street.physics;
+    const { fleet, events } = street.physics;
+    // While there is a ramp in the road the daring jump, and the police are no better.
+    if (events.ramp) ramp = t;
     const check = (key, x, z, most) => {
       const was = last.get(key);
       if (was && was.t > t - 0.05) assert.ok(Math.hypot(x - was.x, z - was.z) < most, `${key} moves ${Math.hypot(x - was.x, z - was.z).toFixed(2)} m in a frame at ${t.toFixed(1)}`);
@@ -34,10 +41,17 @@ function watchful() {
     };
     for (const d of fleet.drivers) if (d.state) {
       check(d.key, d.state.x, d.state.z, 0.95);
-      if (d.duty) assert.ok(!d.state.lift, `${d.key} is off the ground`);
+      if (d.duty && t > ramp + 5) assert.ok(!d.state.lift, `${d.key} is off the ground`);
     }
-    for (const { hand } of street.services.jobs.values()) if (hand) check(hand.key, hand.x, hand.z, 0.4);
-    for (const { crew } of street.services.calls.values()) if (crew) check(crew.key, crew.x, crew.z, 0.4);
+    const { jobs, calls } = street.services, now = new Map();
+    for (const h of [...[...jobs.values()].map((j) => j.hand), ...[...calls.values()].map((c) => c.crew)]) {
+      if (!h || seated(h)) continue;
+      check(h.body.key, h.body.x, h.body.z, 0.2);
+      now.set(h.body.key, h.out);
+      if (!out.has(h.body.key)) assert.ok(h.out < 0.1, `${h.body.key} comes from nowhere at ${t}`);
+    }
+    for (const [key, far] of out) if (!now.has(key)) assert.ok(far < 0.1, `${key} is gone at ${t}, and had not got in`);
+    out = now;
   };
 }
 
@@ -53,9 +67,9 @@ test('a driver whose car has a small dent gets out, puts it right and drives on 
       assert.ok(job && !job.severe && d.broken);
       return false;
     }
-    if (job.hand) {
+    if (job.hand && !seated(job.hand)) {
       out = true;
-      assert.ok(Math.hypot(job.hand.x - d.state.x, job.hand.z - d.state.z) < 6, 'they stay by the car');
+      assert.ok(d.broken && Math.hypot(job.hand.body.x - d.state.x, job.hand.body.z - d.state.z) < 6, 'they stay by the car, and it waits for them');
     }
     if (!d.broken) back ||= t;
     return back && d.speed > 2;
@@ -66,7 +80,7 @@ test('a driver whose car has a small dent gets out, puts it right and drives on 
 
 test('a wreck is fetched by a truck that comes through the traffic, up on its bed, with its driver', () => {
   let done = 0;
-  for (const seed of [1, 4]) {
+  for (const seed of [8, 10, 9, 1]) {
     const watch = watchful();
     let d, call, truck, roped = false, aboard = 0, up = 0;
     live(seed, 230, (fleet, t, street) => {
@@ -78,9 +92,11 @@ test('a wreck is fetched by a truck that comes through the traffic, up on its be
         assert.ok(services.jobs.get(d.key).severe);
         return false;
       }
-      if (!call) {
-        call = [...services.calls.values()].find((c) => c.target === d);
-        if (!call) return false;
+      // A truck that cannot get there hands the job on, and then the next one has it.
+      if (!call || (call.phase === 'leave' && call.loaded === undefined)) {
+        const next = [...services.calls.values()].find((c) => c.target === d && c.phase !== 'leave');
+        if (!next) return !!call && !d.broken && !d.gone;
+        call = next;
         truck = call.unit;
         assert.ok(garage.tow.includes(truck.paint) && fleet.drivers.includes(truck), 'it is one of the traffic');
         assert.ok(Math.max(Math.abs(truck.state?.x ?? 999), Math.abs(truck.state?.z ?? 999)) > 100 || truck.at > 5);
@@ -99,10 +115,10 @@ test('a wreck is fetched by a truck that comes through the traffic, up on its be
       return aboard > 0 || (!d.broken && !d.gone);
     });
     if (!aboard) continue;
-    done++;
     assert.ok(roped && up === 1);
+    if (++done === 2) break;
   }
-  assert.ok(done, 'one of the two at least is fetched');
+  assert.equal(done, 2, 'two of the four at least are fetched');
 });
 
 test('whoever drives as one should not is stopped and spoken to, and is wiser after it', () => {
@@ -132,8 +148,8 @@ test('whoever drives as one should not is stopped and spoken to, and is wiser af
   assert.ok(d.nerve < before && d.chased === 0);
 });
 
-test('a medic comes to somebody who was hurt, by ambulance, and goes back to it', () => {
-  let call, seen = 0, away = 0;
+test('a medic comes to the driver of a wreck, who waits for them, and goes back to the ambulance', () => {
+  let call, car, seen = 0, away = 0, least = Infinity;
   const watch = watchful();
   live(2, 200, (fleet, t, street, i) => {
     watch(street, t);
@@ -142,61 +158,84 @@ test('a medic comes to somebody who was hurt, by ambulance, and goes back to it'
       if (t < 6 || i % 15) return false;
       const d = passing(fleet);
       if (!d) return false;
+      d.state.body.impactSpeed = 9;
       physics.impact = { angle: 0, x: d.state.x, z: d.state.z, speed: 9, time: t, a: d.key, b: 'nobody' };
       services.next = 0;
       services.update(t, physics);
       call = [...services.calls.values()].find((c) => c.role === 'ambulance');
-      if (call) assert.ok(call.unit.duty.urgent && garage.ambulance.includes(call.unit.paint));
+      if (!call) return false;
+      car = d;
+      assert.equal(call.target, d);
+      assert.ok(call.unit.duty.urgent && garage.ambulance.includes(call.unit.paint));
       return false;
     }
-    if (call.crew && call.work > 0) seen = Math.max(seen, call.work);
+    const { hand } = services.jobs.get(car.key) ?? {};
+    if (!call.returning && call.phase !== 'leave') assert.ok(car.broken, 'they do not drive off before that');
+    if (call.crew?.does) {
+      seen = Math.max(seen, call.work);
+      least = Math.min(least, Math.hypot(call.crew.body.x - (hand?.x ?? car.state.x), call.crew.body.z - (hand?.z ?? car.state.z)));
+    }
     if (call.phase === 'leave') away ||= t;
     return away && call.unit.speed > 2;
   });
   assert.ok(call, 'one is sent for');
-  assert.ok(away, 'and it does not stay for ever');
-  assert.ok(seen > 0 && !call.unit.duty.urgent);
+  assert.ok(seen > 5 && least < 2, `seen to for ${seen} s, from ${least} m`);
+  assert.ok(away && !call.unit.duty.urgent, 'and it does not stay for ever');
 });
 
-test('nobody walks off a bridge, and everybody finds round a car', () => {
-  for (let x = CUT.west; x <= CUT.east; x += 3) for (let z = -40; z < 80; z += 7) {
-    const p = ashore({ x, z, angle: 0 });
-    assert.ok(Math.abs(chainage(p.x, p.z).off) < 9.2 || Math.abs(chainage(p.x, p.z, true).off) < 6.9);
-  }
-  const over = { x: EAST / 2, z: 60, angle: 0 };
-  stayAshore(over);
-  assert.ok(over.x <= 1.6 || over.x >= EAST - 1.6);
-  for (const angle of [0, CROSS, 2.2]) for (const [ahead, right] of [[2.8, 0], [-2.8, 0.4], [0.3, 1.5], [0.3, -1.5]]) {
-    const car = { x: -30, z: 20, angle, length: 4.2, width: 1.8 }, c = Math.cos(angle), s = Math.sin(angle);
-    const who = helper('h', { x: car.x - 4 * c + 2 * s, z: car.z - 4 * s - 2 * c, angle: 0 });
-    let left = Infinity;
-    for (let i = 0; i < 400 && left > 0.05; i++) {
-      left = round(who, car, ahead, right, 0.06);
-      const dx = who.x - car.x, dz = who.z - car.z;
-      assert.ok(Math.abs(dx * c + dz * s) > 2.05 || Math.abs(dz * c - dx * s) > 0.85, 'not across the bonnet');
+test('nobody sends for an ambulance when a cyclist touches a post or a medic is bumped into', () => {
+  live(2, 12, (fleet, t, street) => {
+    const { services, physics } = street, { count, who } = fleet.crowd;
+    if (t < 6) return false;
+    const rider = who.slice(0, count).find((o) => o.kind === 'bike');
+    if (!rider) return false;
+    for (const key of [rider.key, 'medic:ambulance:1']) {
+      physics.impact = { angle: 0, x: rider.x, z: rider.z, speed: 5, time: t, a: key, b: 'asset:1' };
+      services.next = services.lastImpact = 0;
+      services.update(t, physics);
+      assert.ok(![...services.calls.values()].some((c) => c.role === 'ambulance'));
     }
-    assert.ok(left <= 0.05, `${left} m short of ${ahead}, ${right}`);
-  }
-  // From every side to every door.
-  for (let a = 0; a < 6.3; a += 0.3) for (const right of [-1.35, 1.35]) {
-    const car = { x: 0, z: 0, angle: 0.4, length: 4.2, width: 1.8 }, who = helper('h', { x: 4 * Math.cos(a), z: 4 * Math.sin(a), angle: 0 });
-    let i = 0;
-    while (round(who, car, 0.3, right, 0.06) > 0.3) assert.ok(++i < 240, `from ${a.toFixed(1)} to ${right}: ${who.x.toFixed(1)}, ${who.z.toFixed(1)}`);
-  }
+    return true;
+  });
 });
 
-test('people get out by a door and in again by the same one', () => {
-  const d = createDriver('car:1', chassis(3), choices.south[0].way(), 1, 0);
-  d.state = { x: -10, z: 4, angle: 0.4 };
-  const who = getOut(d, 'hand:1');
-  assert.equal(who.ownerOf, 'car:1');
-  assert.ok(who.led && Math.hypot(who.x + 10, who.z - 4) < 2);
-  assert.ok(getIn(d, who, 1 / 30));
-  stroll(who, -14, 9, 5);
-  assert.ok(!getIn(d, who, 1 / 30));
-  let i = 0;
-  while (!getIn(d, who, 1 / 30)) assert.ok(++i < 300);
-  assert.equal(foot(d).length, d.make.length);
+test('whoever was knocked over waits at the side for the medic, who finds them there', () => {
+  let who, call, least = Infinity, over = false;
+  const watch = watchful();
+  live(6, 240, (fleet, t, street) => {
+    watch(street, t);
+    const { services, physics } = street, { list, scene } = populationOf(physics);
+    if (!who) {
+      if (t < 6) return false;
+      who = list.find((p) => p.state === DO.walk && p.leader < 0 && p.follower < 0 && legOf(p) && legOf(p).way !== 'walk');
+      if (!who) return false;
+      Object.assign(who.body, { reaction: 'impact', shock: 1 });
+      struck(who, scene);
+      physics.impact = { angle: 0, x: who.x, z: who.z, speed: 5, time: t, a: who.body.key, b: 'nobody' };
+      services.next = 0;
+      services.update(t, physics);
+    }
+    call ??= [...services.calls.values()].find((c) => c.role === 'ambulance' && c.patient === who.body.key);
+    if (call?.crew && call.work > 0) least = Math.min(least, Math.hypot(call.crew.body.x - who.x, call.crew.body.z - who.z));
+    over ||= !!call && who.state !== DO.hurt;
+    return over && call.phase === 'leave';
+  });
+  assert.ok(call, 'one is sent for');
+  assert.ok(least < 1.8, `the medic was ${least} m from them`);
+  assert.ok(over, 'they go on in the end');
+  assert.equal(patientOf(who.body.key, new Scene(0)), undefined);
+});
+
+test('what lies in the road is there for whoever is about to fetch, until the clock jumps', () => {
+  const services = new Services(), scene = new Scene(0), load = { key: 'cargo:1:0', x: 0, z: 40, angle: 0 };
+  services.prepare(1, scene);
+  services.clearProp(load, 1);
+  services.clearProp({ ...load, key: 'ramp' }, 1);
+  services.prepare(1.1, scene);
+  assert.equal(scene.loose.get(load.key).load, load);
+  assert.equal(services.ramp.since, 1);
+  services.prepare(9000, scene);
+  assert.ok(!scene.loose.size && !services.ramp && !services.calls.size && !services.jobs.size);
 });
 
 test('a hard blow needs a truck and a light one does not, and an old engine may go either way', () => {
@@ -206,7 +245,7 @@ test('a hard blow needs a truck and a light one does not, and an old engine may 
   assert.ok(severe > 50 && severe < 130, `${severe} of 200`);
   const needs = drivers.map((d) => diagnosis(d, 8).needs);
   assert.ok(Math.min(...needs) >= 6 && Math.max(...needs) <= 18 && new Set(needs.map(Math.round)).size > 8);
-  assert.equal(createJob(drivers[0], 10, true, 7).done, Infinity);
+  assert.equal(createJob(drivers[0], 10, true, 7).done, false);
 });
 
 test('a unit that has done its job goes home without lights, and a loaded truck takes no other', () => {
@@ -239,20 +278,6 @@ test('a truck whose way no longer leads to the car gives the job up, and does no
   }
 });
 
-test('a crate is walked to, picked up and carried off the road', () => {
-  for (const x of [0.9, -5.9, EAST + 2]) {
-    const load = { key: 'cargo:1:0', x, z: 40, angle: 0.3 }, task = fetch(load, 0);
-    let t = 0, near = Infinity;
-    for (; t < 60 && !carry(task, t, 1 / 30); t += 1 / 30) {
-      if (!(task.carried < t)) near = Math.min(near, Math.hypot(task.worker.x - x, task.worker.z - 40));
-    }
-    assert.ok(t < 40, 'it is gone in the end');
-    assert.ok(near < 1.4, 'somebody was there for it');
-    const off = x < EAST / 2 ? task.worker.x : EAST - task.worker.x;
-    assert.ok(off < -8 || off > 1.5, `${task.worker.key} stands at ${task.worker.x}`);
-  }
-});
-
 test('a clock that jumps leaves nobody behind who was at work', () => {
   let street;
   live(3, 40, (fleet, t, s) => {
@@ -263,16 +288,5 @@ test('a clock that jumps leaves nobody behind who was at work', () => {
   });
   assert.ok(street.services.jobs.size && street.services.calls.size);
   street.services.prepare(4000);
-  for (const kind of ['calls', 'jobs', 'cleanup', 'homeward', 'props']) assert.equal(street.services[kind].size, 0, kind);
-});
-
-test('services that have nothing to do have nobody on the road, and forget a crew when the clock jumps', () => {
-  const services = new Services();
-  services.prepare(1);
-  services.homeward.set('someone', { worker: { x: 0, z: 0, angle: 0 }, home: { x: 4, z: 0, angle: 0 } });
-  for (let t = 1; t < 5 && services.homeward.size; t += 1 / 30) services.prepare(t);
-  assert.equal(services.homeward.size, 0, 'home');
-  services.homeward.set('someone', { worker: { x: 0, z: 0, angle: 0 }, home: { x: 400, z: 0, angle: 0 } });
-  services.prepare(9000);
-  assert.ok(!services.homeward.size && !services.calls.size && !services.jobs.size && !services.cleanup.size);
+  for (const kind of ['calls', 'jobs', 'cleanup', 'props']) assert.equal(street.services[kind].size, 0, kind);
 });

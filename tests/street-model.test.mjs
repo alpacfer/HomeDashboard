@@ -7,6 +7,7 @@ import { blinkers, turnSignals } from '../lib/street/model/vehicles.ts';
 import { interact, neighbourhood, traffic } from '../lib/street/model.ts';
 import { StreetPhysics } from '../lib/street/physics.ts';
 import { chainage, islands, junctions, roadPose, streetLights, zebra, EAST, SKEW } from '../lib/street/traffic.ts';
+import { asCar, doorPanel } from '../lib/street/model/vehicles.ts';
 
 const across = (post, at) => {
   const dx = post.x - at.x, dz = post.z - at.z, c = Math.cos(at.angle), s = Math.sin(at.angle);
@@ -111,4 +112,14 @@ test('a car says that it is going to turn, and shows when it brakes', () => {
   const all = blinkers({ paint: 0 }, 0), right = blinkers({ paint: 0 }, 1);
   assert.equal(right.length * 2, all.length);
   for (const face of right) for (const [, , z] of face.points) assert.ok(z > 0.6);
+});
+
+test('every kind of car can have its door open', () => {
+  for (let paint = 0; paint < 16; paint++) {
+    const car = { paint }, panel = {};
+    asCar(car, true);
+    doorPanel(panel, { x: 0, z: 0, angle: 0 }, paint, 0.7);
+    for (const { mesh } of [car, panel]) assert.ok(mesh?.length > 5, 'paint ' + paint);
+    assert.ok(car.length > 3 && Number.isFinite(panel.x + panel.z));
+  }
 });

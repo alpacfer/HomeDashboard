@@ -134,7 +134,7 @@ export function gym(m: Model, night: boolean, assets?: Actor[]) {
   wing.wall(1, 4.9, 0.05, 3.6, 0.9, 0x2a5457);
   wing.wall(1.15, 5, 0.07, 3.3, 0.7, 0x1d7f0dd, letters('PUREGYM'), true);
   pane(wing, 1.6, 0.3, 2.4, 2.3, night);
-  obstacle(assets, m.at(-35.4, 0, -114.6, 0.04), w, d);
+  obstacle(assets, p.at(w / 2, 0, -d / 2), w, d);
   obstacle(assets, m.at(-15.6, 0, -115.5, 0.04), 5.6, 19);
 }
 

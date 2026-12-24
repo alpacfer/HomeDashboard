@@ -1,11 +1,13 @@
 // Bodies that touch: pushed apart, slowed, shaken and sometimes broken.
 import type { StreetEvents } from '@/lib/street/events';
+import { norm } from '@/lib/street/traffic';
 import { clamp, extent, now, type Impact, type Kind, type ObjectState } from './body';
 
 const solid = (kind: Kind) => kind === 'crate' || kind === 'bike' || kind === 'car' || kind === 'parked';
 // People and buses pass through each other and fixtures, and people through
-// parked cars. Their own paths already lead around those.
+// parked cars. Their own paths already lead around those. Two people nudge.
 export function collides(a: Kind, b: Kind) {
+  if (a === 'walker' && b === 'walker') return true;
   if (!solid(a) && !solid(b)) return false;
   return !((a === 'walker' && b === 'parked') || (b === 'walker' && a === 'parked'));
 }
@@ -55,6 +57,24 @@ function contact(a: ObjectState, b: ObjectState) {
   return true;
 }
 
+// Two people who stand too close, or who are squeezed together at a kerb, make a
+// little room for each other. Those who have no way but one stay on it.
+const ELBOWS = 0.46;
+function nudge(a: ObjectState, b: ObjectState) {
+  if (!a.minded || !b.minded || (a.guided && b.guided)) return;
+  const x = b.x - a.x, z = b.z - a.z, d = norm(x, z);
+  if (d >= ELBOWS || d < 0.001) return;
+  const most = (Math.min(0.5, 4 * (ELBOWS - d)) * now.dt) / d / (a.guided || b.guided ? 1 : 2);
+  if (!a.guided) {
+    a.x -= x * most;
+    a.z -= z * most;
+  }
+  if (!b.guided) {
+    b.x += x * most;
+    b.z += z * most;
+  }
+}
+
 // Shake one body, and leave whoever is in it dazed for a moment.
 function strike(o: ObjectState, nx: number, nz: number, speed: number) {
   if (o.kind === 'car') o.body.impactSpeed = Math.max(o.body.impactSpeed ?? 0, speed);
@@ -90,6 +110,7 @@ function blow(a: ObjectState, b: ObjectState) {
   return speed;
 }
 
+const stands = ({ vx, vz }: ObjectState) => Math.abs(vx) + Math.abs(vz) < 0.5;
 // Push apart every pair that overlaps, and share out the blow. Whatever stood
 // still until now joins the movers. Returns the hardest impact of late.
 export function collide(
@@ -100,6 +121,13 @@ export function collide(
     let overlap = false;
     for (let j = 0; j < pairs.length; j += 2) {
       const a = pairs[j], b = pairs[j + 1];
+      if (a.kind === 'walker' && b.kind === 'walker') {
+        if (!pass) nudge(a, b);
+        continue;
+      }
+      // Whoever is led through a door, or past a bumper, is not pushed off their way by
+      // what only stands there.
+      if ((a.guided && stands(b)) || (b.guided && stands(a))) continue;
       if (a.lift || b.lift) {
         const lower = a.lift < b.lift ? a.kind : b.kind;
         const height = lower === 'crate' ? 0.85 : lower === 'bus' ? 3.3 :
