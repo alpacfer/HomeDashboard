@@ -30,9 +30,11 @@ export const APART = 0.62;
 const turns = [0, 0.28, -0.28, 0.58, -0.58, 0.92, -0.92, 1.3, -1.3, 1.75, -1.75];
 
 // What there is beside them, gathered once for each step.
-const blocks: Block[] = [], others: Other[] = [];
+const blocks: Block[] = [];
 let solid = 0, crowd = 0;
 const boxes: Block[] = [];
+// Whoever is near, four numbers each: x, z, vx, vz.
+let others = new Float64Array(4 * 64);
 // How much room each of the blocks asks for: less, if where they are going is right
 // beside it, like a railing to lean on.
 const rooms: number[] = [];
@@ -69,8 +71,8 @@ function reach(b: Block, x: number, z: number, u: number, w: number, room = BODY
 }
 
 // The same for somebody else on foot, who may be moving too.
-function meet(o: Other, x: number, z: number, u: number, w: number, pace: number, apart: number) {
-  const dx = o.x - x, dz = o.z - z, vx = u * pace - o.vx, vz = w * pace - o.vz;
+function meet(k: number, x: number, z: number, u: number, w: number, pace: number, apart: number) {
+  const dx = others[k * 4] - x, dz = others[k * 4 + 1] - z, vx = u * pace - others[k * 4 + 2], vz = w * pace - others[k * 4 + 3];
   const gap = dx * dx + dz * dz - apart * apart, closing = dx * vx + dz * vz;
   if (closing <= 0) return SIGHT;
   // Shoulder to shoulder already: past them is all right, and into them is not.
@@ -80,19 +82,46 @@ function meet(o: Other, x: number, z: number, u: number, w: number, pace: number
   return Math.max(0.1, ((closing - Math.sqrt(root)) / speed) * pace);
 }
 
+// Where everything on wheels and everybody on foot is at the start of a frame, in plain
+// numbers: x, z, and how near one has to be for it to matter, squared. They are kept in
+// so many kinds of object that reading a place from one is slow and leaves a number
+// behind each time, which forty people who look about them would do all day long.
+let spots = new Float64Array(3 * 128), onWheels = 0, onFoot = 0;
+let vehiclesOf: readonly ObjectState[] | undefined, peopleOf: readonly Other[] | undefined;
+// Nobody gets further than this before the next one.
+const SLACK = 2, NEAR = 4;
+export function survey(vehicles: readonly ObjectState[], people: readonly Other[]) {
+  onWheels = vehicles.length;
+  onFoot = people.length;
+  const count = onWheels + onFoot;
+  if (spots.length < count * 3) spots = new Float64Array(count * 6);
+  for (let i = 0; i < count; i++) {
+    const o = i < onWheels ? vehicles[i] : people[i - onWheels], reach = i < onWheels ? vehicles[i].radius + SIGHT : NEAR;
+    spots[i * 3] = o.x;
+    spots[i * 3 + 1] = o.z;
+    spots[i * 3 + 2] = (reach + SLACK) ** 2;
+  }
+  vehiclesOf = vehicles;
+  peopleOf = people;
+}
+const far = (i: number, x: number, z: number) => (spots[i * 3] - x) ** 2 + (spots[i * 3 + 1] - z) ** 2 > spots[i * 3 + 2];
+
 // What there is to look out for around `p`: the block, whatever vehicle stands or
 // crawls there, and everybody else on foot. A moving car is another matter: that one
 // has to be waited for, or run from (lib/street/physics/notice.ts). `own` is a vehicle
 // that does not count, and `self` is what they are called themselves.
 export function look(p: { x: number; z: number }, ground: Ground, vehicles: readonly ObjectState[], people: readonly Other[], own?: string, self?: string) {
   solid = crowd = 0;
-  const near = ground.around(p.x, p.z);
-  for (let i = 0; i < near.length; i++) if (away(near[i], p.x, p.z) < SIGHT) blocks[solid++] = near[i];
+  const { x, z } = p, near = ground.around(x, z);
+  for (let i = 0; i < near.length; i++) if (away(near[i], x, z) < SIGHT) blocks[solid++] = near[i];
+  // Lists that nobody has surveyed, or that are longer since, are gone through one by one.
+  const known = vehiclesOf === vehicles && peopleOf === people && onWheels === vehicles.length && onFoot === people.length;
   let used = 0;
   for (let i = 0; i < vehicles.length; i++) {
+    if (known && far(i, x, z)) continue;
     const o = vehicles[i];
     if (o.kind === 'wall' || o.kind === 'pole' || o.kind === 'parked' || o.kind === 'walker' || o.key === own) continue;
-    const dx = o.x - p.x, dz = o.z - p.z;
+    const dx = o.x - x, dz = o.z - z;
     if (dx * dx + dz * dz > (o.radius + SIGHT) ** 2 || Math.abs(o.vx) + Math.abs(o.vz) > 0.7 || o.lift) continue;
     const box = (boxes[used++] ??= { x: 0, z: 0, c: 1, s: 0, length: 0, width: 0 });
     box.x = o.x;
@@ -103,9 +132,16 @@ export function look(p: { x: number; z: number }, ground: Ground, vehicles: read
     box.width = o.width / 2 + 0.08;
     blocks[solid++] = box;
   }
+  if (others.length < people.length * 4) others = new Float64Array(people.length * 8);
   for (let i = 0; i < people.length; i++) {
-    const o = people[i], dx = o.x - p.x, dz = o.z - p.z;
-    if (o !== p && dx * dx + dz * dz < 16 && (self === undefined || o.key !== self)) others[crowd++] = o;
+    if (known && far(onWheels + i, x, z)) continue;
+    const o = people[i], dx = o.x - x, dz = o.z - z;
+    if (o === p || dx * dx + dz * dz >= NEAR * NEAR || (self !== undefined && o.key === self)) continue;
+    others[crowd * 4] = o.x;
+    others[crowd * 4 + 1] = o.z;
+    others[crowd * 4 + 2] = o.vx;
+    others[crowd * 4 + 3] = o.vz;
+    crowd++;
   }
 }
 
@@ -114,7 +150,7 @@ export function look(p: { x: number; z: number }, ground: Ground, vehicles: read
 export function roomAt(x: number, z: number) {
   let least = SIGHT;
   for (let i = 0; i < solid; i++) least = Math.min(least, away(blocks[i], x, z));
-  for (let i = 0; i < crowd; i++) least = Math.min(least, Math.hypot(others[i].x - x, others[i].z - z) - BODY);
+  for (let i = 0; i < crowd; i++) least = Math.min(least, Math.hypot(others[i * 4] - x, others[i * 4 + 1] - z) - BODY);
   return least;
 }
 
@@ -189,7 +225,7 @@ export function step(p: Stepper, u: number, w: number, pace: number, far = SIGHT
     let clear = SIGHT;
     for (let k = 0; k < solid && clear > 0; k++) clear = Math.min(clear, reach(blocks[k], p.x, p.z, x, z, rooms[k]));
     const wall = clear;
-    for (let k = 0; k < crowd && clear > 0; k++) clear = Math.min(clear, meet(others[k], p.x, p.z, x, z, pace, p.apart));
+    for (let k = 0; k < crowd && clear > 0; k++) clear = Math.min(clear, meet(k, p.x, p.z, x, z, pace, p.apart));
     // Everybody keeps to the right, if it is all the same.
     // What is behind the place they are going to does not matter.
     clear = Math.min(clear, sight);

@@ -6,6 +6,7 @@ import { claim, doors, face, letGo } from '../lib/street/people/doors.ts';
 import { Ground, away } from '../lib/street/people/ground.ts';
 import { links } from '../lib/street/people/paths.ts';
 import { DO } from '../lib/street/people/person.ts';
+import { survey } from '../lib/street/people/steer.ts';
 import { places } from '../lib/street/people/places.ts';
 import { getUnstuck, legOf } from '../lib/street/people/way.ts';
 import { northSignal, signal } from '../lib/street/traffic.ts';
@@ -47,6 +48,32 @@ test('they go round a wall, a car that stands there and somebody else, without t
     assert.ok(time < 12, `${name}: ${time} s`);
     assert.ok(least > room, `${name}: ${least} m`);
   }
+});
+
+test('a survey of the frame leaves out nobody who is near, nor whoever has turned up since', () => {
+  const scene = new Scene(0), { ground, vehicles, crowd } = scene;
+  for (let i = 0; i < 40; i++) {
+    crowd.push({ key: 'p' + i, x: (i * 7.3) % 31, z: (i * 3.1) % 17, vx: 0, vz: 0 });
+    vehicles.push(vehicle((i * 5.9) % 37, (i * 11.3) % 41, { key: 'v' + i, angle: i, vx: i % 5 ? 0 : 3 }));
+  }
+  const rooms = () => {
+    const seen = [];
+    for (let x = 0; x < 36; x += 1.3) for (let z = 0; z < 40; z += 1.7) {
+      look({ x, z }, ground, vehicles, crowd);
+      seen.push(roomAt(x, z));
+    }
+    return seen;
+  };
+  const before = rooms();
+  survey(vehicles, crowd);
+  assert.deepEqual(rooms(), before);
+  // They all go on a little after it, and somebody else comes.
+  for (const o of [...crowd, ...vehicles]) o.x += 0.9;
+  crowd.push({ key: 'late', x: 5, z: 5, vx: 0, vz: 0 });
+  const moved = rooms();
+  survey(vehicles, crowd);
+  assert.deepEqual(rooms(), moved);
+  assert.notDeepEqual(moved, before);
 });
 
 test('what stands on the ground is found from everywhere within three metres of it', () => {

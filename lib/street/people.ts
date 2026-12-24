@@ -30,6 +30,7 @@ import { edges, nodes } from './people/paths';
 import { DO, createPerson, guided, outdoors, type Person } from './people/person';
 import { homes, levelOf, places } from './people/places';
 import { Scene } from './people/scene';
+import { survey } from './people/steer';
 import { getUnstuck, goOn, headFor, legOf, mayCross, setOut } from './people/way';
 import { POSE, childOf } from './who';
 
@@ -276,6 +277,7 @@ export class People {
       scene.crowd[count++] = p;
     }
     scene.crowd.length = count;
+    survey(scene.vehicles, scene.crowd);
     if (scene.dt) {
       if ((this.slow += scene.dt) > 0.5) {
         this.slow = 0;
