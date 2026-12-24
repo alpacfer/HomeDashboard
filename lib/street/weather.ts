@@ -21,5 +21,5 @@ export {
 } from './weather/surface';
 export { mapCell, SurfaceMaps } from './weather/maps';
 export { Exposed, lampReflections, paintSurfaces } from './weather/ground';
-export { Rounds } from './weather/rounds';
+export { APART, Rounds } from './weather/rounds';
 export { precipitation } from './weather/falling';

@@ -11,29 +11,56 @@ import type { Raster } from './raster';
 // the west casts the balcony rails on the pavement and the bridges on traffic.
 const MAP = MAP_SIZE,
   SCALE = 5;
-export function heightMap(mesh: Mesh, vertical = false) {
-  const scale = vertical ? SHELTER_SCALE : SCALE;
-  const map = new Float32Array(MAP * MAP).fill(-10);
-  const projected: Vertex[] = Array.from({ length: 4 }, () => [0, 0, 0, 0, 0]);
-  const cutouts = new Map<Uint8Array, boolean>();
-  for (const { points, texture } of mesh) {
-    if (points.length < 3 || points.every((p) => p[1] < (vertical ? 0.1 : 0.3))) continue;
-    for (let i = 0; i < points.length; i++) {
-      const p = points[i], q = projected[i];
-      q[0] = (vertical ? p[0] : p[0] + p[1] * 1.25) * scale + 512;
-      q[1] = (vertical ? p[2] : p[2] + p[1] * 0.43) * scale + 512;
-      q[2] = p[1];
-      q[3] = p[3];
-      q[4] = p[4];
-    }
-    const { pixels } = texture;
-    let cutout = cutouts.get(pixels);
-    if (cutout === undefined) cutouts.set(pixels, (cutout = pixels.includes(0)));
-    for (let i = 2; i < points.length; i++)
-      raise(map, projected[0], projected[i - 1], projected[i], cutout ? pixels : undefined);
+//
+// It takes as long as ten frames, so it can be made ahead of the first shower or
+// the first sunrise: `grow` does some faces, and `whole` whatever is left.
+export class HeightMap {
+  private map?: Float32Array;
+  private done = 0;
+  // Let go once the map is made.
+  private mesh?: Mesh;
+
+  constructor(mesh: Mesh, private readonly vertical = false) {
+    this.mesh = mesh;
   }
-  return map;
+
+  get whole() {
+    this.grow(Infinity);
+    return this.map!;
+  }
+
+  // Says whether there was anything left to do.
+  grow(faces: number) {
+    const { mesh, vertical } = this;
+    if (!mesh) return false;
+    const scale = vertical ? SHELTER_SCALE : SCALE;
+    const map = (this.map ??= new Float32Array(MAP * MAP).fill(-10));
+    const end = Math.min(mesh.length, this.done + faces);
+    for (let index = this.done; index < end; index++) {
+      const { points, texture } = mesh[index];
+      if (points.length < 3 || points.every((p) => p[1] < (vertical ? 0.1 : 0.3))) continue;
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i], q = projected[i];
+        q[0] = (vertical ? p[0] : p[0] + p[1] * 1.25) * scale + 512;
+        q[1] = (vertical ? p[2] : p[2] + p[1] * 0.43) * scale + 512;
+        q[2] = p[1];
+        q[3] = p[3];
+        q[4] = p[4];
+      }
+      const { pixels } = texture;
+      let cutout = cutouts.get(pixels);
+      if (cutout === undefined) cutouts.set(pixels, (cutout = pixels.includes(0)));
+      for (let i = 2; i < points.length; i++)
+        raise(map, projected[0], projected[i - 1], projected[i], cutout ? pixels : undefined);
+    }
+    this.done = end;
+    if (end === mesh.length) this.mesh = undefined;
+    return true;
+  }
 }
+// The corners of the face being raised, and which textures have holes in them.
+const projected: Vertex[] = Array.from({ length: 8 }, () => [0, 0, 0, 0, 0]);
+const cutouts = new WeakMap<Uint8Array, boolean>();
 
 // Night only changes the colours, so the maps of the day still hold.
 export function sameShape(a: Mesh | undefined, b: Mesh) {

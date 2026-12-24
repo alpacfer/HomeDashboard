@@ -6,7 +6,7 @@ import { findGlows, lampGlows, lampPools } from '../lib/street/render/lamps.ts';
 import { Lens } from '../lib/street/render/lens.ts';
 import { facesOf, packOf } from '../lib/street/render/pack.ts';
 import { MIDDLES, OWN, Raster } from '../lib/street/render/raster.ts';
-import { heightMap, sunlight } from '../lib/street/render/shadows.ts';
+import { HeightMap, sunlight } from '../lib/street/render/shadows.ts';
 import { Sky } from '../lib/street/render/sky.ts';
 import { forecastView } from '../lib/data/forecast-view.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
@@ -48,7 +48,7 @@ function stage(light = 'day', forecast = null) {
   let frame = 0;
   const show = (actors, view = camera) => {
     const seconds = 1 + frame++ / 10, copy = () => actors.map((actor) => ({ ...actor }));
-    fresh.previous = undefined;
+    fresh.shot.forget();
     const expected = fresh.draw(view, light, block, copy(), forecast, seconds);
     same(kept.draw(view, light, block, copy(), forecast, seconds), expected, light + ' frame ' + frame);
     assert.equal(fresh.still.size, 0);
@@ -163,7 +163,7 @@ test('the layer follows the lamps, the camera and the weather below it', () => {
 test('a clock that stands still or goes back leaves no actor at rest', () => {
   const view = new StreetView(2), fresh = new StreetView(2), parked = place(van, -2, -11);
   for (const seconds of [5, 5, 5, 6.5, 8, 8, 2, 2.5]) {
-    fresh.previous = undefined;
+    fresh.shot.forget();
     same(view.draw(camera, 'day', block, [{ ...parked }], null, seconds), fresh.draw(camera, 'day', block, [parked], null, seconds), seconds + ' s');
     assert.equal(view.still.size, seconds === 6.5 || seconds === 8 ? 1 : 0);
   }
@@ -265,7 +265,7 @@ test('the next shot can be drawn a little at a time beside the one on screen', (
     for (let i = 0; i < 9; i++) m.light(Math.sin(i * 2) * 14, 5, Math.cos(i * 2) * 14);
   });
   assert.ok(street.length > GROUP * 10 && street.length % GROUP);
-  const bounds = blockBounds(street), shadows = heightMap(street), sky = new Sky(new Lens(2));
+  const bounds = blockBounds(street), shadows = new HeightMap(street).whole, sky = new Sky(new Lens(2));
   // Cut a range into pieces of every length there is up to `most`.
   const pieces = (length, most, draw) => {
     for (let from = 0, i = 1; from < length; i++) {
@@ -283,25 +283,26 @@ test('the next shot can be drawn a little at a time beside the one on screen', (
     const lens = new Lens(2), raster = new Raster(lens, new Uint32Array(lens.width * lens.height).fill(7), on.shades);
     lens.aim(then);
     raster.hazeStart = next.raster.hazeStart;
-    const { pixels, depth, materials } = raster, { height } = lens, { sun } = on.air;
+    const { shot } = next;
+    const { pixels, depth, materials } = raster, { height } = lens, { sun } = on.scene.air;
     pieces(Math.ceil(street.length / GROUP), 4, (from, to) => {
       drawBlock(raster, street, bounds, from * GROUP, Math.min(street.length, to * GROUP));
       // The shot on screen goes on in between.
       on.draw(now, light, street, actors, forecast);
     });
-    assert.deepEqual([depth, materials], [next.bareDepth, next.bareMaterials]);
-    const drawn = depth.findIndex((inv, at) => inv && pixels[at] !== next.bare[at]);
+    assert.deepEqual([depth, materials], [shot.bare.depth, shot.bare.materials]);
+    const drawn = depth.findIndex((inv, at) => inv && pixels[at] !== shot.bare.pixels[at]);
     assert.equal(drawn, -1);
     const tiles = new Tiles(lens);
     pieces(height, 23, (from, to) => tiles.read(depth, from, to));
-    assert.deepEqual(tiles.farthest, next.tiles.farthest);
+    assert.deepEqual(tiles.farthest, shot.tiles.farthest);
     sky.forget();
-    pieces(height, 31, (from, to) => sky.paint(pixels, depth, on.air, light, next.origin, from, to, lens));
+    pieces(height, 31, (from, to) => sky.paint(pixels, depth, on.scene.air, light, shot.origin, from, to, lens));
     if (light === 'night') {
-      pieces(height, 17, (from, to) => lampPools(lens, pixels, depth, on.lamps.pools, undefined, from, to));
-      const glows = findGlows(lens, depth, on.lamps.active, i === 3);
+      pieces(height, 17, (from, to) => lampPools(lens, pixels, depth, on.scene.lamps.pools, undefined, from, to));
+      const glows = findGlows(lens, depth, on.scene.lamps.active, i === 3);
       pieces(height, 11, (from, to) => lampGlows(lens, pixels, depth, glows, undefined, from, to));
     } else pieces(height, 17, (from, to) => sunlight(lens, pixels, depth, shadows, sun, undefined, from, to));
-    assert.equal(pixels.findIndex((colour, at) => colour !== next.lit[at]), -1, light + ' ' + i);
+    assert.equal(pixels.findIndex((colour, at) => colour !== shot.lit[at]), -1, light + ' ' + i);
   }
 });

@@ -18,7 +18,8 @@ const COMB = 12, HOP = 5;
 // Frames further apart than this many seconds have no round to be part of: a
 // device that slept, reduced motion, a tool that skips ahead. Nor does a change
 // this large, as when a new forecast arrives: it shows at once.
-const APART = 0.25, SUDDEN = 0.02;
+export const APART = 0.25;
+const SUDDEN = 0.02;
 
 export class Rounds {
   // The rows this frame has to paint: `from`, and every `step` after it.
@@ -35,6 +36,12 @@ export class Rounds {
   private rain = 0;
   private pulse = 0;
   private seconds = 0;
+
+  // The ground is that of a shot made over the last few frames, and what it was
+  // painted for is as old as that. Go round it once, whether or not it changes.
+  again(height: number) {
+    this.left = height;
+  }
 
   // Whether a frame has ground to paint. All of it when the block was `relit`.
   next({ climate, height }: WeatherBuffer, exposed: Exposed | undefined, relit: boolean) {

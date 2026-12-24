@@ -21,7 +21,8 @@ type StreetState = {
   trips: Bus[];
   frozen?: boolean;
 };
-type Overlay = ReturnType<StreetDirector['frame']>['overlay'];
+type Framing = ReturnType<StreetDirector['frame']>;
+type Overlay = Framing['overlay'];
 
 // Put two calls inside the demo's two-minute refresh interval. Both the
 // board and the model use this same time, only with ?transit=demo.
@@ -215,6 +216,7 @@ export class Street {
   private night = false;
   private block?: Mesh;
   private trips: Bus[] = [];
+  private showing?: Framing;
   private prepare(state: Omit<StreetState, 'trips'>, reduced: boolean) {
     const night = state.light === 'night';
     if (!this.block || this.night !== night) {
@@ -244,9 +246,13 @@ export class Street {
     const { actors, seconds, night } = simulate(state, seed, physics, this.assets, reduced ? undefined : this.services);
     simulated?.();
     const diagnostic = director ? undefined : streetCamera(seconds, actors, seed);
-    const { camera, hide, overlay } = diagnostic
+    const framing = diagnostic
       ? impactCamera(physics.impact, seconds) ?? platformCamera(state.trips, state.now, diagnostic.shot) ?? diagnostic
       : director!.frame(seconds, actors, seed, physics.impact, state.trips, state.now);
+    // The next shot of the live camera takes half a second to make, a little in
+    // each frame, and the old one stays on until it is there.
+    if (diagnostic || !this.showing || view.ready(framing.camera, seconds)) this.showing = framing;
+    const { camera, hide, overlay } = this.showing;
     view.draw(
       camera,
       state.light,

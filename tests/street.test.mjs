@@ -74,7 +74,7 @@ test('kept layers match a picture made from nothing as wind, water, snow and lam
       const actors = traffic(seconds, [], light === 'night');
       if (i > 4) actors.push(outage);
       // Someone walks past a bulb on the way, then leaves it.
-      const [bulb] = kept.glows;
+      const [bulb] = kept.shot.glows;
       if (bulb && i % 3 === 2) {
         const mesh = [], away = 2;
         new Model(mesh).wall(-0.2, -0.2, 0, 0.4, 0.4, 0x336699);
@@ -83,13 +83,13 @@ test('kept layers match a picture made from nothing as wind, water, snow and lam
         actors.push({ mesh, angle: -camera.angle, y: camera.height - sp * away - cp * drop,
           x: camera.x + side * camera.c - ahead * camera.s, z: camera.z - side * camera.s - ahead * camera.c });
       }
-      fresh.previous = undefined;
+      fresh.shot.forget();
       const pixels = kept.draw(camera, light, block, actors, forecast, seconds).data;
       assert.deepEqual(pixels, fresh.draw(camera, light, block, actors, forecast, seconds).data, kind + ' ' + i);
-      bulbs.add(kept.glows.map((glow) => Number(glow.shown)).join(''));
-      layers ??= kept.bare.slice();
+      bulbs.add(kept.shot.glows.map((glow) => Number(glow.shown)).join(''));
+      layers ??= kept.shot.bare.pixels.slice();
     }
-    assert.deepEqual(kept.bare, layers);
+    assert.deepEqual(kept.shot.bare.pixels, layers);
   }
   assert.ok(bulbs.size > 2);
 });
@@ -143,13 +143,13 @@ test('the shadow map holds the highest surface over every cell and outlasts the 
   }
   const view = new StreetView(2);
   view.draw(orbit(6), 'day', mesh);
-  const { shadows } = view;
-  assert.ok(Buffer.from(shadows.buffer).equals(Buffer.from(expected.buffer)));
+  const { shadows } = view.scene;
+  assert.ok(Buffer.from(shadows.whole.buffer).equals(Buffer.from(expected.buffer)));
   // The same shape in other colours, as at night, then something else.
   view.draw(orbit(6), 'night', mesh.map((face) => ({ ...face, colour: 0x224466 })));
-  assert.equal(view.shadows, shadows);
+  assert.equal(view.scene.shadows, shadows);
   view.draw(orbit(6), 'day', mesh.slice(1));
-  assert.notEqual(view.shadows, shadows);
+  assert.notEqual(view.scene.shadows, shadows);
 });
 
 test('the instruments are painted again only when they say something new', () => {

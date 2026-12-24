@@ -11,6 +11,7 @@
 //   sky.ts       behind it all: the panorama of clouds, the stars, the sun
 //   shadows.ts   the height map, and the sunlight pass that reads it
 //   lamps.ts     the street lamps: their pools of light and their halos
+//   shot.ts      the block from one camera, in layers: on screen, or for the next cut
 //   view.ts      StreetView, which runs all of these in order
 //
 // Rain, snow and wet ground are lib/street/weather.ts.

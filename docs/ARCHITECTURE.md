@@ -62,6 +62,14 @@ share coordinates with the route search. Parked cars can move under impact.
 The solver drops departed trips on each frame and resets after sleep.
 Motorway traffic stays outside this simulation.
 
+The actors of a frame come from a pool that `StreetPhysics` owns
+(`lib/street/physics/cast.ts`), because clearing up three hundred new ones
+thirty times a second makes the television drop frames. What stood in one frame
+can be read all through the next, and not after that; set `kept` on an actor to
+hold on to it. A new field on `Actor` goes into `createActor` and `blank` there.
+The parts an actor is drawn as are its own and used again too
+(`lib/street/model/parts.ts`).
+
 `lib/street/events.ts` samples four independent conditions at 5 Hz from the
 session seed. Through traffic reacts to speed surges and main junction
 outages. The ramp uses the same dimensions for the model and physics.
@@ -89,7 +97,8 @@ takeaway boxes and bicycle rack. Each visit uses the same clock for the
 walk into the shop, time indoors and return to the car, house, table or bike.
 Walking poses and accessories are cached by outfit and gait phase.
 `lib/street/services.ts` dispatches at most one police car, ambulance and
-flatbed from observed speeds and impacts. Each unit rechecks progress on its
+flatbed from observed speeds and impacts. Its records are in
+`lib/street/services/jobs.ts` and its roads in `lib/street/services/routes.ts`. Each unit rechecks progress on its
 road at 5 Hz. The ordinary solver handles motion between decisions. A hard
 crash can immobilise a through car. A flatbed waits for medics and winches
 the car within loading range before removing its independent footprint.
@@ -109,7 +118,8 @@ can request a lift for the crate. Lifts are spaced at least 30 seconds apart.
 
 `lib/street/camera.ts` selects a fixed view every 36–61 seconds. The
 director weighs nearby activity, avoids recent angles and can frame a
-ramp, bus or incident at a cut. The camera transform stays constant
+ramp, bus or incident at a cut. The old view stays on for about half a second
+after that, while the new one is made. The camera transform stays constant
 throughout each shot so the background cache can be reused. The earlier
 moving views are available in diagnostic captures only.
 `lib/street/model.ts` builds the block and reusable
@@ -121,9 +131,21 @@ changes. Bounding spheres let the camera skip consecutive groups of static
 faces outside the view without changing draw order or physics. Box sides
 facing away from the camera can be culled above their base. For a stationary
 camera the block, its light and sky, and its wet or snowy surface are kept as
-layers, each until something it depends on changes. Only the actors, the pixels
-they cover and falling rain or snow are drawn every frame. Solid faces
+layers, each until something it depends on changes (`lib/street/render/shot.ts`).
+Only the actors that move, the pixels they cover and falling rain or snow are
+drawn every frame. What has stood still for a second goes into a layer of its own
+(`lib/street/render/still.ts`), and leaves it in the frame it moves. Solid faces
 skip texture sampling, and constant-depth spans share fog calculations.
+
+No frame may cost much more than the one before it, so large jobs are spread
+out. The view has two shots: one on screen, and one for the next cut that is made
+over some fourteen frames (`StreetView.ready`). A cut is immediate only when
+there is nothing to go on from, as after sleep. Water and snow are painted a part
+of the ground at a time (`lib/street/weather/rounds.ts`). The height maps and the
+maps of puddles and snow are made in the quiet frames after the page has loaded.
+Still done in one frame is a change of light or of the kind of weather, which
+happens a few times a day and changes every colour at once.
+
 For the offline tools the default 320 × 180 scene expands in place before
 painting the 640 × 360 camera overlays and instruments. The 3D pass uses quieter road textures,
 fewer precipitation particles and simplified models beyond 36 m. The
@@ -137,8 +159,8 @@ whole factor at 1280 × 720.
 `lib/street/weather.ts` reads the condition and wind from the current
 forecast hour. It keeps two coverage values for the session, so standing
 water can dry and snow can melt between updates. The renderer projects
-two reusable 512 × 512 maps onto world coordinates. Each map is generated
-on first use so rain alone never pays for a snow map. A vertical height map
+two reusable 512 × 512 maps onto world coordinates. Whatever part of a map is
+not there yet when the weather needs it is made at once. A vertical height map
 keeps sheltered ground dry, and the depth buffer hides precipitation
 behind geometry. Weather settles only on faces whose texture names a
 `surface`: paint has none and stays visible, while new road or paving must
@@ -314,7 +336,7 @@ names the place that was forgotten.
 | A building or a shop | a new file in `lib/street/model/`, from the pieces in `building.ts` | its place in `lib/street/plan.ts`, and a call in `lib/street/model/neighbourhood.ts` |
 | Something a person carries or does | `lib/street/model/people.ts`: a step in `stance`, drawn in `freeArm` | `lib/street/agents.ts` decides who |
 | A way road users react | a field in `lib/street/physics/body.ts`, its first value and its fading in `state.ts` | set it in `notice.ts`; act on it in `react.ts` (people) or in a step of `drive.ts`, where the order of the steps matters |
-| Light on the street | a pass like `sunlight` in `lib/street/render/` | call it twice in `lib/street/render/view.ts`: over the kept block, and over the actors alone |
+| Light on the street | a pass like `sunlight` in `lib/street/render/` | call it in `shine` in `lib/street/render/shot.ts`, over the kept block, and in `lightActors` in `lib/street/render/view.ts`, over the actors alone |
 | Weather on the ground | `paintSurfaces` in `lib/street/weather.ts` | anything new it depends on must make the kept ground be painted again |
 | An obstacle in the level | its entry in `lib/level/world/obstacles-*.ts`, and its name at the end of `FEATURES` in `lib/level/world/obstacles.ts` | its drawing in the `lib/level/draw/obstacles-*.ts` it fits, in the list at the top; its name in `NEWER` in `tests/level-bag.test.mjs` |
 | Something on a bus in the level | its kind in `BoardingProp` (`lib/level/world/boarding.ts`) or `RoofProp` (`lib/level/world/roof.ts`) | its drawing in `lib/level/draw/bus-roof.ts` or `bus-boarding.ts` |

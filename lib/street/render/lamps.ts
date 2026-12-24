@@ -99,16 +99,18 @@ export function findGlows(lens: Lens, depth: Float32Array, lamps: Point[], fog: 
   return glows;
 }
 
-// Whether an actor has just stepped in front of a bulb, or out of the way.
-export function glowsChanged(glows: Glow[], depth: Float32Array) {
-  let changed = false;
-  for (const glow of glows) {
-    const shown = depth[glow.at] <= glow.limit;
+// The rows with the halo of every bulb that an actor has just stepped in front
+// of, or out of the way. Nothing when there is none.
+export function glowsChanged(glows: Glow[], depth: Float32Array, height: number) {
+  let from = height, to = 0;
+  for (let i = 0; i < glows.length; i++) {
+    const glow = glows[i], shown = depth[glow.at] <= glow.limit;
     if (shown === glow.shown) continue;
     glow.shown = shown;
-    changed = true;
+    from = Math.min(from, Math.max(0, Math.floor(glow.v - glow.radius)));
+    to = Math.max(to, Math.min(height, Math.ceil(glow.v + glow.radius)));
   }
-  return changed;
+  return from < to ? { from, to } : undefined;
 }
 
 // A small warm halo only where the actual bulb is visible.
