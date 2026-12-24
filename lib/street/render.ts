@@ -6,6 +6,7 @@
 //   raster.ts    a face onto the pixels: clipping, triangles, haze, depth
 //   block.ts     what stands still: road heights, culling, drawn once per shot
 //   actors.ts    what moves: placed, turned down early, drawn every frame
+//   still.ts     actors at rest: drawn once and kept until one of them moves
 //   sky.ts       behind it all: the panorama of clouds, the stars, the sun
 //   shadows.ts   the height map, and the sunlight pass that reads it
 //   lamps.ts     the street lamps: their pools of light and their halos

@@ -47,6 +47,26 @@ function clip(vertices: Vertex[]) {
   return out;
 }
 
+// The ramp of every colour seen so far, under one sky. Every raster of a view
+// draws with the same ones.
+export class Shades {
+  private readonly ramps = new Map<number, Uint32Array>();
+
+  constructor(public air: Air) {}
+
+  // Another sky tints every colour and mixes in another haze.
+  recolour(air: Air) {
+    this.air = air;
+    this.ramps.clear();
+  }
+
+  of(colour: number) {
+    let colours = this.ramps.get(colour);
+    if (!colours) this.ramps.set(colour, (colours = ramp(colour, this.air)));
+    return colours;
+  }
+}
+
 export class Raster {
   // Nearness, 1 over the distance ahead. Nothing at all is 0.
   readonly depth: Float32Array;
@@ -54,21 +74,14 @@ export class Raster {
   readonly materials: Uint8Array;
   // Where the haze begins for this shot.
   hazeStart = 0;
-  private ramps = new Map<number, Uint32Array>();
 
   constructor(
     readonly lens: Lens,
     readonly pixels: Uint32Array,
-    private air: Air,
+    private readonly shades: Shades,
   ) {
     this.depth = new Float32Array(lens.width * lens.height);
     this.materials = new Uint8Array(this.depth.length);
-  }
-
-  // Another sky tints every colour and mixes in another haze.
-  recolour(air: Air) {
-    this.air = air;
-    this.ramps.clear();
   }
 
   // Clip and project the corners in scratch, then draw them.
@@ -89,11 +102,7 @@ export class Raster {
   }
 
   polygon(points: Vertex[], n: number, face: Face, surface: number) {
-    let colours = this.ramps.get(face.colour);
-    if (!colours) {
-      colours = ramp(face.colour, this.air);
-      this.ramps.set(face.colour, colours);
-    }
+    const colours = this.shades.of(face.colour);
     if (n === 2) this.wire(points[0], points[1], colours, surface);
     for (let i = 2; i < n; i++) this.triangle(points[0], points[i - 1], points[i], face, colours, surface);
   }
@@ -111,7 +120,7 @@ export class Raster {
       const at = y * WIDTH + x,
         inv = mix(a[2], b[2], t);
       if (inv <= this.depth[at]) continue;
-      const haze = Math.min(31, Math.max(0, (1 / inv - this.hazeStart) * this.air.hazeRate)) | 0;
+      const haze = Math.min(31, Math.max(0, (1 / inv - this.hazeStart) * this.shades.air.hazeRate)) | 0;
       this.pixels[at] = colours[(haze << 5) | 16];
       this.depth[at] = inv;
       this.materials[at] = surface;
@@ -140,7 +149,7 @@ export class Raster {
       shade = face.shade;
     const flat = texture === solid.pixels;
     const level = Math.min(31, 16 * shade + 0.5) | 0;
-    const start = this.hazeStart, rate = this.air.hazeRate;
+    const start = this.hazeStart, rate = this.shades.air.hazeRate;
     // The whole triangle is in the first fog band if even the farthest
     // vertex is inside it. Leave a margin for scanline roundoff.
     const clear = flat && Math.min(a[2], b[2], c[2]) > 1 / (start + 0.999 / rate);

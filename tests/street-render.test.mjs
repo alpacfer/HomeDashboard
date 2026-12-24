@@ -1,0 +1,172 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Model, StreetView } from '../lib/street/render.ts';
+import { forecastView } from '../lib/data/forecast-view.ts';
+import { demoWeatherHours } from '../lib/data/weather-demo.ts';
+
+const shape = (draw) => {
+  const mesh = [];
+  draw(new Model(mesh));
+  return mesh;
+};
+const block = shape((m) => {
+  m.floor(-40, 0.1, -60, 80, 70, 0x777078);
+  m.box(4, 0.1, -20, 9, 7, 5, 0xaa6644);
+  m.light(-1, 7.5, -12);
+  m.light(3, 6, -9);
+});
+const van = shape((m) => m.box(-2, 0.1, -0.9, 4, 2.3, 1.8, 0x446688));
+const person = shape((m) => m.box(-0.2, 0.1, -0.2, 0.4, 1.7, 0.4, 0xcc5544));
+const walking = shape((m) => m.box(-0.3, 0.1, -0.2, 0.6, 1.6, 0.4, 0xcc5544));
+const wheel = shape((m) => {
+  m.wall(-0.4, -0.4, 0.1, 0.8, 0.8, 0x222222);
+  m.wire([-0.3, 0, 0.12], [0.3, 0, 0.12], 0xffffff);
+});
+const camera = { x: 0, z: 0, height: 2.6, angle: 0, pitch: 0.12, c: 1, s: 0 };
+const place = (mesh, x, z, more) => ({ mesh, x, y: 0, z, angle: 0.4, ...more });
+const weather = (kind) => forecastView(demoWeatherHours(new Date('2026-12-19T14:30:25Z'), kind), new Date('2026-12-19T14:30:25Z'));
+
+// deepEqual spells out a million bytes when two frames differ.
+function same(frame, expected, when) {
+  const a = new Uint32Array(frame.data.buffer), b = new Uint32Array(expected.data.buffer);
+  const at = a.findIndex((colour, i) => colour !== b[i]);
+  assert.equal(at, -1, when + ': differs at ' + (at % 640) + ', ' + Math.floor(at / 640));
+}
+
+// A display that keeps its layer, against one that draws every frame from
+// nothing. Objects are never handed over twice, since the simulation may give
+// the same one to another actor, or another one to the same.
+function stage(light = 'day', forecast = null) {
+  const kept = new StreetView(2), fresh = new StreetView(2);
+  let frame = 0;
+  const show = (actors, view = camera) => {
+    const seconds = 1 + frame++ / 10, copy = () => actors.map((actor) => ({ ...actor }));
+    fresh.previous = undefined;
+    const expected = fresh.draw(view, light, block, copy(), forecast, seconds);
+    same(kept.draw(view, light, block, copy(), forecast, seconds), expected, light + ' frame ' + frame);
+    assert.equal(fresh.still.size, 0);
+  };
+  // As many frames as it takes for whatever stands still to be in the layer.
+  const rest = (actors, view) => {
+    for (let i = 0; i < 25; i++) show(actors, view);
+  };
+  return { still: kept.still, show, rest };
+}
+
+test('an actor joins the layer after a second at rest and leaves it in the frame it moves, goes or changes', () => {
+  for (const light of ['day', 'night']) {
+    const { show, rest, still } = stage(light), parked = place(van, -3, -10), waiting = place(person, 0.5, -7);
+    for (let i = 0; i < 9; i++) show([parked, waiting]);
+    assert.equal(still.size, 0);
+    rest([parked, waiting]);
+    assert.equal(still.size, 2);
+    const { made } = still;
+    // Someone walks past in front and behind.
+    for (let i = 0; i < 12; i++) show([place(walking, i / 2 - 4, i % 2 ? -8.5 : -13), parked, waiting]);
+    assert.deepEqual([still.size, still.made], [2, made]);
+    // One starts to move, by very little.
+    show([place(van, -3.001, -10), waiting]);
+    assert.equal(still.size, 1);
+    rest([parked, waiting]);
+    assert.equal(still.size, 2);
+    // It disappears.
+    show([waiting]);
+    assert.equal(still.size, 1);
+    rest([parked, waiting]);
+    // It takes a step on the spot.
+    show([parked, place(walking, 0.5, -7)]);
+    assert.equal(still.size, 1);
+    rest([parked, waiting]);
+    // Everything goes at once, and comes back.
+    show([]);
+    assert.equal(still.size, 0);
+    show([parked, waiting]);
+    assert.equal(still.size, 0);
+  }
+});
+
+test('those that come to rest one after another join together, and twins in one place are both kept', () => {
+  const { show, still } = stage();
+  const cars = Array.from({ length: 6 }, (_, i) => place(van, i * 2 - 6, -14 - i));
+  // Each stops a third of a second after the one before.
+  for (let i = 0; i < 60; i++) show(cars.map((car, j) => ({ ...car, x: car.x - Math.max(0, j * 3 - i) / 9 })));
+  assert.equal(still.size, 6);
+  assert.ok(still.made <= 3, 'made ' + still.made + ' times');
+  const { made } = still, twins = [...cars, cars[2], cars[2]];
+  for (let i = 0; i < 40; i++) show(twins);
+  assert.equal(still.size, 8);
+  assert.equal(still.made, made + 1);
+  show([...cars, cars[2]]);
+  assert.equal(still.size, 7);
+});
+
+test('the parts of a vehicle rest together, tremble less than an atom and creep no further', () => {
+  const { show, still } = stage();
+  const car = (spin, roll = 0) => ({ ...place(van, -2, -9), assemble() {
+    return [{ ...place(wheel, -2, -8), spin }, { ...place(van, -2, -9), pitch: 0.01, roll }];
+  } });
+  for (let i = 0; i < 25; i++) show([car(1 + i * 1e-13, 1e-12 / (i + 1))]);
+  assert.equal(still.size, 2);
+  // The wheel turns, so the body goes with it.
+  show([car(1.01)]);
+  assert.equal(still.size, 0);
+  // Something is added to it: it all leaves, and all of it comes back.
+  for (let i = 0; i < 25; i++) show([car(1)]);
+  const laden = { ...car(1), assemble: () => [...car(1).assemble(), place(person, -2, -7.4)] };
+  show([laden]);
+  assert.equal(still.size, 0);
+  for (let i = 0; i < 25; i++) show([laden]);
+  assert.equal(still.size, 3);
+  // Slow enough to pass between two frames, but not for long.
+  for (let i = 0; i < 60; i++) {
+    show([car(2 + i * 4e-10)]);
+    assert.equal(still.size, 0);
+  }
+});
+
+test('the layer follows the lamps, the camera and the weather below it', () => {
+  const parked = place(van, -2, -11), waiting = place(person, 2, -8);
+  const dark = { mesh: [], x: 0, y: 0, z: 0, angle: 0, bulb: 0, broken: true };
+  for (const kind of ['clear', 'heavy-rain', 'snow']) {
+    const { show, rest, still } = stage('night', weather(kind));
+    rest([parked, waiting]);
+    assert.equal(still.size, 2);
+    const { made } = still;
+    // The lamp over the parked car goes out, and comes back.
+    for (let i = 0; i < 4; i++) show([parked, waiting, dark]);
+    for (let i = 0; i < 4; i++) show([parked, waiting]);
+    // Somebody steps in front of the other bulb, or is a wall for a moment.
+    for (let i = 0; i < 4; i++) show([place(van, 1.5, -5, { y: 2.2 + (i % 2) }), parked, waiting]);
+    assert.deepEqual([still.size, still.made], [2, made]);
+    // A cut empties it, and nothing of the old view is left in the new one.
+    const other = { ...camera, x: 3, height: 4 };
+    show([parked, waiting], other);
+    assert.equal(still.size, 0);
+    rest([parked, waiting], other);
+    assert.equal(still.size, 2);
+    show([parked, waiting]);
+    assert.equal(still.size, 0);
+  }
+  // A camera that never stops, as in the diagnostic views.
+  const { show, still } = stage('day', weather('clear'));
+  for (let i = 0; i < 40; i++) show([parked, waiting], { ...camera, x: i / 50 });
+  assert.equal(still.made, 0);
+});
+
+test('a clock that stands still or goes back leaves no actor at rest', () => {
+  const view = new StreetView(2), fresh = new StreetView(2), parked = place(van, -2, -11);
+  for (const seconds of [5, 5, 5, 6.5, 8, 8, 2, 2.5]) {
+    fresh.previous = undefined;
+    same(view.draw(camera, 'day', block, [{ ...parked }], null, seconds), fresh.draw(camera, 'day', block, [parked], null, seconds), seconds + ' s');
+    assert.equal(view.still.size, seconds === 6.5 || seconds === 8 ? 1 : 0);
+  }
+});
+
+test('of two things in one place the first in the list shows, also when the list turns round', () => {
+  const { show, rest, still } = stage(), other = shape((m) => m.box(-2, 0.1, -0.9, 4, 2.3, 1.8, 0xeecc33));
+  const pair = [place(van, 0, -9), place(other, 0, -9)];
+  rest(pair);
+  assert.deepEqual([still.size, still.made], [2, 1]);
+  show(pair.toReversed());
+  assert.equal(still.made, 2);
+});

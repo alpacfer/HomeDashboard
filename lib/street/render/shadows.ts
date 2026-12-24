@@ -97,18 +97,20 @@ function raise(map: Float32Array, a: Vertex, b: Vertex, c: Vertex, holes?: Uint8
   }
 }
 
-// Darken what the block keeps the sun from. Given the materials, only actors.
+// Darken what the block keeps the sun from. Given the materials, only what is
+// marked `surface`.
 export function sunlight(
-  lens: Lens, pixels: Uint32Array, depth: Float32Array, shadows: Float32Array, sun: number, materials?: Uint8Array,
+  lens: Lens, pixels: Uint32Array, depth: Float32Array, shadows: Float32Array, sun: number,
+  materials?: Uint8Array, surface = ACTOR,
 ) {
   const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
-  const { x, z, height, c, s } = camera, actor = ACTOR;
+  const { x, z, height, c, s } = camera;
   for (let row = 0; row < HEIGHT; row++) {
     const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
       forward = cp - sp * vy,
       up = -sp - cp * vy;
     for (let col = 0, i = row * WIDTH; col < WIDTH; col++, i++) {
-      if ((materials && materials[i] !== actor) || depth[i] < 0.009) continue;
+      if ((materials && materials[i] !== surface) || depth[i] < 0.009) continue;
       const d = 1 / depth[i],
         side = sideRay[col],
         y = height + d * up;

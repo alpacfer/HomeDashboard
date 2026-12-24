@@ -1,8 +1,9 @@
-// Everything that moves, drawn over the block in every frame.
+// What stands or moves in front of the block: who is in view, and the drawing of
+// one part of them. What has stood still for a while is kept in ./still.
 import { halfX, halfY, NEAR, planeX, planeY, type Lens } from './lens';
 import type { Face, Ground, Instance, Mesh } from './mesh';
 import type { Tiles } from './block';
-import { ACTOR, scratch, type Raster } from './raster';
+import { scratch, type Raster } from './raster';
 
 // Rigid parts rotate about their local origin. Cache a conservative radius
 // per shared mesh, never per actor or frame.
@@ -74,18 +75,53 @@ export type Stage = {
   hidden(): boolean;
 };
 
-export function drawActors(stage: Stage, actors: Instance[]) {
+// Everything in view, in the order it is drawn: every whole actor, then the
+// parts of the assembled ones. The view has one and fills it anew every frame.
+export class Cast {
+  count = 0;
+  readonly items: Instance[] = [];
+  // The mesh to draw, which from afar is a simpler one.
+  readonly meshes: Mesh[] = [];
+  distances = new Float64Array(256);
+  // Which actor it is, or is a part of, and whether all of that is at rest.
+  units = new Int32Array(256);
+  rests = new Uint8Array(256);
+  readonly parts: Instance[] = [];
+  readonly owners: number[] = [];
+
+  add(item: Instance, mesh: Mesh, distance: number, unit: number) {
+    const i = this.count++;
+    if (i === this.units.length) this.grow();
+    this.items[i] = item;
+    this.meshes[i] = mesh;
+    this.distances[i] = distance;
+    this.units[i] = unit;
+  }
+
+  private grow() {
+    const { distances, units } = this, room = units.length * 2;
+    (this.distances = new Float64Array(room)).set(distances);
+    (this.units = new Int32Array(room)).set(units);
+    this.rests = new Uint8Array(room);
+  }
+}
+
+export function gather(stage: Stage, actors: Instance[], cast: Cast) {
   const { width: WIDTH, focal: FOCAL, zoom, camera, cp, sp } = stage.lens;
-  // Parts are drawn after every whole actor.
-  const parts: Instance[] = [];
-  for (let i = 0; i < actors.length + parts.length; i++) {
-    const item = i < actors.length ? actors[i] : parts[i - actors.length];
+  const { parts, owners } = cast, whole = actors.length;
+  let made = 0;
+  cast.count = 0;
+  for (let i = 0; i < whole + made; i++) {
+    const item = i < whole ? actors[i] : parts[i - whole];
     const rx = camera.x - item.x,
       rz = camera.z - item.z;
     const distance = (camera.s * rx + camera.c * rz) * cp + (camera.height - item.y) * sp;
     if (distance < -8 || Math.abs(camera.c * rx - camera.s * rz) > (distance * WIDTH) / (2 * FOCAL) + 11) continue;
     if (item.assemble) {
-      parts.push(...item.assemble(stage.ground, rx * rx + rz * rz < (42 / zoom) ** 2));
+      for (const part of item.assemble(stage.ground, rx * rx + rz * rz < (42 / zoom) ** 2)) {
+        parts[made] = part;
+        owners[made++] = i;
+      }
       continue;
     }
     if (!item.pitch && !item.roll) {
@@ -98,12 +134,14 @@ export function drawActors(stage: Stage, actors: Instance[]) {
     // Distant models only affect drawing. Physics and the camera still
     // follow the original actor, including its wheels and steering.
     const far = zoom === 2 && item.mesh.distant && rx * rx + rz * rz > 36 * 36;
-    drawActor(stage, item, far ? item.mesh.distant! : item.mesh, distance);
+    cast.add(item, far ? item.mesh.distant! : item.mesh, distance, i < whole ? i : owners[i - whole]);
   }
 }
 
-function drawActor(stage: Stage, item: Instance, mesh: Mesh, distance: number) {
-  const { lens, raster } = stage;
+export function drawActor(
+  stage: Stage, raster: Raster, item: Instance, mesh: Mesh, distance: number, surface: number,
+) {
+  const { lens } = stage;
   const { width: WIDTH, height: HEIGHT, focal: FOCAL, camera, cp, sp } = lens;
   const { places, corners, starts } = packOf(mesh), points = scratch;
   const count = places.length / 3;
@@ -172,7 +210,7 @@ function drawActor(stage: Stage, item: Instance, mesh: Mesh, distance: number) {
   for (let index = 0; index < mesh.length; index++) {
     const from = starts[index], sides = starts[index + 1] - from;
     if (close) {
-      drawClose(raster, mesh[index], corners, from, sides);
+      drawClose(raster, mesh[index], corners, from, sides, surface);
       continue;
     }
     if (sides > 2) {
@@ -195,7 +233,7 @@ function drawActor(stage: Stage, item: Instance, mesh: Mesh, distance: number) {
       q[3] = p[3] * inv;
       q[4] = p[4] * inv;
     }
-    raster.polygon(points, sides, face, ACTOR);
+    raster.polygon(points, sides, face, surface);
   }
 }
 
@@ -223,7 +261,9 @@ export function covered(lens: Lens, tiles: Tiles) {
 }
 
 // A face that may cross the near plane, its corners still in camera space.
-function drawClose(raster: Raster, face: Face, corners: Uint16Array, from: number, sides: number) {
+function drawClose(
+  raster: Raster, face: Face, corners: Uint16Array, from: number, sides: number, surface: number,
+) {
   const { width: WIDTH, height: HEIGHT, focal: FOCAL } = raster.lens;
   const { across, down, nearness } = placed;
   let mask = 31, near = false;
@@ -237,5 +277,5 @@ function drawClose(raster: Raster, face: Face, corners: Uint16Array, from: numbe
       h = (d * HEIGHT) / (2 * FOCAL);
     mask &= (u < -w ? 1 : 0) | (u > w ? 2 : 0) | (v < -h ? 4 : 0) | (v > h ? 8 : 0) | (d < NEAR ? 16 : 0);
   }
-  if (!mask && (sides > 2 || !near)) raster.project(face, sides, near, ACTOR);
+  if (!mask && (sides > 2 || !near)) raster.project(face, sides, near, surface);
 }
