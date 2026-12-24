@@ -1,19 +1,12 @@
 // The shape of a car: its paint, body, driver's door and wheels.
 //
-// A car is known by its paint number. 0 to 13 are the colours below, 14 is the
-// police car and 15 a van. The number also picks the body, by its remainder
-// after five: estate, saloon, compact, sports car, SUV. What stands on which
-// wheels is in lib/street/chassis.ts, and the finished cars are in ./vehicles.
+// A car is known by its paint number: lib/street/chassis/makes.ts says what each
+// is, and the finished cars are in ./vehicles.
 
-import { chassis } from '@/lib/street/chassis';
+import { chassis, makes } from '@/lib/street/chassis';
 import { Model, solid, type Point } from '@/lib/street/render';
 import { PI, turn, white, metal, dark, glass, lamp, reflection, enamel, letters } from './materials';
 import { model } from './shapes';
-
-export const paints = [
-  0x963c32, 0xe1d7bc, 0x425976, 0x777e84, 0x292d3e, 0x358484, 0xe4b847, 0x63805e, 0x94324d, 0xc0c7ca, 0x4288af,
-  0xe5e2d6, 0xc4763b, 0x4c4150,
-];
 
 // A wheel drawn into the body, for what is parked, far away or a truck. The
 // wheels that turn are at the end of this file.
@@ -33,18 +26,12 @@ export function wheel(m: Model, x: number, z: number, r: number) {
   }
 }
 
-// All compact bodies stay inside the same parking and turning envelope.
 export function bodyShape(index: number) {
-  const police = index === 14,
-    van = index === 15;
-  const colour = police || van ? white : paints[index % paints.length];
-  const kind = index % 5;
-  const compact = kind === 2 && !police,
-    sport = kind === 3,
-    estate = kind === 0 && !van,
-    suv = kind === 4 && !police;
-  const tail = compact ? -1.66 : -2,
-    nose = compact ? 1.87 : 2.13;
+  const { style, colour, length } = makes[index];
+  const police = style === 'police', van = style === 'van' || style === 'lorry';
+  const compact = style === 'city' || style === 'beetle', sport = style === 'coupe',
+    estate = style === 'estate' || style === 'carrier', suv = style === 'suv' || style === 'crossover' || style === 'pickup';
+  const tail = -length / 2, nose = length / 2;
   const belt = sport ? 0.79 : suv ? 1.01 : 0.91,
     height = van ? 2.06 : sport ? 1.26 : suv ? 1.72 : estate ? 1.56 : 1.47;
   const rear = van ? -1.94 : estate || suv ? -1.76 : compact ? -1.43 : sport ? -0.87 : -1.07;
@@ -168,7 +155,7 @@ function flank(
     p.wall(-0.51, 0.51, 0.012, 1.03, 0.21, white, letters('POLITI'), true);
     for (const x of [-0.87, 0.53]) p.wall(x, 0.46, 0.012, 0.34, 0.28, 0xe8ed43);
   }
-  if (!moving) for (const x of [tail + 0.66, nose - 0.72]) wheel(m, x, 0.86 * side, radius);
+  if (!moving) for (const x of [-rearAxle, frontAxle]) wheel(m, x, 0.86 * side, radius);
   m.box(nose - 0.01, belt - 0.26, side * 0.62 - 0.17, 0.04, sport ? 0.1 : 0.19, 0.34, lamp);
   m.box(
     tail - 0.03,
@@ -240,7 +227,7 @@ export function car(m: Model, index: number, braking = false, moving = false, op
 }
 
 // The driver's door of each car, hung from its front edge.
-export const doors = paints.map((colour, index) =>
+export const doors = makes.map(({ colour }, index) =>
   model((m) => {
     const { hinge, height, belt, front, tint } = bodyShape(index);
     const left = -hinge - 0.35,
@@ -288,7 +275,7 @@ function tyre(r: number) {
   });
 }
 export const wheels = new Map(
-  [0.31, 0.35, 0.39, 0.44].map((r) => [
+  [...new Set(makes.map((m) => m.radius))].map((r) => [
     r,
     {
       tyre: tyre(r),

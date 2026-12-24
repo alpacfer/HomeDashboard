@@ -391,7 +391,7 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
     const warns = a.disabled || (a.shock ?? 0) > 0.025;
     if (warns || (a.turning && turnsOff(a))) {
       const lights = cast.place();
-      lights.mesh = blinkers(a, warns);
+      lights.mesh = blinkers(a, warns ? 0 : 1);
       lights.x = a.x;
       lights.z = a.z;
       lights.y = a.y;

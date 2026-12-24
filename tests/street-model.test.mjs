@@ -89,10 +89,10 @@ test('a car says that it is going to turn, and shows when it brakes', () => {
     const t = i / 30, actors = traffic(t, [], false, 3, t * 1000, physics);
     interact(physics, t, actors, []);
     for (const a of actors) {
-      if (turnSignals.includes(a.mesh)) {
+      if (turnSignals[2].includes(a.mesh)) {
         const car = actors.find((b) => b.kind === 'car' && b.x === a.x && b.z === a.z);
         assert.ok(car.turning && Math.abs(Math.sin(car.angle)) > 0.8, car.key);
-        assert.equal(a.mesh, turnSignals[car.paint]);
+        assert.equal(a.mesh, turnSignals[2][car.paint]);
         turning++;
       }
       if (a.kind !== 'car' || a.disabled || !a.ride) continue;
@@ -107,7 +107,7 @@ test('a car says that it is going to turn, and shows when it brakes', () => {
   assert.ok(slowing > frames * 0.02 && slowing < frames * 0.8, `${slowing} of ${frames} braking`);
   assert.equal(wrong, 0);
   // Only the two on the right, a side of the car that has no driver.
-  const all = blinkers({ paint: 0, length: 4.24 }, true);
-  assert.equal(turnSignals[0].length * 2, all.length);
-  for (const face of turnSignals[0]) for (const [, , z] of face.points) assert.ok(z > 0.7);
+  const all = blinkers({ paint: 0 }, 0), right = blinkers({ paint: 0 }, 1);
+  assert.equal(right.length * 2, all.length);
+  for (const face of right) for (const [, , z] of face.points) assert.ok(z > 0.7);
 });

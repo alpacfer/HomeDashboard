@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Cast, StreetPhysics, blank, castOf, createActor } from '../lib/street/physics.ts';
 import { interact, neighbourhood, traffic } from '../lib/street/model.ts';
 import { roadPose, signals } from '../lib/street/traffic.ts';
+import { chassis } from '../lib/street/chassis.ts';
 import { overlaps } from '../lib/street/plan.ts';
 import { bayZ, parkingBay } from '../lib/street/plan/lot.ts';
 
@@ -275,7 +276,8 @@ test('a sudden pedestrian conflict produces contact even between slow display fr
 
 test('the rear axle rolls along the heading through a dodge and the return to lane', () => {
   const frames = trial('steady', 'pole');
-  const rear = (car) => [car.x - 1.34 * Math.cos(car.angle), car.z - 1.34 * Math.sin(car.angle)];
+  const axle = chassis(0).rear;
+  const rear = (car) => [car.x - axle * Math.cos(car.angle), car.z - axle * Math.sin(car.angle)];
   for (let i = 1; i < frames.length; i++) {
     const a = frames[i - 1].car,
       b = frames[i].car;
