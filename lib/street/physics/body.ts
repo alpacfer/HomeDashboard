@@ -36,7 +36,10 @@ export type Body = Pose & {
   cable?: Pose;
 };
 type State = Pose & {
+  // Where its journey has it, and the way that faces.
   goal: Pose;
+  goalC: number;
+  goalS: number;
   vx: number;
   vz: number;
   yaw: number;
@@ -49,9 +52,10 @@ type State = Pose & {
 };
 // One hidden class for all of these: every field is there from the start, given
 // its first value by `createState` in ./state and nowhere added later, and
-// what the sweep reads of a body is copied in once a frame. The bodies come in
-// about twenty shapes, and reading a coordinate through a site that has seen
-// more than four allocates it. That was 2 MB of garbage a frame.
+// what the sweep reads of a body is copied in once a frame. When bodies came in
+// about twenty shapes, reading a coordinate through a site that had seen more
+// than four allocated it. That was 2 MB of garbage a frame. They have one shape
+// now too, which is that of `createActor` in ./cast.
 export type ObjectState = State & {
   body: Body;
   key: string;
@@ -131,6 +135,20 @@ export type ObjectState = State & {
   right: boolean;
 };
 export type Impact = { angle: number; x: number; z: number; speed: number; time: number; a: string; b: string };
+// What holds for everybody in the step that is being taken. `StreetPhysics.step`
+// fills it in first and nothing is read from it afterwards. One place for all of
+// them, because a number handed to a function on every call is allocated.
+export const now = {
+  time: 0,
+  // Seconds since the last step, and what is left of a shock after them.
+  dt: 0,
+  decay: 1,
+  // How far a wheel comes round to where it is turned, and what is left of a spin.
+  answer: 0,
+  settle: 1,
+  // How well tyres hold: 1 when it is dry.
+  grip: 1,
+};
 export const clamp = (v: number, max: number) => Math.min(max, Math.max(-max, v));
 export const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 

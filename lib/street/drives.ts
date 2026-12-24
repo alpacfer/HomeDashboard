@@ -1,6 +1,6 @@
-import { drivePose } from './chassis';
+import { drivePose, type Ride } from './chassis';
 import { entrances, fronts, stations, type Plot } from './plan';
-import { CROSS, signals, streetLights, roadPose, type Bus, type Pose } from './traffic';
+import { CROSS, norm, signals, streetLights, roadPose, type Bus, type Pose } from './traffic';
 
 import { interpolate, search, type Gate, type State } from './routing';
 
@@ -14,6 +14,7 @@ const districts: District[] = [
   { destination: 'circle', paint: 1, first: 0, last: 85 },
   { destination: 'shell', paint: 2, first: 13, last: 107 },
 ];
+const homeEntrances = entrances.parking.map(u => fronts.parking.at(u));
 export const parkingBay = (index: number) => -42 + 2.8 * index + 1.35;
 
 // Road entries and occupied space are map constraints. Sample across the
@@ -191,6 +192,14 @@ function routePoint(drive: Drive, time: number, plan: ReturnType<typeof visitPla
   return { x: p.x - Math.sin(p.angle) * correction, z: p.z + Math.cos(p.angle) * correction };
 }
 
+// The place a path has reached. One for every path in this file: read it before
+// asking for the next.
+const spot = { x: 0, z: 0 };
+type Moving = Pose & { ride: Ride };
+const createMoving = (): Moving => ({
+  x: 0, z: 0, angle: 0, ride: { speed: 0, distance: 0, curvature: 0, pitch: 0, roll: 0 },
+});
+
 // Convert the timed spline to metres once per trip. Separate gears allow
 // the rear axle to lead on the way out and trail on the way in.
 function* profile(drive: Drive, n: number, seed: number) {
@@ -198,19 +207,18 @@ function* profile(drive: Drive, n: number, seed: number) {
   const first = drive.path[0][0],
     last = drive.path[drive.path.length - 1][0];
   const hz = 24;
-  const points: ReturnType<typeof routePoint>[] = [];
-  for (let i = 0; i < (last - first) * hz + 1; i++) {
-    points.push(routePoint(drive, first + i / hz, plan));
+  const count = Math.ceil((last - first) * hz + 1);
+  const xs = new Float64Array(count), zs = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    const p = routePoint(drive, first + i / hz, plan);
+    xs[i] = p.x;
+    zs[i] = p.z;
     if (i % 6 === 5) yield;
   }
-  const lengths = new Float64Array(points.length);
-  for (let i = 1; i < points.length; i++) {
-    const p = points[i - 1],
-      q = points[i];
-    lengths[i] = lengths[i - 1] + Math.hypot(q.x - p.x, q.z - p.z);
-  }
+  const lengths = new Float64Array(count);
+  for (let i = 1; i < count; i++) lengths[i] = lengths[i - 1] + norm(xs[i] - xs[i - 1], zs[i] - zs[i - 1]);
   const at = (t: number) => {
-    const f = Math.max(0, Math.min(points.length - 1, (t - first) * hz)),
+    const f = Math.max(0, Math.min(count - 1, (t - first) * hz)),
       i = Math.floor(f);
     return lengths[i] + (f - i) * (lengths[Math.ceil(f)] - lengths[i]);
   };
@@ -218,43 +226,56 @@ function* profile(drive: Drive, n: number, seed: number) {
   const begin = reverse ? at(plan.departure + plan.late) : Infinity;
   const end = reverse ? at(reverse[1]) : Infinity;
   const signed = (s: number) => s - 2 * Math.max(0, Math.min(end, s) - begin);
-  function pose(time: number, paint: number) {
-    const s = at(time),
-      back = s > begin && s < end;
-    const distance = signed(s);
-    const path = (metres: number) => {
-      if (s >= end && metres < signed(end)) {
-        const p = points[(reverse![1] - first) * hz];
-        return { x: p.x + metres - signed(end), z: p.z };
-      }
-      const target = s + (back ? -1 : 1) * (metres - distance);
-      let lo = 0,
-        hi = points.length - 1;
-      if (back && target >= end) {
-        const p = points[(reverse![1] - first) * hz];
-        return { x: p.x - (target - end), z: p.z };
-      }
-      while (hi - lo > 1) {
-        const mid = (hi + lo) >> 1;
-        if (lengths[mid] < target) lo = mid;
-        else hi = mid;
-      }
-      const p = points[lo],
-        q = points[hi],
-        f = (target - lengths[lo]) / (lengths[hi] - lengths[lo]);
-      return { x: p.x + f * (q.x - p.x), z: p.z + f * (q.z - p.z) };
-    };
-    const velocity = (dt: number) => (signed(at(time + dt)) - signed(at(time + dt - 0.15))) / 0.15;
-    const stopped = time >= plan.arrival - plan.early && time <= plan.departure + plan.late;
-    const result = drivePose(paint, path, distance, velocity(0), stopped ? 0 : (velocity(0) - velocity(-0.15)) / 0.15);
-    result.ride.distance -= at(plan.arrival - plan.early + 1);
-    if (stopped) {
-      const p = sample(drive, plan.arrival);
-      return { ...p, ride: { ...result.ride, curvature: 0, roll: 0, distance: 0, speed: 0 } };
+  // Where the car stands, the moments it stops and sets off, and where the
+  // tyres count from.
+  const parked = sample(drive, plan.arrival);
+  const stops = plan.arrival - plan.early, leaves = plan.departure + plan.late;
+  const origin = at(plan.arrival - plan.early + 1);
+  // Backing out ends here, at a stop.
+  const turned = reverse ? (reverse[1] - first) * hz : 0, out = signed(end);
+  const now = { s: 0, distance: 0, back: false };
+  const path = (metres: number) => {
+    const { s, distance, back } = now;
+    if (s >= end && metres < out) {
+      spot.x = xs[turned] + metres - out;
+      spot.z = zs[turned];
+      return spot;
     }
-    return result;
-  }
-  return pose;
+    const target = s + (back ? -1 : 1) * (metres - distance);
+    if (back && target >= end) {
+      spot.x = xs[turned] - (target - end);
+      spot.z = zs[turned];
+      return spot;
+    }
+    let lo = 0,
+      hi = count - 1;
+    while (hi - lo > 1) {
+      const mid = (hi + lo) >> 1;
+      if (lengths[mid] < target) lo = mid;
+      else hi = mid;
+    }
+    const f = (target - lengths[lo]) / (lengths[hi] - lengths[lo]);
+    spot.x = xs[lo] + f * (xs[hi] - xs[lo]);
+    spot.z = zs[lo] + f * (zs[hi] - zs[lo]);
+    return spot;
+  };
+  const velocity = (time: number) => (signed(at(time)) - signed(at(time - 0.15))) / 0.15;
+  return function pose(time: number, paint: number, car: Moving) {
+    if (time >= stops && time <= leaves) {
+      const { ride } = car;
+      car.x = parked.x;
+      car.z = parked.z;
+      car.angle = parked.angle;
+      ride.speed = ride.distance = ride.curvature = ride.pitch = ride.roll = 0;
+      return;
+    }
+    now.s = at(time);
+    now.back = now.s > begin && now.s < end;
+    now.distance = signed(now.s);
+    const speed = velocity(time);
+    drivePose(paint, path, now.distance, speed, (speed - velocity(time - 0.15)) / 0.15, false, car);
+    car.ride.distance -= origin;
+  };
 }
 function* planTrip(area: District, n: number, seed: number) {
   const drive = yield* planDrive(area, n, visitPlan(area.destination, n, seed).character);
@@ -290,206 +311,263 @@ function planAhead(minute: number, seed: number) {
     }
   }
 }
-export function visitors(seconds: number, seed = 0, buses: Bus[] = []) {
+// The paths of a car that has to make way for a bus, on its way back into the
+// traffic. The buses are those of the call that asks.
+let ahead: readonly Bus[] = [];
+// Past the bus stop at the kerb, by the other lane.
+const roundStop = (z: number) => {
+  let change = 0;
+  for (let i = 0; i < ahead.length; i++) {
+    const bus = ahead[i];
+    if (bus.direction !== 'south') continue;
+    change = Math.max(change, ease((44 - Math.abs(bus.z - z - 4)) / 26));
+  }
+  spot.x = -3.55 + 3.45 * change * ease((z + 28) / 28);
+  spot.z = z;
+  return spot;
+};
+function passing(d: number) {
+  let change = 0;
+  for (let i = 0; i < ahead.length; i++) {
+    const bus = ahead[i];
+    if (bus.direction !== 'west' || bus.travel === undefined) continue;
+    const gap = 26 + bus.travel - d;
+    change = Math.max(change, ease((36 - Math.abs(gap - 3)) / 22));
+  }
+  return change * ease((d + 57) / 15);
+}
+const deck: Pose = { x: 0, z: 0, angle: 0 };
+const roundWestbound = (d: number) => roadPose(-d, -5.3 + 3.22 * passing(d), false, deck);
+
+// Hold inside the driveway until the tail of a bus clears the cycle track.
+// Ease back up to road speed before joining the through lane.
+const setOff = (t: number) => (t < 0 ? 0 : t < 1.6 ? (t * t) / 3.2 : t - 0.8);
+function heldBack(time: number, buses: readonly Bus[]) {
+  let clock = time;
+  for (let i = 0; i < buses.length; i++) {
+    const bus = buses[i];
+    if (bus.direction !== 'south' || bus.z > 36) continue;
+    const crossing = time - (bus.z + 71.5) / 8;
+    if (crossing < 58 || crossing > 66) continue;
+    const release = crossing + 1.05;
+    const hold = 59.85 + setOff(time - release) - setOff(59.85 - time);
+    clock = Math.min(clock, hold + (time - hold) * ease((time - release - 4) / 8));
+  }
+  return clock;
+}
+
+type Visitor = Moving & { paint: number; destination: District['destination']; minute: number };
+const createVisitor = (): Visitor => ({ ...createMoving(), paint: 0, destination: 'parking', minute: 0 });
+
+// The cars that call at the car park and the fuel stations. The records in
+// `out`, if there are any, are filled in again for this moment.
+export function visitors(seconds: number, seed = 0, buses: readonly Bus[] = [], out: Visitor[] = []) {
   const minute = Math.floor(seconds / 60);
-  const cars = [];
+  let count = 0;
+  ahead = buses;
   // Consecutive trips can be on opposite ends of the road at once.
-  for (const n of [minute - 1, minute]) {
+  for (let n = minute - 1; n <= minute; n++) {
     const time = seconds - 60 * n;
-    for (const drive of districts) {
+    for (let k = 0; k < districts.length; k++) {
+      const drive = districts[k];
       if (time < drive.first || time > drive.last) continue;
       const paint = (((n * 5 + drive.paint * 3 + 6) % 14) + 14) % 14;
       // Plan the rest now on the first frame, or after the clock jumped.
       const trip = tripAt(drive, n, seed);
-      advance(trip, Infinity);
-      const { pose } = trip;
-      if (!pose) continue;
-      // Hold inside the driveway until the tail clears the cycle track.
-      // Ease back up to road speed before joining the through lane.
-      let clock = time;
-      if (drive.destination === 'parking' && time > 57 && time < 79) {
-        for (const bus of buses) {
-          if (bus.direction !== 'south' || bus.z > 36) continue;
-          const crossing = time - (bus.z + 71.5) / 8;
-          if (crossing < 58 || crossing > 66) continue;
-          const release = crossing + 1.05;
-          const ramp = (t: number) => (t < 0 ? 0 : t < 1.6 ? (t * t) / 3.2 : t - 0.8);
-          const hold = 59.85 + ramp(time - release) - ramp(59.85 - time);
-          clock = Math.min(clock, hold + (time - hold) * ease((time - release - 4) / 8));
-        }
-      }
-      let car = pose(clock, paint);
-      if (clock !== time) {
-        car.ride.speed *= Math.min(1, Math.abs(clock - 59.85) / 0.8);
-      }
+      if (trip.work) advance(trip, Infinity);
+      if (!trip.pose) continue;
+      const car = (out[count++] ??= createVisitor());
+      car.paint = paint;
+      car.destination = drive.destination;
+      car.minute = n;
+      const clock = drive.destination === 'parking' && time > 57 && time < 79 ? heldBack(time, buses) : time;
+      trip.pose(clock, paint, car);
+      const { ride } = car;
+      if (clock !== time) ride.speed *= Math.min(1, Math.abs(clock - 59.85) / 0.8);
       if (drive.destination === 'parking' && car.z > -28 && time > 68) {
-        const path = (z: number) => {
-          let change = 0;
-          for (const bus of buses) {
-            if (bus.direction !== 'south') continue;
-            change = Math.max(change, ease((44 - Math.abs(bus.z - z - 4)) / 26));
-          }
-          return { x: -3.55 + 3.45 * change * ease((z + 28) / 28), z };
-        };
-        if (path(car.z).x > -3.55) {
-          const adjusted = drivePose(paint, path, car.z, car.ride.speed, 0);
-          adjusted.ride.distance = car.ride.distance;
-          car = adjusted;
+        const { distance } = ride;
+        if (roundStop(car.z).x > -3.55) {
+          drivePose(paint, roundStop, car.z, ride.speed, 0, false, car);
+          ride.distance = distance;
         }
       }
       // A returning customer joins westbound traffic. Start moving into
       // the through lane well before the back of a stopped or slower 164.
       if (drive.destination === 'circle' && time >= 51.6) {
         const s = 9.8 * (time - 54) - 38;
-        const passing = (d: number) => {
-          let change = 0;
-          for (const bus of buses) {
-            if (bus.direction !== 'west' || bus.travel === undefined) continue;
-            const gap = 26 + bus.travel - d;
-            change = Math.max(change, ease((36 - Math.abs(gap - 3)) / 22));
-          }
-          return change * ease((d + 57) / 15);
-        };
+        const { distance } = ride;
         if (passing(s) > 0) {
-          const path = (d: number) => roadPose(-d, -5.3 + 3.22 * passing(d));
-          const adjusted = drivePose(paint, path, s, 9.8, 0);
-          adjusted.ride.distance = car.ride.distance;
-          car = adjusted;
+          drivePose(paint, roundWestbound, s, 9.8, 0, false, car);
+          ride.distance = distance;
         }
       }
-      cars.push({
-        ...car,
-        paint,
-        destination: drive.destination,
-        minute: n,
-      });
     }
   }
   planAhead(minute, seed);
-  return cars;
+  if (out.length !== count) out.length = count;
+  return out;
 }
 
-type Visitor = ReturnType<typeof visitors>[number];
-type Mark = [time: number, x: number, z: number];
+// A walk: a time and a place for each corner, one after the other. Those who
+// walk the same way every time share one, and `count` says how much of it is
+// in use.
+export type Walk = { marks: Float64Array; count: number };
+export function walkOf(...marks: Mark[]): Walk {
+  return { marks: Float64Array.from(marks.flat()), count: marks.length };
+}
+export type Mark = [time: number, x: number, z: number];
+type Stride = { x: number; z: number; distance: number; speed: number; angle: number };
 
 // Round the corner between consecutive walking segments, with a shorter
 // blend at a doorway. The same path works in either direction.
-export function walkRoute(path: Mark[], time: number) {
-  const point = (t: number) => {
-    let x = path[0][1],
-      z = path[0][2],
-      distance = 0;
-    for (let i = 1; i < path.length; i++) {
-      const [a, u, v] = path[i - 1],
-        [b, X, Z] = path[i];
-      const blend = Math.min(0.24, (b - a) * 0.32);
-      const ramp = (s: number) => (s < -blend ? 0 : s > blend ? s : (s + blend) ** 2 / (4 * blend));
-      const f = (ramp(t - a) - ramp(t - b)) / (b - a);
-      x += (X - u) * f;
-      z += (Z - v) * f;
-      distance += Math.hypot(X - u, Z - v) * f;
-    }
-    return { x, z, distance };
-  };
-  const p = point(time),
-    q = point(time + 0.085);
-  const speed = (q.distance - p.distance) / 0.085;
-  return { ...p, speed, angle: Math.atan2(q.z - p.z, q.x - p.x) };
+const rounded = (s: number, blend: number) => (s < -blend ? 0 : s > blend ? s : (s + blend) ** 2 / (4 * blend));
+const reached = { x: 0, z: 0, distance: 0 };
+function walked({ marks, count }: Walk, t: number) {
+  let x = marks[1],
+    z = marks[2],
+    distance = 0;
+  for (let i = 3; i < count * 3; i += 3) {
+    const a = marks[i - 3], u = marks[i - 2], v = marks[i - 1];
+    const b = marks[i], X = marks[i + 1], Z = marks[i + 2];
+    const blend = Math.min(0.24, (b - a) * 0.32);
+    const f = (rounded(t - a, blend) - rounded(t - b, blend)) / (b - a);
+    x += (X - u) * f;
+    z += (Z - v) * f;
+    distance += norm(X - u, Z - v) * f;
+  }
+  reached.x = x;
+  reached.z = z;
+  reached.distance = distance;
+  return reached;
+}
+export function walkRoute(
+  walk: Walk, time: number, out: Stride = { x: 0, z: 0, distance: 0, speed: 0, angle: 0 },
+) {
+  const { x, z, distance } = walked(walk, time);
+  const next = walked(walk, time + 0.085);
+  out.x = x;
+  out.z = z;
+  out.distance = distance;
+  out.speed = (next.distance - distance) / 0.085;
+  out.angle = Math.atan2(next.z - z, next.x - x);
+  return out;
 }
 
 // Driver coordinates are relative to the stopped vehicle. +x is the
 // bonnet, -z the driver's door. The filler is beside the rear wheel.
-type StopAction = {
+type Owner = Pose & { step: number; paint: number; crouch: number };
+export type StopAction = {
   braking: boolean;
   door: number;
-  fuel?: number;
-  opening?: number;
-  driver?: Pose & { step: number; paint: number; crouch: number };
+  fuel: number;
+  opening: number;
+  driver?: Owner;
+  // Who that is when there is one, kept for the next time.
+  owner: Owner;
 };
-export function errand(car: Visitor, seconds: number, seed = 0): StopAction {
+export const createStop = (): StopAction => ({
+  braking: false, door: 0, fuel: 0, opening: 0, driver: undefined,
+  owner: { x: 0, z: 0, angle: 0, step: 0, paint: 0, crouch: 0 },
+});
+// The errand being walked, written down afresh for each: the hours of it depend
+// on the driver and shift a little with the clock.
+const errands: Walk = { marks: new Float64Array(3 * 14), count: 0 };
+const stride: Stride = { x: 0, z: 0, distance: 0, speed: 0, angle: 0 };
+function mark(time: number, x: number, z: number) {
+  const { marks } = errands, i = 3 * errands.count++;
+  marks[i] = time;
+  marks[i + 1] = x;
+  marks[i + 2] = z;
+}
+export function errand(car: Visitor, seconds: number, seed = 0, out = createStop()): StopAction {
   const { arrival, departure, early, late, character, pace } = visitPlan(car.destination, car.minute, seed);
   const clock = seconds - car.minute * 60;
   const elapsed = clock - arrival + early,
     left = departure + late - clock;
-  const braking = elapsed >= -2.6 && elapsed < 0.44;
-  if (elapsed < 0 || left < 0) return { braking, door: 0 };
+  out.braking = elapsed >= -2.6 && elapsed < 0.44;
+  out.door = out.fuel = out.opening = 0;
+  out.driver = undefined;
+  if (elapsed < 0 || left < 0) return out;
   const home = car.destination === 'parking',
     circle = car.destination === 'circle';
   const shopping = !home && !circle && shopsAfterFuel(car.minute, seed);
   const fuelSide = circle ? 1 : -1;
   const edge = Math.min(elapsed, left);
-  const door = ease((edge - 0.1) / 0.38) * (1 - ease((edge - 0.91) / 0.45));
-  if (edge < 0.46) return { braking, door };
+  out.door = ease((edge - 0.1) / 0.38) * (1 - ease((edge - 0.91) / 0.45));
+  if (edge < 0.46) return out;
   const duration = elapsed + left;
-  const seat: Mark = [0.46, 0.12, -0.65],
-    outside: Mark = [1.02, 0.06, -1.37];
-  let path: Mark[];
   let opening = 0,
     inside = false,
     fuel = false,
     bag = false,
     facing = 0;
+  // Out of the seat, and round the door.
+  errands.count = 0;
+  mark(0.46, 0.12, -0.65);
+  mark(1.02, 0.06, -1.37);
   if (home) {
-    const entrance = fronts.parking.at(entrances.parking[car.minute & 1 ? 0 : 1]);
+    const entrance = homeEntrances[car.minute & 1 ? 0 : 1];
     const end = car.x - entrance.x;
     const run = 0.5 * duration - 0.48;
     const corner = 2.3 + 0.1 * pace;
-    const route: Mark[] = [seat, outside, [corner, 2.85, -1.37], [run - 1.75, 2.85, end], [run, 6.85, end]];
+    mark(corner, 2.85, -1.37);
     // On the shorter walk use the spare time to check the phone outside.
-    if (Math.abs(end + 1.37) < 2) route.splice(3, 1, [run - 1.75, 2.85, -1.37], [run - 1.43, 3.32, end]);
-    path = route;
+    if (Math.abs(end + 1.37) < 2) {
+      mark(run - 1.75, 2.85, -1.37);
+      mark(run - 1.43, 3.32, end);
+    } else mark(run - 1.75, 2.85, end);
+    mark(run, 6.85, end);
     opening = ease((edge - run + 1.18) / 0.67);
     inside = edge >= run - 0.12;
     facing = 0;
     bag = elapsed < left && character % 2 === 1;
   } else if (circle) {
-    path = [seat, outside, [2.28, -2.61, -1.37], [3.57, -2.61, 1.31], [4.18, -1.46, 1.31]];
+    mark(2.28, -2.61, -1.37);
+    mark(3.57, -2.61, 1.31);
+    mark(4.18, -1.46, 1.31);
     fuel = edge >= 4.07;
     facing = -Math.PI / 2;
   } else {
     const fillEnd = shopping ? 4.7 + pace * 0.45 : duration - 2.8;
-    path = [seat, outside, [2.05, -1.35, -1.34], [fillEnd, -1.35, -1.34]];
+    mark(2.05, -1.35, -1.34);
+    mark(fillEnd, -1.35, -1.34);
     fuel = elapsed > 1.92 && elapsed < fillEnd;
     facing = Math.PI / 2;
     if (shopping) {
       // Walk around the end of the second island and past the displays.
       const doorZ = shell.z - pumpZ;
-      path.push(
-        [fillEnd + 2.55, 3.35, -1.36],
-        [fillEnd + 6.32, 3.35, doorZ - 2.5],
-        [fillEnd + 7.82, 6, doorZ - 2.5],
-        [fillEnd + 9.32, 6, doorZ + 0.55],
-        [duration - 9.08, 6, doorZ + 0.55],
-        [duration - 7.44, 6, doorZ - 2.5],
-        [duration - 6.02, 3.35, doorZ - 2.5],
-        [duration - 2.45, 3.35, -1.36],
-      );
+      mark(fillEnd + 2.55, 3.35, -1.36);
+      mark(fillEnd + 6.32, 3.35, doorZ - 2.5);
+      mark(fillEnd + 7.82, 6, doorZ - 2.5);
+      mark(fillEnd + 9.32, 6, doorZ + 0.55);
+      mark(duration - 9.08, 6, doorZ + 0.55);
+      mark(duration - 7.44, 6, doorZ - 2.5);
+      mark(duration - 6.02, 3.35, doorZ - 2.5);
+      mark(duration - 2.45, 3.35, -1.36);
     }
-    path.push([duration - outside[0], outside[1], outside[2]], [duration - seat[0], seat[1], seat[2]]);
+    mark(duration - 1.02, 0.06, -1.37);
+    mark(duration - 0.46, 0.12, -0.65);
   }
   const returning = (home || circle) && elapsed > left;
-  const p = walkRoute(path, home || circle ? edge : elapsed);
+  const p = walkRoute(errands, home || circle ? edge : elapsed, stride);
   if (shopping) {
     opening = ease((p.z - (shell.z - pumpZ) + 1.55) / 1.32);
     inside = p.z > shell.z - pumpZ + 0.24;
     bag = left < 9.08;
   }
-  const base = { door, braking, opening, fuel: fuel ? fuelSide : 0 };
-  if (inside) return base;
+  out.opening = opening;
+  out.fuel = fuel ? fuelSide : 0;
+  if (inside) return out;
   const c = Math.cos(car.angle),
     s = Math.sin(car.angle);
   const walking = p.speed > 0.14;
   const angle = walking && !fuel ? p.angle + (returning ? Math.PI : 0) : facing + 0.12 * Math.sin(elapsed * 2);
-  const step = fuel ? 10 : walking ? (Math.floor(p.distance * 4.85) & 7) + (bag ? 11 : 0) : 9;
-  return {
-    ...base,
-    driver: {
-      x: car.x + p.x * c - p.z * s,
-      z: car.z + p.x * s + p.z * c,
-      angle: car.angle + angle,
-      step,
-      paint: character % 12,
-      crouch: 0.61 * (1 - ease((edge - 0.46) / 0.52)),
-    },
-  };
+  const driver = (out.driver = out.owner);
+  driver.x = car.x + p.x * c - p.z * s;
+  driver.z = car.z + p.x * s + p.z * c;
+  driver.angle = car.angle + angle;
+  driver.step = fuel ? 10 : walking ? (Math.floor(p.distance * 4.85) & 7) + (bag ? 11 : 0) : 9;
+  driver.paint = character % 12;
+  driver.crouch = 0.61 * (1 - ease((edge - 0.46) / 0.52));
+  return out;
 }

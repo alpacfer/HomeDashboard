@@ -110,8 +110,8 @@ function probe(a: ObjectState, b: ObjectState) {
 function weighPassing(a: ObjectState, b: ObjectState) {
   const { x, z, reach, width } = seen;
   const kind = a.kind, other = b.kind, bike = kind === 'bike', lane = a.passLane;
-  const along = x * Math.cos(a.goal.angle) + z * Math.sin(a.goal.angle);
-  const across = z * Math.cos(a.goal.angle) - x * Math.sin(a.goal.angle);
+  const along = x * a.goalC + z * a.goalS;
+  const across = z * a.goalC - x * a.goalS;
   const relative = (b.vx - a.vx) * a.c + (b.vz - a.vz) * a.s;
   if (Math.abs(across - lane) < width + 0.3 &&
       Math.min(along, along + relative * 1.6) < reach + (bike ? 2 : 6) &&
@@ -161,8 +161,7 @@ function greet(a: ObjectState, b: ObjectState) {
 // the lane. A faster neighbour passing the shoulder is not a head-on threat.
 function rideAlong(a: ObjectState, b: ObjectState) {
   const { x, z, reach } = seen;
-  const c = Math.cos(a.goal.angle),
-    s = Math.sin(a.goal.angle);
+  const { goalC: c, goalS: s } = a;
   const along = x * c + z * s,
     across = z * c - x * s;
   const spacing = (a.width + b.width) / 2;
@@ -243,7 +242,7 @@ function foresee(a: ObjectState, b: ObjectState) {
     a.avoidZ = away * b.c;
     a.gaze = Math.atan2(z, x);
   } else {
-    const across = bike ? z * Math.cos(a.goal.angle) - x * Math.sin(a.goal.angle) : side;
+    const across = bike ? z * a.goalC - x * a.goalS : side;
     const away = across > 0 ? -1 : 1;
     a.avoidX = -a.s * away;
     a.avoidZ = a.c * away;

@@ -22,6 +22,7 @@
 //   materials       colours, textures and sign lettering
 //   shapes          shapes shared by the rest: a limb, a tree
 //   actor           the type of a thing in a frame, and of an obstacle
+//   parts           what a car or a bicycle is put together from
 //
 // Where things are and when they move is decided outside, in plan.ts, traffic.ts,
 // agents.ts, drives.ts, pizza.ts and services.ts. The parts import from each

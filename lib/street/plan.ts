@@ -1,4 +1,4 @@
-import { CROSS, NORTH_BENDS, WEST, roadPose } from './traffic';
+import { CROSS, NORTH_BENDS, WEST, roadPose, type Pose } from './traffic';
 
 // Local metres. Origin at the Ellegårdsvej crossing, +z down Lyngbyvej.
 // Approximate bearings, frontage lengths and offsets read from the Google
@@ -320,16 +320,17 @@ export const balconyBays = [
   balconyBay(yardFront, 9.45, 3.1, 1, false, [1.1, 12, 5, 4]),
 ];
 export const windowLeafWidth = 0.88;
-export function windowPose(bay: (typeof balconyBays)[number], open: number) {
+export function windowPose(
+  bay: (typeof balconyBays)[number], open: number, out: Pose = { x: 0, z: 0, angle: 0 },
+) {
   const { hand, x, z, angle } = bay;
   const pivot = (-hand * windowLeafWidth) / 2;
   const t = Math.max(0, Math.min(1, open));
   const swing = hand * t * t * (3 - 2 * t) * Math.PI * 0.475;
-  return {
-    x: x + Math.cos(angle) * pivot - Math.sin(angle) * 0.114,
-    z: z + Math.sin(angle) * pivot + Math.cos(angle) * 0.114,
-    angle: angle + swing,
-  };
+  out.x = x + Math.cos(angle) * pivot - Math.sin(angle) * 0.114;
+  out.z = z + Math.sin(angle) * pivot + Math.cos(angle) * 0.114;
+  out.angle = angle + swing;
+  return out;
 }
 
 const door = (

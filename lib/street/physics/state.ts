@@ -1,6 +1,7 @@
 // A record from one frame to the next: how it starts, what is read into it
 // before anything moves, and what is written back to the body afterwards.
-import { clamp, extent, wrap, type Body, type ObjectState } from './body';
+import { norm } from '@/lib/street/traffic';
+import { clamp, extent, now, wrap, type Body, type ObjectState } from './body';
 
 // How easily each gives way when pushed. Nothing moves a 0.
 const weights = { car: 1, parked: 0.23, bike: 3, walker: 4, bus: 0, pole: 0, wall: 0, crate: 5 };
@@ -14,12 +15,12 @@ export function createState(body: Body): ObjectState {
   const nerve = body.style === 'reckless' ? 1 : body.style === 'cautious' ? 0.1 :
     body.style === 'impatient' ? 0.8 : (id >>> 0) / 4294967296;
   return {
-    x, z, angle, c, s, body, key, kind, goal: { x, z, angle }, frame: 0, still: false, edge: 0, order: 0,
+    x, z, angle, c, s, body, key, kind, goal: { x, z, angle }, goalC: c, goalS: s, frame: 0, still: false, edge: 0, order: 0,
     length: body.length, width: body.width, passLane: 0, ownerOf: undefined, urgent: false, disabled: false,
     reckless: false, outlook: 0, stream: key.startsWith('stream:'),
     vx: c * (body.ride?.speed ?? 0), vz: s * (body.ride?.speed ?? 0),
     airborne: false, lift: 0, vertical: 0, incline: 0, brokenUntil: -Infinity, independent: false, evade: 0, siren: 0,
-    massInv: weights[kind], radius: Math.hypot(body.length, body.width) / 2,
+    massInv: weights[kind], radius: norm(body.length, body.width) / 2,
     spanX: 0, spanZ: 0, shock: 0, alarm: 0, yielding: 0, kickX: 0, kickZ: 0, spin: 0, yaw: 0,
     dx: 0, dz: 0, routeTurn: 0, risk: 0, avoidX: 0, avoidZ: 0, left: false, right: false,
     nerve, thinkAt: (id & 255) / 1280, lane: 0, delay: 0, fear: 0, watch: 0, social: 0, sidestep: 0,
@@ -32,7 +33,8 @@ export function createState(body: Body): ObjectState {
 }
 
 // Everything that is measured afresh each frame, and what wears off with time.
-export function refresh(o: ObjectState, dt: number, decay: number, states: Map<string, ObjectState>) {
+export function refresh(o: ObjectState, states: Map<string, ObjectState>) {
+  const { dt, decay } = now;
   const { body, kind } = o, { x, z, angle } = body;
   o.length = body.length;
   o.width = body.width;
@@ -45,7 +47,12 @@ export function refresh(o: ObjectState, dt: number, decay: number, states: Map<s
   o.outlook = style === 'reckless' ? 0.28 : style === 'impatient' ? 0.67 : style === 'cautious' ? 1.7 : 1.15;
   o.dx = dt ? (x - o.goal.x) / dt : 0;
   o.dz = dt ? (z - o.goal.z) / dt : 0;
-  o.routeTurn = angle === o.goal.angle ? 0 : wrap(angle - o.goal.angle);
+  o.routeTurn = 0;
+  if (angle !== o.goal.angle) {
+    o.routeTurn = wrap(angle - o.goal.angle);
+    o.goalC = Math.cos(angle);
+    o.goalS = Math.sin(angle);
+  }
   o.goal.x = x;
   o.goal.z = z;
   o.goal.angle = angle;
@@ -93,9 +100,10 @@ export function refresh(o: ObjectState, dt: number, decay: number, states: Map<s
 }
 
 // What the body shows of all this: its place, its wheels and its lean.
-export function report(movers: ObjectState[], time: number, dt: number) {
-  for (const o of movers) {
-    const a = o.body;
+export function report(movers: ObjectState[]) {
+  const { time, dt } = now;
+  for (let i = 0; i < movers.length; i++) {
+    const o = movers[i], a = o.body;
     a.x = o.x;
     a.z = o.z;
     a.angle = o.angle;
@@ -114,7 +122,7 @@ export function report(movers: ObjectState[], time: number, dt: number) {
       a.ride.roll += 0.12 * o.shock * (o.kickZ * o.c - o.kickX * o.s);
       if (o.kind === 'bike') {
         const lean = forward < 0.8 ? 0 : clamp(a.ride.roll, 0.32);
-        o.lean += clamp((lean - o.lean) * (1 - Math.exp(-7 * dt)), dt * 0.86);
+        o.lean += clamp((lean - o.lean) * now.answer, dt * 0.86);
         a.ride.roll = o.lean;
       }
     }

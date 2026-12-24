@@ -1,7 +1,8 @@
 // The conductor: one step of the whole street, in order.
 import { StreetEvents, fly, originX } from '@/lib/street/events';
 import type { Pose } from '@/lib/street/traffic';
-import type { Body, Impact, ObjectState } from './body';
+import { now, type Body, type Impact, type ObjectState } from './body';
+import { Cast } from './cast';
 import { collide } from './contact';
 import { react } from './react';
 import { createState, refresh, report } from './state';
@@ -17,7 +18,18 @@ export class StreetPhysics {
   private fixed: ObjectState[] = [];
   private frame = 0;
   private time = -Infinity;
+  private cast = new Cast();
+  private rested = new Cast();
   impact?: Impact;
+
+  // An empty cast for a new frame. The one before stays as it is until the next.
+  stage() {
+    const cast = this.rested;
+    this.rested = this.cast;
+    this.cast = cast;
+    cast.clear();
+    return cast;
+  }
 
   // Commit once, before the front wheels reach the fork. Sample actual
   // queues on the two exits, including buses and vehicles after a crash.
@@ -27,7 +39,9 @@ export class StreetPhysics {
     if (driver.turn !== undefined) return driver.turn;
     const preference = 0.28 + driver.nerve * 0.76;
     let cost = preferred ? -preference : preference;
-    for (const other of this.near.objects) {
+    const { objects } = this.near;
+    for (let i = 0; i < objects.length; i++) {
+      const other = objects[i];
       if (other === driver || (other.kind !== 'car' && other.kind !== 'bus' && other.kind !== 'bike')) continue;
       const weight = other.shock > 0.15 ? 4 : other.kind === 'bus' ? 3 :
         Math.abs(other.vx) + Math.abs(other.vz) < 2 ? 1.5 : 0.38;
@@ -39,12 +53,12 @@ export class StreetPhysics {
   }
 
   // Bring the state of one body up to this frame, before anything moves.
-  private enter(body: Body, order: number, dt: number, decay: number) {
+  private enter(body: Body, order: number) {
     const { x, z, angle, key, kind } = body;
     body.reaction = body.intent = undefined;
     if (kind === 'car') body.impactSpeed = 0;
     let o = this.states.get(key);
-    if (!o || o.kind !== kind || (o.goal.x - x) ** 2 + (o.goal.z - z) ** 2 > (1 + dt * 28) ** 2) {
+    if (!o || o.kind !== kind || (o.goal.x - x) ** 2 + (o.goal.z - z) ** 2 > (1 + now.dt * 28) ** 2) {
       o = createState(body);
       this.states.set(key, o);
       this.near.arrivals.push(o);
@@ -61,7 +75,7 @@ export class StreetPhysics {
       if (kind === 'pole') body.broken = false;
       return o;
     }
-    refresh(o, dt, decay, this.states);
+    refresh(o, this.states);
     return o;
   }
 
@@ -79,21 +93,27 @@ export class StreetPhysics {
     const dt = reset ? 0 : elapsed;
     this.time = time;
     this.frame++;
-    const decay = Math.exp(-dt * 1.8);
-    for (let i = 0; i < bodies.length; i++) this.enter(bodies[i], i, dt, decay);
+    now.time = time;
+    now.dt = dt;
+    now.decay = Math.exp(-dt * 1.8);
+    now.answer = 1 - Math.exp(-7 * dt);
+    now.settle = Math.exp(-4 * dt);
+    now.grip = grip;
+    for (let i = 0; i < bodies.length; i++) this.enter(bodies[i], i);
     this.fixed.length = fixtures.length;
     for (let i = 0; i < fixtures.length; i++) {
       const o = this.fixed[i];
       if (o?.still && o.body === fixtures[i]) o.frame = this.frame;
-      else this.fixed[i] = this.enter(fixtures[i], LISTED_LAST + i, dt, decay);
+      else this.fixed[i] = this.enter(fixtures[i], LISTED_LAST + i);
     }
     near.arrange(this.states, this.frame);
     near.sweep(dt);
-    for (const o of movers) react(o, dt, grip, events);
+    for (let i = 0; i < movers.length; i++) react(movers[i], events);
     const steps = Math.max(1, Math.ceil(dt * 40)),
       h = dt / steps;
     for (let k = 0; k < steps; k++) {
-      for (const o of movers) {
+      for (let i = 0; i < movers.length; i++) {
+        const o = movers[i];
         if (!o.vx && !o.vz && !o.lift && !o.incline) continue;
         o.x += o.vx * h;
         o.z += o.vz * h;
@@ -102,8 +122,8 @@ export class StreetPhysics {
           fly(o, o.x, o.z, o.vz, events.ramp, h);
         }
       }
-      this.impact = collide(pairs, movers, events, time, this.impact);
+      this.impact = collide(pairs, movers, events, this.impact);
     }
-    report(movers, time, dt);
+    report(movers);
   }
 }

@@ -5,6 +5,7 @@ import {
   northSignal,
   NORTH,
   NORTH_BENDS,
+  norm,
   roadPose,
   EAST,
   SKEW,
@@ -207,4 +208,24 @@ test('Kongelysvej traffic stops, traverses the deck in both directions and clear
       }
     }
   }
+});
+
+test('norm is Math.hypot to the last digit', () => {
+  let n = 1;
+  const next = () => (n = (n * 48271) % 2147483647) / 2147483647 - 0.5;
+  for (let i = 0; i < 20000; i++) {
+    const x = next() * 10 ** (next() * 12), z = next() * 10 ** (next() * 12);
+    assert.equal(norm(x, z), Math.hypot(x, z));
+  }
+  assert.equal(norm(0, 0), 0);
+  assert.equal(norm(-3, 0), 3);
+});
+
+test('a pose that is filled in is the same as a new one', () => {
+  const out = { x: 9, z: 9, angle: 9 };
+  for (const north of [false, true])
+    for (let s = -130; s <= 160; s += 1.7) {
+      assert.equal(roadPose(s, 1.75, north, out), out);
+      assert.deepEqual(out, roadPose(s, 1.75, north));
+    }
 });

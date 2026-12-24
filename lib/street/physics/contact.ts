@@ -1,6 +1,6 @@
 // Bodies that touch: pushed apart, slowed, shaken and sometimes broken.
 import type { StreetEvents } from '@/lib/street/events';
-import { clamp, extent, type Impact, type Kind, type ObjectState } from './body';
+import { clamp, extent, now, type Impact, type Kind, type ObjectState } from './body';
 
 // People and buses pass through each other and fixtures, and people through
 // parked cars. Their own paths already lead around those.
@@ -11,11 +11,13 @@ export function collides(a: Kind, b: Kind) {
 }
 
 // Project the two oriented footprints onto both pairs of axes. The least
-// overlap gives a separating normal even when the cars meet at a corner.
+// overlap gives a separating normal even when the cars meet at a corner. Returns
+// whether they touch, and leaves how in `touch`.
+const touch = { depth: 0, nx: 0, nz: 0 };
 function contact(a: ObjectState, b: ObjectState) {
   const x = b.x - a.x,
     z = b.z - a.z;
-  if (x * x + z * z > (a.radius + b.radius) ** 2) return;
+  if (x * x + z * z > (a.radius + b.radius) ** 2) return false;
   let depth = Infinity,
     nx = 0,
     nz = 0;
@@ -25,14 +27,17 @@ function contact(a: ObjectState, b: ObjectState) {
       v = i % 2 ? o.c : o.s;
     const d = x * u + z * v;
     const overlap = extent(a, u, v) + extent(b, u, v) - Math.abs(d);
-    if (overlap <= 0) return;
+    if (overlap <= 0) return false;
     if (overlap < depth) {
       depth = overlap;
       nx = d < 0 ? -u : u;
       nz = d < 0 ? -v : v;
     }
   }
-  return { depth, nx, nz };
+  touch.depth = depth;
+  touch.nx = nx;
+  touch.nz = nz;
+  return true;
 }
 
 // Shake one body, and leave whoever is in it dazed for a moment.
@@ -50,8 +55,9 @@ function strike(o: ObjectState, nx: number, nz: number, speed: number) {
 // Push apart every pair that overlaps, and share out the blow. Whatever stood
 // still until now joins the movers. Returns the hardest impact of late.
 export function collide(
-  pairs: ObjectState[], movers: ObjectState[], events: StreetEvents, time: number, impact: Impact | undefined,
+  pairs: ObjectState[], movers: ObjectState[], events: StreetEvents, impact: Impact | undefined,
 ) {
+  const { time } = now;
   for (let pass = 0; pass < 3; pass++) {
     let overlap = false;
     for (let j = 0; j < pairs.length; j += 2) {
@@ -62,9 +68,8 @@ export function collide(
           lower === 'wall' || lower === 'pole' ? 8 : 1.7;
         if (Math.abs(a.lift - b.lift) > height) continue;
       }
-      const hit = contact(a, b);
-      if (!hit) continue;
-      const { depth, nx, nz } = hit;
+      if (!contact(a, b)) continue;
+      const { depth, nx, nz } = touch;
       overlap = true;
       const total = a.massInv + b.massInv,
         fa = a.massInv / total,
