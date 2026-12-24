@@ -38,7 +38,9 @@ function arrive(call: Call, t: number) {
 }
 
 // Where along the way the unit is to stand, for a place on it or beside it: the truck in
-// front of the car it has come for, and an ambulance behind whoever lies there.
+// front of the car it has come for, and an ambulance behind whoever lies there. Returns
+// whether its way still leads there: in the wrong lane at a junction it may not.
+const ASIDE = 14;
 function aim(call: Call) {
   const { unit, target } = call, { way } = unit, tow = call.role === 'tow';
   if (tow && target?.state) {
@@ -46,7 +48,8 @@ function aim(call: Call) {
     call.z = target.state.z;
   }
   const { at, off } = locate(way, call.x, call.z, call.near);
-  if (!Number.isFinite(off)) return;
+  if (!Number.isFinite(off)) return true;
+  if (Math.abs(off) > ASIDE) return false;
   call.near = at;
   const i = Math.max(0, Math.min(way.count - 1, Math.round(at / way.step)));
   const lane = off < -LANE / 2 && way.left[i] > 1 ? -LANE : off > LANE / 2 && way.right[i] > 1 ? LANE : 0;
@@ -56,6 +59,7 @@ function aim(call: Call) {
   const stop = tow ? at + target!.make.length / 2 + 4 + unit.tail : at - 5.5 - unit.nose;
   if (unit.call) unit.call.at = stop;
   else unit.call = { at: stop, since: Infinity, until: Infinity, stay: 0 };
+  return true;
 }
 
 // After somebody who did what one should not. Returns whether they have them.
@@ -68,23 +72,14 @@ function chase(call: Call, t: number) {
   if (gap < 17 && Math.abs(target.speed) < 0.3 && Math.abs(unit.speed) < 0.3) arrive(call, t);
 }
 
-// Whoever was hit does not stay where they fell.
-function find(call: Call, scene: Scene) {
-  const who = call.patient === undefined ? undefined : patientOf(call.patient, scene);
-  if (!who) return;
-  call.x = who.x;
-  call.z = who.z;
-}
-
 // Five times a second: whether the unit is there yet, or never will be.
-export function respond(call: Call, job: Job | undefined, t: number, scene: Scene) {
+export function respond(call: Call, job: Job | undefined, t: number) {
   const { unit, role } = call, { state } = unit;
   if (!state || unit.broken) return;
   if (role === 'police') return chase(call, t);
   // The car they were sent for has gone, or goes again.
   if (role === 'tow' && !job) return leave(call);
-  if (role === 'ambulance') find(call, scene);
-  aim(call);
+  if (!aim(call)) return leave(call);
   const gap = apart(state, call), stop = unit.call;
   if (stop && stop.since < Infinity) return arrive(call, t);
   // As near as they can get. The rest of it they walk.
@@ -100,6 +95,14 @@ function go(call: Call, crew: Hand, goal: Pose | undefined, scene: Scene, works 
   crew.does = goal && there && works ? DOES.work : DOES.nothing;
   if (!goal && there) call.crew = undefined;
   return there;
+}
+
+// Whoever was hit does not stay where they fell.
+function find(call: Call, scene: Scene) {
+  const who = call.patient === undefined ? undefined : patientOf(call.patient, scene);
+  if (!who) return;
+  call.x = who.x;
+  call.z = who.z;
 }
 
 // A medic goes to somebody who was hit, sees to them and walks back.

@@ -124,7 +124,7 @@ export class Services {
     }
     if (this.patient !== undefined) this.help(t, physics);
     for (const [key, call] of this.calls) {
-      if (call.phase === 'respond') respond(call, this.jobOf(call.target), t, this.scene);
+      if (call.phase === 'respond') respond(call, this.jobOf(call.target), t);
       if (!call.unit.gone && (call.phase !== 'leave' || call.loaded !== undefined)) continue;
       if (call.phase !== 'leave') leave(call);
       this.calls.delete(key);

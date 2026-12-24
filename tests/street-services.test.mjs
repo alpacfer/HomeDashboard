@@ -9,7 +9,7 @@ import { struck } from '../lib/street/people/company.ts';
 import { legOf } from '../lib/street/people/way.ts';
 import { populationOf } from '../lib/street/model.ts';
 import { diagnosis } from '../lib/street/services/breakdowns.ts';
-import { leave } from '../lib/street/services/calls.ts';
+import { leave, respond } from '../lib/street/services/calls.ts';
 import { seated } from '../lib/street/services/crew.ts';
 import { createCall, createJob } from '../lib/street/services/jobs.ts';
 import { chassis, garage } from '../lib/street/chassis.ts';
@@ -231,6 +231,21 @@ test('a unit that has done its job goes home without lights, and a loaded truck 
     assert.equal(call.phase, 'leave');
     assert.deepEqual(unit.duty, { role: 'tow', urgent: false, busy: loaded !== undefined, pursuit: undefined });
     assert.equal(unit.call, undefined);
+  }
+});
+
+test('a truck whose way no longer leads to the car gives the job up, and does not stop just anywhere', () => {
+  const way = choices.south[0].way(), i = Math.round(way.count / 2), at = i * way.step;
+  for (const aside of [3, 120]) {
+    const unit = createDriver('tow:1', chassis(garage.tow[0]), way, 1, 0), target = createDriver('c', chassis(0), way, 2, 0);
+    unit.at = at - 60;
+    unit.state = { x: way.x[i], z: way.z[i] - 60 };
+    target.state = { x: way.x[i] - aside * way.s[i], z: way.z[i] + aside * way.c[i] };
+    const call = createCall(unit, 'tow', target, { ...target.state, angle: 0 }, 0);
+    call.near = at;
+    respond(call, createJob(target, 0, true, 9), 1);
+    assert.equal(call.phase, aside < 14 ? 'respond' : 'leave');
+    assert.equal(unit.call !== undefined, aside < 14);
   }
 });
 
