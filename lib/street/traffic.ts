@@ -94,6 +94,8 @@ export type Bus = Pose & {
   dwell?: number;
   departure?: number;
   travel?: number;
+  // Whether it stands at the stop with its doors open, if it drives by itself.
+  docked?: boolean;
 };
 const cycle = (t: number) => t - Math.floor(t / 60) * 60;
 export function signal(t: number, across: boolean) {
@@ -340,7 +342,8 @@ export function streetBuses(data: TransitData | null, now: number, previous: Bus
     const age = (now - departure) / 1000;
     const dwell = (departure - berth) / 1000;
     const s = Math.max(0, age, (arrival - now) / 1000);
-    if (age < 0 && s > 27) continue;
+    // One that drives itself has to set out from the edge of the map.
+    if (age < 0 && s > (seconds === undefined ? 27 : 80)) continue;
     let travel = (s < 4 ? s * s : 8 * (s - 2)) * (age < 0 ? -1 : 1);
     // The northbound bus also meets the second bridge after its stop.
     // Brake to the line and leave on the next green if the tail would

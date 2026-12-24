@@ -11,6 +11,7 @@
 //   react.ts    what cargo and parked cars do about it, and who goes on to
 //   walk.ts     what people on foot do about it
 //   drive.ts    what drivers and riders do about it
+//   cars/       those who drive for themselves, and what their cars can do
 //   contact.ts  what happens to those that touch
 //   solver.ts   StreetPhysics, which runs all of these in order
 //
@@ -18,3 +19,5 @@
 export type { Body, Impact } from './physics/body';
 export { Cast, blank, castOf, copyActor, createActor, createBody, createRide } from './physics/cast';
 export { StreetPhysics } from './physics/solver';
+export { comeBack } from './physics/cars/fleet';
+export type { Driver } from './physics/cars/driver';

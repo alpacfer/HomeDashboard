@@ -159,7 +159,7 @@ function crew(cast: Cast, body: Body, mesh: Mesh) {
 
 // Cars that have broken down or are being helped replace their scheduled selves.
 const present = new Set<string>();
-function brokenDown({ incidents, retired }: Services, seconds: number, cast: Cast) {
+function brokenDown({ incidents, retired, homeward }: Services, seconds: number, cast: Cast) {
   if (retired.size) {
     present.clear();
     for (let i = 0; i < cast.size; i++) {
@@ -172,6 +172,7 @@ function brokenDown({ incidents, retired }: Services, seconds: number, cast: Cas
     const key = a.parentKey ?? a.ownerOf ?? a.key;
     return !!key && (incidents.has(key) || retired.has(key));
   });
+  for (const { worker } of homeward.values()) crew(cast, worker, mechanics[Math.floor(seconds * 8) % 8]);
   for (const { car, mechanic, work } of incidents.values()) {
     // Keep using the original paint, suspension and tyre geometry.
     const actor = car as Actor & Body;
@@ -219,6 +220,6 @@ export function responders(services: Services, seconds: number, actors: Actor[])
   services.reconcile(actors);
   const cast = castOf(actors);
   pickups(services, cast, seconds);
-  if (services.incidents.size || services.retired.size) brokenDown(services, seconds, cast);
+  if (services.incidents.size || services.retired.size || services.homeward.size) brokenDown(services, seconds, cast);
   dispatched(services, seconds, cast);
 }

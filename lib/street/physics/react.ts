@@ -3,6 +3,8 @@
 import type { StreetEvents } from '@/lib/street/events';
 import { norm } from '@/lib/street/traffic';
 import { now, type ObjectState } from './body';
+import { drive as pilot } from './cars/pilot';
+import type { Crowd } from './cars/sight';
 import { drive, plan } from './drive';
 import { walk } from './walk';
 
@@ -42,7 +44,7 @@ function decide(o: ObjectState) {
   }
 }
 
-export function react(o: ObjectState, events: StreetEvents) {
+export function react(o: ObjectState, events: StreetEvents, crowd: Crowd) {
   if (!o.massInv) return;
   const { dt, grip } = now;
   const a = o.body, kind = o.kind, bike = kind === 'bike';
@@ -51,6 +53,10 @@ export function react(o: ObjectState, events: StreetEvents) {
     return;
   }
   if (o.airborne) return;
+  if (o.driver) {
+    pilot(o, o.driver, crowd, events);
+    return;
+  }
   const parked = kind === 'parked' || o.disabled;
   if (parked && !a.cable && !o.vx && !o.vz && !o.yaw) return;
   if (!parked) decide(o);

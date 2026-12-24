@@ -128,19 +128,32 @@ function visitorCars(cast: Cast, seconds: number, seed: number) {
 
 // Everybody passing through: cars, bicycles and the motorway below.
 const obstacles: Pose[] = [];
-function passing(cast: Cast, t: number, seed: number, trips: Bus[], planner?: StreetPhysics) {
+const filling = new Cast();
+function passing(cast: Cast, t: number, seed: number, trips: Bus[], cold: boolean, planner?: StreetPhysics) {
   const { list } = cast;
   let count = 0;
   for (let i = 0; i < visiting.length; i++) obstacles[count++] = visiting[i];
   for (let i = 0; i < trips.length; i++) obstacles[count++] = trips[i];
   obstacles.length = count;
+  // Where everybody drives for themselves, the timetable only says who is in the street
+  // at the first moment.
+  const fleet = planner?.fleet;
+  let i = cast.size;
+  if (!fleet || cold) {
+    const cars = fleet ? filling : cast;
+    if (fleet) filling.clear();
+    for (let side = 1; side > -2; side -= 2) {
+      stream(t, seed, side, false, false, obstacles, false, undefined, cars);
+      stream(t, seed, side, true, false, obstacles, false, undefined, cars);
+      stream(t, seed, side, true, false, obstacles, true, undefined, cars);
+      branch(t, seed, side, trips, undefined, cars);
+    }
+    fleet?.adopt(filling.close());
+  }
+  fleet?.update(t, seed);
+  fleet?.place(cast);
+  for (; i < cast.size; i++) asCar(list[i]);
   for (let side = 1; side > -2; side -= 2) {
-    let i = cast.size;
-    stream(t, seed, side, false, false, obstacles, false, planner, cast);
-    stream(t, seed, side, true, false, obstacles, false, planner, cast);
-    stream(t, seed, side, true, false, obstacles, true, planner, cast);
-    branch(t, seed, side, trips, planner, cast);
-    for (; i < cast.size; i++) asCar(list[i]);
     stream(t, seed, side, false, true, obstacles, false, planner, cast);
     stream(t, seed, side, true, true, obstacles, false, planner, cast);
     for (; i < cast.size; i++) {
@@ -258,7 +271,7 @@ function busName({ line, direction, due }: Bus) {
 const busIds = { north: 'bus-north', south: 'bus-south', west: 'bus-west' };
 const passengerIds = { wait: 'passenger-wait', board: 'passenger-board', exit: 'passenger-exit' };
 const boarding: ReturnType<typeof platform> = { opening: 0, people: [], until: 0 };
-function busActors(cast: Cast, trips: Bus[], now: number, seed: number) {
+function busActors(cast: Cast, trips: Bus[], now: number, seed: number, planner?: StreetPhysics) {
   for (let i = 0; i < trips.length; i++) {
     const trip = trips[i];
     const mesh = buses.get(trip.line);
@@ -277,11 +290,13 @@ function busActors(cast: Cast, trips: Bus[], now: number, seed: number) {
     bus.y = y;
     bus.angle = trip.angle;
     bus.id = busIds[trip.direction];
+    bus.driver = planner?.fleet.driverOf(trip);
     for (let k = 0; k < 4; k++) {
       const leaf = cast.place();
       leaf.mesh = busLeaf;
       localPose(trip, (k < 2 ? ENTRY : EXIT) + (k & 1 ? 1 : -1) * (0.334 + opening * 0.65), 1.37, 0, leaf);
       leaf.y = y;
+      leaf.parentKey = names.bus;
     }
     for (let k = 0; k < people.length; k++) {
       const person = people[k], a = cast.place();
@@ -305,13 +320,14 @@ export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, 
   events?.update(seconds, seed);
   if (events) eventProps(cast, events);
   pizzaTraffic(cast, seconds, seed);
+  const t = seconds + SIGNAL_OFFSET, cold = !!planner?.fleet.begin(t, seed);
+  planner?.fleet.schedule(trips, seconds, now);
   visitors(seconds, seed, trips, visiting, planner);
   const shellDoor = visitorCars(cast, seconds, seed);
-  const t = seconds + SIGNAL_OFFSET;
-  passing(cast, t, seed, trips, planner);
+  passing(cast, t, seed, trips, cold, planner);
   crossings(cast, t, seed, events);
   doorways(cast, seconds, seed, night, shellDoor);
-  busActors(cast, trips, now, seed);
+  busActors(cast, trips, now, seed, planner);
   return cast.close();
 }
 
@@ -389,9 +405,10 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
     if (a.look !== undefined) inStep(a);
     if (!blink || (a.kind !== 'car' && a.kind !== 'parked')) continue;
     const warns = a.disabled || (a.shock ?? 0) > 0.025;
-    if (warns || (a.turning && turnsOff(a))) {
+    const side = warns ? 0 : a.signal || (a.turning && turnsOff(a) ? 1 : undefined);
+    if (side !== undefined) {
       const lights = cast.place();
-      lights.mesh = blinkers(a, warns ? 0 : 1);
+      lights.mesh = blinkers(a, side);
       lights.x = a.x;
       lights.z = a.z;
       lights.y = a.y;

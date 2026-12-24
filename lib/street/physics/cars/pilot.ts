@@ -1,0 +1,264 @@
+// What a driver does about what they saw: how hard to pull or brake, whether the light
+// can still be had, and how to get out of a place where nothing moves. Nothing here
+// knows what is going to happen. Queues, waves that run back through them, blocked
+// junctions and dents are what comes of it when everybody does this at once.
+import type { StreetEvents } from '@/lib/street/events';
+import { now, type ObjectState } from '../body';
+import { between, chance, nextGate, type Driver } from './driver';
+import { giveUp } from './journeys';
+import { ROOM, choose, forGood, indicate } from './lanes';
+import { move, towards } from './motion';
+import { look, type Crowd } from './sight';
+import { LEANS } from './ways';
+
+// How hard somebody wants to pull, or brake, behind another who is `gap` metres ahead
+// and does `speed`: with nobody there, up to the pace they like. After Treiber's
+// intelligent driver model.
+export function follow(d: Driver, gap: number, speed: number) {
+  const v = Math.abs(d.speed), free = d.pace > 0.1 ? v / d.pace : 9;
+  const open = v > d.pace ? -Math.min(d.gentle, (v - d.pace) * 1.1) : d.lively * (1 - free * free * free * free);
+  if (gap > 140) return open;
+  const want = d.gap + Math.max(0, v * d.headway + (v * (v - speed)) / (2 * Math.sqrt(d.lively * d.gentle)));
+  const press = want / Math.max(0.25, gap);
+  return Math.min(open, d.lively * (1 - press * press));
+}
+
+// Come to rest `gap` metres on: off the pedal first, and then on the brakes, as hard
+// as it takes and no harder.
+function stop(d: Driver, gap: number, wish: number) {
+  const v = Math.abs(d.speed), need = (v * v) / (2 * Math.max(0.15, gap));
+  const early = 0.62 * d.gentle;
+  if (gap < 0.25 && v < 0.6) return Math.min(wish, -1.5);
+  if (need > early || (d.slowing && need > 0.4 * early)) {
+    d.slowing = true;
+    return Math.min(wish, -need * 1.04);
+  }
+  d.slowing = false;
+  // Roll up to it, and not at full throttle.
+  if (need > 0.45 * early) return Math.min(wish, -0.15);
+  return Math.min(wish, (Math.sqrt(1.6 * Math.max(0, gap - 0.2)) - v) * 1.4);
+}
+
+// How fast they would go here with the road to themselves.
+function pace(d: Driver, events: StreetEvents) {
+  const { way } = d, { grip } = now;
+  const i = Math.min(way.count - 1, Math.max(0, Math.round((d.at + Math.abs(d.speed) * 0.3) / way.step)));
+  const road = way.pace[i], bend = Math.sqrt((d.corner * grip) / LEANS), eager = d.eager * (0.55 + 0.45 * Math.sqrt(grip));
+  const straight = Math.max(0, Math.min(1, (road - 8) / 3.5));
+  let v = road * (bend + (eager - bend) * straight);
+  if (d.chased > 0 && d.nerve > 0.8) v = straight ? 21 : v * 1.25;
+  else if (events.surge && d.nerve > 0.45) v *= 1 + 0.55 * d.nerve * straight;
+  if (d.siren > 0 || d.chased > 0) v *= d.nerve > 0.8 && d.chased ? 1 : 0.5;
+  // Eyes on the telephone: they slow down without knowing it.
+  if (d.dreams > 0) v *= 0.93;
+  return Math.max(0.6, v);
+}
+
+// The light in front, or the line where the lights are out. Returns how far it is to
+// where they have to stop, or Infinity.
+function light(d: Driver, events: StreetEvents) {
+  const gate = nextGate(d);
+  if (!gate) return Infinity;
+  const front = d.at + d.nose, left = gate.line - front, v = Math.abs(d.speed);
+  if (d.at - d.tail > gate.clear) {
+    d.gate++;
+    d.going = d.blind = d.green = false;
+    return Infinity;
+  }
+  if (left < -0.6) d.going = true;
+  if (left > 75 || d.going) return Infinity;
+  const line = left - d.short;
+  if (!gate.way.north && events.dark(gate.side)) {
+    // Everybody for themselves: up to the line, a look, and across when it is free.
+    if (left > 25) return Infinity;
+    if (v < 1.2 && left < 5 && (!d.busy || d.stood > 5 + 5 * (1 - d.nerve))) {
+      d.going = true;
+      return Infinity;
+    }
+    return line;
+  }
+  const { open } = gate.way, was = d.green;
+  d.green = open;
+  if (!open) {
+    if (v > 1 && left > 0) {
+      const need = (v * v) / (2 * Math.max(0.1, left));
+      // It has just changed: brake or go. With a red one all along, only if there is
+      // nothing else left to do.
+      if (need > (was ? 2.3 + 2.8 * d.nerve : 7)) {
+        d.going = true;
+        return Infinity;
+      }
+    }
+    return line;
+  }
+  // Nobody drives onto a junction that they cannot leave, or hardly anybody.
+  if (d.beyond - d.taken < gate.clear + d.nose + d.tail + 0.6 && !(d.nerve > 0.86 && d.luck & 1)) return line;
+  if (!was) d.blind = chance(d) > 0.93 + 0.07 * d.care;
+  return Infinity;
+}
+
+// Off again, after a moment: the light is seen, the gear goes in, the clutch comes up.
+function setOff(d: Driver, wish: number) {
+  const { dt } = now;
+  if (Math.abs(d.speed) > 0.12) {
+    d.wake = -1;
+    return wish;
+  }
+  // A foot's breadth is not worth the trouble.
+  const worth = d.ahead.gap - d.gap > 0.5 + 0.9 * (1 - d.nerve) || d.ahead.speed > 0.7;
+  if (wish < 0.25 || !worth) {
+    d.wake = -1;
+    return Math.min(wish, -0.6);
+  }
+  if (d.wake < 0) {
+    d.wake = between(d, 0.12, 0.75) + 0.4 * (1 - d.nerve);
+    if (d.make.style !== 'electric' && chance(d) < 0.006 + 0.012 * (1 - d.care)) d.stalled = between(d, 1.6, 4.5);
+  }
+  d.wake = Math.max(0, d.wake - dt);
+  return d.wake > 0 ? -0.6 : wish;
+}
+
+// A driver who sleeps at a green light is told so by whoever is behind.
+function hoot(d: Driver) {
+  const his = d.ahead.who?.driver;
+  if (his && his.dreams > 0 && Math.abs(his.speed) < 0.1 && d.stood > 1.5 + 2.5 * (1 - d.nerve)) his.dreams = his.next = 0;
+}
+
+// Standing where there is no reason to stand. First the other lane, or that of those
+// who come the other way, if need be after backing a little; and if it is hopeless,
+// somebody has to come and help.
+function unstick(d: Driver) {
+  const { dt } = now, still = Math.abs(d.speed) < 0.25;
+  if (!still) {
+    d.stuck = Math.max(0, d.stuck - 2 * dt);
+    d.pleads = false;
+    return;
+  }
+  const his = d.ahead.who?.driver, blocked = d.ahead.gap < 7;
+  if (d.waits && !d.ringed) d.stuck = Math.max(0, d.stuck - dt);
+  else d.stuck += dt;
+  // Whoever is boxed in asks for room, and those behind make it if they can.
+  const asked = !!his?.pleads && d.ahead.gap < 3;
+  // In a ring the one with the least nerve gives way.
+  const wants = d.ringed ? d.stuck > 1 + 5 * d.nerve : blocked && d.ahead.gap < ROOM && d.stuck > 2 + 4 * (1 - d.nerve) && forGood(d.ahead.who);
+  if ((!wants && !asked) || d.back > 0) {
+    if (d.back <= 0) d.pleads = false;
+    return;
+  }
+  const room = d.behind.gap - 0.9;
+  d.pleads = room < 1.2;
+  if (room <= 0.7) return;
+  d.back = Math.min(room, asked ? 2.6 : d.ringed ? 3.4 : ROOM + 0.5 - d.ahead.gap);
+  if (d.ringed) d.lets = d.back / 1.2 + 2.5 + 3 * d.polite;
+}
+
+// Backwards, at a walking pace, for as long as there is room.
+function backing(d: Driver) {
+  const v = Math.abs(d.speed), left = Math.min(d.back, d.behind.gap - 0.6);
+  d.back -= v * now.dt;
+  if (left < 0.1 || d.behind.speed > 1.5) {
+    d.back = v > 0.05 ? 0.01 : 0;
+    return -2;
+  }
+  return Math.min(0.9, (Math.min(1.5, Math.sqrt(1.4 * left)) - v) * 1.6);
+}
+
+// Everything a driver does in one frame.
+export function drive(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEvents) {
+  const { time, dt } = now;
+  if (!dt) return;
+  // A blow. They stand on the brakes, sit there for a moment, and look what it was.
+  const blow = Math.hypot(o.vx - d.vx, o.vz - d.vz);
+  if (blow > 0.9) {
+    d.dazed = Math.max(d.dazed, Math.min(9, 0.9 + blow * between(d, 0.7, 1.6)));
+    d.back = 0;
+  }
+  const v = d.speed;
+  for (const n of [d.ahead, d.merging, d.leftAhead, d.rightAhead, d.facing, d.oncoming]) n.gap += (n.speed - v) * dt;
+  for (const n of [d.behind, d.leftBehind, d.rightBehind]) n.gap += (v - n.speed) * dt;
+  d.halt -= v * dt;
+  d.dazed = Math.max(0, d.dazed - dt);
+  d.stalled = Math.max(0, d.stalled - dt);
+  d.siren = Math.max(0, d.siren - dt);
+  d.chased = Math.max(0, d.chased - dt);
+  d.dreams = Math.max(0, d.dreams - dt);
+  d.lets = Math.max(0, d.lets - dt);
+  d.stood = Math.abs(v) < 0.2 ? d.stood + dt : 0;
+  if (time >= d.next && !d.dreams) {
+    look(o, d, crowd, events);
+    // Closer looks where it is tight.
+    const tight = d.ahead.gap < 6 + Math.abs(v) || d.halt < 25;
+    d.next = time + d.slow * (tight ? 0.35 : 0.7) * (0.7 + 0.6 * chance(d));
+    if (chance(d) < (1 - d.care) * (d.stood > 3 ? 0.03 : 0.012)) d.dreams = d.stood > 3 ? between(d, 1, 6) : between(d, 0.5, 2.4);
+  }
+  if (time >= d.think) choose(d);
+  indicate(d);
+  // The brakes work against whichever way it rolls, and so does the engine if that is
+  // the wrong one.
+  const wish = decide(d, events), dir = towards(d);
+  d.wish = wish > 0 ? dir * (v * dir < -0.1 ? 4 : wish) : wish * (Math.sign(d.speed) || dir);
+  o.waits = d.waits;
+  move(o, d);
+}
+
+function decide(d: Driver, events: StreetEvents) {
+  const v = Math.abs(d.speed);
+  if (d.dazed > 0) {
+    d.waits = true;
+    return v > 0.05 ? -6 : -1;
+  }
+  if (d.back > 0) return backing(d);
+  if (d.lets > 0) return v > 0.05 ? -2 : -1;
+  d.pace = pace(d, events);
+  // Nobody wants to stand right behind a bus.
+  const coach = d.ahead.who?.kind === 'bus' ? 1.6 : 0;
+  let wish = follow(d, Math.max(0.3, d.ahead.gap - coach), d.ahead.speed);
+  // Let somebody in: easy on the pedal, but no more than that.
+  if (d.merging.gap < 25 && d.polite > 0.3 && d.stood < 8) wish = Math.min(wish, Math.max(-1.2, follow(d, d.merging.gap + 1, d.merging.speed)));
+  // Head on: both stop, and whoever is on the wrong side goes back in.
+  if (d.oncoming.gap < 60) wish = Math.min(wish, stop(d, (d.oncoming.gap - 2) / 2, wish));
+  const line = light(d, events), halt = Math.min(d.halt, line);
+  let reason = halt < 6;
+  if (halt < 90) wish = stop(d, halt, wish);
+  else d.slowing = false;
+  // The lane ends here for somebody who has to turn, and nobody lets them in. After a
+  // while they give it up, and drive on to wherever this lane leads.
+  const { way } = d, ends = laneEnds(d);
+  if (ends < 60) {
+    wish = stop(d, ends - 1, wish);
+    if (ends < 8 && (d.stood > 4 + 8 * (1 - d.nerve) || v > 6)) giveUp(d);
+  }
+  const { call } = d;
+  if (call) {
+    const left = call.at - d.at;
+    if (left < 0.4 && v < 0.05 && call.since === Infinity) {
+      call.since = now.time;
+      call.until = Math.max(call.until, now.time + call.stay);
+    }
+    if (call.since < Infinity && now.time >= call.until) d.call = undefined;
+    else if (left > -3) {
+      wish = call.since < Infinity ? -1 : stop(d, left, wish);
+      reason ||= left < 3;
+    }
+  }
+  const { who } = d.ahead, his = who?.driver;
+  d.waits = reason || (d.ahead.gap < 7 && !!who && !forGood(who) && (his ? his.waits || his.speed > 0.5 : who.waits || Math.abs(who.vx) + Math.abs(who.vz) > 0.5));
+  hoot(d);
+  unstick(d);
+  if (d.siren > 0 || (d.chased > 0 && d.nerve <= 0.8)) {
+    // Over to the right, and nearly to a stop.
+    d.nudge = 0.55;
+    if (d.chased > 0) wish = Math.min(wish, stop(d, Math.max(3, v * 1.8), wish));
+  } else d.nudge = 0;
+  return setOff(d, wish);
+}
+
+// How far it is to where the lane they are in comes to an end.
+function laneEnds({ way, at, nose, lane }: Driver) {
+  if (lane > -0.6 && lane < 0.6) return Infinity;
+  const from = Math.round((at + nose) / way.step), to = Math.min(way.count - 1, from + Math.ceil(60 / way.step));
+  for (let i = from; i < to; i += 2) {
+    if (lane < -way.over[i] - 0.6 || lane > way.right[i] + 0.6) return (i - from) * way.step;
+  }
+  return Infinity;
+}

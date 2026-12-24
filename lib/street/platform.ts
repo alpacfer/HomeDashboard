@@ -61,7 +61,7 @@ export function platform(bus: Bus, now: number, seed = 0, out: Boarding = { open
     west = bus.direction === 'west';
   const until = ((bus.departure ?? bus.due) - now) / 1000;
   const arrived = (bus.dwell ?? 12) - until;
-  const docked = norm(bus.x - stop.x, bus.z - stop.z) < 0.01;
+  const docked = bus.docked ?? norm(bus.x - stop.x, bus.z - stop.z) < 0.01;
   out.until = until;
   out.opening = docked ? ease(arrived / 0.55) * ease((until - 0.18) / 0.58) : 0;
   const { people } = out;

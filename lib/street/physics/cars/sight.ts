@@ -1,0 +1,254 @@
+// What a driver sees on a look at the road, which is not often: every few tenths of a
+// second, and less so when their mind is elsewhere. What they saw is on their record,
+// and they drive by that until they look again. What they do about it is in ./pilot
+// and ./lanes.
+//
+// Everybody is placed on the way ahead first, so that a car round the next corner is
+// ahead and one in the street beside is not.
+import type { StreetEvents } from '@/lib/street/events';
+import { originX, originZ } from '@/lib/street/events';
+import type { ObjectState } from '../body';
+import { chance, nextGate, type Driver, type Neighbour } from './driver';
+import { towards } from './motion';
+import { LANE, locate, type Foe, type Gate } from './ways';
+
+// Everybody on the road in this frame, and where, in flat arrays: each driver goes
+// through all of them, and most are too far away to matter.
+export class Crowd {
+  count = 0;
+  readonly who: ObjectState[] = [];
+  x = new Float64Array(256);
+  z = new Float64Array(256);
+
+  gather(movers: ObjectState[]) {
+    if (this.x.length < movers.length) {
+      this.x = new Float64Array(movers.length * 2);
+      this.z = new Float64Array(movers.length * 2);
+    }
+    let n = 0;
+    for (let i = 0; i < movers.length; i++) {
+      const o = movers[i];
+      if (o.kind === 'wall' || o.kind === 'pole' || o.lift > 1.8) continue;
+      this.x[n] = o.x;
+      this.z[n] = o.z;
+      this.who[n++] = o;
+    }
+    this.count = n;
+  }
+}
+
+// A car, as seen by the one looking. Handing these over one by one would allocate.
+const seen = { at: 0, off: 0, gap: 0, back: 0, wide: 0, half: 0, along: 0, across: 0, level: 0, mine: 0, clear: 0 };
+
+const clearOf = (n: Neighbour) => {
+  n.gap = Infinity;
+  n.speed = 0;
+  n.who = undefined;
+};
+function nearer(n: Neighbour, gap: number, who: ObjectState) {
+  if (gap >= n.gap) return;
+  n.gap = gap;
+  n.speed = seen.along;
+  n.who = who;
+}
+
+// How far to the side the car will be `ahead` metres on, on its way into its lane.
+function sideways(d: Driver, ahead: number) {
+  const goal = d.lane + d.nudge + d.bias - d.off, speed = Math.abs(d.speed);
+  const slant = Math.min(0.42, 1.45 / Math.max(3.4, speed));
+  return d.off + Math.sign(goal) * Math.min(Math.abs(goal), slant * Math.max(0, ahead - 2.5));
+}
+
+export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEvents) {
+  const { way } = d, speed = Math.abs(d.speed), dir = towards(d), { c, s, x, z } = o;
+  const front = d.at + (way.gear > 0 ? d.nose : d.tail), rear = d.at - (way.gear > 0 ? d.tail : d.nose);
+  const middle = (front + rear) / 2, wide = o.width / 2;
+  const range = Math.min(90, 26 + 2.4 * speed + (speed * speed) / 5);
+  const gate = nextGate(d);
+  clearOf(d.ahead);
+  clearOf(d.oncoming);
+  clearOf(d.merging);
+  clearOf(d.facing);
+  clearOf(d.behind);
+  clearOf(d.leftAhead);
+  clearOf(d.leftBehind);
+  clearOf(d.rightAhead);
+  clearOf(d.rightBehind);
+  d.halt = d.beyond = Infinity;
+  d.held = undefined;
+  d.taken = 0;
+  d.busy = false;
+  // Not everybody judges a distance well, and nobody the same way twice.
+  const guess = 1 + (chance(d) - 0.5) * 0.24 * (1.15 - d.care);
+  for (let i = 0; i < crowd.count; i++) {
+    const dx = crowd.x[i] - x, dz = crowd.z[i] - z;
+    if (Math.abs(dx) > range || Math.abs(dz) > range) continue;
+    const b = crowd.who[i], ahead = (dx * c + dz * s) * way.gear;
+    if (b === o || ahead < -34 || b.ownerOf === d.key) continue;
+    if (b.urgent) siren(d, b, ahead, dz * c - dx * s, c * b.c + s * b.s);
+    if (b.body.planned && b.kind === 'parked') continue;
+    const p = locate(way, crowd.x[i], crowd.z[i], d.at + ahead);
+    if (Math.abs(p.off) > 14) continue;
+    place(d, b, p.at, p.off, front, rear, wide);
+    if (b.kind === 'walker') person(d, b, front, middle, o.length, guess);
+    else if (seen.level * seen.level > 0.3 || Math.abs(b.vx) + Math.abs(b.vz) < 0.7) along(d, b, middle, gate, guess);
+    else crosses(d, b, front, middle, o.length, 0.3);
+    if (gate && gate.turn >= 0 && !gate.way.north && b.kind !== 'walker' && events.dark(gate.side) && box(gate, b)) d.busy = true;
+  }
+  if (gate && gate.foes.length && gate.hold - front < 26 && front < gate.hold + 1.6 && !d.blind) {
+    for (let k = 0; k < gate.foes.length; k++) {
+      const who = comes(d, gate.foes[k], crowd, front);
+      if (who) {
+        halt(d, Math.max(0, gate.hold - front), who);
+        break;
+      }
+    }
+  }
+  if (events.ramp && d.nerve < 0.5 && dir > 0) ramp(d, front, events.ramp);
+  d.ringed = d.stood > 2 && ring(d);
+}
+
+// Where `b` is on the way, how big it is as seen along it, and how it moves.
+function place(d: Driver, b: ObjectState, at: number, off: number, front: number, rear: number, wide: number) {
+  const { way } = d, i = Math.round(at / way.step), c = way.c[i] * way.gear, s = way.s[i] * way.gear;
+  const alike = b.c * c + b.s * s, askew = Math.abs(b.s * c - b.c * s);
+  seen.level = alike;
+  seen.half = (Math.abs(alike) * b.length + askew * b.width) / 2;
+  seen.wide = (askew * b.length + Math.abs(alike) * b.width) / 2;
+  seen.at = at;
+  seen.off = off;
+  seen.gap = at - seen.half - front;
+  seen.back = rear - at - seen.half;
+  seen.along = b.vx * c + b.vz * s;
+  seen.across = (b.vz * c - b.vx * s) * way.gear;
+  seen.mine = sideways(d, at - d.at);
+  seen.clear = Math.abs(off - seen.mine) - seen.wide - wide;
+}
+
+// Somebody who drives along the same road, or stands on it.
+function along(d: Driver, b: ObjectState, middle: number, gate: Gate | undefined, guess: number) {
+  const { at, off, gap, back, clear, level } = seen, opposed = level < -0.5 && seen.along < -0.5;
+  const before = at > middle, room = seen.wide + d.make.width / 2;
+  if (before) {
+    // Whoever is beside already can stay there, however close that is.
+    const margin = gap < -0.4 ? 0.03 : seen.along > 1 ? 0.18 : 0.24 + 0.012 * Math.abs(d.speed);
+    if (clear < margin) {
+      if (opposed) nearer(d.oncoming, gap * guess, b);
+      else nearer(d.ahead, gap > 6 ? gap * guess : gap, b);
+    } else {
+      // Close beside, but not in the way: a little to the other side is enough.
+      const his = b.driver;
+      if (his && his.wants && his.way === d.way && Math.abs(his.lane + his.wants * LANE - d.lane) < 1 && gap > -3 && gap < 22) nearer(d.merging, gap, b);
+    }
+    if (gate && !opposed && clear < 0.5 && at - seen.half > gate.line - 1) {
+      // Whoever goes slowly there will soon stand, a little further on.
+      if (seen.along < 4) d.beyond = Math.min(d.beyond, at - seen.half + 0.8 * Math.max(0, seen.along));
+      else if (at < gate.clear + 30) d.taken += 2 * seen.half + 2;
+    }
+  } else if (clear < 0.4) nearer(d.behind, back, b);
+  if (opposed) {
+    if (before && Math.abs(off - d.lane + 3.5) < room + 0.4) nearer(d.facing, gap, b);
+    return;
+  }
+  if (Math.abs(off - d.lane + LANE) < room + 0.2) nearer(before ? d.leftAhead : d.leftBehind, before ? gap : back, b);
+  if (Math.abs(off - d.lane - LANE) < room + 0.2) nearer(before ? d.rightAhead : d.rightBehind, before ? gap : back, b);
+}
+
+// Somebody who crosses the way, and whether both would be there at once.
+function crosses(d: Driver, b: ObjectState, front: number, middle: number, length: number, margin: number) {
+  const { at, off, half, across } = seen;
+  if (at < middle) return false;
+  const gap = Math.max(0, seen.gap), speed = Math.max(Math.abs(d.speed), 2.5);
+  const from = gap / speed, to = (gap + 2 * half + length) / speed;
+  const aside = off - seen.mine, reach = seen.wide + d.make.width / 2 + margin;
+  if (Math.abs(across) < 0.15) {
+    // They stand beside the road, or in it.
+    if (Math.abs(aside) > reach - 0.35) return false;
+  } else {
+    const a = (-reach - aside) / across, b = (reach - aside) / across;
+    if (Math.max(a, b) < Math.max(0, from - 0.6) || Math.min(a, b) > to + 0.4) return false;
+  }
+  halt(d, Math.max(0, seen.gap - 0.9), b);
+  return true;
+}
+function halt(d: Driver, gap: number, who: ObjectState) {
+  if (gap >= d.halt) return;
+  d.halt = gap;
+  d.held = who;
+}
+
+// Whether everybody waits for the next one, and the last of them for this driver. Nobody
+// in such a ring gets anywhere until somebody makes room.
+const waitsFor = (d: Driver) => (d.halt < d.ahead.gap && d.held ? d.held : d.ahead.gap < 6 ? d.ahead.who : undefined);
+function ring(d: Driver) {
+  let at = waitsFor(d)?.driver;
+  for (let n = 0; at && n < 24; n++) {
+    if (at === d) return true;
+    if (Math.abs(at.speed) > 0.3) return false;
+    at = waitsFor(at)?.driver;
+  }
+  return false;
+}
+
+// On foot. A driver leaves them more room, and stops for those about to step out.
+function person(d: Driver, b: ObjectState, front: number, middle: number, length: number, guess: number) {
+  const { gap } = seen;
+  if (gap < -1.2 || gap > 8 + 3.2 * Math.abs(d.speed) * guess) return;
+  crosses(d, b, front, middle, length, 0.5);
+}
+
+// Whether one of those who have the right of way gets to `foe` too soon.
+function comes(d: Driver, foe: Foe, crowd: Crowd, front: number) {
+  const speed = Math.abs(d.speed), far = foe.at - d.at + d.tail + 1.4, near = Math.max(0, foe.at - front - 1.4);
+  if (far < 0) return undefined;
+  // Out of the way after this long, and in it after that.
+  const pull = 1.9, gone = (Math.sqrt(speed * speed + 2 * pull * far) - speed) / pull;
+  const there = (Math.sqrt(speed * speed + 2 * pull * near) - speed) / pull;
+  const margin = 1.5 - 1.2 * d.nerve;
+  for (let i = 0; i < crowd.count; i++) {
+    const b = crowd.who[i], bike = b.kind === 'bike';
+    if ((foe.bikes ? !bike : b.kind !== 'car' && b.kind !== 'bus') || b.disabled || b === d.state) continue;
+    const dx = foe.x - crowd.x[i], dz = foe.z - crowd.z[i], left = dx * foe.c + dz * foe.s;
+    if (left > 62 || left < -b.length / 2 - 0.5 || Math.abs(dz * foe.c - dx * foe.s) > (bike ? 1.7 : 1.5)) continue;
+    if (b.c * foe.c + b.s * foe.s < 0.7) continue;
+    const pace = b.vx * foe.c + b.vz * foe.s;
+    let soon, late;
+    if (pace < 0.7) {
+      // It stands. When it may go it soon will, unless it waits for somebody itself.
+      if (!foe.gate?.open || left > 24 || b.driver?.dazed) continue;
+      soon = 0.8 + Math.sqrt((2 * Math.max(0, left - b.length / 2)) / 1.7);
+      late = Infinity;
+    } else {
+      soon = (left - b.length / 2) / pace;
+      late = (left + b.length / 2) / pace;
+    }
+    if (soon < gone + margin && late > there - 0.4) return b;
+  }
+  return undefined;
+}
+
+// Whether `b` is on the junction, and not on the way of those who wait here.
+function box({ way }: Gate, b: ObjectState) {
+  const dx = b.x - way.x, dz = b.z - way.z;
+  return dx * dx + dz * dz < 150 && Math.abs(b.c * way.c + b.s * way.s) < 0.7 && Math.abs(b.vx) + Math.abs(b.vz) > 0.6;
+}
+
+// Somebody with a siren who comes up from behind.
+function siren(d: Driver, b: ObjectState, ahead: number, side: number, level: number) {
+  if (ahead > 0 || level < 0.6 || Math.abs(side) > 6) return;
+  if (b.body.pursuit === d.key) d.chased = 2.5;
+  else d.siren = 0.8;
+}
+
+// The ramp in the lane beside the motorway. To those who would rather not, it is
+// somebody who drives very slowly.
+function ramp(d: Driver, front: number, side: number) {
+  const x = originX(side), z = originZ(side) + 18 * side;
+  const p = locate(d.way, x, z, d.at + 30);
+  if (Math.hypot(x - d.way.x[Math.round(p.at)], z - d.way.z[Math.round(p.at)]) > 5 || Math.abs(p.off - d.lane) > 1.5) return;
+  const gap = p.at - front;
+  if (gap < -2 || gap > 55 || gap > d.ahead.gap) return;
+  d.ahead.gap = gap + 4;
+  d.ahead.speed = 4.5;
+  d.ahead.who = undefined;
+}

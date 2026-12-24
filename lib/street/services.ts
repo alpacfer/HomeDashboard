@@ -1,7 +1,7 @@
 // Who comes when something has gone wrong, and what they do about it. What is
 // written down of each job is in ./services/jobs.ts, the roads they take in
 // ./services/routes.ts, and how it all looks in ./model/emergency.ts.
-import { blank, type Body, type Impact } from './physics';
+import { blank, comeBack, type Body, type Impact } from './physics';
 import { localPose } from './platform';
 import { createCall, createIncident, helper, type Call, type Cleanup, type Incident, type Load, type Pickup, type Service } from './services/jobs';
 import {
@@ -14,6 +14,22 @@ export type { Service } from './services/jobs';
 // Where somebody has to be next, for as long as it takes to read it.
 const goalpost: Pose = { x: 0, z: 0, angle: 0 };
 const find = (bodies: Body[], key: string) => bodies.find(a => a.key === key);
+// Through traffic, and nobody who calls at a house here.
+const passes = (a: Body) => a.kind === 'car' && !a.service && (!!a.driver || a.key.startsWith('stream:'));
+// How many seconds somebody stands there for no good reason before anybody comes.
+const GIVES_UP = 45;
+// Walk up to a place, but not nearer than `short`. Returns how far it was.
+function stroll(worker: Body, goal: Pose, most: number, short = 0) {
+  const dx = goal.x - worker.x, dz = goal.z - worker.z, gap = Math.hypot(dx, dz);
+  if (gap > 0.01) {
+    const step = Math.min(most, Math.max(0, gap - short));
+    worker.angle = Math.atan2(dz, dx);
+    worker.x += (dx * step) / gap;
+    worker.z += (dz * step) / gap;
+    stayAshore(worker, 2 * most);
+  }
+  return gap;
+}
 // A car as the last frame left it. `due` until somebody of this frame has its key.
 type Sighting = { body: Body; due: boolean };
 
@@ -25,6 +41,8 @@ export class Services {
   readonly props = new Map<string, Load>();
   readonly cleanup = new Map<string, Cleanup>();
   ramp?: { load: Load; since: number };
+  // Mechanics whose work is done, on their way home.
+  readonly homeward = new Map<string, { worker: Body; home: Pose }>();
   readonly incidents = new Map<string, Incident>();
   // A loaded car can still have a scheduled trip. Retire that identity
   // until its trip ends, even if the truck has already left the map.
@@ -54,6 +72,7 @@ export class Services {
         this.pickups.clear();
         this.props.clear();
         this.cleanup.clear();
+        this.homeward.clear();
         this.ramp = undefined;
         this.retired.clear();
         this.sightings.clear();
@@ -70,6 +89,7 @@ export class Services {
     if (this.cleanup.size) this.carry(t, dt);
     if (this.pickups.size) this.liftOff(t, dt);
     if (this.incidents.size) this.getAway(t, dt);
+    for (const [key, { worker, home }] of this.homeward) if (stroll(worker, home, 1.8 * dt) < 0.5) this.homeward.delete(key);
     if (this.calls.size) this.approach(dt);
   }
 
@@ -110,7 +130,7 @@ export class Services {
       if (flight.approach > 0) flight.approach = Math.max(0, flight.approach - dt * 6);
       else {
         if (!flight.altitude && dt) {
-          if (this.incidents.delete(key)) this.retired.add(key);
+          if (this.incidents.has(key)) this.retire(key);
           const role = flight.load.service;
           if (role && this.calls.get(role)?.key === key) {
             this.calls.delete(role);
@@ -131,15 +151,7 @@ export class Services {
       if (mechanic) {
         const helping = !car.disabled && t < (job.assistUntil ?? 0) && job.stalled > 0;
         const goal = helping ? localPose(car, car.length / 2 + 0.55, 0, Math.PI, goalpost) : car.disabled ? car : job.home!;
-        const dx = goal.x - mechanic.x, dz = goal.z - mechanic.z;
-        const gap = Math.hypot(dx, dz);
-        const step = Math.min(1.8 * dt, Math.max(0, gap - (car.disabled ? 1.65 : 0)));
-        if (gap > 0.01) {
-          mechanic.angle = Math.atan2(dz, dx);
-          mechanic.x += dx * step / gap;
-          mechanic.z += dz * step / gap;
-          stayAshore(mechanic, 3.6 * dt);
-        }
+        const gap = stroll(mechanic, goal, 1.8 * dt, car.disabled ? 1.65 : 0);
         if (helping && gap < 0.25) {
           mechanic.angle = goal.angle;
           car.pushed = true;
@@ -150,10 +162,11 @@ export class Services {
       }
       if (!car.disabled) {
         if (Math.abs(car.z) > 250 || Math.abs(car.x - EAST / 2) > 250) {
-          this.incidents.delete(key);
-          this.retired.add(key);
+          this.retire(key);
           continue;
         }
+        // The driver is back in the seat as soon as the way is clear again.
+        if (job.driver && job.stalled < 1 && distance2(car, job.from) > (job.work ? 0 : 36) && this.handBack(key, job)) continue;
         // A queue inching forward is healthy. Rocking back and forth
         // against the same obstruction is not progress. Waiting in the queue
         // at a light is no reason to call anybody, unless it never ends.
@@ -293,7 +306,25 @@ export class Services {
   }
 
   private retain(body: Body, t: number, damage: number) {
-    this.incidents.set(body.key, createIncident(body, t, damage));
+    const job = createIncident(body, t, damage), last = this.incidents.get(body.key);
+    // Hit again while it stood there: it is still the car of the same driver.
+    job.driver ??= last?.driver;
+    if (job.driver) job.driver.away = true;
+    this.incidents.set(body.key, job);
+  }
+  // This car is not coming back.
+  private retire(key: string) {
+    const driver = this.incidents.get(key)?.driver;
+    if (driver) driver.gone = true;
+    this.incidents.delete(key);
+    this.retired.add(key);
+  }
+  // Let the driver go on by themselves, if the car stands on a road.
+  private handBack(key: string, { driver, mechanic, home, car }: Incident) {
+    if (!driver || !comeBack(driver)) return false;
+    car.cable = undefined;
+    if (mechanic) this.homeward.set(mechanic.key, { worker: mechanic, home: home! });
+    return this.incidents.delete(key);
   }
 
   // Hand delayed traffic to the live solver before rendering the first
@@ -343,7 +374,10 @@ export class Services {
       const hit = impact && impact.time === t && (impact.a === key || impact.b === key) ? impact.speed : 0;
       const damage = Math.max(body.impactSpeed ?? 0, hit);
       if (damage > 7 && !body.lift && !this.retired.has(key) && !this.pickups.has(key)) this.retain(body, t, damage);
-      else if (!this.incidents.has(key)) this.sight(key, body);
+      else if (body.driver) {
+        // They have tried whatever there is to try.
+        if (body.driver.stuck > GIVES_UP) this.retain(body, t, 0);
+      } else if (!this.incidents.has(key)) this.sight(key, body);
     }
     if (t < this.next) return;
     for (const [key, seen] of this.sightings) if (!seen.due) this.sightings.delete(key);
@@ -361,8 +395,7 @@ export class Services {
       const a = find(bodies, impact.a), b = find(bodies, impact.b);
       const casualty = a?.kind === 'walker' || a?.kind === 'bike' ? a :
         b?.kind === 'walker' || b?.kind === 'bike' ? b : undefined;
-      const car = a?.key.startsWith('stream:') && a.kind === 'car' ? a :
-        b?.key.startsWith('stream:') && b.kind === 'car' ? b : undefined;
+      const car = a && passes(a) ? a : b && passes(b) ? b : undefined;
       if (casualty && impact.speed > 1.5) this.send('ambulance', casualty, t, bodies);
       else if (car && impact.speed > 8) this.send('ambulance', car, t, bodies);
     }
@@ -463,7 +496,7 @@ export class Services {
     if (!this.calls.has('police') && t >= this.cooldown.police) {
       let fastest: Body | undefined, limit = 16;
       for (const b of bodies) {
-        if (b.kind !== 'car' || !b.key.startsWith('stream:') || b.disabled || !b.ride) continue;
+        if (!passes(b) || b.disabled || !b.ride) continue;
         const danger = b.ride.speed + (b.style === 'reckless' ? 4 : 0);
         if (danger > limit && Math.abs(b.z) < 108 && Math.abs(b.x - 24) < 95) {
           fastest = b;
@@ -533,8 +566,7 @@ export class Services {
               else call.work += elapsed;
               if (call.work >= 2 && range <= 6.3 ** 2) {
                 call.loaded = call.wreck.paint;
-                this.incidents.delete(call.target);
-                this.retired.add(call.target);
+                this.retire(call.target);
                 call.wreck = undefined;
                 call.phase = 'leave';
               }

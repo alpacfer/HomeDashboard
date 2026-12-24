@@ -2,6 +2,7 @@
 import type { Pose } from '@/lib/street/traffic';
 import type { Service } from '@/lib/street/services';
 import type { Ride } from '@/lib/street/chassis';
+import type { Driver } from './cars/driver';
 
 export type Kind = 'car' | 'parked' | 'bus' | 'walker' | 'bike' | 'pole' | 'wall' | 'crate';
 export type Body = Pose & {
@@ -42,6 +43,10 @@ export type Body = Pose & {
   queued?: boolean;
   // A driver with a foot on the brake, for the lights at the back.
   braking?: boolean;
+  // Somebody who drives this car themselves, instead of being moved by a timetable.
+  driver?: Driver;
+  // Which way it says that it is going, -1 being left and 1 right.
+  signal?: -1 | 0 | 1;
   // How far somebody on foot has walked, in metres, and nothing while they stand.
   walked?: number;
 };
@@ -141,6 +146,9 @@ export type ObjectState = State & {
   spanX: number;
   spanZ: number;
   massInv: number;
+  // How easily it is turned round by a blow, where that is worked out. Otherwise 0.
+  turnInv: number;
+  driver?: Driver;
   dx: number;
   dz: number;
   risk: number;

@@ -112,6 +112,11 @@ const make = ([style, colour, common = 1, extra, habit]: Entry, paint: number) =
 };
 export type Make = ReturnType<typeof make>;
 export const makes: readonly Make[] = catalogue.map(make);
+// The buses are not in the list: what they look like goes by their line.
+export const bus: Make = {
+  ...make(['freight', 0xc9a227], -1), length: 12, width: 2.6, height: 3.1, rear: 2.75, front: 3.15, track: 1.05,
+  mass: 13500, power: 220, soft: 0.6, inertia: (13500 * (12 ** 2 + 2.6 ** 2)) / 12,
+};
 
 // Those that fit into the bays of the car park and between the pumps.
 export const visiting: readonly number[] = makes.filter((m) => m.length < 4.3 && !m.habit).map((m) => m.paint);

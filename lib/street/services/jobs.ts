@@ -1,7 +1,7 @@
 // What is written down of a job for as long as it lasts, and who does it. Every
 // record starts with all its fields, those that are not known yet among them, so
 // that the code that reads them thirty times a second meets one shape.
-import { createBody, createRide, type Body } from '@/lib/street/physics';
+import { createBody, createRide, type Body, type Driver } from '@/lib/street/physics';
 import type { Pose } from '@/lib/street/traffic';
 import { nearestLane, routeTo, type Route } from './routes';
 
@@ -11,6 +11,9 @@ export type Pickup = { load: Load; altitude: number; approach: number; loaded?: 
 export type Cleanup = { load: Load; worker: Body; home: Pose; since: number; carried?: number };
 export type Incident = {
   car: Body;
+  // Whose car it is, if somebody drove it themselves, and where it came to grief.
+  driver?: Driver;
+  from: Pose;
   since: number;
   severe: boolean;
   mechanic?: Body;
@@ -80,7 +83,7 @@ export function createIncident(body: Body, t: number, damage: number): Incident 
   car.cruise = 8;
   car.ride!.speed = damage ? 0 : body.ride?.speed ?? 0;
   return {
-    car, since: t, severe: damage > 9.5, mechanic: undefined, home: undefined, work: 0, stalled: 0, best: -Infinity,
+    car, driver: body.driver, from: { x: body.x, z: body.z, angle: body.angle }, since: t, severe: damage > 9.5, mechanic: undefined, home: undefined, work: 0, stalled: 0, best: -Infinity,
     towAttempt: undefined, assistUntil: undefined, pushTime: undefined, repairDelay: undefined,
     route, lane: nearestLane(route, car),
   };

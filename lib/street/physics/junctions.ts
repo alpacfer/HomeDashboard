@@ -9,7 +9,7 @@ import type { ObjectState } from './body';
 // One way into a junction. `c` and `s` are its heading on the way in, and `outC`
 // and `outS` on the way out. The middle of a car stops `stop` metres before the
 // middle of the junction, and is clear of it, zebra included, `far` metres after.
-type Approach = {
+export type Approach = {
   x: number; z: number; c: number; s: number; outC: number; outS: number;
   stop: number; far: number; deck: boolean; north: boolean; east: boolean; open: boolean;
   // For each lane from left to right: where the first of those who stand on the

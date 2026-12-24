@@ -1,0 +1,154 @@
+// What a car does with what the driver asks of it. It weighs something, its engine is
+// only so strong, and all that moves, stops or turns it are four patches of rubber.
+//
+// The back axle rolls along the way it points and slides only when it is made to: by
+// a blow, or by a bend that is too fast for the grip there is. The body stands on
+// springs, and those swing back when the car has stopped.
+import { clamp, now, wrap, type ObjectState } from '../body';
+import type { Driver } from './driver';
+import { here, read } from './ways';
+
+const G = 9.81;
+// What dry rubber holds, as a part of the weight.
+const RUBBER = 0.92;
+// How far round the front wheels go, and how fast somebody turns them.
+const LOCK = 0.62, HANDS = 1.15;
+// Tyres that point another way than the car goes bring it round in this time.
+const RELAX = 0.09;
+// Nobody takes a longer step than this, however long the frame was.
+const STEP = 0.036;
+
+// How hard the engine can pull at this speed, in metres a second and second. A
+// front axle only holds about half of the car.
+function engine(d: Driver, grip: number) {
+  const { power, mass } = d.make;
+  return Math.min(0.46 * G * grip, (720 * power) / (mass * Math.max(3.5, Math.abs(d.speed))));
+}
+
+// The pedals: what the foot does takes time, in the leg, the pipes and the engine.
+const GEARS = [4.6, 8.8, 13.6];
+function pedals(d: Driver, dt: number) {
+  const { grip } = now, hold = RUBBER * G * grip;
+  let ask = d.wish;
+  if (d.stalled > 0 && ask > 0) ask = 0;
+  if (ask > 0) {
+    // The pull is gone for a moment while the gear goes in.
+    const gear = d.speed > GEARS[2] ? 3 : d.speed > GEARS[1] ? 2 : d.speed > GEARS[0] ? 1 : 0;
+    if (gear > d.gear && d.make.style !== 'electric' && d.pull > 0.7) d.shift = 0.3;
+    d.gear = gear;
+    if (d.shift > 0) ask = Math.min(ask, 0.1);
+    ask = Math.min(ask, engine(d, grip));
+  }
+  d.shift = Math.max(0, d.shift - dt);
+  ask = Math.max(-hold, ask);
+  // The brakes come on faster than the engine picks up, and faster still in a fright.
+  const jerk = ask > d.pull ? (d.pull < 0 ? 14 : 5.5) : ask < -5 ? 55 : ask < 0 ? 13 : 9;
+  d.pull += clamp(ask - d.pull, jerk * dt);
+}
+
+// Turn the wheel towards the way, as far as arms and rack allow. On the back axle a
+// place to the side and a heading are all there is to put right: `reach` is the length
+// of road in which that is done.
+function steer(d: Driver, x: number, z: number, angle: number, dt: number) {
+  const { way, make } = d, speed = Math.abs(d.speed), base = make.rear + make.front;
+  const { bend } = read(way, d.at + way.gear * speed * 0.12);
+  // Where the back axle is along the way, which a blow or a tight bend has changed.
+  read(way, d.at);
+  d.at += clamp((x - here.x) * here.c + (z - here.z) * here.s, 3);
+  read(way, d.at);
+  const off = (z - here.z) * here.c - (x - here.x) * here.s;
+  const askew = wrap(angle - Math.atan2(here.s, here.c));
+  d.off = off;
+  const reach = Math.max(2.2, Math.min(11, 1.5 + 0.74 * speed));
+  const want = off - d.aim;
+  const curve = bend / (1 - clamp(bend * d.aim, 0.6)) - clamp(want / (reach * reach), 0.55 / reach) - (towards(d) * 1.9 * askew) / reach;
+  const wheel = clamp(Math.atan(base * curve), LOCK);
+  // Nobody grinds the tyres round while the car stands.
+  if (speed < 0.05 && !d.back) return;
+  d.wheel += clamp(wheel - d.wheel, HANDS * dt);
+}
+
+// Where the wheel is aimed: from lane to lane at a slant that suits the speed, and a
+// little to and fro in it, as people drive.
+function drift(d: Driver, dt: number) {
+  const speed = Math.abs(d.speed), goal = d.lane + d.nudge + d.bias + 0.1 * Math.sin(d.rolled / 17 + d.nerve * 9);
+  const slant = speed < 3.5 ? 0.42 : Math.min(0.42, 1.45 / speed);
+  d.aim += clamp(goal - d.aim, slant * speed * dt);
+}
+
+// One of the springs: it is pushed to `rest`, and swings about that for a while.
+function body(d: Driver, along: number, across: number, dt: number) {
+  const { soft } = d.make, stiff = 72 / soft, damp = 5.2 / Math.sqrt(soft);
+  d.dive += ((clamp(along * 0.0088 * soft, 0.075) - d.pitch) * stiff - d.dive * damp) * dt;
+  d.pitch += d.dive * dt;
+  d.sway += ((clamp(across * 0.0125 * soft, 0.1) - d.roll) * stiff - d.sway * damp * 1.2) * dt;
+  d.roll += d.sway * dt;
+}
+
+// Move the car on by one frame. The driver has already decided on `wish` and `lane`.
+export function move(o: ObjectState, d: Driver) {
+  const { dt, grip } = now, { rear, front } = d.make, base = rear + front;
+  if (!dt) return;
+  // What the contacts of the last frame have changed is a blow to this car.
+  const dx = o.vx - d.vx, dz = o.vz - d.vz, twist = o.yaw - d.spun;
+  if (dx || dz || twist) {
+    d.speed += dx * o.c + dz * o.s;
+    d.slip += dz * o.c - dx * o.s - twist * rear;
+    d.turn += twist;
+    // The body goes on for a moment, on its springs.
+    d.dive += clamp((dx * o.c + dz * o.s) * 0.16, 0.7);
+    d.sway += clamp((dz * o.c - dx * o.s) * 0.16, 0.7);
+  }
+  let angle = o.angle, x = o.x - rear * o.c, z = o.z - rear * o.s;
+  const steps = Math.ceil(dt / STEP), h = dt / steps, hold = RUBBER * G * grip;
+  for (let k = 0; k < steps; k++) {
+    pedals(d, h);
+    drift(d, h);
+    steer(d, x, z, angle, h);
+    // What the brakes and the engine take of the grip is not there for the side.
+    let along = d.pull - 0.12 * Math.sign(d.speed) - 0.0007 * d.speed * Math.abs(d.speed);
+    const side = Math.sqrt(Math.max(4, hold * hold - along * along));
+    const before = d.speed;
+    // The brakes stop a car, and do not send it back.
+    const braking = d.pull * d.speed < 0 || (Math.abs(d.speed) < 0.4 && Math.abs(d.wish) < 0.01);
+    d.speed += along * h;
+    if (braking && d.speed * before <= 0) d.speed = 0;
+    if (!before && d.pull * towards(d) <= 0) d.speed = 0;
+    // The front wheels turn the car as far as they hold, and it runs wide after that.
+    let round = (d.speed * Math.tan(d.wheel)) / base;
+    if (Math.abs(round * d.speed) > side * 0.95) round = (Math.sign(round) * side * 0.95) / Math.abs(d.speed);
+    const most = (side / 1.5) * h;
+    d.turn += clamp((round - d.turn) * (1 - Math.exp(-h / RELAX)), most);
+    if (!d.speed && Math.abs(d.turn) < most) d.turn = 0;
+    // A back that slides is caught by the tyres, and that costs speed.
+    if (d.slip) {
+      const caught = clamp(d.slip, side * h);
+      d.slip -= caught;
+      if (Math.abs(d.slip) > 0.8) d.speed -= Math.sign(d.speed) * Math.min(Math.abs(d.speed), 0.35 * side * h);
+      if (Math.abs(d.slip) < 0.01) d.slip = 0;
+    }
+    if (d.speed === before && !d.speed) along = 0;
+    body(d, (d.speed - before) / h, d.speed * d.turn, h);
+    const mid = angle + (d.turn * h) / 2, c = Math.cos(mid), s = Math.sin(mid);
+    x += (d.speed * c - d.slip * s) * h;
+    z += (d.speed * s + d.slip * c) * h;
+    angle += d.turn * h;
+    d.at += d.way.gear * d.speed * h;
+    d.rolled += d.speed * h;
+  }
+  o.angle = wrap(angle);
+  o.c = Math.cos(angle);
+  o.s = Math.sin(angle);
+  o.vx = d.vx = (x + rear * o.c - o.x) / dt;
+  o.vz = d.vz = (z + rear * o.s - o.z) / dt;
+  o.yaw = d.spun = d.turn;
+  o.thrust = d.pull;
+  const ask = d.wish * towards(d);
+  d.brakes = ask < -0.25 || (Math.abs(d.speed) < 0.15 && ask <= 0);
+}
+// Which way the driver wants to go: 1 is where the nose points.
+export const towards = (d: Driver) => (d.back > 0 ? -d.way.gear : d.way.gear);
+
+// How sharply it turns, for the front wheels as they are drawn: as far as they are
+// turned, whether it moves or not.
+export const curvature = (d: Driver) => Math.tan(d.wheel) / (d.make.rear + d.make.front);
