@@ -34,6 +34,14 @@ export type Body = Pose & {
   pushed?: boolean;
   disabled?: boolean;
   cable?: Pose;
+  // Somebody whose next step starts from wherever they are, as a crew's does.
+  led?: boolean;
+  // On a way that was planned round all that stands beside it.
+  planned?: boolean;
+  // Waiting at a stop line, or in the queue behind it.
+  queued?: boolean;
+  // How far somebody on foot has walked, in metres, and nothing while they stand.
+  walked?: number;
 };
 type State = Pose & {
   // Where its journey has it, and the way that faces.
@@ -85,6 +93,16 @@ export type ObjectState = State & {
   inspect: boolean;
   obstacle: boolean;
   trapped: number;
+  // For how many seconds in all it was held up, whether it waits at a stop line or
+  // behind somebody who does, and who that is.
+  held: number;
+  waits: boolean;
+  // Nose to nose with somebody, and with no room to back up until whoever is behind
+  // does.
+  pleads: boolean;
+  front?: ObjectState;
+  // How hard it pulls, or brakes if that is under 0.
+  thrust: number;
   lean: number;
   handlebar: number;
   dodgeSide: number;
@@ -123,6 +141,21 @@ export type ObjectState = State & {
   dx: number;
   dz: number;
   risk: number;
+  // The risk of late, which wears off.
+  heed: number;
+  // On foot: where the journey would take them if nobody were in the way, whether
+  // that is anywhere, and how far they have come. `detour` is round what stands
+  // there, by the way that `avoid` points, and `leap` how long a jump aside still lasts.
+  wishX: number;
+  wishZ: number;
+  going: boolean;
+  striding: boolean;
+  walked: number;
+  detour: boolean;
+  leap: number;
+  led: boolean;
+  // Frames since it came, up to two. Its journey has no speed before the second.
+  known: number;
   avoidX: number;
   avoidZ: number;
   maxSpeed: number;

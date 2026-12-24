@@ -7,7 +7,9 @@
 //   state.ts    that record: how it starts, its new frame, and what is shown
 //   sweep.ts    who is near whom
 //   notice.ts   what one road user sees of another
-//   react.ts    what people on foot, cargo and parked cars do about it
+//   junctions.ts  who has to wait at a stop line
+//   react.ts    what cargo and parked cars do about it, and who goes on to
+//   walk.ts     what people on foot do about it
 //   drive.ts    what drivers and riders do about it
 //   contact.ts  what happens to those that touch
 //   solver.ts   StreetPhysics, which runs all of these in order

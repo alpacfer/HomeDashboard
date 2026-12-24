@@ -4,7 +4,7 @@
 import { blank, type Body, type Impact } from './physics';
 import { localPose } from './platform';
 import { createCall, createIncident, helper, type Call, type Cleanup, type Incident, type Load, type Pickup, type Service } from './services/jobs';
-import { along, distance2, dual, nearestLane, position, routeTo, type Road, type Route } from './services/routes';
+import { ashore, along, distance2, dual, nearestLane, position, routeTo, type Road, type Route } from './services/routes';
 import { EAST, type Pose } from './traffic';
 
 export type { Service } from './services/jobs';
@@ -152,14 +152,15 @@ export class Services {
           continue;
         }
         // A queue inching forward is healthy. Rocking back and forth
-        // against the same obstruction is not progress.
+        // against the same obstruction is not progress. Waiting in the queue
+        // at a light is no reason to call anybody, unless it never ends.
         const progress = route ? along(route, car) : car.x * Math.cos(car.angle) + car.z * Math.sin(car.angle);
         if (progress >= job.best + 1) {
           job.best = progress;
           job.stalled = 0;
           job.towAttempt = undefined;
           job.assistUntil = undefined;
-        } else job.stalled += dt;
+        } else job.stalled += car.queued ? dt / 5 : dt;
         if (route) {
           const goal = position(route, along(route, car) + 1.5, job.lane, goalpost);
           car.laneError = (goal.z - car.z) * Math.cos(goal.angle) - (goal.x - car.x) * Math.sin(goal.angle);
@@ -187,7 +188,7 @@ export class Services {
       call.progress += Math.min(call.speed * dt, Math.max(0, actual + 3 - old));
       call.lane += Math.max(-2 * dt, Math.min(2 * dt, call.steerTo - call.lane));
       const last = call.unit, next = call.spare;
-      const ride = last.ride!, wheels = next.ride!;
+      const wheels = next.ride!;
       blank(next);
       position(call, call.progress, call.lane, next);
       next.key = call.key;
@@ -220,8 +221,11 @@ export class Services {
           medic.angle = Math.atan2(dz, dx);
         }
       }
-      if (call.speed > 4 && Math.abs(ride.speed) < 0.8) call.stalled += dt;
-      else call.stalled = 0;
+      // As for the cars above: rocking back and forth is not progress.
+      if (call.speed <= 4 || actual >= call.best + 1) {
+        call.stalled = 0;
+        call.best = actual;
+      } else call.stalled += dt;
     }
   }
 
@@ -383,8 +387,8 @@ export class Services {
         if (job.towAttempt) car.disabled = false;
       }
       // Work on the head of the queue. Give the rest time to follow
-      // when a single obstruction clears.
-      const waiting = !car.disabled && job.stalled > 14 && bodies.some(b => {
+      // when a single obstruction clears, but not for ever: the car in front may be parked.
+      const waiting = !car.disabled && job.stalled > 14 && job.stalled < 60 && bodies.some(b => {
         if (b === car || (b.kind !== 'car' && b.kind !== 'bus')) return false;
         const dx = b.x - car.x, dz = b.z - car.z;
         const c = Math.cos(car.angle), s = Math.sin(car.angle);
@@ -398,7 +402,7 @@ export class Services {
         const rear = localPose(car, -car.length / 2 - 1.5, 0);
         const clear = (p: Pose) => !bodies.some(b => b !== car && distance2(b, p) < (b.length / 2 + 0.45) ** 2);
         if (clear(nose) && clear(rear)) {
-          job.home = localPose(nose, 0, 5);
+          job.home = ashore(localPose(nose, 0, 5));
           job.mechanic = helper('mechanic:' + car.key, job.home, 0.46, 0.52, car.key);
           job.assistUntil = t + 9;
           job.pushTime = 0;
@@ -428,7 +432,7 @@ export class Services {
         const side = car.x < 24 ? -1 : 1;
         const home = job.route && dual(job.route)
           ? { x: (side < 0 ? 0 : EAST) + side * 9, z: car.z + 3, angle: 0 }
-          : { x: car.x - 7 * Math.sin(car.angle), z: car.z + 7 * Math.cos(car.angle), angle: car.angle };
+          : ashore({ x: car.x - 7 * Math.sin(car.angle), z: car.z + 7 * Math.cos(car.angle), angle: car.angle });
         job.home = home;
         job.mechanic = helper('mechanic:' + car.key, home, 0.46, 0.52);
       }

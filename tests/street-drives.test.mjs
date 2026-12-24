@@ -140,3 +140,18 @@ test('a trip planned a little on every frame is the trip planned at once', () =>
   for (let t = 60 * 41 - 3; t < 60 * 41; t += 1 / 30) visitors(t, 12);
   assert.deepEqual(trip(), ahead);
 });
+
+test('a visitor who is held up has a timetable that waits, errand and all', () => {
+  const find = (list) => list.find((v) => v.destination === 'parking' && v.minute === 4);
+  const held = (late) => ({ late: (key) => (key === 'parking4' ? late : 0) });
+  for (const t of [20, 30, 45, 60, 90]) {
+    const on = find(visitors(240 + t, 7)), late = find(visitors(248 + t, 7, [], [], held(8)));
+    assert.deepEqual([late.x, late.z, late.angle], [on.x, on.z, on.angle]);
+    assert.equal(late.key, 'parking4');
+    assert.deepEqual(errand(late, 248 + t, 7), errand(on, 240 + t, 7));
+  }
+  // Somebody who cannot go on is taken off the timetable, and others see to it.
+  assert.equal(find(visitors(270, 7, [], [], held(-Infinity))), undefined);
+  // In a car park they put up with more than on the road, where 10 s are enough.
+  visitors(270, 7, [], [], { late: (_, patience) => (assert.ok(patience > 30), 0) });
+});

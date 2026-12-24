@@ -44,7 +44,23 @@ to coordinate the queue, sliding doors and passengers.
 `lib/street/agents.ts` samples individual journeys from the
 session seed and signal cycle. Drivers vary braking, following distance and
 gap acceptance. Riders and walkers choose turns and adjust their position
-around others. Sampling directly avoids replaying missed frames after sleep.
+around others. Whoever has crossed walks on along the pavement for 24 to 38 m,
+so that nobody vanishes at the kerb. Sampling directly avoids replaying missed
+frames after sleep.
+
+A timetable waits for whoever was held up. The solver counts the seconds
+(`late` in `lib/street/physics/solver.ts`), and the journeys of the through traffic
+and of the visitors are sampled that much earlier. Otherwise the intended position
+runs away round the next bend, and the car cuts across islands and yards to catch
+up. A car that is stuck for ten seconds loses its timetable. From then on it is on
+its own, and the services look after it. A visitor puts up with a minute, because
+nobody gets out of a car park without a journey to follow. On that journey they do
+not shy from the walls, posts and parked cars beside it (`planned` in
+`lib/street/physics/body.ts`): the path already leads round those.
+
+`islands` in `lib/street/traffic.ts` are the raised islands between the two
+directions of the bridges, for the model as well as the paths. `keepRight` widens
+the lane beside them, and a test checks that no journey touches one.
 
 `lib/street/physics.ts` treats the sampled journeys as intended positions.
 It keeps the actual pose, velocity, wheel travel and impact response for
@@ -55,9 +71,22 @@ until an impact. The collision sweep also checks merging gaps at staggered
 intervals. A driver or rider holds a passing line until the rear clears.
 Previous-frame traffic on both exits informs route choices at the main
 fork. Delays, fear and attention decay during a trip. It predicts conflicts along the road and across it, then
-resolves oriented footprints in steps of at most 25 ms. Pedestrians can
-step aside or turn to watch. Drivers and cyclists can brake or steer if
-there is space. Weather changes available grip. Signals and streetlights
+resolves oriented footprints in steps of at most 25 ms. A danger holds for a
+moment after it has gone, and pedals and brakes ease in, unless the danger is close.
+Without that everybody who brakes would let go in the next frame, because braking was
+enough. Drivers and cyclists can brake or steer if there is space.
+Weather changes available grip.
+
+People on foot (`lib/street/physics/walk.ts`) turn towards where they are going and
+walk the way they face. They wait for whoever comes, walk round what stands in the way,
+step aside for each other or stop to watch. Which of the eight steps is drawn follows
+the metres they really walked, and whoever does not move stands (`inStep` in
+`lib/street/model/people.ts`).
+
+`lib/street/physics/junctions.ts` says where a driver or rider has to stop: at a red
+light, and at a green one while there is no room on the other side. Those who are on
+time never need it. Without it the street stays full once it is full, because those who
+cross block each other in a ring. Drivers in a hurry ignore the red light, not the room. Signals and streetlights
 share coordinates with the route search. Parked cars can move under impact.
 The solver drops departed trips on each frame and resets after sleep.
 Motorway traffic stays outside this simulation.
@@ -103,13 +132,14 @@ road at 5 Hz. The ordinary solver handles motion between decisions. A hard
 crash can immobilise a through car. A flatbed waits for medics and winches
 the car within loading range before removing its independent footprint.
 Drivers leave space in a queue, check behind and beside them before backing
-out, and return to their lane after a pass. Oncoming drivers wait for a
+out, and return to their lane after a pass. Of two cars nose to nose the more
+patient one backs up, and asks those behind it for room. Oncoming drivers wait for a
 reversing car. Three disabled or stalled cars on one road divert new through
 traffic upstream until the queue eases. Cars already on the road stay in play.
 
 A metre of forward progress resets the delay for a driver whose scheduled
-trip has ended. At the head of a jam a mechanic can help push the car back
-after 14 seconds. After 35 seconds a flatbed can approach along the clearer
+trip has ended. The wait counts for a fifth in a queue or at a red light. At the
+head of a jam a mechanic can help push the car back after 14 seconds. After 35 seconds a flatbed can approach along the clearer
 lane or from the other end of a two-way road. A lift is a last resort after
 two minutes without progress, or three minutes of unsuccessful roadside
 repair. Departing service vehicles get 150 seconds. Workers carry dropped
@@ -335,7 +365,7 @@ names the place that was forgotten.
 | A vehicle | its shape in `lib/street/model/trucks.ts` or `lib/street/model/cars.ts` | list it in `lib/street/model/vehicles.ts`, and let `lib/street/agents.ts` or `lib/street/drives.ts` send it out |
 | A building or a shop | a new file in `lib/street/model/`, from the pieces in `building.ts` | its place in `lib/street/plan.ts`, and a call in `lib/street/model/neighbourhood.ts` |
 | Something a person carries or does | `lib/street/model/people.ts`: a step in `stance`, drawn in `freeArm` | `lib/street/agents.ts` decides who |
-| A way road users react | a field in `lib/street/physics/body.ts`, its first value and its fading in `state.ts` | set it in `notice.ts`; act on it in `react.ts` (people) or in a step of `drive.ts`, where the order of the steps matters |
+| A way road users react | a field in `lib/street/physics/body.ts`, its first value and its fading in `state.ts` | set it in `notice.ts`; act on it in `heed` in `walk.ts` (people) or in a step of `drive.ts`, where the order of the steps matters |
 | Light on the street | a pass like `sunlight` in `lib/street/render/` | call it in `shine` in `lib/street/render/shot.ts`, over the kept block, and in `lightActors` in `lib/street/render/view.ts`, over the actors alone |
 | Weather on the ground | `paintSurfaces` in `lib/street/weather.ts` | anything new it depends on must make the kept ground be painted again |
 | An obstacle in the level | its entry in `lib/level/world/obstacles-*.ts`, and its name at the end of `FEATURES` in `lib/level/world/obstacles.ts` | its drawing in the `lib/level/draw/obstacles-*.ts` it fits, in the list at the top; its name in `NEWER` in `tests/level-bag.test.mjs` |

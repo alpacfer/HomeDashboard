@@ -4,6 +4,7 @@ import { Cast, StreetPhysics, blank, castOf, createActor } from '../lib/street/p
 import { interact, neighbourhood, traffic } from '../lib/street/model.ts';
 import { roadPose, signals } from '../lib/street/traffic.ts';
 import { overlaps } from '../lib/street/plan.ts';
+import { parkingBay } from '../lib/street/drives.ts';
 
 const dimensions = {
   car: [4.24, 1.86],
@@ -55,9 +56,62 @@ test('approaching pedestrians sidestep locally and resume their route once clear
   p.step(0.1, [one, two]);
   assert.equal(one.intent, 'sidestep');
   assert.ok(one.z > 0 && two.z < 0);
-  const free = actor('one', 'walker', 0.2);
-  p.step(0.2, [free]);
+  // The step aside eases off, instead of ending from one frame to the next.
+  let free;
+  for (let i = 2; i < 10; i++) p.step(i / 10, [(free = actor('one', 'walker', i / 10))]);
   assert.equal(free.intent, undefined);
+  assert.ok(Math.abs(free.z) < 0.1);
+});
+
+test('somebody on foot who waits for a car stops once, faces the way they walk and sets off once', () => {
+  const p = new StreetPhysics();
+  let last, stops = 0, waited = false;
+  for (let i = 0; i < 30 * 12; i++) {
+    const t = i / 30;
+    // Across the road, far from any light, and somebody in a hurry who comes along
+    // it at the same moment.
+    const person = actor('person', 'walker', 0, 294 + 1.4 * t, Math.PI / 2);
+    const car = { ...driver(-58 + 14 * t, 14, 'reckless'), key: 'car', z: 300 };
+    p.step(t, [person, car]);
+    const o = p.states.get('person'), speed = Math.hypot(o.vx, o.vz);
+    if (last && i > 20) {
+      if (person.reaction !== 'dodge') assert.ok(Math.abs(speed - last.speed) * 30 < 4.2, 'at ' + t);
+      if (speed > 0.3) assert.ok(o.vx * o.c + o.vz * o.s > 0.9 * speed, 'sideways at ' + t);
+      if (last.speed > 0.2 && speed <= 0.2) stops++;
+      waited ||= speed < 0.05;
+    }
+    last = { speed };
+  }
+  assert.ok(waited && stops === 1 && p.impact === undefined);
+  assert.ok(p.states.get('person').z > 306);
+});
+
+test('nobody on foot moves a car by leaning on it, and that is no crash', () => {
+  const p = new StreetPhysics();
+  for (let i = 0; i < 90; i++) {
+    const t = i / 30, car = { ...driver(0, 0), key: 'car' }, person = actor('person', 'walker', 0, -2 + t);
+    p.step(t, [car, person]);
+    assert.equal(car.z, 0);
+    assert.equal(p.impact, undefined);
+  }
+});
+
+test('the step that is shown follows the metres walked, and somebody held up stands', () => {
+  const steps = new Set();
+  const physics = new StreetPhysics(), assets = [];
+  let still = 0;
+  for (let i = 0; i < 30 * 40; i++) {
+    const t = i / 30;
+    for (const a of interact(physics, t, traffic(t, [], false, 3, t * 1000, physics), assets)) {
+      if (a.look === undefined || !a.key?.startsWith('cross:')) continue;
+      const o = physics.states.get(a.key);
+      if (o.striding) steps.add(a.step & 7);
+      else if (a.step < 8) assert.fail(a.key + ' marches on the spot at ' + t);
+      else still++;
+    }
+  }
+  assert.equal(steps.size, 8);
+  assert.ok(still > 100);
 });
 
 test('the Circle K exit uses the actual signal base in both routing and collision response', () => {
@@ -403,4 +457,20 @@ test('two streets in one program do not disturb each other', () => {
   const [a, b] = play([street(0, 100), street(8, 430)], 150);
   assert.deepEqual(a, play([street(0, 100)], 150)[0]);
   assert.deepEqual(b, play([street(8, 430)], 150)[0]);
+});
+
+test('visitors get between two parked cars, and round the pumps', () => {
+  const physics = new StreetPhysics(), still = [];
+  neighbourhood(false, still);
+  const at = (t, key) => {
+    const actors = traffic(t, [], false, 58, t * 1000, physics);
+    interact(physics, t, actors, still);
+    return actors.find((a) => a.key === key);
+  };
+  for (let i = 0; i < 46 * 15; i++) at(i / 15);
+  const { x, z } = at(46, 'parking0');
+  assert.ok(Math.hypot(x - parkingBay(4), z + 63.5) < 1, `the car stands at ${x}, ${z}`);
+  for (let i = 46 * 15 + 1; i < 58 * 15; i++) at(i / 15);
+  // The pumps are far behind by then, and the car is on the bridge again.
+  assert.ok(at(58, 'circle0').x < 60);
 });

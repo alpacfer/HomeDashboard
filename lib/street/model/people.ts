@@ -269,13 +269,28 @@ function dress(outfit: number, step: number, child: boolean) {
   return mesh;
 }
 
-// Makes somebody on foot of an actor: how they look in the step they are in, and
-// standing still, and the room they take.
+// Makes somebody on foot of an actor: how they look in the step their journey has
+// them in, and the room they take.
 export function asWalker(a: Actor, outfit: number, step: number, child = false) {
   a.mesh = walker(outfit, step, child);
-  a.idle = walker(outfit, 8, child);
+  a.look = outfit + (child ? 12 : 0);
   a.step = step;
   a.kind = 'walker';
   a.length = 0.44;
   a.width = child ? 0.36 : 0.51;
+}
+
+// Once it is known how somebody really moved: the step of the walk that goes with
+// the metres they have come, so that their feet do not slide, or one that stands.
+// What they carry stays in their hands. Short legs take more steps.
+export function inStep(a: Actor) {
+  const look = a.look!, step = a.step!, { walked } = a;
+  const load = step >= 19 && step <= 26 ? 19 : step >= 11 && step <= 18 ? 11 : 0;
+  // Halfway through a stride both feet are on the ground: 2 of the 8.
+  const next = walked !== undefined
+    ? load + (Math.floor(walked * (look >= 12 ? 7.2 : look === 4 ? 8 : 5.6)) & 7)
+    : load ? load + 2 : step < 8 ? 8 : step;
+  if (next === step) return;
+  a.step = next;
+  a.mesh = walker(look % 12, next, look >= 12);
 }

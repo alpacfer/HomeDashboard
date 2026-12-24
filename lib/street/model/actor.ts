@@ -13,8 +13,9 @@ export type Actor = Instance & Partial<Body> & {
   id?: string;
   // What it is fixed to, and moves along with.
   parentKey?: string;
-  // How somebody on foot looks who has stopped.
-  idle?: Mesh;
+  // Somebody on foot, by their outfit, as `walker` in ./people files them. What
+  // they look like in a frame is settled once it is known how they moved.
+  look?: number;
   // What its journey says of it: the pose it walks or pedals in, how old it is,
   // whether it brakes or turns, and what a passenger is about.
   step?: number;

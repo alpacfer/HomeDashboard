@@ -109,6 +109,34 @@ export const junctions = [false, true].flatMap((north) =>
   }),
 );
 export type Junction = (typeof junctions)[number];
+// The raised islands between the two directions of the bridges, each along the
+// middle line of its deck: the refuges of the outer zebras, the median, and the
+// one of the northern bridge. The model and the paths of cars use the same ones.
+// `at` is the chainage of the middle, on the northern bridge if `far`.
+export const islands = [
+  ...junctions.filter((j) => !j.north).map((j) => {
+    const x = j.walkX - j.side * 1.25;
+    return { at: x / Math.cos(Math.atan(j.slope)), far: false, length: 5.7, width: 1.2 };
+  }),
+  { at: EAST / Math.cos(CROSS) / 2, far: false, length: 26, width: 1 },
+  { at: 24.5, far: true, length: 21, width: 1.32 },
+].map((o) => ({ ...o, ...roadPose(o.at, 0, o.far) }));
+// How far from the middle line a car drives at this chainage if it would otherwise
+// keep `lane` metres from it. Beside an island, and between those of the southern
+// bridge, that is at least half a car and a hand's breadth more than the island
+// takes. It is eased in and out over fourteen metres.
+const reserved = [false, true].map((far) => {
+  const own = islands.filter((o) => o.far === far);
+  return {
+    from: Math.min(...own.map((o) => o.at - o.length / 2)), to: Math.max(...own.map((o) => o.at + o.length / 2)),
+    least: Math.max(...own.map((o) => o.width / 2)) + 1.13,
+  };
+});
+export function keepRight(distance: number, lane: number, far = false) {
+  const { from, to, least } = reserved[far ? 1 : 0];
+  const u = Math.min(1, (15 - Math.max(from - distance, distance - to)) / 14);
+  return u > 0 && lane < least ? lane + (least - lane) * u * u * (3 - 2 * u) : lane;
+}
 export const streetLights = [1, -1].flatMap((side) => {
   const x = side === 1 ? 0 : EAST;
   const lights: Pose[] = [];

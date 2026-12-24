@@ -19,7 +19,7 @@ import type { Actor } from './actor';
 import { windowLeaves, homeLeaf, sliding } from './building';
 import { hoses } from './fuel';
 import { deadSignal, lamps, lightMesh, stump, jump, crate } from './furniture';
-import { asWalker } from './people';
+import { asWalker, inStep } from './people';
 import { riders, asBicycle } from './bicycles';
 import { buses, busLeaf } from './trucks';
 import { motorwayCars, doorPanel, hazards, asCar } from './vehicles';
@@ -64,16 +64,6 @@ function eventProps(cast: Cast, events: Events) {
 type Visitor = ReturnType<typeof visitors>[number];
 const visiting: Visitor[] = [];
 const stop = createStop();
-// The names of a car and of its driver, by when it came and where to.
-const places = ['parking', 'circle', 'shell'];
-const visitorNames: { minute: number; destination: string; car: string; owner: string }[] = [];
-function visitorName({ destination, minute }: Visitor) {
-  const slot = 2 * places.indexOf(destination) + (minute & 1);
-  const last = visitorNames[slot];
-  if (last?.minute === minute) return last;
-  const car = destination + minute;
-  return (visitorNames[slot] = { minute, destination, car, owner: 'owner' + car });
-}
 const homes = entrances.parking.map((u) => fronts.parking.at(u - 0.625, 0.117));
 const homeDoors = homes.map(() => 0);
 function visitorCars(cast: Cast, seconds: number, seed: number) {
@@ -82,7 +72,6 @@ function visitorCars(cast: Cast, seconds: number, seed: number) {
   for (let i = 0; i < visiting.length; i++) {
     const car = visiting[i], { paint, minute } = car, home = car.destination === 'parking';
     errand(car, seconds, seed, stop);
-    const name = visitorName(car);
     const skill = (Math.imul(seed + minute, 1664525) + paint * 31) >>> 0;
     const a = cast.place();
     a.x = car.x;
@@ -93,12 +82,13 @@ function visitorCars(cast: Cast, seconds: number, seed: number) {
     a.paint = paint;
     a.style = skill % 11 === 1 ? 'reckless' : skill % 3 === 0 ? 'cautious' : 'steady';
     a.braking = stop.braking;
-    a.id = name.car;
+    a.id = car.key;
+    a.planned = true;
     asCar(a, stop.door > 0);
     if (stop.door > 0) {
       const panel = cast.place();
       doorPanel(panel, car, paint, stop.door * (home ? 0.76 : 1.04));
-      panel.parentKey = name.car;
+      panel.parentKey = car.key;
     }
     if (stop.driver) {
       const d = stop.driver, owner = cast.place();
@@ -107,8 +97,8 @@ function visitorCars(cast: Cast, seconds: number, seed: number) {
       owner.z = d.z;
       owner.y = 0.16 - d.crouch;
       owner.angle = d.angle;
-      owner.id = owner.key = name.owner;
-      owner.ownerOf = name.car;
+      owner.id = owner.key = car.owner;
+      owner.ownerOf = car.key;
     }
     if (stop.fuel) {
       const hose = cast.place();
@@ -117,7 +107,7 @@ function visitorCars(cast: Cast, seconds: number, seed: number) {
       hose.z = car.z;
       hose.y = 0.08;
       hose.angle = car.angle;
-      hose.parentKey = name.car;
+      hose.parentKey = car.key;
     }
     if (home) homeDoors[minute & 1 ? 0 : 1] = Math.max(homeDoors[minute & 1 ? 0 : 1], stop.opening);
     else shellDoor = Math.max(shellDoor, stop.opening);
@@ -143,12 +133,12 @@ function passing(cast: Cast, t: number, seed: number, trips: Bus[], planner?: St
   for (let side = 1; side > -2; side -= 2) {
     let i = cast.size;
     stream(t, seed, side, false, false, obstacles, false, planner, cast);
-    stream(t, seed, side, true, false, obstacles, false, undefined, cast);
-    stream(t, seed, side, true, false, obstacles, true, undefined, cast);
+    stream(t, seed, side, true, false, obstacles, false, planner, cast);
+    stream(t, seed, side, true, false, obstacles, true, planner, cast);
     branch(t, seed, side, trips, planner, cast);
     for (; i < cast.size; i++) asCar(list[i]);
     stream(t, seed, side, false, true, obstacles, false, planner, cast);
-    stream(t, seed, side, true, true, obstacles, false, undefined, cast);
+    stream(t, seed, side, true, true, obstacles, false, planner, cast);
     for (; i < cast.size; i++) {
       const a = list[i], rider = a.paint!;
       asBicycle(a, riders[rider][a.step!], rider);
@@ -237,7 +227,7 @@ function doorways(cast: Cast, seconds: number, seed: number, night: boolean, she
     asWalker(a, guest.paint, guest.step);
     // On a balcony there is nobody to bump into.
     if (d.bay) {
-      a.kind = a.idle = undefined;
+      a.kind = undefined;
       a.length = a.width = 0;
     } else a.key = shopperNames[i];
     a.x = d.x + c * guest.x - s * guest.z;
@@ -311,7 +301,7 @@ export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, 
   events?.update(seconds, seed);
   if (events) eventProps(cast, events);
   pizzaTraffic(cast, seconds, seed);
-  visitors(seconds, seed, trips, visiting);
+  visitors(seconds, seed, trips, visiting, planner);
   const shellDoor = visitorCars(cast, seconds, seed);
   const t = seconds + SIGNAL_OFFSET;
   passing(cast, t, seed, trips, planner);
@@ -385,10 +375,7 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
     if (a.broken) a.mesh = stump;
     if (a.lift) a.y += a.lift;
     if (i >= moving.length && a.mesh.length) cast.add(a);
-    if (a.idle && a.reaction && a.reaction !== 'dodge') {
-      a.mesh = a.idle;
-      a.step = 8;
-    }
+    if (a.look !== undefined) inStep(a);
     if (hazard && (a.kind === 'car' || a.kind === 'parked') && (a.disabled || (a.shock ?? 0) > 0.025)) {
       const lights = cast.place();
       lights.mesh = hazards[Number(a.length < 4)];
