@@ -1,0 +1,161 @@
+// Every vehicle the frame can place, made once: whole cars, cars seen from far
+// off, open doors, warning lights, and vehicle(), which stands a car on its
+// wheels each frame. The shapes come from ./cars and ./trucks.
+//
+// The number that picks a mesh is the car's paint: 0 to 15 are cars, as listed
+// in ./cars. motorwayCars goes on with 16, the goods vehicle, and 17, the
+// ambulance; a new one is 18 and makes that list longer. lib/street/agents.ts
+// decides how often each drives by.
+
+import { chassis, steer, spring, type Ride } from '@/lib/street/chassis';
+import { Model, type Instance } from '@/lib/street/render';
+import type { Pose } from '@/lib/street/traffic';
+import { PI, turn, white, dark, glass, lamp } from './materials';
+import { model } from './shapes';
+import { type Actor, asset } from './actor';
+import { paints, bodyShape, car, doors, wheels } from './cars';
+import { ambulance, commercial } from './trucks';
+
+// From bridge height, silhouettes and lamp colours do most of the work.
+// One rigid instance per vehicle, no suspension, tyre meshes or ground queries.
+export const motorwayCars = Array.from({ length: 18 }, (_, i) =>
+  model((m) => {
+    if (i === 17) return ambulance(m, false);
+    if (i === 16) return commercial(m);
+    const compact = i % 5 === 2,
+      van = i === 15;
+    const colour = i >= 14 ? white : paints[i % paints.length];
+    const rear = compact ? -1.66 : -2,
+      nose = compact ? 1.87 : 2.13;
+    const height = van ? 2.06 : i % 5 === 3 ? 1.26 : i % 5 === 4 ? 1.7 : 1.52;
+    const back = van ? rear : i % 5 === 0 ? -1.78 : -1.22;
+    m.box(rear, 0.22, -0.87, nose - rear, 0.65, 1.74, colour);
+    m.box(back, 0.87, -0.76, 0.84 - back, height - 0.87, 1.52, glass);
+    m.floor(back, height + 0.01, -0.76, 0.6 - back, 1.52, colour);
+    if (i === 14) m.box(-0.2, height + 0.02, -0.53, 0.22, 0.13, 1.06, 0x13796ff);
+    for (const side of [-1, 1]) {
+      const flank = m.at(0, 0, side * 0.88, side > 0 ? 0 : PI);
+      for (const axle of [rear + 0.65, nose - 0.71]) {
+        const x = side * axle;
+        // A single convex face keeps the motorway batch inexpensive.
+        flank.face([[x-0.31,0.17,0],[x-0.14,0,0],[x+0.14,0,0],[x+0.31,0.17,0],
+          [x+0.31,0.42,0],[x+0.14,0.59,0],[x-0.14,0.59,0],[x-0.31,0.42,0]],dark);
+      }
+      m.at(nose + 0.01, 0, side * 0.59, -turn).wall(-0.17, 0.58, 0, 0.34, 0.15, lamp);
+      m.at(rear - 0.01, 0, side * 0.59, turn).wall(-0.17, 0.53, 0, 0.34, 0.18, 0x1de3928);
+    }
+  }),
+);
+
+export const distantCars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i)));
+const brakingCars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i, true, true)));
+const cars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i, false, true)));
+const openCars = paints.map((_, i) => model((m) => car(m, i, false, true, true)));
+// A four-metre car beyond 36 m spans about 21 scene pixels. Reuse
+// the motorway silhouettes for parked cars and distant moving cars.
+for (const [i, mesh] of distantCars.entries()) mesh.distant = motorwayCars[i];
+
+// The driver's door, hung on a car that is built open.
+export function doorPanel(p: Pose, paint: number, opening: number, y: number): Instance {
+  const { hinge } = bodyShape(paint),
+    c = Math.cos(p.angle),
+    s = Math.sin(p.angle);
+  return {
+    mesh: doors[paint],
+    x: p.x + hinge * c + 0.87 * s,
+    z: p.z + hinge * s - 0.87 * c,
+    angle: p.angle + opening,
+    y,
+  };
+}
+
+// All four indicators, for a long car and a compact one.
+export const hazards = [false, true].map((compact) =>
+  model((m) => {
+    for (const side of [-1, 1])
+      for (const end of [-1, 1])
+        m.box(
+          (end > 0 ? (compact ? 1.87 : 2.13) : compact ? -1.66 : -2) - 0.07,
+          0.57,
+          side * 0.76 - 0.075,
+          0.14,
+          0.13,
+          0.15,
+          0x1ffac27,
+        );
+  }),
+);
+
+// A car standing in a bay. With a list of assets it can be pushed.
+export function parkedCar(assets: Actor[] | undefined, m: Model, paint: number) {
+  if (!assets) return car(m, paint);
+  asset(assets, m, 'parked', paint % 5 === 2 ? 3.62 : 4.24, 1.86, distantCars[paint]);
+}
+
+// Two flat silhouettes give airborne vehicles a contact reference without
+// a second lighting pass. The road occludes the patch beneath a ramp.
+const flightShadow = model(m => {
+  m.floor(-1.75, 0.008, -0.78, 3.5, 1.56, 0x554f59);
+  m.floor(-1.45, 0.01, -0.63, 2.9, 1.26, 0x46424c);
+});
+const underbody = model((m) => m.floor(-1.54, 0.008, -0.74, 3.12, 1.48, 0x403b43));
+export function vehicle(
+  p: Pose & { paint: number; ride?: Ride; id?: string; braking?: boolean; key?: string; style?: string },
+  open = false,
+): Actor {
+  const mesh = (open ? openCars : p.braking ? brakingCars : cars)[p.paint];
+  const y = 0.105;
+  const ride = p.ride;
+  if (!ride) return { ...p, y, mesh };
+  return {
+    ...p,
+    y,
+    mesh,
+    kind: 'car',
+    key: p.key ?? p.id ?? 'pizza-parked',
+    length: bodyShape(p.paint).compact ? 3.62 : 4.24,
+    width: 1.86,
+    assemble(this: Actor, ground, near) {
+      const paint = this.paint!;
+      const lift = this.lift ?? 0, incline = this.incline ?? 0;
+      const body = this.reaction && !open ? brakingCars[paint] : mesh;
+      if (!near)
+        return [{ x: this.x, z: this.z, angle: this.angle, y: ground(this.x, this.z) + lift, pitch: incline, mesh: distantCars[paint] }];
+      const { front, rear, radius, track } = chassis(paint);
+      const wheel = wheels.get(radius)!;
+      const c = Math.cos(this.angle),
+        s = Math.sin(this.angle);
+      const parts: Instance[] = [];
+      if (lift > 0.18) parts.push({
+        x: this.x, z: this.z, y: ground(this.x, this.z), angle: this.angle, mesh: flightShadow,
+      });
+      let sum = 0,
+        longitudinal = 0,
+        lateral = 0,
+        lowest = Infinity;
+      for (const axle of [-rear, front])
+        for (const side of [-1, 1]) {
+          const zOffset = track * side;
+          const x = this.x + c * axle - s * zOffset,
+            z = this.z + s * axle + c * zOffset;
+          const h = ground(x, z);
+          lowest = Math.min(lowest, h);
+          const angle = this.angle + (side < 0 ? PI : 0) + (axle > 0 ? steer(ride, front + rear, zOffset) : 0);
+          const hub = { x, y: h + radius + lift + axle * incline, z, angle };
+          parts.push({ ...hub, mesh: wheel.tyre });
+          parts.push({ ...hub, mesh: wheel.spokes, spin: (-side * ride.distance) / radius });
+          const sprung = spring(h, ride.speed, (d) => ground(x - c * d, z - s * d));
+          sum += sprung;
+          longitudinal += axle > 0 ? sprung : -sprung;
+          lateral += side * sprung;
+        }
+      const pitch = ride.pitch + incline + longitudinal / (2 * (front + rear));
+      const roll = ride.roll + lateral / (4 * track);
+      parts.push(
+        { x: this.x, z: this.z, y: lowest + lift, pitch: incline, angle: this.angle, mesh: underbody },
+        { x: this.x, z: this.z, y: sum / 4 + lift, angle: this.angle, mesh: body, pitch, roll },
+      );
+      return parts;
+    },
+  };
+}
