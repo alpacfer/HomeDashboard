@@ -1,21 +1,23 @@
 // Every vehicle the frame can place, made once: whole cars, cars seen from far
 // off, open doors, warning lights, and asCar(), which makes a car of an actor
-// each frame. The shapes come from ./cars and ./trucks.
+// each frame. The shapes come from ./cars, and by way of that from ./trucks.
 //
 // The number that picks a mesh is the car's paint, which is its place in the list of
-// lib/street/chassis/makes.ts. FREIGHT and AMBULANCE are only on the motorway.
+// lib/street/chassis/makes.ts. Trucks, ambulances and the police are in it as well.
 
-import { AMBULANCE, FREIGHT, VAN, chassis, makes, steer, spring } from '@/lib/street/chassis';
-import { Model, type Mesh } from '@/lib/street/render';
+import { VAN, chassis, makes, steer, spring } from '@/lib/street/chassis';
+import type { Mesh, Model } from '@/lib/street/render';
 import type { Pose } from '@/lib/street/traffic';
 import { PI } from './materials';
 import { model } from './shapes';
 import { type Actor, asset } from './actor';
 import { Parts } from './parts';
-import { car, door, far, hingeOf, lamps, lit, occupant, rims } from './cars';
+import { isTruck } from './trucks';
+import { busSignals } from './buses';
+import { car, door, far, hingeOf, lamps, lit, rims } from './cars';
 
 // One mesh for each make, built when somebody first asks for it: there are eight
-// kinds of them for forty-six makes, and most streets see half. From then on it is an
+// kinds of them for fifty-two makes, and most streets see half. From then on it is an
 // ordinary entry of the list.
 function each(build: (paint: number) => Mesh): readonly Mesh[] {
   const list: Mesh[] = [];
@@ -31,7 +33,7 @@ function each(build: (paint: number) => Mesh): readonly Mesh[] {
   return list;
 }
 // How far ahead of its middle the headlights are.
-const beams = (paint: number) => (paint === FREIGHT ? 4.35 : paint === AMBULANCE ? 3.09 : makes[paint].length / 2 - 0.05);
+const beams = (paint: number) => makes[paint].length / 2 - 0.05;
 
 // From bridge height, silhouettes and lamp colours do most of the work.
 // One rigid instance per vehicle, no suspension, tyre meshes or ground queries.
@@ -42,15 +44,16 @@ export const motorwayCars = each((paint) => Object.assign(model((m) => far(m, pa
 export const distantCars = each((paint) =>
   Object.assign(model((m) => car(m, paint, { near: false, open: false })), { distant: motorwayCars[paint] }));
 // The same on its way somewhere, with its lamps on, and those near by, whose wheels
-// are parts of their own. Nobody sits in the last two.
+// are parts of their own. When nobody is in it, its lamps are off.
 const passingCars = each((paint) => Object.assign(lit(distantCars[paint]), { distant: motorwayCars[paint] }));
 const emptyCars = each((paint) => model((m) => car(m, paint, { near: true, open: false })));
-const cars = each((paint) => {
-  const mesh = lit(emptyCars[paint]);
-  occupant(new Model(mesh), paint);
-  return Object.assign(mesh, { beams: beams(paint) });
+const cars = each((paint) => Object.assign(lit(emptyCars[paint]), { beams: beams(paint) }));
+// With the driver's door away. A truck keeps it, and drives on with its crane at work.
+const openCars = each((paint) => {
+  if (isTruck(paint) && makes[paint].style !== 'crane') return cars[paint];
+  const mesh = model((m) => car(m, paint, { near: true, open: true }));
+  return isTruck(paint) ? Object.assign(lit(mesh), { beams: beams(paint) }) : mesh;
 });
-const openCars = each((paint) => model((m) => car(m, paint, { near: true, open: true })));
 
 // The driver's door, hung on a car that is built open. `a` is the door.
 const doors = each((paint) => model((m) => door(m, paint)));
@@ -69,10 +72,9 @@ export function doorPanel(a: Actor, p: Pose, paint: number, opening: number) {
 // The indicators of each car: those on the left, all four, and those on the right.
 const indicators = (sides: number[]) => each((paint) => model((m) => lamps(m, paint, sides)));
 export const turnSignals: readonly (readonly Mesh[])[] = [indicators([-1]), indicators([-1, 1]), indicators([1])];
-// What blinks on this vehicle: -1 on its left, 1 on its right and 0 all round. The big
-// rescue units go under the number of the van, which is a metre shorter.
-export const blinkers = ({ paint = VAN, length = 0 }: Actor, side: -1 | 0 | 1) =>
-  turnSignals[side + 1][paint === VAN && length > 5.5 ? AMBULANCE : paint];
+// What blinks on this vehicle: -1 on its left, 1 on its right and 0 all round.
+export const blinkers = ({ paint = VAN, kind, mesh }: Actor, side: -1 | 0 | 1) =>
+  kind === 'bus' ? busSignals(mesh, side) : turnSignals[side + 1][paint];
 // Laid over the body while they are on.
 const brakes = each((paint) => model((m) => lamps(m, paint, 'brake')));
 const reversing = each((paint) => model((m) => lamps(m, paint, 'reverse')));
@@ -107,8 +109,10 @@ const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, groun
   const { x, z, angle } = this, paint = this.paint!, ride = this.ride!;
   const lift = this.lift ?? 0, incline = this.incline ?? 0;
   const parts = (this.parts ??= new Parts()).clear();
+  // Somebody is at the wheel of whatever has its headlights on.
+  const driven = !!this.mesh.beams;
   if (!near) {
-    const whole = parts.add((this.mesh === cars[paint] ? passingCars : distantCars)[paint]);
+    const whole = parts.add((driven ? passingCars : distantCars)[paint]);
     whole.x = x;
     whole.z = z;
     whole.y = ground(x, z) + lift;
@@ -158,7 +162,6 @@ const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, groun
     lateral += side * sprung;
   }
   // What its driver really does shows at the back, not what the journey had planned.
-  const driven = this.mesh === cars[paint];
   const signals = !driven ? 0 : (this.braking ? 1 : 0) + (ride.speed < -0.15 ? 2 : 0);
   for (let i = 0; i < 4; i++) {
     if (i > 1 && !(signals & (i - 1))) continue;
@@ -174,7 +177,8 @@ const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, groun
 };
 
 // Makes a car of an actor whose journey has said where it is, how it rides, and
-// its paint. `empty` when its driver has left it.
+// its paint. `empty` when its driver has left it, and `open` with the door open, or on a
+// recovery truck with a crane while that has a car: see ./rescue.
 export function asCar(a: Actor, open = false, empty = false) {
   const paint = a.paint!;
   a.mesh = (open ? openCars : empty ? emptyCars : cars)[paint];

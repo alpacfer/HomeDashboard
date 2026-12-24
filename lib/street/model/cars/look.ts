@@ -50,10 +50,10 @@ const styles: Record<Style, Partial<Look>> = {
   lorry: { body: 'lorry', wheels: 'steel', bumper: 'black' },
   police: { body: 'police', bumper: 'body' },
   freight: { body: 'freight', wheels: 'steel' },
-  ambulance: { body: 'ambulance' },
-  patrol: { body: 'van' },
-  tow: { body: 'lorry', wheels: 'steel', bumper: 'black' },
-  crane: { body: 'lorry', wheels: 'steel', bumper: 'black' },
+  ambulance: { body: 'ambulance', bumper: 'black' },
+  patrol: { body: 'patrol', bumper: 'black', wheels: 'steel' },
+  tow: { body: 'tow', wheels: 'steel', bumper: 'black' },
+  crane: { body: 'crane', wheels: 'steel', bumper: 'black' },
 };
 const own: Record<number, Partial<Look>> = {
   0: { body: 'wagon', wheels: 'cap', bumper: 'black' },
@@ -66,6 +66,7 @@ const own: Record<number, Partial<Look>> = {
   12: { wheels: 'dark' },
   13: { wheels: 'alloy', glass: tinted, wing: true },
   15: { firm: ['VVS', 0x2674bc] },
+  16: { firm: ['FRAGT', 0x344656] },
   18: { glass: tinted, grille: 'rim' },
   19: { body: 'executive', wheels: 'cap', bumper: 'black', dirty: true },
   23: { body: 'wagon', wheels: 'steel', bumper: 'black' },
@@ -82,6 +83,11 @@ const own: Record<number, Partial<Look>> = {
   41: { firm: ['BAGER', 0xe3b65b] },
   42: { firm: ['FLYTTEBIL', 0xb74732] },
   43: { body: 'executive', wheels: 'cap' },
+  46: { glass: tinted, wheels: 'dark' },
+  48: { body: 'medic', bumper: 'body' },
+  49: { firm: ['AUTOHJÆLP', 0x222334] },
+  50: { firm: ['VEJHJÆLP', 0xefe7ce], dirty: true },
+  51: { firm: ['KRANVOGN', 0xb32b27] },
 };
 
 export const lookOf = (paint: number): Look => ({ ...plain, ...styles[makes[paint].style], ...own[paint] });

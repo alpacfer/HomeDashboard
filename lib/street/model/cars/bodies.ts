@@ -35,6 +35,8 @@ export type Body = {
   // Black plastic round the wheels and along the bottom, and arches with corners.
   clad?: boolean;
   square?: boolean;
+  // Two doors at the back with a window each, and large mirrors.
+  doors?: boolean;
 };
 type Lamp = [low: number, high: number, width: number];
 
@@ -128,10 +130,22 @@ export const bodies = {
   },
   van: {
     cabin: [[-2.41, 1.1], [-2.39, 1.92], [-2.15, 2], [0.72, 1.98], [0.96, 1.9], [1.7, 1.14]],
-    bonnet: [[2.24, 0.99], [2.41, 0.9]], door: [0.12, 1.16], glass: [0.2, 1.6], lean: 0.1, round: 0.04,
+    bonnet: [[2.24, 0.99], [2.41, 0.9]], door: [0.12, 1.16], glass: [0.2, 1.6], lean: 0.1, round: 0.04, doors: true,
     front: [0.64, 0.87, 0.3], rear: [0.56, 1.06, 0.13],
   },
-  // The bed behind the cab is open: see ./work.
+  // With seats for a whole shift, and a window for each of them.
+  patrol: {
+    cabin: [[-2.55, 1.12], [-2.53, 2.08], [-2.28, 2.17], [0.98, 2.16], [1.24, 2.07], [1.94, 1.18]],
+    bonnet: [[2.36, 1.04], [2.56, 0.94]], door: [0.2, 1.26], glass: [-2.4, 1.84], posts: [0.2, -0.76, -1.62], lean: 0.09, round: 0.04,
+    doors: true, front: [0.66, 0.9, 0.32], rear: [0.56, 1.1, 0.13],
+  },
+  // As long as an ambulance with a box, and all of one piece.
+  medic: {
+    cabin: [[-3.07, 1.26], [-3.05, 2.54], [-2.78, 2.66], [1.4, 2.64], [1.68, 2.5], [2.48, 1.3]],
+    bonnet: [[2.84, 1.14], [3.08, 1.02]], door: [0.62, 1.68], glass: [0.68, 2.36], posts: [1.72], lean: 0.08, round: 0.05, floor: 0.32,
+    doors: true, front: [0.7, 0.96, 0.36], rear: [0.62, 1.24, 0.14],
+  },
+  // The bed behind the cab is open: see ./bed.
   pickup: {
     boot: [[-2.5, 1.06], [-2.3, 1.06]], cabin: [[-0.74, 1.08], [-0.66, 1.7], [-0.42, 1.8], [0.52, 1.79], [1.18, 1.12]],
     bonnet: [[2.28, 1.06], [2.49, 1]], door: [0.08, 1.06], glass: [-0.72, 1.1], posts: [0.08], floor: 0.36, clad: true,
@@ -139,5 +153,5 @@ export const bodies = {
   },
 } satisfies Record<string, Body>;
 export type BodyName = keyof typeof bodies;
-// Those that are a cab and a box: see ./work and ../trucks.
-export type Special = Extract<Style, 'lorry' | 'freight' | 'ambulance'>;
+// Those that are a cab with something behind it: see ../trucks.
+export type Special = Extract<Style, 'lorry' | 'freight' | 'ambulance' | 'tow' | 'crane'>;

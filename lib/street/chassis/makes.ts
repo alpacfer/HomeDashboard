@@ -45,7 +45,7 @@ export const builds: Record<Style, Build> = {
   // A police van, a recovery truck with a bed for a car, and a heavier one with a crane.
   patrol: build(5.2, 1.98, 2.3, 3.2, 0.12, 0.36, 2900, 140, 1.15),
   tow: build(6.25, 2.36, 2.32, 3.9, 0.35, 0.44, 6800, 155, 1),
-  crane: build(6.4, 2.36, 2.7, 3.8, 0.35, 0.46, 8200, 180, 0.95),
+  crane: build(6.4, 2.36, 2.86, 3.8, 0.35, 0.46, 8200, 180, 0.95),
 };
 
 // Who tends to drive it, when that is not left to luck: see ./agents/temper.

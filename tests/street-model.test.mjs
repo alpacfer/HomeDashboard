@@ -91,8 +91,9 @@ test('a car says that it is going to turn, and shows when it brakes', () => {
     for (const a of actors) {
       if (turnSignals[2].includes(a.mesh)) {
         const car = actors.find((b) => b.kind === 'car' && b.x === a.x && b.z === a.z);
-        assert.ok(car.turning && Math.abs(Math.sin(car.angle)) > 0.8, car.key);
-        assert.equal(a.mesh, turnSignals[2][car.paint]);
+        // Its driver says so, or its way home leads through a gate.
+        assert.ok(car.signal === 1 || (car.turning && Math.abs(Math.sin(car.angle)) > 0.8), car.key);
+        assert.ok(a.mesh === turnSignals[2][car.paint], car.key);
         turning++;
       }
       if (a.kind !== 'car' || a.disabled || !a.ride) continue;

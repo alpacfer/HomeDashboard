@@ -13,12 +13,13 @@ const REACH = 0.09;
 const ring = (r: number, depth: number, count = 8, from = 0) =>
   Array.from({ length: count }, (_, i): Point => [r * Math.cos(from + (2 * PI * i) / count), r * Math.sin(from + (2 * PI * i) / count), depth]);
 
-// The parts of a truck are far apart and its wheels are never looked at closely.
-export function wheel(m: Model, x: number, z: number, r: number) {
-  const rim = m.at(x, r, z, z > 0 ? 0 : PI);
+// The wheels of a truck that is far away, and any that do not turn. `z` is where the
+// outside of the tyre is, and `lift` how far it is off the road.
+export function wheel(m: Model, x: number, z: number, r: number, lift = 0, hub = true) {
+  const rim = m.at(x, r + lift, z, z > 0 ? 0 : PI);
   rim.face(ring(r, 0.048), rubber);
   rim.face(ring(r * 0.57, 0.055), 0xb0a99b);
-  rim.face(ring(r * 0.24, 0.061), metal);
+  if (hub) rim.face(ring(r * 0.24, 0.061), metal);
 }
 
 const faces: Record<Wheels, number> = { alloy: 0xb0a99b, dark: 0x4a4a54, cap: 0xb0a99b, steel: 0x4a4a54, chrome, aero: 0x8b8f98 };

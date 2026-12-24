@@ -8,44 +8,14 @@ import type { Services } from '@/lib/street/services';
 import { castOf, type Body, type Cast } from '@/lib/street/physics';
 import { localPose } from '@/lib/street/platform';
 import type { Pose } from '@/lib/street/traffic';
-import { AMBULANCE, POLICE, makes, steer } from '@/lib/street/chassis';
+import { AMBULANCE, POLICE, garage, makes } from '@/lib/street/chassis';
 import type { Mesh } from '@/lib/street/render';
 import { PI, white, metal, dark } from './materials';
 import { model } from './shapes';
 import type { Actor } from './actor';
-import { Parts } from './parts';
 import { jump, crate } from './furniture';
 import { pedestrian } from './people';
-import { ambulanceBody, recoveryTruck } from './trucks';
-import { rims } from './cars';
-import { motorwayCars, distantCars, asCar } from './vehicles';
-
-const hub: Pose = { x: 0, z: 0, angle: 0 };
-const ambulanceWheels = rims(AMBULANCE);
-const assembleAmbulance: NonNullable<Actor['assemble']> = function (this: Actor, ground, near) {
-  const { x, z, angle } = this, ride = this.ride!;
-  const parts = (this.parts ??= new Parts()).clear();
-  const body = parts.add(near ? ambulanceBody : motorwayCars[AMBULANCE]);
-  body.x = x;
-  body.z = z;
-  body.y = ground(x, z);
-  body.angle = angle;
-  if (!near) return parts.close();
-  for (let corner = 0; corner < 4; corner++) {
-    const axle = corner < 2 ? -1.92 : 2.23, side = corner & 1 ? 1 : -1;
-    localPose(this, axle, side * 0.98, (side < 0 ? PI : 0) + (axle > 0 ? steer(ride, 4.15, side * 0.98) : 0), hub);
-    const y = ground(hub.x, hub.z) + 0.44;
-    for (let i = 0; i < 2; i++) {
-      const part = parts.add(i ? ambulanceWheels.spokes : ambulanceWheels.tyre);
-      part.x = hub.x;
-      part.z = hub.z;
-      part.y = y;
-      part.angle = hub.angle;
-      if (i) part.spin = -side * ride.distance / 0.44;
-    }
-  }
-  return parts.close();
-};
+import { distantCars, asCar } from './vehicles';
 
 // Blue for police and ambulance, amber for recovery, each lit on either side.
 const beacons = [0x139a8ff, 0x1ffaa22].map(colour =>
@@ -134,8 +104,8 @@ function pickups(services: Services, cast: Cast, seconds: number) {
       if (small) cast.add(load as Actor);
       continue;
     }
-    stand(cast, load, small ? crate : load.service === 'tow' ? recoveryTruck :
-      load.service === 'ambulance' ? motorwayCars[AMBULANCE] : distantCars[load.paint!], y);
+    stand(cast, load, small ? crate : load.service === 'tow' ? distantCars[garage.tow[0]] :
+      load.service === 'ambulance' ? distantCars[AMBULANCE] : distantCars[load.paint!], y);
     if (loaded !== undefined) localPose(load, -0.95, 0, 0, stand(cast, load, distantCars[loaded], y + 0.83));
   }
 }
@@ -202,7 +172,6 @@ function dispatched(services: Services, seconds: number, cast: Cast) {
       stand(cast, wreck, model(m => m.wire([0, 0.62, 0], [unit.x - wreck.x, 0.75, unit.z - wreck.z], dark)), 0.105).angle = 0;
     }
     const police = role === 'police', tow = role === 'tow';
-    if (role === 'ambulance') (unit as Actor).assemble = assembleAmbulance;
     if (police) {
       // They drive a car like any other, with wheels that turn and lamps that brake.
       // How big it is on the road stays as whoever sent it out has said.
@@ -211,7 +180,7 @@ function dispatched(services: Services, seconds: number, cast: Cast) {
       unit.length = length;
       unit.width = width;
     }
-    crew(cast, unit, police ? (unit as Actor).mesh : tow ? recoveryTruck : motorwayCars[AMBULANCE]);
+    crew(cast, unit, police ? (unit as Actor).mesh : distantCars[tow ? garage.tow[0] : AMBULANCE]);
     mount(cast, unit, beacons[Number(tow)][Math.floor(seconds * 5) & 1], police ? -0.15 : tow ? 1.94 : 1.73,
       police ? makes[POLICE].height : tow ? 2.29 : 2.58);
     if (call.loaded !== undefined) mount(cast, unit, distantCars[call.loaded], -0.95, 0.83);
