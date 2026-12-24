@@ -226,6 +226,21 @@ test('leaving out groups too small or too far aside never changes the picture, h
   }
 });
 
+test('a dyed mesh is drawn as one that has those colours of its own, and shares its faces', () => {
+  const some = new StreetView(2), own = new StreetView(2), view = { x: 0, z: 0, height: 1, angle: 0, pitch: 0.1, c: 1, s: 0 };
+  const wardrobe = [[0x112233, 0xcc4433, 0x3366aa, 0xddbb55], [0xeeddcc, 0x225544, 0x1ffcc88, 0x101018]];
+  for (let i = 0; i < 60; i++) {
+    // Every fifth face keeps a colour of its own.
+    const shared = clutter(i + 900).map((face, k) => ({ ...face, colour: k % 5 < 4 ? k % 5 : face.colour })), away = [0.4, 0.9, 3, 14, 40][i % 5];
+    const pose = { x: Math.sin(i) * away * 0.5, y: 0, z: -away, angle: i };
+    for (const dyes of wardrobe) {
+      const mesh = Object.assign([...shared], { dyes }), plain = shared.map((face) => ({ ...face, colour: face.colour < 4 ? dyes[face.colour] : face.colour }));
+      same(some.draw(view, 'day', [], [{ mesh, ...pose }]), own.draw(view, 'day', [], [{ mesh: plain, ...pose }]), 'heap ' + i);
+      assert.deepEqual(Object.keys(facesOf(mesh)), Object.keys(facesOf(plain)));
+    }
+  }
+});
+
 test('a mesh is packed into groups that share corners, each face once and in order', () => {
   const mesh = [...van, ...person, ...wheel, ...clutter(7)], faces = facesOf(mesh);
   assert.equal(faces.firstFace[0], 0);
