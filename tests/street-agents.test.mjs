@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StreetPhysics } from '../lib/street/physics.ts';
 import { branch, follow, motorway, shopper, stream, walkersAt } from '../lib/street/agents.ts';
-import { islands, junctions, northSignal, signal, EAST, SKEW, NORTH } from '../lib/street/traffic.ts';
+import {
+  bridgeLane, chainage, islands, junctions, northSignal, signal, streetLights, EAST, SKEW, NORTH,
+} from '../lib/street/traffic.ts';
 
 test('drivers match a slower leader and steer away from a nearby bus', () => {
   assert.equal(follow(12, 30, 6, 4), 12);
@@ -185,6 +187,20 @@ test('whoever has crossed walks on along the pavement for a while, and nobody ju
     }
   }
   assert.ok(left > 20);
+});
+
+test('whoever turns along the road over the bridge keeps off the cycle track, and out of the lamp posts', () => {
+  let seen = 0;
+  for (const j of junctions.filter((o) => !o.north)) for (let i = 0; i < 900 * 2; i++) for (const a of walkersAt(i / 2, 5, j, 0)) {
+    const { along, off } = chainage(a.x, a.z), middle = chainage(j.walkX, j.mid).along;
+    if (j.side * (middle - along) < 11 || Math.abs(off) > 12) continue;
+    seen++;
+    const lane = bridgeLane(along, Math.sign(off)), track = chainage(lane.x, lane.z).off;
+    assert.ok(Math.abs(off) - Math.abs(track) > 1.1, `${a.key} rides along at ${along}, ${off}`);
+    assert.ok(Math.abs(off) < 10.65, `${a.key} is off the pavement at ${along}, ${off}`);
+    for (const post of streetLights) assert.ok(Math.hypot(post.x - a.x, post.z - a.z) > 0.35, `${a.key} walks through a post at ${along}, ${off}`);
+  }
+  assert.ok(seen > 100);
 });
 
 test('the timetable of a car waits while the driver is held up, and lets go of one that is stuck', () => {

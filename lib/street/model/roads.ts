@@ -225,6 +225,8 @@ export function roads(m: Model, night: boolean, assets?: Actor[]) {
     busPost(apart ? place : place.at(2.94, 0, 0), assets);
     if (apart) for (const u of [-apart, apart]) shelter(place.at(u, 0, 0), night, assets);
   }
-  // Where the bus the other way stops, by the forecourt of Shell.
-  shelter(m.at(79.7, 0, 56.8, CROSS + PI), night, assets);
+  // Where the bus the other way stops, by the forecourt of Shell: at the back of the
+  // pavement, open to the road.
+  const east = roadPose(97.6, 10.1);
+  shelter(m.at(east.x, 0, east.z, east.angle), night, assets);
 }

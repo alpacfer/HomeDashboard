@@ -50,7 +50,7 @@ const parties: ReturnType<typeof party>[] = [];
 const PAVEMENT = 8, CORNER = 2.3;
 // How far from the middle of the road over the bridge its pavements are: above the
 // motorway between the riders and the railing, and further out behind the lamps.
-const BRIDGE = 9.8, WESTWARDS = 10, EASTWARDS = 10.15;
+const BRIDGE = 9.8, WESTWARDS = 10, EASTWARDS = 10.3;
 const cosCross = Math.cos(CROSS), sinCross = Math.sin(CROSS), cosWest = Math.cos(WEST);
 
 // Where one of them is, `s` along the crossing. One for everybody, like the one
@@ -91,7 +91,7 @@ function step(j: Junction, s: number) {
     // Along the road that leads to the bridge, on its pavement.
     const on = smooth(beyond / 6), line = side > 0 ? WESTWARDS / cosWest : EASTWARDS / cosCross;
     here.x -= dir * keep * on;
-    here.z += dir * end * (line - walk.curb - radius) * on - side * out * j.slope - side * end * Math.min(keep, 0.25) * on;
+    here.z += dir * end * (line - walk.curb) * on - side * out * j.slope - side * end * Math.min(keep, 0.25) * on;
   } else here.x += (pavement(side, here.z, dir * keep) - here.x) * smooth((beyond - 1) / 7);
   return here;
 }

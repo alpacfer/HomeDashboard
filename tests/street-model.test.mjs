@@ -4,9 +4,9 @@ import { Model } from '../lib/street/render.ts';
 import { letters } from '../lib/street/model/materials.ts';
 import { kinds, sign, signPosts, signsOn } from '../lib/street/model/signs.ts';
 import { blinkers, turnSignals } from '../lib/street/model/vehicles.ts';
-import { interact, traffic } from '../lib/street/model.ts';
+import { interact, neighbourhood, traffic } from '../lib/street/model.ts';
 import { StreetPhysics } from '../lib/street/physics.ts';
-import { islands, junctions, roadPose, streetLights, zebra, EAST, SKEW } from '../lib/street/traffic.ts';
+import { chainage, islands, junctions, roadPose, streetLights, zebra, EAST, SKEW } from '../lib/street/traffic.ts';
 
 const across = (post, at) => {
   const dx = post.x - at.x, dz = post.z - at.z, c = Math.cos(at.angle), s = Math.sin(at.angle);
@@ -56,6 +56,21 @@ test('the islands lie between the lanes, with a post at each end where nobody wa
   for (const j of junctions) for (const post of signPosts) for (let along = -10; along <= 10; along += 0.5) {
     const p = zebra(j, 0, along);
     assert.ok(Math.hypot(p.x - post.x, p.z - post.z) > 2, 'a post on a zebra');
+  }
+});
+
+test('nothing that stands still stands in a lane or on the cycle track of Kildegårds Plads', () => {
+  const still = [];
+  neighbourhood(false, still);
+  assert.ok(still.length > 50);
+  for (const o of still) {
+    const { along, off } = chainage(o.x, o.z);
+    if (Math.abs(off) > 8.9 || along < -200 || along > 200) continue;
+    // Only the islands' posts, the railings and the corner posts by the zebras.
+    const zebraNear = junctions.some((j) => !j.north && Math.abs(along - chainage(j.walkX, j.mid).along) < 9);
+    const post = signPosts.some((p) => Math.hypot(p.x - o.x, p.z - o.z) < 0.5);
+    const deck = o.x > -9 && o.x < EAST + 9;
+    assert.ok(zebraNear || post || deck, `something stands at ${along}, ${off} (${o.x}, ${o.z})`);
   }
 });
 

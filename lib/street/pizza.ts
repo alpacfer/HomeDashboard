@@ -51,6 +51,8 @@ type Person = Pose & { step: number; outfit: number; crouch: number };
 const createCustomer = (destination: Destination) => ({
   destination, person: undefined as Person | undefined, carrying: false, eating: false,
   door: 0, carDoor: 0, t: 0, elapsed: 0,
+  // The bicycle they came on, by the name it has in `pizzaBicycles`.
+  cycle: NaN, bicycle: undefined as string | undefined,
   // Who `person` is whenever there is one to be seen.
   body: { x: 0, z: 0, angle: 0, step: 0, outfit: 0, crouch: 0 } as Person,
 });
@@ -61,8 +63,8 @@ const stride = { x: 0, z: 0, distance: 0, speed: 0, angle: 0 };
 // `out`, if there are any, are filled in again for this moment.
 export function pizzaCustomers(seconds: number, seed = 0, out: Customer[] = []) {
   for (let index = 0; index < destinations.length; index++) {
-    const destination = destinations[index];
-    visit(seconds, seed, index, currentVisit(seconds, destination));
+    const destination = destinations[index], cycle = currentVisit(seconds, destination);
+    visit(seconds, seed, index, cycle);
     const { key, t, elapsed } = order;
     const patio = destination === 'terrace';
     const path = paths[destination],
@@ -73,6 +75,10 @@ export function pizzaCustomers(seconds: number, seed = 0, out: Customer[] = []) 
     else if (patio && t >= 24) walkRoute(leave, t - 24, stride);
     else walkRoute(path, elapsed, stride);
     const customer = (out[index] ??= createCustomer(destination));
+    if (destination === 'bike' && customer.cycle !== cycle) {
+      customer.cycle = cycle;
+      customer.bicycle = bicycle(cycle);
+    }
     const carrying = taking && t < (patio ? 5.5 : end - 0.55);
     customer.t = t;
     customer.elapsed = elapsed;
@@ -103,6 +109,7 @@ const rideAway = (z: number) => {
   spot.z = z;
   return spot;
 };
+const bicycle = (cycle: number) => 'pizza-cycle' + cycle;
 type Delivery = Pose & { cycle: number; name: string; ride?: Ride; parked: boolean; loaded: boolean; step: number };
 
 // Include the neighbouring trips until the previous rider is beyond
@@ -122,7 +129,7 @@ export function pizzaBicycles(seconds: number, seed = 0, out: Delivery[] = []) {
     });
     if (bike.cycle !== cycle) {
       bike.cycle = cycle;
-      bike.name = 'pizza-cycle' + cycle;
+      bike.name = bicycle(cycle);
     }
     drivePose(
       0,

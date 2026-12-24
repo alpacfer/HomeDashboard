@@ -176,7 +176,7 @@ export function pizzaTraffic(cast: Cast, seconds: number, seed: number) {
   let opening = 0;
   pizzaCustomers(seconds, seed, customers);
   for (let i = 0; i < customers.length; i++) {
-    const { person, destination, door, carDoor, eating } = customers[i];
+    const { person, destination, door, carDoor, eating, bicycle } = customers[i];
     opening = Math.max(opening, door);
     if (person) {
       const a = cast.place();
@@ -186,7 +186,8 @@ export function pizzaTraffic(cast: Cast, seconds: number, seed: number) {
       a.y = 0.16 - person.crouch;
       a.angle = person.angle;
       a.id = a.key = names[destination];
-      if (destination === 'car') a.ownerOf = 'pizza-parked';
+      // Whoever gets off is not in the way of what they came on.
+      a.ownerOf = destination === 'car' ? 'pizza-parked' : bicycle;
     }
     if (eating) {
       const order = cast.place();
