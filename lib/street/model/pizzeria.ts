@@ -4,7 +4,7 @@
 
 import { copyRide } from '@/lib/street/chassis';
 import { land } from '@/lib/street/land';
-import { pizzaBay, pizzaBicycles, pizzaCustomers, pizzaDoor, pizzaFront, pizzaHome, pizzaLot, pizzaTable } from '@/lib/street/pizza';
+import { pizzaBay, pizzaBicycles, pizzaCustomers, pizzaDoor, pizzaFront, pizzaHome, pizzaLot, pizzaTables } from '@/lib/street/pizza';
 import type { Cast } from '@/lib/street/physics';
 import { Model, texture, type Point } from '@/lib/street/render';
 import {
@@ -87,8 +87,7 @@ function building(m: Model, night: boolean) {
   for (const u of [1.9, 5]) p.wall(u, 1.5, 0.06, 0.24, 1.1, glass);
   const home = p.at(length - (pizzaHome.z - (z - length)), 0, 0);
   home.wall(-0.6, 0.12, 0.05, 1.2, 2.4, trim);
-  home.wall(-0.5, 0.14, 0.07, 1, 2.26, 0xeeeae0);
-  home.wall(-0.36, 1.35, 0.08, 0.72, 0.8, glass);
+  home.wall(-0.5, 0.14, 0.06, 1, 2.26, 0x2b2730);
   shopfront(p, night);
   // The other sides have ordinary windows.
   const back = p.at(length, 0, -depth, PI), north = p.at(length, 0, 0, -turn), south = p.at(0, 0, -depth, turn);
@@ -152,8 +151,7 @@ export function pizzeria(m: Model, night: boolean, assets?: Actor[]) {
   m.floor(-23.5, 0.11, 78, 15.7, 34, 0xb9ad99, paving);
   building(m, night);
   besides(m);
-  table(m, pizzaTable.x, pizzaTable.z);
-  table(m, pizzaTable.x, 96.4);
+  for (const { x, z } of pizzaTables) table(m, x, z);
 }
 
 const bikeRack = model((m) => {
@@ -161,22 +159,28 @@ const bikeRack = model((m) => {
   m.box(-0.73, 0.5, -0.037, 0.04, 0.3, 0.074, dark);
 });
 const bikeOrder = model((m) => pizzaBox(m.at(-0.62, 0.84, 0)));
-const outdoorOrder = model((m) => {
+// The leaf of that white door, hung like those of the flats (`homeLeaf` in ./building).
+export const flatLeaf = model((m) => {
+  const p = m.at(0.625, 0, -0.117);
+  p.box(-0.5, 0.14, 0.07, 1, 2.26, 0.05, 0xeeeae0);
+  p.wall(-0.36, 1.35, 0.125, 0.72, 0.8, glass);
+});
+export const outdoorOrder = model((m) => {
   m.box(-0.31, 0, -0.31, 0.62, 0.055, 0.62, white);
   m.box(0.28, 0.04, -0.31, 0.032, 0.51, 0.62, 0xe3b98e);
   pie(m.at(0, 0.052, 0));
 });
-const names = { car: 'pizza-car', terrace: 'pizza-terrace', home: 'pizza-home', bike: 'pizza-bike' };
+const names = { car: 'pizza-car', bike: 'pizza-bike' };
 const bare = [bikeRack], loaded = [bikeRack, bikeOrder];
 // The records `pizza.ts` fills in for a frame. Nothing is read from them after it.
 const customers: ReturnType<typeof pizzaCustomers> = [];
 const deliveries: ReturnType<typeof pizzaBicycles> = [];
 
-export function pizzaTraffic(cast: Cast, seconds: number, seed: number) {
-  let opening = 0;
+// `opening` is how far those on foot have the door open.
+export function pizzaTraffic(cast: Cast, seconds: number, seed: number, opening = 0) {
   pizzaCustomers(seconds, seed, customers);
   for (let i = 0; i < customers.length; i++) {
-    const { person, destination, door, carDoor, eating, bicycle } = customers[i];
+    const { person, destination, door, carDoor, bicycle } = customers[i];
     opening = Math.max(opening, door);
     if (person) {
       const a = cast.place();
@@ -188,13 +192,6 @@ export function pizzaTraffic(cast: Cast, seconds: number, seed: number) {
       a.id = a.key = names[destination];
       // Whoever gets off is not in the way of what they came on.
       a.ownerOf = destination === 'car' ? 'pizza-parked' : bicycle;
-    }
-    if (eating) {
-      const order = cast.place();
-      order.mesh = outdoorOrder;
-      order.x = pizzaTable.x;
-      order.z = pizzaTable.z;
-      order.y = 1.174;
     }
     if (destination === 'car') {
       const car = cast.place();

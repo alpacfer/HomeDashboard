@@ -180,8 +180,8 @@ function instruments(f: Frame, { credit, clock, temperature, icon, stale, rows }
 function simulate(state: StreetState, seed: number, physics: StreetPhysics, assets: Actor[], services?: Services) {
   const seconds = state.frozen ? 0 : state.seconds;
   const night = state.light === 'night';
-  const actors = traffic(seconds, state.trips, night, seed, state.now, physics);
-  const kind = state.weather?.kind;
+  const kind = state.weather?.kind, wet = kind === 'rain' || kind === 'heavy-rain' || kind === 'sleet';
+  const actors = traffic(seconds, state.trips, night, seed, state.now, physics, wet);
   const grip =
     kind === 'snow' || kind === 'sleet' ? 0.68 : kind === 'heavy-rain' ? 0.78 : state.weather?.wet ? 0.88 : 1;
   if (services) {

@@ -93,6 +93,10 @@ function heed(o: ObjectState) {
 
 export function walk(o: ObjectState) {
   const { dt } = now;
+  if (o.guided) {
+    follow(o);
+    return;
+  }
   onward(o);
   heed(o);
   const wanted = norm(aim.x, aim.z);
@@ -124,6 +128,17 @@ export function walk(o: ObjectState) {
   const drift = aside - clamp(aside, 8 * dt);
   o.vx = speed * o.c - drift * o.s;
   o.vz = speed * o.s + drift * o.c;
+}
+
+// Through a door or onto a bench there is one way, and they are on it.
+function follow(o: ObjectState) {
+  const { dt } = now, { goal } = o;
+  o.vx = dt ? (goal.x - o.x) / dt : 0;
+  o.vz = dt ? (goal.z - o.z) / dt : 0;
+  o.angle = goal.angle;
+  o.c = o.goalC;
+  o.s = o.goalS;
+  o.yaw = o.yielding = o.leap = 0;
 }
 
 function turn(o: ObjectState, towards: number, most: number) {

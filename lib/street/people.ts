@@ -1,0 +1,497 @@
+// The people of the street: forty of them, who live here or come by, for as long as
+// the street does. Each decides for themselves what to do next and finds the way
+// there, waits at the kerb, holds the door, talks to whom they know, and gets round
+// whatever is in the way. Nobody is ever put anywhere: who comes into the picture
+// comes out of a door, off a bus or along the road, and leaves it the same way.
+//
+//   paths.ts     the net of pavements and crossings, and the way over it
+//   places.ts    where one can go, and what for
+//   errands.ts   what somebody does next
+//   way.ts       how they follow their way, and what they do when stuck
+//   steer.ts     the next step, past walls, cars and each other
+//   ground.ts    what stands on the ground, filed by where it is
+//   crossing.ts  when one can cross
+//   doors.ts     through a door, onto a bench, on and off a bus
+//   company.ts   walking together, chatting, and looking on
+//   scene.ts     what all of these share
+//   person.ts    what is kept of somebody
+//
+// They want to be somewhere, and lib/street/physics.ts has the last word: it stops
+// them for a car, and knocks them over if they did not see it.
+import type { StreetPhysics } from './physics';
+import type { Bus } from './traffic';
+import { SIGNAL_OFFSET } from './traffic';
+import { converse, gape, meet, together } from './people/company';
+import { buses, claim, departed, doors, lead, letGo } from './people/doors';
+import { beside, census, choose, enjoy, tire } from './people/errands';
+import { edges, nodes } from './people/paths';
+import { DO, createPerson, guided, outdoors, type Person } from './people/person';
+import { homes, levelOf, places } from './people/places';
+import { Scene } from './people/scene';
+import { getUnstuck, goOn, headFor, legOf, mayCross, setOut } from './people/way';
+import { POSE, childOf } from './who';
+
+export { homes, places } from './people/places';
+export type { Person } from './people/person';
+
+// Who they are: by day about this many are out at a time, and fewer at night or in
+// the rain. The looks from `STRANGERS` on are for those the timetable moves.
+const ADULTS = 32, SENIORS = 4, CHILDREN = 4, OUT = 22, RAIN = 16, NIGHT = 11;
+export const STRANGERS = ADULTS;
+export const stranger = (n: number) => STRANGERS + (((Math.floor(n) % 16) + 16) % 16);
+const looks = [
+  ...Array.from({ length: ADULTS }, (_, i) => i),
+  ...Array.from({ length: SENIORS }, (_, i) => 48 + i),
+  ...Array.from({ length: CHILDREN }, (_, i) => childOf(i)),
+];
+// How long ago the last frame may be, and what counts as one step at most.
+const GAP = 0.6;
+const swing = (t: number) => Math.max(0, Math.min(1, t)) ** 2 * (3 - 2 * Math.max(0, Math.min(1, t)));
+
+export class People {
+  readonly list: Person[] = [];
+  readonly scene: Scene;
+  private last = -Infinity;
+  private slow = 0;
+
+  constructor(seed = 0) {
+    this.scene = new Scene(seed);
+    const { random } = this.scene;
+    for (let i = 0; i < looks.length; i++) {
+      const p = createPerson(i, looks[i], random);
+      // Two in three live here, and the others come from further off.
+      p.home = i % 3 < 2 ? homes[i % homes.length] : places.length - 1 - Math.floor(random() * edges.length);
+      p.circle = Math.floor(random() * 4);
+      this.list.push(p);
+    }
+    // A child never walks alone, and a few of the adults come in pairs.
+    const { list } = this, first = ADULTS + SENIORS;
+    for (let i = 0; i < CHILDREN; i++) this.pair(list[i * 3 + 1], list[first + i]);
+    for (let i = 0; i < 3; i++) this.pair(list[i * 5 + 14], list[i * 5 + 16]);
+  }
+
+  private pair(a: Person, b: Person) {
+    a.follower = b.index;
+    b.leader = a.index;
+    b.home = a.home;
+    b.circle = a.circle;
+    // Side by side, and as fast as the slower one.
+    a.lane = 0.9;
+    b.lane = -0.5;
+    a.pace = b.pace = Math.min(a.pace, b.pace);
+  }
+
+  // Everybody somewhere to begin with: some at home, and the rest in the middle of
+  // what they do.
+  private begin(night: boolean, wet: boolean) {
+    const { list, scene } = this, { random } = scene;
+    this.quota = night ? NIGHT : wet ? RAIN : OUT;
+    for (const p of list) {
+      const home = places[p.home];
+      p.state = home.kind === 'edge' ? DO.away : DO.inside;
+      p.goal = p.home;
+      p.x = home.inX;
+      p.z = home.inZ;
+      p.since = scene.time - random() * 40;
+      p.until = scene.time + 4 + random() * 70;
+    }
+    let out = 0;
+    for (let i = 0; i < list.length && out < this.quota; i++) {
+      const p = list[(i * 17) % list.length];
+      if (p.leader >= 0) continue;
+      census(list, scene);
+      const place = places[choose(p, scene, p.follower < 0 ? 1 : 2)], from = places[Math.floor(random() * places.length)];
+      if (place.kind === 'edge' || !setOut(p, place.index, scene, from.node)) continue;
+      out++;
+      // At a bench, a window or a stop one can be there already.
+      if (place.kind !== 'door' && place.inX === place.x && p.follower < 0 && random() < 0.6) {
+        p.x = place.x;
+        p.z = place.z;
+        this.arrive(p, place);
+        continue;
+      }
+      // Or somewhere on the way, on a pavement and not too far out.
+      let leg = -1;
+      for (let k = 0, met = 0; k + 1 < p.count; k++) {
+        const a = nodes[p.route[k]];
+        if (legOf(p, k)!.way === 'walk' && Math.abs(a.x - 18) < 78 && Math.abs(a.z) < 105 && random() * ++met < 1) leg = k;
+      }
+      if (leg < 0) {
+        p.state = home(p);
+        out--;
+        continue;
+      }
+      p.leg = leg;
+      const a = nodes[p.route[leg]], b = nodes[p.route[leg + 1]], share = 0.1 + 0.75 * random();
+      this.stand(p, a.x + (b.x - a.x) * share, a.z + (b.z - a.z) * share, Math.atan2(b.z - a.z, b.x - a.x));
+      const other = list[p.follower];
+      if (!other) continue;
+      out++;
+      this.stand(other, p.x - Math.cos(p.facing) * 0.75, p.z - Math.sin(p.facing) * 0.75, p.facing);
+      this.accompany(other, p);
+    }
+  }
+  private quota = OUT;
+  private stand(p: Person, x: number, z: number, facing: number) {
+    p.x = x;
+    p.z = z;
+    p.facing = facing;
+    p.vx = p.pace * Math.cos(facing);
+    p.vz = p.pace * Math.sin(facing);
+  }
+
+  // The same errand as whoever they walk with, and the same way.
+  private accompany(p: Person, leader: Person) {
+    const place = places[leader.goal];
+    let goal = place.room > 1 ? leader.goal : beside(place, this.scene);
+    if (goal < 0) goal = leader.goal;
+    // Somebody who is not with them yet comes by their own way.
+    if (Math.hypot(p.x - leader.x, p.z - leader.z) > 6 && setOut(p, goal, this.scene, nearestTo(p))) return;
+    p.goal = goal;
+    p.route.set(leader.route);
+    p.rest.set(leader.rest);
+    p.count = leader.count;
+    p.leg = leader.leg;
+    p.state = DO.walk;
+    p.since = p.nearAt = this.scene.time;
+    p.near = Infinity;
+    p.stuck = p.hug = p.tries = 0;
+  }
+
+  // What next: chosen where they stand, and off they go.
+  private decide(p: Person) {
+    const { scene } = this, from = p.goal >= 0 ? places[p.goal] : undefined;
+    if (p.leader >= 0) return;
+    p.before = p.last;
+    p.last = p.goal;
+    p.goal = -1;
+    census(this.list, scene);
+    let at = from?.node ?? -1;
+    if (at < 0 || !from || Math.hypot(from.x - p.x, from.z - p.z) > 6) at = nearestTo(p);
+    for (let i = 0; i < 4; i++) if (setOut(p, choose(p, scene, p.follower < 0 ? 1 : 2), scene, at)) break;
+    p.pose = POSE.stand;
+  }
+
+  // At the place itself. A shop is gone into, a bench is sat on.
+  private arrive(p: Person, place = places[p.goal]) {
+    const { time, random } = this.scene;
+    p.since = time;
+    p.stuck = 0;
+    p.facing = place.angle;
+    if (place.kind === 'door') {
+      p.state = DO.queue;
+      return;
+    }
+    if (place.kind === 'edge') {
+      enjoy(p, place);
+      p.state = DO.away;
+      p.until = time + place.least + random() * (place.most - place.least);
+      return;
+    }
+    p.until = time + place.least + random() * (place.most - place.least);
+    // With their hands full they stand beside the bench.
+    const sits = place.pose === POSE.sit && !p.load;
+    p.pose = sits || !p.load ? place.pose : p.load;
+    p.state = sits ? DO.settle : DO.visit;
+  }
+
+  // How far the door of a shop is open, by its name.
+  opening(name: string) {
+    for (let i = 0; i < places.length; i++) if (places[i].name === name) return this.scene.openings[i];
+    return 0;
+  }
+
+  // Everybody as they are now. `trips` are the buses about, and `now` their clock.
+  step(time: number, trips: readonly Bus[], now: number, physics?: StreetPhysics, night = false, wet = false) {
+    const { list, scene } = this;
+    const first = this.last === -Infinity, dt = time - this.last;
+    scene.dt = first || dt < 0 || dt > GAP ? 0 : dt;
+    // After a jump of the clock they go on from where they are.
+    if (!first && !scene.dt && dt) for (const p of list) for (const key of ['until', 'since', 'sociable'] as const) p[key] += dt;
+    this.last = time;
+    scene.time = time;
+    scene.lights = time + SIGNAL_OFFSET;
+    scene.night = night;
+    scene.wet = wet;
+    scene.darkWest = !!physics?.events.dark(1);
+    scene.darkEast = !!physics?.events.dark(-1);
+    if (first) this.begin(night, wet);
+    const road = physics?.road ?? [];
+    let count = 0;
+    for (let i = 0; i < road.length; i++) {
+      const o = road[i];
+      if (o.kind === 'car' || o.kind === 'bus' || o.kind === 'bike' || o.kind === 'crate') scene.vehicles[count++] = o;
+    }
+    scene.vehicles.length = count;
+    count = 0;
+    for (let i = 0; i < road.length; i++) if (road[i].kind === 'walker' && !road[i].minded) scene.crowd[count++] = road[i];
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!outdoors(p)) continue;
+      this.feel(p);
+      scene.crowd[count++] = p;
+    }
+    scene.crowd.length = count;
+    if (scene.dt) {
+      if ((this.slow += scene.dt) > 0.5) {
+        this.slow = 0;
+        meet(list, scene);
+        this.letOut();
+      }
+      buses(list, trips, now, scene);
+      for (let i = 0; i < list.length; i++) this.act(list[i], trips);
+      doors(list, scene);
+    }
+    for (let i = 0; i < list.length; i++) if (outdoors(list[i])) this.show(list[i]);
+  }
+
+  // Where the last step has really taken somebody.
+  private feel(p: Person) {
+    const { dt } = this.scene, { body } = p;
+    if (guided(p) || body.x === 0 && body.z === 0) return;
+    if (dt) {
+      p.vx = (body.x - p.x) / dt;
+      p.vz = (body.z - p.z) / dt;
+    }
+    p.x = body.x;
+    p.z = body.z;
+  }
+
+  // Not everybody at once: as many as the street is used to at this time of day.
+  private letOut() {
+    const { list, scene } = this;
+    this.quota = scene.night ? NIGHT : scene.wet ? RAIN : OUT;
+    let out = 0;
+    for (let i = 0; i < list.length; i++) if (outdoors(list[i])) out++;
+    if (out >= this.quota) return;
+    let next: Person | undefined;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (outdoors(p) || p.leader >= 0 || (p.until > scene.time && out > this.quota - 4)) continue;
+      if (p.follower >= 0 && outdoors(list[p.follower])) continue;
+      if (!next || p.until < next.until) next = p;
+    }
+    if (next) next.until = Math.min(next.until, scene.time);
+    this.called = next?.index ?? -1;
+  }
+  private called = -1;
+
+  private act(p: Person, trips: readonly Bus[]) {
+    const { scene, list } = this, { time, dt } = scene, place = places[p.goal];
+    tire(p, dt);
+    switch (p.state) {
+      case DO.walk: {
+        if (gape(p, scene.vehicles, scene)) return;
+        const share = together(p, list, dt);
+        if (getUnstuck(p, scene, share < 0.1)) {
+          // A child goes back to whoever it came with.
+          if (p.leader >= 0) this.accompany(p, list[p.leader]);
+          else this.decide(p);
+          return;
+        }
+        if (p.state === DO.walk && goOn(p, scene, share * (scene.wet ? 1.1 : 1))) this.arrive(p);
+        return;
+      }
+      case DO.kerb: {
+        const waited = time - p.since;
+        // To their place at the kerb, or as near as the others let them.
+        const gap = waited < 2.5 ? headFor(p, p.spotX, p.spotZ, p.pace, scene) : 0;
+        if (gap < 0.25) p.speed = p.stuck = 0;
+        // The first one there presses the button.
+        const other = list[p.leader >= 0 ? p.leader : p.follower];
+        if (other && other.state === DO.kerb && !p.speed && Math.hypot(other.x - p.x, other.z - p.z) < 1.9) {
+          // Two who wait together have something to say.
+          p.pose = (Math.floor(time / 3.1 + p.circle) & 1) === (p.leader < 0 ? 0 : 1) ? POSE.tell : POSE.listen;
+          p.facing = Math.atan2(other.z - p.z, other.x - p.x);
+        } else p.pose = waited < 1.4 && gap < 0.4 && legOf(p)?.lights && p.nerve > 0.35 ? POSE.reach : p.nerve > 0.62 && waited > 3 ? POSE.phone : POSE.stand;
+        if (mayCross(p, scene)) {
+          p.state = DO.walk;
+          p.since = time;
+          p.stuck = 0;
+        }
+        return;
+      }
+      case DO.aside: {
+        const gap = headFor(p, p.spotX, p.spotZ, 1.1, scene), waited = time - p.since;
+        if (gap < 0.3 || waited > 1.6) p.speed = 0;
+        p.pose = waited > 1 && waited < 2.4 && !p.speed ? POSE.wave : POSE.stand;
+        if (time > p.until) {
+          p.state = DO.walk;
+          p.near = Infinity;
+          p.nearAt = time;
+        }
+        return;
+      }
+      case DO.over:
+        p.pose = POSE.reach;
+        if (!lead(p, p.spotX, p.spotZ, 0.7, dt)) return;
+        p.goal = -1;
+        if (p.leader < 0) this.decide(p);
+        else this.accompany(p, list[p.leader]);
+        return;
+      case DO.queue: {
+        p.speed = 0;
+        p.pose = POSE.stand;
+        if (time - p.since > 0.25 && claim(p, scene)) {
+          if (scene.openings[p.goal] > 0.6) p.state = DO.enter;
+        } else if (time - p.since > 14) this.decide(p);
+        return;
+      }
+      case DO.enter:
+        if (!lead(p, place.inX, place.inZ, Math.min(1.2, p.pace), dt)) return;
+        letGo(p, scene);
+        p.state = DO.inside;
+        p.since = time;
+        p.until = time + place.least + scene.random() * (place.most - place.least);
+        if (p.leader >= 0) p.until = Math.max(time + 1, list[p.leader].until + 0.5);
+        enjoy(p, place);
+        return;
+      case DO.inside:
+        this.comeOut(p);
+        return;
+      case DO.leave:
+        if (scene.openings[p.goal] < 0.5) return;
+        if (!lead(p, place.x, place.z, Math.min(1.25, p.pace), dt)) return;
+        letGo(p, scene);
+        this.next(p);
+        return;
+      case DO.settle:
+        if (lead(p, place.inX, place.inZ, 0.8, dt, place.angle)) p.state = DO.visit;
+        return;
+      case DO.visit: {
+        const seated = p.pose === POSE.sit;
+        p.speed = 0;
+        p.facing = place.angle;
+        if (p.pose === POSE.eat) p.pose = POSE.eat;
+        if (place.kind === 'stop' && place.pose !== POSE.sit) p.pose = place.pose === POSE.phone && ((time * 0.13 + p.taste) & 1) === 0 ? POSE.phone : POSE.stand;
+        // Rain drives everybody off the benches, and a bus gets those in the shelter up.
+        const call = place.stop && scene.calls[place.stop], due = !!call && call.due > 0 && time - call.seen < 1 && call.out >= 0;
+        if (time < p.until && !(scene.wet && place.open) && !(seated && due && busAt(trips, place.stop!))) return;
+        p.state = seated ? DO.rise : DO.walk;
+        if (!seated) this.next(p, place);
+        return;
+      }
+      case DO.rise:
+        if (!lead(p, place.x, place.z, 0.8, dt, place.angle)) return;
+        if (place.stop && time < p.until) {
+          p.pose = POSE.stand;
+          p.state = DO.visit;
+        } else this.next(p, place);
+        return;
+      case DO.chat:
+        if (p.speed && converse(p, list, time)) p.state = DO.walk;
+        else if (!p.speed && converse(p, list, time)) p.state = DO.walk;
+        if (p.state === DO.walk) {
+          p.since = time;
+          p.friend = -1;
+        }
+        return;
+      case DO.watch:
+        if (time > p.until) p.state = DO.walk;
+        return;
+      case DO.board:
+        departed(p, trips, time);
+        return;
+      case DO.alight:
+        if (!lead(p, p.spotX, p.spotZ, 1.1, dt)) return;
+        p.goal = -1;
+        this.decide(p);
+        return;
+      case DO.away:
+        this.comeBack(p);
+    }
+  }
+
+  // Done here. Whoever is with somebody goes when they go.
+  private next(p: Person, place?: (typeof places)[number]) {
+    if (place) enjoy(p, place);
+    if (p.leader < 0) {
+      this.decide(p);
+      const other = this.list[p.follower];
+      if (other && (other.state === DO.visit || other.state === DO.walk || other.state === DO.queue)) this.accompany(other, p);
+      return;
+    }
+    const leader = this.list[p.leader];
+    if (leader.state === DO.walk && leader.goal >= 0) this.accompany(p, leader);
+    else {
+      p.state = DO.visit;
+      p.until = this.scene.time + 1;
+    }
+  }
+
+  // Out of the door again, when it is time and the door is free.
+  private comeOut(p: Person) {
+    const { scene, list } = this, { time } = scene;
+    const leader = list[p.leader];
+    if (leader ? leader.state === DO.inside || leader.state === DO.away : p.until > time) return;
+    const atHome = p.goal === p.home;
+    if (!leader && atHome && p.index !== this.called) return;
+    if (!claim(p, scene)) return;
+    const place = places[p.goal];
+    p.x = place.inX;
+    p.z = place.inZ;
+    p.facing = Math.atan2(place.z - place.inZ, place.x - place.inX);
+    p.state = DO.leave;
+    p.since = time;
+  }
+
+  // Back from out of town, along one of the roads.
+  private comeBack(p: Person) {
+    const { scene, list } = this, leader = list[p.leader];
+    if (leader ? leader.state !== DO.walk : p.until > scene.time || p.index !== this.called) return;
+    if (!leader) {
+      const edge = places.length - 1 - Math.floor(scene.random() * edges.length);
+      p.goal = edge;
+      p.x = places[edge].x;
+      p.z = places[edge].z;
+      this.decide(p);
+      if (p.goal < 0) return;
+    } else {
+      p.x = leader.x - 0.8 * Math.cos(leader.facing);
+      p.z = leader.z - 0.8 * Math.sin(leader.facing);
+      this.accompany(p, leader);
+    }
+    const a = nodes[p.route[0]], b = nodes[p.route[Math.min(1, p.count - 1)]];
+    p.facing = Math.atan2(b.z - a.z, b.x - a.x);
+    p.body.x = p.x;
+    p.body.z = p.z;
+  }
+
+  // What the frame shows of it, and where the physics is to take them.
+  private show(p: Person) {
+    const { body } = p, { dt, wet, time } = this.scene;
+    const led = guided(p), place = places[p.goal];
+    body.pitch = body.roll = body.pivot = undefined;
+    body.guided = led;
+    const moves = !led && (p.state === DO.walk || p.state === DO.kerb || p.state === DO.aside || p.state === DO.board || p.state === DO.chat) && p.speed > 0;
+    body.x = p.x + (moves ? p.aimX * p.speed * dt : 0);
+    body.z = p.z + (moves ? p.aimZ * p.speed * dt : 0);
+    body.angle = led || !moves ? p.facing : Math.atan2(p.aimZ, p.aimX);
+    if (moves) p.facing = body.angle;
+    // Under an umbrella, unless both hands are full.
+    const load = p.load || (wet ? POSE.umbrella : POSE.walk);
+    body.step = p.pose === POSE.eat ? POSE.eat + Math.round(3 * swing((Math.cos(time * 2.35 + p.taste) + 0.4) * 0.82))
+      : p.pose === POSE.sit && p.state === DO.visit ? POSE.sit
+        : moves || led || load || p.state === DO.watch && !p.pose ? load : p.pose;
+    const hop = p.state === DO.over ? 0.75 * Math.sin(Math.PI * Math.max(0, Math.min(1, (time - p.since) / (p.until - p.since)))) : 0;
+    const floor = p.state === DO.over ? 0.15 : place && (led || p.state === DO.visit) ? place.y + levelOf(place) : legOf(p)?.way === 'road' ? 0.1 : 0.15;
+    p.level += Math.max(-0.6 * dt, Math.min(0.6 * dt, floor - p.level));
+    body.y = p.level + hop;
+  }
+}
+const home = (p: Person) => (places[p.home].kind === 'edge' ? DO.away : DO.inside);
+const busAt = (trips: readonly Bus[], direction: Bus['direction']) => {
+  for (let i = 0; i < trips.length; i++) if (trips[i].direction === direction) return true;
+  return false;
+};
+function nearestTo(p: Person) {
+  let best = 0, least = Infinity;
+  for (let i = 0; i < nodes.length; i++) {
+    const d = (nodes[i].x - p.x) ** 2 + (nodes[i].z - p.z) ** 2;
+    if (d < least) {
+      least = d;
+      best = i;
+    }
+  }
+  return best;
+}

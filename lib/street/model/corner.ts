@@ -59,7 +59,7 @@ function lyngbyvej(m: Model, night: boolean) {
   for (const [i, [from, to]] of [[9.3, 13.1], [14.4, 16.4], [17.3, 19.2], [23, 24.9], [25.9, 27.9], [29.2, 32.9]].entries())
     dormer(p, (from + to) / 2, to - from, night && i > 3);
   pipes(p, [13.45, 28.85]);
-  stairs(m, fronts.lyngbyvej, entrances.lyngbyvej, true, '315A');
+  stairs(m, fronts.lyngbyvej, entrances.lyngbyvej, true, '315A', true);
   lyngbyvejShops(p, night);
 }
 
@@ -68,8 +68,8 @@ function ellegardsvej(m: Model, night: boolean) {
   p.wall(0, -3, 0.03, 30, 3.7, 0x606c7c);
   lower(p, [[1.45, 3.8], [8.95, 11.4], [13.5, 15.9], [20.4, 22.8]], night);
   upper(p, [[31.65, 33.85]], night);
-  stairs(m, fronts.ellegardsvej, entrances.ellegardsvej.slice(0, 2), true);
-  stairs(m, fronts.ellegardsvej, entrances.ellegardsvej.slice(2), false);
+  stairs(m, fronts.ellegardsvej, entrances.ellegardsvej.slice(0, 2), true, '', true);
+  stairs(m, fronts.ellegardsvej, entrances.ellegardsvej.slice(2), false, '', true);
   dormer(p, 25.7, 2.5, night);
   pipes(p, [0.15, 6, 17, 24]);
   ellegardsvejShops(p, night);

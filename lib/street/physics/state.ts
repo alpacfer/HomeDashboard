@@ -23,7 +23,7 @@ export function createState(body: Body): ObjectState {
     massInv: weights[kind], radius: norm(body.length, body.width) / 2,
     spanX: 0, spanZ: 0, shock: 0, alarm: 0, yielding: 0, kickX: 0, kickZ: 0, spin: 0, yaw: 0,
     dx: 0, dz: 0, routeTurn: 0, risk: 0, heed: 0, avoidX: 0, avoidZ: 0, left: false, right: false,
-    wishX: 0, wishZ: 0, going: false, striding: false, walked: (id & 7) / 5.6, detour: false, leap: 0, led: false, known: 0,
+    wishX: 0, wishZ: 0, going: false, striding: false, walked: (id & 7) / 5.6, detour: false, leap: 0, led: false, minded: false, guided: false, known: 0,
     nerve, thinkAt: (id & 255) / 1280, lane: 0, delay: 0, fear: 0, watch: 0, social: 0, sidestep: 0,
     thrust: 0, brakes: false, held: 0, waits: false, pleads: false, front: undefined, lean: 0, handlebar: 0, dodgeSide: 0, dodgeHold: 0,
     inspect: false, obstacle: false, trapped: 0, rearGap: Infinity, frontGap: Infinity, exitLeft: true, exitRight: true, bias: 1,
@@ -47,6 +47,8 @@ export function refresh(o: ObjectState, states: Map<string, ObjectState>) {
   o.reckless = style === 'reckless';
   o.outlook = style === 'reckless' ? 0.28 : style === 'impatient' ? 0.67 : style === 'cautious' ? 1.7 : 1.15;
   o.led = !!body.led;
+  o.minded = !!body.minded;
+  o.guided = !!body.guided;
   o.dx = dt ? (x - o.goal.x) / dt : 0;
   o.dz = dt ? (z - o.goal.z) / dt : 0;
   // Whoever has just come was already on the move. A vehicle says how fast, and

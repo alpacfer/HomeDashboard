@@ -34,7 +34,7 @@ export function createActor(): Actor {
     lift: undefined, incline: undefined, broken: undefined, bulb: undefined, circuit: undefined,
     service: undefined, urgent: undefined, pursuit: undefined, cruise: undefined,
     laneError: undefined, pushed: undefined, disabled: undefined, queued: undefined, cable: undefined,
-    led: undefined, planned: undefined, walked: undefined, look: undefined, kept: undefined,
+    led: undefined, minded: undefined, guided: undefined, planned: undefined, walked: undefined, look: undefined, kept: undefined,
   } satisfies Record<keyof Actor, unknown>;
 }
 
@@ -52,7 +52,7 @@ export function blank(a: Partial<Actor>) {
   a.lift = a.incline = a.broken = a.bulb = a.circuit = undefined;
   a.service = a.urgent = a.pursuit = a.cruise = undefined;
   a.laneError = a.pushed = a.disabled = a.queued = a.cable = undefined;
-  a.led = a.planned = a.walked = a.look = a.kept = undefined;
+  a.led = a.minded = a.guided = a.planned = a.walked = a.look = a.kept = undefined;
 }
 
 export function createRide(): Ride {

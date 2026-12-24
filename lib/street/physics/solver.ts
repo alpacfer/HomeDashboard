@@ -32,6 +32,11 @@ export class StreetPhysics {
     return cast;
   }
 
+  // Everybody as the last step left them, the fixtures of the block among them.
+  get road(): readonly ObjectState[] {
+    return this.near.objects;
+  }
+
   // Commit once, before the front wheels reach the fork. Sample actual
   // queues on the two exits, including buses and vehicles after a crash. Somebody
   // who is `past` the fork when first seen has already chosen.

@@ -11,7 +11,7 @@
 import { land } from '@/lib/street/land';
 import { Model, type Mesh } from '@/lib/street/render';
 import { fronts, market, stations } from '@/lib/street/plan';
-import { CROSS, EAST } from '@/lib/street/traffic';
+import { CROSS, EAST, roadPose } from '@/lib/street/traffic';
 import { white, random, asphalt, paving } from './materials';
 import { type Actor, obstacle } from './actor';
 import { corner } from './corner';
@@ -66,6 +66,18 @@ function pavements(m: Model) {
   m.at(market.x, 0, market.z, market.angle).floor(-2, 0.132, -1.5, 9, 6, 0xbeb5a5, paving);
   // In front of Røverkøb and along the pavement to Baldrianvej.
   m.floor(-23, 0.119, -4, 15.2, 47, grey, paving);
+  // On the far side of the cycle tracks, along the gardens. At a stop of +Way the
+  // track goes round behind the island, and the pavement behind that.
+  const strip = (x: number, z: number, w: number, d: number) => m.floor(x, 0.115, z, w, d, 0xbdb7a5, paving);
+  for (const [from, to] of [[-250, -104], [112, 250]]) strip(-9.5, from, 2.2, to - from);
+  strip(-9.5, 50, 2.2, 7);
+  strip(-11.8, 56, 2.2, 21);
+  strip(-9.7, 76, 2.4, 3);
+  for (const [from, to] of [[-250, -103], [-91, -26], [-1, 21], [44, 250]]) strip(46.8, from, 2.1, to - from);
+  strip(49.1, -26, 2, 25);
+  // Ellegårdsvej is wider than its bed west of the shops.
+  const out = roadPose(-160, 8.6), west = m.at(out.x, 0, out.z, out.angle);
+  west.floor(-110, 0.13, 0, 218, 2, 0xbdb7a5, paving);
 }
 
 export function neighbourhood(night: boolean, assets?: Actor[]) {

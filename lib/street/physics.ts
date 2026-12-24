@@ -15,6 +15,6 @@
 //   solver.ts   StreetPhysics, which runs all of these in order
 //
 // What happens to the street as a whole, such as an outage, is ./events.ts.
-export type { Body, Impact } from './physics/body';
+export type { Body, Impact, ObjectState } from './physics/body';
 export { Cast, blank, castOf, copyActor, createActor, createBody, createRide } from './physics/cast';
 export { StreetPhysics } from './physics/solver';
