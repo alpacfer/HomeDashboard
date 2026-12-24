@@ -23,8 +23,11 @@ export type Lettering = { rows: number; columns: number; pixels: Uint8Array };
 export type Face = { outward?: boolean; points: Vertex[]; texture: Texture; colour: number; shade: number; surface: number };
 // `beams`, on a vehicle with its headlights on, is how far ahead of its middle
 // they are. A mesh with `land` is built on it: a height is then one above the
-// ground there.
-export type Mesh = Face[] & { lights?: Point[]; distant?: Mesh; beams?: number; land?: Land };
+// ground there. On an actor with `dyes`, a face whose colour is less than how many
+// there are wears the dye of that number: people share the faces of their clothes,
+// each in colours of their own. `worn` says which colour that is.
+export type Mesh = Face[] & { lights?: Point[]; distant?: Mesh; beams?: number; land?: Land; dyes?: readonly number[] };
+export const worn = ({ dyes }: Mesh, colour: number) => (dyes && colour < dyes.length ? dyes[colour] : colour);
 export const solid: Texture = { pixels: new Uint8Array(128 * 128).fill(16), size: 1 };
 
 export function texture(size: number, sample: (x: number, y: number) => number, surface = 0): Texture {

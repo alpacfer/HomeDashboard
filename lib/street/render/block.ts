@@ -4,7 +4,7 @@ import { PAVEMENT, ROAD } from '@/lib/street/weather';
 import { flat } from '@/lib/street/land';
 import { halfX, halfY, NEAR, planeX, planeY, type Lens } from './lens';
 import type { Ground, Mesh, Vertex } from './mesh';
-import { slots, type Raster } from './raster';
+import { inkOf, slots, type Raster } from './raster';
 
 // Index the actual driveable quads once. Street markings are paint, an
 // overlay lies on the road that counts, and the motorway has its own level
@@ -152,6 +152,6 @@ export function drawBlock(raster: Raster, mesh: Mesh, bounds: Bound[], from = 0,
       mask &= (u < -w ? 1 : 0) | (u > w ? 2 : 0) | (v < -h ? 4 : 0) | (v > h ? 8 : 0) | (d < NEAR ? 16 : 0);
     }
     if (mask || (count === 2 && near)) continue;
-    raster.project(face, count, near, face.surface);
+    raster.project(face, count, near, raster.shades.of(inkOf(face.colour)), face.surface);
   }
 }

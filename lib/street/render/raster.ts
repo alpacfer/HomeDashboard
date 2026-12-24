@@ -124,7 +124,8 @@ export class Raster {
   }
 
   // Clip and project the face in the first slots, in camera space, then draw it.
-  project(face: Face, count: number, near: boolean, surface: number) {
+  // The ramp is that of its colour, which an actor may have dyed.
+  project(face: Face, count: number, near: boolean, ramp: Uint32Array, surface: number) {
     const { width: WIDTH, height: HEIGHT, focal: FOCAL } = this.lens, { x, y, w, u, v, haze } = slots;
     const start = this.hazeStart, rate = this.shades.air.hazeRate;
     const first = near ? CLIPPED : 0, n = near ? clip(count) : count;
@@ -137,12 +138,12 @@ export class Raster {
       v[i] *= inv;
       haze[i] = (d - start) * rate;
     }
-    this.polygon(first, n, face, surface);
+    this.polygon(first, n, face, ramp, surface);
   }
 
   // Draw the face in the slots from `first` on, in pixels.
-  polygon(first: number, n: number, face: Face, surface: number) {
-    const ramp = this.shades.of(inkOf(face.colour)), { texture } = face;
+  polygon(first: number, n: number, face: Face, ramp: Uint32Array, surface: number) {
+    const { texture } = face;
     if (n === 2) return this.wire(first, first + 1, ramp, surface);
     const texels = texture.words && n === 4 ? legible(first, texture.words) :
       this.lens.zoom === 2 && texture.coarse ? texture.coarse : texture.pixels;

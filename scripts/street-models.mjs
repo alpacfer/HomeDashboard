@@ -9,11 +9,13 @@ import { viewpoints } from '../lib/street/camera/director.ts';
 import { neighbourhood } from '../lib/street/model.ts';
 import { asBicycle, riders } from '../lib/street/model/bicycles.ts';
 import * as furniture from '../lib/street/model/furniture.ts';
+import { mechanics, medics, otherMechanics } from '../lib/street/model/crews.ts';
 import { walker } from '../lib/street/model/people.ts';
 import { bollard, kinds, roadSigns, sign } from '../lib/street/model/signs.ts';
 import { buses } from '../lib/street/model/trucks.ts';
 import { asCar, motorwayCars } from '../lib/street/model/vehicles.ts';
 import { Street, streetDemo } from '../lib/street/street.ts';
+import { CREW, LOOKS, POSE } from '../lib/street/who.ts';
 import { demoTransitData } from '../lib/data/transit-demo.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
 import { forecastView } from '../lib/data/forecast-view.ts';
@@ -51,14 +53,33 @@ const sheets = {
   trucks: () => [...[...buses.values()].slice(0, 2).map((bus, i) => [from(0, 3.4, 14, 1.2), [put(bus, 0, 0, 0.5 + i * Math.PI)]]),
     [from(0, 7, 14, 1), row([16, 17], 9, (i, x) => put(motorwayCars[i], x, 0, 0.9))],
     [from(0, 6, 30, 1), row([16, 17, 0, 3], 7, (i, x) => put(motorwayCars[i], x, 0, 0.7))]],
-  people: () => [
-    ...[0, 1, 48].map((who) => [from(0, 1.7, 6.2, 0.95), row([0, 1, 2, 3, 4, 5, 6, 7], 1.2, (step, x) => put(walker(who, step), x))]),
-    [from(0, 1.7, 6.2, 0.95), row([8, 9, 10, 12, 20, 27, 30], 1.3, (step, x, i) => put(walker(i + 4, step), x, 0, 0.6))],
-    [from(0, 1.7, 6.2, 0.95), row([31, 32, 33, 34, 35, 38, 44, 45], 1.2, (step, x, i) => put(walker(i + 20, step), x, 0, 0.6))],
-    ...[0, 11, 22, 33, 44, 53].map((first) => [from(0, 3, 12, 0.95), row([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 1.3, (o, x, i) =>
-      put(walker(first + o, i % 8), x, 0, i % 2 ? 0.4 : -2.6))]),
-  ],
-  bicycles: () => [0.3, 1.9].map((angle) => [from(0, 1.7, 5.5, 0.9), row([0, 1, 2, 3], 2.2, (r, x) => cyclist(r, r * 2, x, angle))]),
+  // All 64 by eights, from both sides. Then a walk, every pose, and the crews at work.
+  people: () => {
+    const line = (list, camera, gap, angle) => [camera, row(list, gap, ([who, step], x) => put(walker(who, step), x, 0, angle))];
+    const near = from(0, 1.6, 6.4, 0.95), eight = (first, step) => Array.from({ length: 8 }, (_, i) => [first + i, step ?? [8, 0, 8, 1, 8, 6, 8, 3][i]]);
+    const all = [0, 8, 16, 24, 32, 40, 48, 56], still = Object.entries(POSE).filter(([name]) => name !== 'walk').flatMap(([name, step]) => name === 'eat' ? [step, step + 3] : [step]);
+    const crew = (cast, steps, angle) => [near, row(steps, 1.35, (step, x) => put(cast[step], x, 0, angle))];
+    return [
+      ...all.flatMap((first) => [line(eight(first), near, 1.2, 0.7 - quarter), line(eight(first), near, 1.2, 0.5 + quarter)]),
+      ...[0, 14, 48, 50].map((who) => line([0, 1, 2, 3, 4, 5, 6, 7].map((step) => [who, step]), near, 1.2, 0)),
+      ...[4, 22, 49, 57].flatMap((who) => [still.slice(0, 7), still.slice(7)].map((steps) => line(steps.map((step) => [who, step]), near, 1.35, -0.5))),
+      // On a bench, two and two in talk, and what the crews have in front of them.
+      ...[quarter + 0.5, 0.35].map((angle) => [from(0, 1.6, 6.4, 0.85), row([12, 4, 35, 49, 57, 52], 0.72, (who, t) => put(walker(who, POSE.sit), -t * Math.sin(angle), t * Math.cos(angle), angle)), (m) => {
+        const bench = m.at(0, 0, 0, angle);
+        bench.box(-0.24, 0.36, -2.2, 0.48, 0.09, 4.4, 0x96673f);
+        bench.box(-0.3, 0.55, -2.2, 0.06, 0.35, 4.4, 0x96673f);
+      }]),
+      [near, row([[2, 11], [45, 56], [50, 38], [22, 18]], 1.9, ([one, two], x, i) => [put(walker(one, i % 2 ? POSE.tell : POSE.listen), x - 0.45), put(walker(two, i % 2 ? POSE.listen : POSE.tell), x + 0.45, 0, Math.PI)]).flat()],
+      [from(0, 1.8, 7.2, 0.9), [put(mechanics[CREW.carry + 1], -3.2), { ...put(furniture.crate, -2.4), y: 0.64 }, put(mechanics[CREW.work], -0.9), wheeled(4, 1.2, Math.PI), put(otherMechanics[CREW.push + 1], 3.9, 0, Math.PI)]],
+      ...[medics, mechanics, otherMechanics].flatMap((cast) => [crew(cast, [0, 3, CREW.stand, CREW.push, CREW.push + 3], -0.4), crew(cast, [CREW.work, CREW.work + 1, CREW.carry, CREW.carry + 3], -0.4)]),
+    ];
+  },
+  // Everybody at the sizes they mostly have, and what a device that falls behind draws.
+  crowd: () => [...[12, 20, 30, 40].map((away) => [mesh => mesh, away]), [(mesh) => mesh.distant, 12], [(mesh) => mesh.distant, 40]].map(([version, away]) =>
+    [from(0, 1.2 + away * 0.22, away, 1), Array.from({ length: LOOKS }, (_, who) =>
+      put(version(walker(who, who % 3 ? who % 8 : 8)), (who % 16 - 7.5) * 1.1 * Math.max(0.8, away / 26), (1.5 - (who >> 4)) * away * 0.1, who % 2 ? 0.4 : Math.PI - 0.5))]),
+  bicycles: () => Array.from({ length: riders.length / 4 }, (_, i) => i * 4).flatMap((first) => [0.4, 0.4 - 2 * quarter].map((angle) =>
+    [from(0, 1.7, 5.5, 0.9), row([0, 1, 2, 3], 2.2, (r, x) => cyclist(first + r, r * 2, x, angle))])),
   signals: () => [
     [from(0, 2.2, 7, 2.4), row(furniture.lamps, 2, (mesh, x) => put(mesh, x, 0, 0.3))],
     [from(0, 2.2, 7, 2.4), row([0, 1.2, 2.2, Math.PI], 2, (angle, x) => put(furniture.lamps[3], x, 0, angle))],
