@@ -244,27 +244,29 @@ export function pedestrian(m: Model, step: number, i: number, child = false, dis
 }
 
 // Every person is one of these, made the first time that outfit takes that step.
-const walkers: Mesh[] = [];
+// Room for everybody from the start. Filled in here and there as they turn up, a
+// list that grew would be slow to look things up in.
+const walkers = new Array<Mesh | undefined>(24 * STEPS);
 export function walker(outfit: number, step: number, child = false) {
   const key = (outfit + (child ? 12 : 0)) * STEPS + step;
-  if (!walkers[key]) {
-    const mesh = model((m) => pedestrian(m, step, outfit, child));
-    mesh.distant = model((m) => pedestrian(m, step, outfit, child, true));
-    if (child || outfit === 4)
-      for (const face of [...mesh, ...mesh.distant])
-        for (const v of face.points) {
-          if (child) {
-            v[0] *= 0.78;
-            v[2] *= 0.78;
-            v[1] = 0.66 * v[1] + 0.22 * Math.max(0, v[1] - 1.46);
-          } else {
-            v[0] += 0.18 * Math.max(0, v[1] - 0.92);
-            v[1] *= 0.94;
-          }
+  return (walkers[key] ??= dress(outfit, step, child));
+}
+function dress(outfit: number, step: number, child: boolean) {
+  const mesh = model((m) => pedestrian(m, step, outfit, child));
+  mesh.distant = model((m) => pedestrian(m, step, outfit, child, true));
+  if (child || outfit === 4)
+    for (const face of [...mesh, ...mesh.distant])
+      for (const v of face.points) {
+        if (child) {
+          v[0] *= 0.78;
+          v[2] *= 0.78;
+          v[1] = 0.66 * v[1] + 0.22 * Math.max(0, v[1] - 1.46);
+        } else {
+          v[0] += 0.18 * Math.max(0, v[1] - 0.92);
+          v[1] *= 0.94;
         }
-    walkers[key] = mesh;
-  }
-  return walkers[key];
+      }
+  return mesh;
 }
 
 // Makes somebody on foot of an actor: how they look in the step they are in, and

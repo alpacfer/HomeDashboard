@@ -26,6 +26,9 @@ const trip = {
   bias: 0, drift: 0, stride: 1, phase: 0,
   // The rider in front, for a rider who has one.
   behind: false, leader: 0,
+  // The point of it that is wanted: how far along, and how far to the side. In
+  // here because each number handed to a function would be allocated.
+  d: 0, offset: 0,
   obstacles: [] as readonly Pose[],
 };
 // Where that journey is. Read it before asking for the next place.
@@ -33,8 +36,8 @@ const here: Pose = { x: 0, z: 0, angle: 0 };
 
 // The middle of the lane, `d` along it. The angle is that of the road, which
 // those who come from the east drive the other way.
-function middle(d: number) {
-  const { side, across, bike, north } = trip;
+function middle() {
+  const { side, across, bike, north, d } = trip;
   if (across) {
     const s = (side > 0 ? 0 : north ? EAST : span) + side * d;
     if (bike) bridgeLane(s, side, here);
@@ -46,7 +49,8 @@ function middle(d: number) {
   here.x = bike ? cycleLane(here.z, side) : x;
   here.angle = side * halfPi;
 }
-function aside(offset: number) {
+function aside() {
+  const { offset } = trip;
   if (trip.across) {
     const { angle } = here;
     here.x -= offset * Math.sin(angle);
@@ -57,8 +61,8 @@ function aside(offset: number) {
 
 // Right turns leave the one-way service road on the outside of the
 // junction. Join the outgoing lane tangentially, including the skew.
-function right(d: number) {
-  const { side, bike, bias, reach } = trip;
+function right() {
+  const { side, bike, bias, reach, d } = trip;
   const x = side > 0 ? 0 : EAST;
   const start = bike ? 6.22 : 3.55;
   const c = side > 0 ? cosWest : cosCross, s = side > 0 ? sinWest : sinCross;
@@ -82,8 +86,9 @@ function right(d: number) {
 
 // Keep clear of the kerb lane when a bus or a merging visitor
 // occupies it. Look ahead and ease back after passing the rear.
-function steerClear(offset: number) {
+function steerClear() {
   const { side, across, obstacles } = trip;
+  let { offset } = trip;
   const angle = across && side < 0 ? here.angle + Math.PI : here.angle;
   const c = Math.cos(angle),
     h = Math.sin(angle);
@@ -98,19 +103,20 @@ function steerClear(offset: number) {
     const weight = smooth((28 - Math.abs(ahead - 4)) / 18) * smooth((5 - Math.abs(lateral)) / 1.5);
     offset += (away * 0.49 - offset) * weight;
   }
-  return offset;
+  trip.offset = offset;
 }
 
 // The path of the journey, `s` metres along it.
 function path(s: number) {
   const { side, across, bike } = trip;
-  if (trip.turning) return right(s);
-  let offset = trip.bias + trip.drift * Math.sin(s / trip.stride + trip.phase);
-  middle(s);
-  if (!bike && !trip.north && trip.obstacles.length) offset = steerClear(offset);
+  trip.d = s;
+  if (trip.turning) return right();
+  trip.offset = trip.bias + trip.drift * Math.sin(s / trip.stride + trip.phase);
+  middle();
+  if (!bike && !trip.north && trip.obstacles.length) steerClear();
   // Riders move out to the left when catching a slower bicycle.
-  if (trip.behind) offset += (across ? -side : side) * 0.23 * smooth((7 - (trip.leader - s)) / 4);
-  return aside(offset);
+  if (trip.behind) trip.offset += (across ? -side : side) * 0.23 * smooth((7 - (trip.leader - s)) / 4);
+  return aside();
 }
 
 // Everything one driver or rider of a wave is, from the light that lets them go.
@@ -172,10 +178,11 @@ function waveOf(seed: number, wave: number, side: number, across: boolean, bike:
     stop -= one.gap + 0.45;
     release += (bike ? 1.7 : north ? 1.28 : 1.42) + one.pause;
     if (!bike || across || i) continue;
-    Object.assign(trip, { side, across, bike, north, bias: one.bias, reach: 2.8 });
-    middle(12);
+    Object.assign(trip, { side, across, bike, north, bias: one.bias, reach: 2.8, d: 12 });
+    middle();
     Object.assign(one.straight, here);
-    Object.assign(one.bend, right(10));
+    trip.d = 10;
+    Object.assign(one.bend, right());
   }
   waves[slot] = { seed, wave, trips };
   return trips;
@@ -277,10 +284,11 @@ function drawBranch(seed: number, wave: number, side: number) {
     reach: 5.9 + random(k + 6) * 1.8,
     straight: { x: 0, z: 0, angle: 0 }, bend: { x: 0, z: 0, angle: 0 },
   };
-  Object.assign(trip, { side, across: false, bike: false, north: false, bias: 0, reach: 6 });
-  middle(14);
-  Object.assign(one.straight, aside(-side * 3.55));
-  Object.assign(one.bend, right(13));
+  Object.assign(trip, { side, across: false, bike: false, north: false, bias: 0, reach: 6, d: 14, offset: -side * 3.55 });
+  middle();
+  Object.assign(one.straight, aside());
+  trip.d = 13;
+  Object.assign(one.bend, right());
   return one;
 }
 const branches: ReturnType<typeof drawBranch>[] = [];
@@ -298,9 +306,11 @@ function reached(dt: number) {
 }
 const paceAt = (dt: number) => (reached(dt + 0.05) - reached(dt - 0.05)) * 10;
 const branchPath = (s: number) => {
-  if (trip.turning) return right(s);
-  middle(s);
-  return aside(-trip.side * 3.55 + trip.bias);
+  trip.d = s;
+  if (trip.turning) return right();
+  trip.offset = -trip.side * 3.55 + trip.bias;
+  middle();
+  return aside();
 };
 
 // A kerb-side arrival can take the side street or continue through.
