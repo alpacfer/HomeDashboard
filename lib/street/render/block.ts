@@ -5,14 +5,16 @@ import { halfX, halfY, NEAR, planeX, planeY, type Lens } from './lens';
 import type { Face, Ground, Mesh } from './mesh';
 import { scratch, type Raster } from './raster';
 
-// Index the actual driveable quads once. Street markings are paint, and
-// the motorway has its own level below both bridges.
+// Index the actual driveable quads once. Street markings are paint, an
+// overlay lies on the road that counts, and the motorway has its own level
+// below both bridges.
 export function roadSurface(mesh: Mesh): Ground {
   const tiles = new Map<number, Face[]>();
   for (const face of mesh) {
-    const { surface, points } = face;
+    const { surface, points, texture } = face;
     if (
       (surface !== ROAD && surface !== PAVEMENT) ||
+      texture.overlay ||
       points.length !== 4 ||
       points[0][1] < 0.05 ||
       points[0][1] > 0.25 ||

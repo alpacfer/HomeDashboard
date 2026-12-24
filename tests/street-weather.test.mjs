@@ -17,7 +17,10 @@ import {
 import { forecastView } from '../lib/data/forecast-view.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
 import { debugFlags } from '../lib/shared/debug-flags.ts';
-import { StreetView, Model, texture } from '../lib/street/render.ts';
+import { StreetView, Model, roadSurface, texture } from '../lib/street/render.ts';
+import { neighbourhood } from '../lib/street/model.ts';
+import { stations } from '../lib/street/plan.ts';
+import { CROSS, junctions, SKEW, STOPS } from '../lib/street/traffic.ts';
 import { Street } from '../lib/street/street.ts';
 
 const now = new Date('2026-12-19T13:12:00Z');
@@ -212,4 +215,44 @@ test('precipitation animates on the open street and freezes with reduced motion'
     assert.ok(first.some((v, i) => v !== later[i]));
     assert.ok(later.every((v, i) => (i % 4 === 3 ? v === 255 : v % 8 === 0)));
   }
+});
+test('snow and rain settle on every junction, but not under a roof or the bridge', () => {
+  const block = neighbourhood(false), view = new StreetView(), world = new Model([]);
+  // The share of the ground around a point that a shower leaves changed: the
+  // same sky just after it, and over ground it never fell on.
+  const settled = (kind, place, eye, target) => {
+    const from = place.at(...eye), to = place.at(...target);
+    const dx = from.x - to.x, dz = from.z - to.z, angle = Math.atan2(dx, dz);
+    const camera = {
+      x: from.x, z: from.z, height: from.y, angle, c: Math.cos(angle), s: Math.sin(angle),
+      pitch: Math.atan2(from.y - to.y, Math.hypot(dx, dz)),
+    };
+    const later = { ...forecast('overcast'), temperature: kind === 'snow' ? -5 : 8 };
+    const draw = (weather, t) => view.draw(camera, 'day', block, [], weather, t).data;
+    const untouched = draw(later, 0).slice();
+    draw(forecast(kind), 1);
+    const after = draw(later, 2);
+    let changed = 0;
+    for (let row = 170; row < 190; row++)
+      for (let i = (row * 640 + 300) * 4, end = i + 160; i < end; i += 4)
+        if ([0, 1, 2].some((k) => after[i + k] !== untouched[i + k])) changed++;
+    return changed / 800;
+  };
+  const cut = world.at(21, 0, 21 * SKEW), east = world.at(0, 0, 0, CROSS);
+  const sheltered = [
+    ['the motorway under the bridge', cut, [0, -3, 13], [0, -5.7, 0]],
+    ...[STOPS.south, STOPS.north].map(({ x, z, angle }) =>
+      ['a bus shelter', world.at(x, 0, z, angle), [-0.8, 1.8, 1.4], [-0.8, 0.1, 3]]),
+    ...stations.map(({ name, x, z, angle }, i) =>
+      [name, east.at(x, 0, z, angle).at(i ? 6 : 0, 0, 10, i ? Math.PI / 2 : 0), [0, 2, -3], [0, 0.08, 0]]),
+  ];
+  for (const kind of ['snow', 'heavy-rain']) {
+    for (const { x, z } of junctions)
+      assert.ok(settled(kind, world.at(x, 0, z), [1, 14, 3], [1.5, 0.19, 1.5]) > 0.8, `${kind} misses the junction at ${x}, ${z}`);
+    assert.ok(settled(kind, cut, [0, -3, 30], [0, -5.7, 22]) > 0.8, kind + ' misses the open motorway');
+    for (const [name, ...place] of sheltered) assert.equal(settled(kind, ...place), 0, `${kind} under ${name}`);
+  }
+  // The road laid across the deck takes the weather. Wheels still ride the deck.
+  const ground = roadSurface(block);
+  for (const { x, z } of junctions) assert.equal(ground(x + 1.5, z + 1.5), 0.16);
 });

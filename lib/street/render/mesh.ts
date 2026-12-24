@@ -6,7 +6,14 @@ import { FOLIAGE, ROOF } from '@/lib/street/weather';
 export type Point = [number, number, number];
 // x, y, z, and where on the texture.
 export type Vertex = [number, number, number, number, number];
-export type Texture = { pixels: Uint8Array; size: number; surface?: number; coarse?: Uint8Array };
+export type Texture = {
+  pixels: Uint8Array;
+  size: number;
+  surface?: number;
+  coarse?: Uint8Array;
+  // Weathers like its surface, but is not the ground that actors stand on.
+  overlay?: boolean;
+};
 export type Face = { outward?: boolean; points: Vertex[]; texture: Texture; colour: number; shade: number; surface: number };
 export type Mesh = Face[] & { lights?: Point[]; distant?: Mesh };
 export const solid: Texture = { pixels: new Uint8Array(128 * 128).fill(16), size: 1 };

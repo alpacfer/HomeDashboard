@@ -2,9 +2,9 @@
 // the cycle tracks with their stencils and arrows. The dashes and edge lines of
 // a road are drawn with it, in ./roads.
 
-import { Model, texture, type Point } from '@/lib/street/render';
+import { Model, solid, texture, type Point } from '@/lib/street/render';
 import { EAST, SKEW, STOPS, type Junction, zebra, cycleLane, bridgeLane, trackWidth } from '@/lib/street/traffic';
-import { PI, turn, white, asphalt, paving } from './materials';
+import { PI, turn, white, asphalt, crossing, paving } from './materials';
 
 export function markings(m: Model, j: Junction) {
   const { x, z, side, north, reach, serviceOffset, slope } = j;
@@ -13,7 +13,7 @@ export function markings(m: Model, j: Junction) {
     const p = zebra(j, arm, u, v);
     return [p.x, h, p.z];
   };
-  const strip = (arm: number, u: number, v: number, length: number, width: number, colour: number, h = 0.245) =>
+  const strip = (arm: number, u: number, v: number, length: number, width: number, colour: number, h = 0.245, tex = solid) =>
     m.face(
       [
         point(arm, u, v, h),
@@ -22,10 +22,11 @@ export function markings(m: Model, j: Junction) {
         point(arm, u, v + width, h),
       ],
       colour,
+      tex,
     );
   // Continue the service road through the deck. The sheared edges follow
   // the skew of the bridge instead of leaving rectangular seams.
-  strip(1, -5.34, -2 * serviceOffset - 1.6, 10.68, 2 * serviceOffset + 3.2, 0x777078, 0.19);
+  strip(1, -5.34, -2 * serviceOffset - 1.6, 10.68, 2 * serviceOffset + 3.2, 0x777078, 0.19, crossing);
   for (const arm of [-1, 1]) {
     for (let i = 0; i < 12; i++) strip(arm, -5.23 + i * 0.885, -1.23, 0.46, 2.46, white);
   }

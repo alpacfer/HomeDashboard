@@ -139,7 +139,10 @@ water can dry and snow can melt between updates. The renderer projects
 two reusable 512 × 512 maps onto world coordinates. Each map is generated
 on first use so rain alone never pays for a snow map. A vertical height map
 keeps sheltered ground dry, and the depth buffer hides precipitation
-behind geometry. Puddles use a sky tint, ripples and short lamp streaks
+behind geometry. Weather settles only on faces whose texture names a
+`surface`: paint has none and stays visible, while new road or paving must
+have one or it stays bare. One laid over the road that wheels follow is also
+an `overlay`. Puddles use a sky tint, ripples and short lamp streaks
 without tracing rays through the frame. The camera foreground and timetable are drawn
 last. No extra timers, weather requests or map downloads are involved.
 
