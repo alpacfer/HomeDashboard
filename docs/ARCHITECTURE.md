@@ -19,9 +19,15 @@ It is deployed to a Render free-plan web service and viewed in the Silk browser 
 | `npm run shot`, `npm run audit`, `npm run motion`, `npm run probe`, `npm run probe:transit` | `scripts/` | Debugging tools: a headless-Chrome capture, the canvas audit, the paint-cadence measurement, and a check of every forecast and departure provider through the project's own parsers. See [DEBUGGING.md](DEBUGGING.md). |
 
 The three displays share the data hooks. On the main page,
-`components/street-dashboard.tsx` wraps the renderer's reusable 640 × 360
-buffer in one ImageData. The street targets 30 frames per second, stepping
-down to 20 or 15 when drawing takes too long and recovering as load falls.
+`components/street-dashboard.tsx` paints two canvases. The street is the
+renderer's own 320 × 180 buffer, handed over every frame and scaled by CSS.
+The clock, weather, bus board and their shading are a clear 640 × 360 layer
+over it, repainted only when `lib/street.ts` finds that they say something new.
+`Street.paint` serves the page and `Street.draw` gives the tools both in one
+picture. `lib/street-pace.ts` runs the animation on the browser's frame
+timestamps, easing it towards the wall clock and cutting when that was set or
+the device slept. It aims for 30 frames per second, always a whole number of
+screen refreshes apart, and steps down to 20 or 15 when frames arrive late.
 The simulation uses elapsed time at every cadence. It skips hidden frames.
 Reduced motion holds
 the camera and traffic still while the information pages continue to update.
@@ -113,15 +119,15 @@ camera a single colour, material and depth layer caches the block. The sky,
 actors, lighting and weather still update. A cut, new block, new light or
 different atmosphere invalidates the layer. Solid faces
 skip texture sampling, and constant-depth spans share fog calculations.
-The default 320 × 180 scene expands in place before painting the 640 × 360
-camera overlays and instruments. The 3D pass uses quieter road textures,
+For the offline tools the default 320 × 180 scene expands in place before
+painting the 640 × 360 camera overlays and instruments. The 3D pass uses quieter road textures,
 fewer precipitation particles and simplified models beyond 36 m. The
 full-detail option keeps the same projection at 640 × 360. Neither mode
 changes the list of simulated actors or obstacles.
 Depth testing hides the glow of obscured streetlights. The
 travelling shots use sections of a 192-second orbit. The lit surfaces use
-RGB555, the instruments use the TV palette, and CSS doubles each pixel
-at 1280 × 720.
+RGB555, the instruments use the TV palette, and CSS scales each layer by a
+whole factor at 1280 × 720.
 
 `lib/street-weather.ts` reads the condition and wind from the current
 forecast hour. It keeps two coverage values for the session, so standing

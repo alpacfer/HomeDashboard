@@ -154,8 +154,9 @@ added dependency rather than the application code.
 
 **The Silk Chromium version is not yet recorded here.** It sets the real
 baseline for JavaScript and CSS features, and guessing it is worse than leaving
-it blank. Read the user agent string on the device, write the version into the
-table above, and only then consider adding a `browserslist` key to
+it blank. Open `/?perf=1` on the device, which shows it with the graphics chip
+and the cost of a frame ([DEBUGGING.md](DEBUGGING.md#measuring-the-fire-tv)),
+write the version into the table above, and only then consider adding a `browserslist` key to
 `package.json` to pin build output to that baseline.
 
 The only supported viewport is 1280 x 720 (16:9), where the 160 x 90 canvas is

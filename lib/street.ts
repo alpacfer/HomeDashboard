@@ -1,41 +1,14 @@
 import { copenhagenClock } from './copenhagen';
 import { StreetDirector, cameraDetails, streetCamera, platformCamera, impactCamera } from './street-camera';
-import { sprite, drawSprite, drawText, fillRect, FONT_TEXT, textWidth, type Frame, type Rgb } from './pixel';
+import { createFrame, sprite, drawSprite, drawText, fillRect, FONT_TEXT, textWidth, type Frame, type Rgb } from './pixel';
 import { conditionIcon, ICONS, PALETTE as P } from './tv-art';
 import { type ForecastView, type Light } from './tv-script';
 import { LINES, BOARD_EXPIRED_MS, BOARD_STALE_MS, boardKey, type TransitData } from './transit';
 import { Services } from './street-services';
 import { neighbourhood, traffic, responders, interact, type Actor } from './street-model';
 import { StreetPhysics } from './street-physics';
-import { StreetView, type Mesh } from './street-render';
+import { HEIGHT, StreetView, WIDTH, type Mesh } from './street-render';
 import { streetBuses, type Bus } from './street-traffic';
-
-// Leave room for compositing and data refreshes. These rates divide a
-// 60 Hz display evenly. Separate thresholds keep a busy shot from making
-// the cadence oscillate. A single slow frame (e.g. baking shadows) is capped.
-export class StreetCadence {
-  private average = 0;
-  private rate = 30;
-  private next = 0;
-  private frozen = false;
-
-  due(stamp: number, reduced: boolean) {
-    if (reduced === this.frozen && stamp < this.next - 1) return false;
-    const interval = 1000 / (reduced ? 1 : this.rate);
-    if (this.frozen !== reduced || stamp - this.next > interval / 2) this.next = stamp;
-    this.frozen = reduced;
-    this.next += interval;
-    return true;
-  }
-
-  record(milliseconds: number) {
-    if (this.frozen) return;
-    this.average += (Math.min(100, milliseconds) - this.average) / 12;
-    if (this.average > 45) this.rate = 15;
-    else if (this.average < 24) this.rate = 30;
-    else if ((this.rate === 30 && this.average > 30) || (this.rate === 15 && this.average < 39)) this.rate = 20;
-  }
-}
 
 type StreetState = {
   time: number;
@@ -47,6 +20,7 @@ type StreetState = {
   trips: Bus[];
   frozen?: boolean;
 };
+type Overlay = ReturnType<StreetDirector['frame']>['overlay'];
 
 // Put two calls inside the demo's two-minute refresh interval. Both the
 // board and the model use this same time, only with ?transit=demo.
@@ -123,19 +97,42 @@ const mapInfo = sprite(
   P.ink,
 );
 
+// Everything the instruments say. The same reading draws the same pixels, so
+// the page repaints them only when this changes.
+function reading({ weather, time, now, transit, seconds, light }: StreetState) {
+  return {
+    // The link remains on the small information glyph after startup.
+    credit: seconds < 5,
+    clock: copenhagenClock(time),
+    temperature: weather && Math.round(weather.temperature) + '°',
+    icon: weather && conditionIcon(weather.kind, light === 'night'),
+    stale: !!transit && now - transit.generatedAt > BOARD_STALE_MS,
+    rows: busHour(transit, now).map(({ line, destination, departures: [next, ...later] }) => {
+      const pages = Math.max(1, Math.ceil(later.length / 2));
+      const page = Math.floor(seconds / 8) % pages;
+      return {
+        line,
+        destination: destination.toUpperCase(),
+        next: next === undefined ? null : copenhagenClock(next),
+        soon: next - now <= 240000,
+        later: later.slice(page * 2, page * 2 + 2).map(copenhagenClock),
+        page,
+        pages,
+      };
+    }),
+  };
+}
+
 // Keep the centre clear. Thinly shade the street below the lettering, leaving
 // the moving foreground visible and keeping the RGB555 world palette intact.
-function instruments(f: Frame, state: StreetState) {
-  const { weather, time, now, transit, seconds } = state;
-  // The link remains on the small information glyph after startup.
-  if (seconds < 5) label(f, '© OPENSTREETMAP', 101, 253, P.white, 1);
+function instruments(f: Frame, { credit, clock, temperature, icon, stale, rows }: ReturnType<typeof reading>) {
+  if (credit) label(f, '© OPENSTREETMAP', 101, 253, P.white, 1);
   drawSprite(f, mapInfo, 12, 273);
-  label(f, copenhagenClock(time), 627, 12, P.white, 3);
-  if (weather) {
-    label(f, Math.round(weather.temperature) + '°', 526, 16, P.cream);
-    drawSprite(f, ICONS[conditionIcon(weather.kind, state.light === 'night')], 460, 13, 3);
+  label(f, clock, 627, 12, P.white, 3);
+  if (temperature && icon) {
+    label(f, temperature, 526, 16, P.cream);
+    drawSprite(f, ICONS[icon], 460, 13, 3);
   }
-  const rows = busHour(transit, now);
   if (!rows.length) {
     label(f, 'BUS TIMES UNAVAILABLE', 444, 328, P.cream);
     return;
@@ -143,13 +140,17 @@ function instruments(f: Frame, state: StreetState) {
   const pixels = new Uint32Array(f.data.buffer);
   for (let y = 270; y < f.height; y++) {
     const amount = Math.max(2, 8 - ((y - 270) >> 2));
+    // On the page's own layer the street is not underneath to be shaded, so
+    // lay black over it at the same strength and let the compositor do it.
+    const veil = Math.max(0, 255 - 32 * amount) << 24;
     for (let i = y * f.width; i < (y + 1) * f.width; i++) {
       const p = pixels[i];
-      pixels[i] =
-        0xff100808 | ((((p & 0xf800f8) * amount) >>> 3) & 0xf800f8) | ((((p & 0xf800) * amount) >>> 3) & 0xf800);
+      pixels[i] = p
+        ? 0xff100808 | ((((p & 0xf800f8) * amount) >>> 3) & 0xf800f8) | ((((p & 0xf800) * amount) >>> 3) & 0xf800)
+        : veil;
     }
   }
-  if (transit && now - transit.generatedAt > BOARD_STALE_MS) label(f, 'STALE TIMES', 382, 249, P.amber);
+  if (stale) label(f, 'STALE TIMES', 382, 249, P.amber);
   for (const [i, row] of rows.entries()) {
     const x = 72 + i * 124;
     const colour = row.line === '150S' ? P.sky : P.yellow;
@@ -159,22 +160,18 @@ function instruments(f: Frame, state: StreetState) {
     drawText(f, FONT_TEXT, row.line, x - w / 2, 272, P.ink, { scale: 2 });
     const centred = (text: string, centre: number, y: number, colour: Rgb, scale = 2) =>
       label(f, text, centre + Math.floor(textWidth(FONT_TEXT, text, scale) / 2), y, colour, scale);
-    centred(row.destination.toUpperCase(), x, 292, P.white);
-    const [next, ...later] = row.departures;
-    if (next === undefined) {
+    centred(row.destination, x, 292, P.white);
+    if (row.next === null) {
       centred('--:--', x, 316, P.silver);
       continue;
     }
-    centred(copenhagenClock(next), x, 311, next - now <= 240000 ? P.yellow : P.lime, 3);
-    const pages = Math.max(1, Math.ceil(later.length / 2));
-    const page = Math.floor(seconds / 8) % pages;
-    const pair = later.slice(page * 2, page * 2 + 2);
-    for (const [j, expected] of pair.entries()) {
-      centred(copenhagenClock(expected), x + (pair.length === 1 ? 0 : j === 0 ? -29 : 29), 337, P.white);
+    centred(row.next, x, 311, row.soon ? P.yellow : P.lime, 3);
+    for (const [j, text] of row.later.entries()) {
+      centred(text, x + (row.later.length === 1 ? 0 : j === 0 ? -29 : 29), 337, P.white);
     }
-    if (pages > 1)
-      for (let j = 0; j < pages; j++)
-        fillRect(f, x - pages * 4 + j * 8, 356, x - pages * 4 + j * 8 + 5, 358, page === j ? colour : P.slate);
+    if (row.pages > 1)
+      for (let j = 0; j < row.pages; j++)
+        fillRect(f, x - row.pages * 4 + j * 8, 356, x - row.pages * 4 + j * 8 + 5, 358, row.page === j ? colour : P.slate);
   }
 }
 
@@ -194,41 +191,23 @@ function simulate(state: StreetState, seed: number, physics: StreetPhysics, asse
   return { actors, bodies, seconds, night };
 }
 
-export function drawStreet(
-  view: StreetView,
-  block: Mesh,
-  state: StreetState,
-  seed = 0,
-  physics = new StreetPhysics(),
-  assets: Actor[] = [],
-  director?: StreetDirector,
-  services?: Services,
-) {
-  const { actors, seconds, night } = simulate(state, seed, physics, assets, services);
-  const diagnostic = director ? undefined : streetCamera(seconds, actors, seed);
-  const { camera, hide, overlay } = diagnostic
-    ? impactCamera(physics.impact, seconds) ?? platformCamera(state.trips, state.now, diagnostic.shot) ?? diagnostic
-    : director!.frame(seconds, actors, seed, physics.impact, state.trips, state.now);
-  const f = view.draw(
-    camera,
-    state.light,
-    block,
-    hide ? actors.filter((a) => a !== hide) : actors,
-    state.weather,
-    seconds,
-  );
-  cameraDetails(f, overlay, seconds, night);
-  instruments(f, state);
-  return f;
-}
-
 export class Street {
   private readonly view: StreetView;
   private director?: StreetDirector;
   constructor(private readonly seed = 0, fullDetail = false, diagnostic = false) {
     if (!diagnostic) this.director = new StreetDirector();
     this.view = new StreetView(fullDetail ? 1 : 2);
+    const { frame } = this.view;
+    this.world = fullDetail ? frame : {
+      width: WIDTH / 2,
+      height: HEIGHT / 2,
+      data: new Uint8ClampedArray(frame.data.buffer, 0, WIDTH * HEIGHT),
+    };
   }
+  private readonly world: Frame;
+  private glass?: Frame;
+  private shown = '';
+  private read?: Pick<StreetState, 'now' | 'light' | 'weather' | 'transit'> & { overlay: Overlay };
   private physics = new StreetPhysics();
   private services = new Services();
   private assets: Actor[] = [];
@@ -256,17 +235,66 @@ export class Street {
     // mutate service vehicles, workers and other persistent bodies.
     return { ...world, camera: framing?.camera };
   }
+  // Simulate, choose the camera and draw what it sees, with nothing over it.
+  private film(state: StreetState, reduced: boolean, simulated?: () => void) {
+    const { seed, view } = this;
+    const physics = reduced ? new StreetPhysics() : this.physics;
+    const director = reduced ? undefined : this.director;
+    const { actors, seconds, night } = simulate(state, seed, physics, this.assets, reduced ? undefined : this.services);
+    simulated?.();
+    const diagnostic = director ? undefined : streetCamera(seconds, actors, seed);
+    const { camera, hide, overlay } = diagnostic
+      ? impactCamera(physics.impact, seconds) ?? platformCamera(state.trips, state.now, diagnostic.shot) ?? diagnostic
+      : director!.frame(seconds, actors, seed, physics.impact, state.trips, state.now);
+    view.draw(
+      camera,
+      state.light,
+      this.block!,
+      hide ? actors.filter((a) => a !== hide) : actors,
+      state.weather,
+      seconds,
+    );
+    return { overlay, seconds, night };
+  }
+  // One finished 640 x 360 picture, instruments included, for the tools.
   draw(state: Omit<StreetState, 'trips'>, reduced: boolean) {
     const prepared = this.prepare(state, reduced);
-    return drawStreet(
-      this.view,
-      this.block!,
-      prepared,
-      this.seed,
-      reduced ? new StreetPhysics() : this.physics,
-      this.assets,
-      reduced ? undefined : this.director,
-      reduced ? undefined : this.services,
-    );
+    this.view.doubled = true;
+    const { overlay, seconds, night } = this.film(prepared, reduced);
+    const f = this.view.frame;
+    cameraDetails(f, overlay, seconds, night);
+    instruments(f, reading(prepared));
+    return f;
+  }
+  // The same picture as the page shows it, in two layers: the world at its own
+  // size every frame, for the browser to scale, and the instruments only when
+  // they change. `simulated` is called between the simulation and the drawing.
+  paint(state: Omit<StreetState, 'trips'>, reduced: boolean, simulated?: () => void) {
+    const prepared = this.prepare(state, reduced);
+    this.view.doubled = false;
+    const { overlay, night } = this.film(prepared, reduced, simulated);
+    return { world: this.world, instruments: this.legend(prepared, overlay, night) };
+  }
+  // Forget what the instruments last showed, after the browser has lost it.
+  refresh() {
+    this.read = undefined;
+    this.shown = '';
+  }
+  // Null while the layer on screen is still right. Read once a second and when
+  // an input changes: the clock, a departure and a turned page can wait for
+  // the second, and the director's own overlays are still.
+  private legend(state: StreetState, overlay: Overlay, night: boolean) {
+    const { now, light, weather, transit } = state, last = this.read;
+    if (last && Math.floor(now / 1000) === Math.floor(last.now / 1000) && light === last.light &&
+        weather === last.weather && transit === last.transit && overlay === last.overlay) return null;
+    this.read = { now, light, weather, transit, overlay };
+    const content = reading(state), key = JSON.stringify([content, overlay, night]);
+    if (key === this.shown) return null;
+    this.shown = key;
+    const f = (this.glass ??= createFrame(WIDTH, HEIGHT));
+    f.data.fill(0);
+    cameraDetails(f, overlay, state.seconds, night);
+    instruments(f, content);
+    return f;
   }
 }

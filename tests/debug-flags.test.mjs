@@ -69,6 +69,11 @@ test('a scene and a sky can be pinned, and only to ones that exist', () => {
   for (const search of ['?sky=noon', '?sky=Night', '?sky=dusk,snow']) assert.equal(debugFlags(search).sky, null, search);
 });
 
+test('the measuring panel is off unless the URL asks for exactly it', () => {
+  assert.equal(debugFlags('?perf=1').perf, true);
+  for (const search of ['', '?perf', '?perf=0', '?perf=true', '?scene=perf']) assert.equal(debugFlags(search).perf, false, search);
+});
+
 test('a pinned time shifts now by whole hours and minutes and keeps the seconds', () => {
   // 19:14:47 UTC is 21:14:47 in Copenhagen on this date.
 const now = new Date(Date.UTC(2026, 8, 3, 19, 14, 47));

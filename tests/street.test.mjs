@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Street, StreetCadence, busHour, streetDemo, streetSummary } from '../lib/street.ts';
+import { Street, busHour, streetDemo, streetSummary } from '../lib/street.ts';
 import { neighbourhood, traffic } from '../lib/street-model.ts';
 import { Model, StreetView, orbit, texture, solid } from '../lib/street-render.ts';
 import { demoTransitData } from '../lib/transit-demo.ts';
@@ -22,26 +22,72 @@ test('stationary street cache matches fresh geometry as actors move, light chang
   }
 });
 
-test('street cadence adapts to sustained load, recovers and skips missed frames', () => {
-  const pace = new StreetCadence();
-  let tick = 0;
-  function second(cost, reduced = false) {
-    let frames = 0;
-    for (let i = 0; i < 60; i++) {
-      if (!pace.due((tick++ * 1000) / 60, reduced)) continue;
-      frames++;
-      pace.record(cost);
+test('the two layers of the page make the finished picture of the tools', () => {
+  for (const [light, full] of [['day', false], ['night', false], ['dusk', true]]) {
+    const page = new Street(0, full), whole = new Street(0, full);
+    let glass;
+    for (let i = 0; i < 40; i++) {
+      const at = { ...state, light, seconds: i / 5, now: now + i * 200, time: now + i * 200 };
+      const { world, instruments } = page.paint(at, false);
+      glass = instruments ?? glass;
+      const expected = new Uint32Array(whole.draw(at, false).data.buffer);
+      if (i % 13) continue;
+      assert.deepEqual([world.width, world.height], full ? [640, 360] : [320, 180]);
+      const under = new Uint32Array(world.data.buffer, 0, world.width * world.height);
+      const over = new Uint32Array(glass.data.buffer);
+      const step = 640 / world.width;
+      let wrong = 0, furthest = 0;
+      for (let y = 0; y < 360; y++) for (let x = 0; x < 640; x++) {
+        const p = over[y * 640 + x], alpha = p >>> 24, e = expected[y * 640 + x];
+        const w = under[Math.floor(y / step) * world.width + Math.floor(x / step)];
+        if (alpha === 255 || y < 270) wrong += (alpha ? p : w) !== e;
+        // Under the board the veil only has to come out as dark.
+        else for (const shift of [0, 8, 16])
+          furthest = Math.max(furthest, Math.abs(((w >> shift) & 255) * (1 - alpha / 255) - ((e >> shift) & 255)));
+      }
+      assert.equal(wrong, 0);
+      assert.ok(furthest <= 17, 'a shaded pixel is off by ' + furthest);
     }
-    return frames;
   }
-  for (const [cost, target] of [[12, 30], [35, 20], [56, 15], [12, 30]]) {
-    for (let i = 0; i < 4; i++) second(cost);
-    assert.equal(second(cost), target);
+});
+
+test('the instruments are painted again only when they say something new', () => {
+  const street = new Street();
+  const start = Date.parse('2026-07-12T12:15:00Z') + 500;
+  const boards = { ...state.transit.boards };
+  const [bus] = boards['184:north'];
+  boards['184:north'] = [4, 12, 20, 28, 36].map((minutes) => ({ ...bus, expected: now + minutes * 60000 }));
+  let at = { ...state, transit: { ...state.transit, boards }, seconds: 0.5, now: start, time: start };
+  const paints = [];
+  for (let i = 0; i < 700; i++) {
+    at = { ...at, seconds: 0.5 + i / 10, now: start + i * 100, time: start + i * 100 };
+    if (street.paint(at, false).instruments) paints.push(at.seconds);
   }
-  assert.equal(second(100, true), 1);
-  assert.equal(second(10), 30);
-  assert.ok(pace.due(500000, false));
-  assert.ok(!pace.due(500010, false));
+  // The credit goes at five seconds and the 184's page turns every eight. The
+  // 164 is gone after eight, the 150S after 31, and the minute turns at 60.
+  assert.deepEqual(paints, [0.5, 5, 8, 9, 16, 24, 32, 40, 48, 56, 60, 64]);
+  assert.equal(street.paint(at, false).instruments, null);
+  for (const change of [{ light: 'night' }, { transit: null }]) {
+    at = { ...at, ...change };
+    assert.ok(street.paint(at, false).instruments, JSON.stringify(Object.keys(change)));
+    assert.equal(street.paint(at, false).instruments, null);
+  }
+  // Nothing new to say, but the browser lost the layer.
+  street.refresh();
+  assert.ok(street.paint(at, false).instruments);
+});
+
+test('reduced motion holds both layers still between minutes', () => {
+  const street = new Street();
+  const first = street.paint({ ...state, transit: null, seconds: 6 }, true);
+  const still = first.world.data.slice();
+  assert.ok(first.instruments);
+  for (const later of [1, 20, 59]) {
+    const { world, instruments } = street.paint({ ...state, transit: null, seconds: 6 + later, now: now + later * 1000, time: now + later * 1000 }, true);
+    assert.equal(instruments, null);
+    assert.deepEqual(world.data, still);
+  }
+  assert.ok(street.paint({ ...state, transit: null, seconds: 66, now: now + 60000, time: now + 60000 }, true).instruments);
 });
 
 test('the lighter street doubles world pixels while preserving the original clock and line badges', () => {

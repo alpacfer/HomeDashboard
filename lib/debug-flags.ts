@@ -49,6 +49,9 @@
 //                  way to look at it on purpose. Unknown names are ignored.
 //   ?sky=<light>   The studio window shows night, dawn, day or dusk instead of
 //                  the light the sun's real elevation gives.
+//   ?perf=1        The street only: a panel over the picture with the frame
+//                  rate, what a frame costs and what the browser is, for
+//                  reading off the television itself.
 
 import type { SourceName } from './forecast-sources';
 import { LIGHTS, SCENES, type Light, type Scene } from './tv-script';
@@ -64,6 +67,7 @@ export type DebugFlags = {
   source: SourceName | null;
   scene: Scene | null;
   sky: Light | null;
+  perf: boolean;
 };
 
 export function debugFlags(search: string): DebugFlags {
@@ -77,6 +81,7 @@ export function debugFlags(search: string): DebugFlags {
     source: parseSource(params.get('source')),
     scene: oneOf(SCENES, params.get('scene')),
     sky: oneOf(LIGHTS, params.get('sky')),
+    perf: params.get('perf') === '1',
   };
 }
 
