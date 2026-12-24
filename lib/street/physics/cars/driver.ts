@@ -78,8 +78,9 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
     // --- What they are up to. ---
     // The next time they think about the lane, and since when they want another; whether
     // they stand for a good reason, for how long without one, and in all; how far they
-    // still mean to back, and whether they would if those behind made room.
-    think: 0, wants: 0, changed: -Infinity, waits: false, stuck: 0, stood: 0, back: 0, pleads: false,
+    // still mean to back, whether they turn the nose away from something meanwhile, and
+    // whether they would back if those behind made room.
+    think: 0, wants: 0, changed: -Infinity, waits: false, stuck: 0, stood: 0, back: 0, swings: false, pleads: false,
     // For how long the car has not moved although the engine pulls.
     vain: 0,
     // For how long yet they let the others go first, after making room for them.

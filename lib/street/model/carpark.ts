@@ -50,8 +50,9 @@ function fence(m: Model, doors: number[], assets?: Actor[]) {
 }
 
 function entranceSigns(m: Model, assets?: Actor[]) {
-  // Striped bollards, so that nobody cuts the corner over the grass.
-  for (const x of [driveway.west - 0.5, driveway.east + 0.5]) {
+  // Striped bollards, so that nobody cuts the corner over the grass, and with room for
+  // whoever turns in off the road.
+  for (const x of [driveway.west - 0.8, driveway.east + 0.8]) {
     const post = m.at(x, 0, -86.4);
     obstacle(assets, post, 0.18, 0.18);
     for (let i = 0; i < 4; i++) post.box(-0.09, 0.08 + i * 0.24, -0.09, 0.18, 0.24, 0.18, i % 2 ? white : 0xc23a2c);

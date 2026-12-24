@@ -52,11 +52,14 @@ function pedals(d: Driver, dt: number) {
   d.pull += clamp(ask - d.pull, jerk * dt);
 }
 
+// Whoever backs away from something before the nose turns the nose to where they want to
+// go, and is not after getting the back axle there.
+const nose = (d: Driver) => (d.back > 0 && d.swings ? -1 : 1);
 // The bend that brings somebody at a walking pace to where they want to be on their way,
 // `dir` being 1 forwards and -1 backwards.
 export function veer(d: Driver, angle: number, dir: number) {
   const { way, make } = d, reach = 2.4, askew = wrap(angle - Math.atan2(read(way, d.at).s, here.c));
-  const want = d.off - d.lane - d.nudge - d.bias, most = Math.tan(LOCK) / (make.rear + make.front);
+  const want = nose(d) * (d.off - d.lane - d.nudge - d.bias), most = Math.tan(LOCK) / (make.rear + make.front);
   return clamp(here.bend - clamp(want / (reach * reach), 1.2 / reach) - (dir * 1.9 * askew) / reach, most);
 }
 // Turn the wheel towards the way, as far as arms and rack allow. On the back axle a
@@ -80,7 +83,7 @@ function steer(d: Driver, x: number, z: number, angle: number, dt: number) {
   d.off = off;
   d.askew = askew;
   const reach = Math.max(2.2, Math.min(11, 1.5 + 0.74 * speed));
-  const want = off - d.aim;
+  const want = nose(d) * (off - d.aim);
   // The slower it goes, the sharper somebody dares to pull out.
   const sharp = (0.55 + 0.75 * Math.max(0, 1 - speed / 5)) / reach;
   const curve = bend / (1 - clamp(bend * d.aim, 0.6)) - clamp(want / (reach * reach), sharp) - (towards(d) * 1.9 * askew) / reach;

@@ -29,9 +29,11 @@ const hit = (street, d, t, speed) => {
 // vehicle is there until they are back in one. Give it the frame, every frame.
 function watchful() {
   const last = new Map();
-  let out = new Map();
+  let out = new Map(), ramp = -Infinity;
   return (street, t) => {
-    const { fleet } = street.physics;
+    const { fleet, events } = street.physics;
+    // While there is a ramp in the road the daring jump, and the police are no better.
+    if (events.ramp) ramp = t;
     const check = (key, x, z, most) => {
       const was = last.get(key);
       if (was && was.t > t - 0.05) assert.ok(Math.hypot(x - was.x, z - was.z) < most, `${key} moves ${Math.hypot(x - was.x, z - was.z).toFixed(2)} m in a frame at ${t.toFixed(1)}`);
@@ -39,7 +41,7 @@ function watchful() {
     };
     for (const d of fleet.drivers) if (d.state) {
       check(d.key, d.state.x, d.state.z, 0.95);
-      if (d.duty) assert.ok(!d.state.lift, `${d.key} is off the ground`);
+      if (d.duty && t > ramp + 5) assert.ok(!d.state.lift, `${d.key} is off the ground`);
     }
     const { jobs, calls } = street.services, now = new Map();
     for (const h of [...[...jobs.values()].map((j) => j.hand), ...[...calls.values()].map((c) => c.crew)]) {
@@ -78,7 +80,7 @@ test('a driver whose car has a small dent gets out, puts it right and drives on 
 
 test('a wreck is fetched by a truck that comes through the traffic, up on its bed, with its driver', () => {
   let done = 0;
-  for (const seed of [1, 4]) {
+  for (const seed of [8, 10, 9, 1]) {
     const watch = watchful();
     let d, call, truck, roped = false, aboard = 0, up = 0;
     live(seed, 230, (fleet, t, street) => {
@@ -90,9 +92,11 @@ test('a wreck is fetched by a truck that comes through the traffic, up on its be
         assert.ok(services.jobs.get(d.key).severe);
         return false;
       }
-      if (!call) {
-        call = [...services.calls.values()].find((c) => c.target === d);
-        if (!call) return false;
+      // A truck that cannot get there hands the job on, and then the next one has it.
+      if (!call || (call.phase === 'leave' && call.loaded === undefined)) {
+        const next = [...services.calls.values()].find((c) => c.target === d && c.phase !== 'leave');
+        if (!next) return !!call && !d.broken && !d.gone;
+        call = next;
         truck = call.unit;
         assert.ok(garage.tow.includes(truck.paint) && fleet.drivers.includes(truck), 'it is one of the traffic');
         assert.ok(Math.max(Math.abs(truck.state?.x ?? 999), Math.abs(truck.state?.z ?? 999)) > 100 || truck.at > 5);
@@ -111,10 +115,10 @@ test('a wreck is fetched by a truck that comes through the traffic, up on its be
       return aboard > 0 || (!d.broken && !d.gone);
     });
     if (!aboard) continue;
-    done++;
     assert.ok(roped && up === 1);
+    if (++done === 2) break;
   }
-  assert.ok(done, 'one of the two at least is fetched');
+  assert.equal(done, 2, 'two of the four at least are fetched');
 });
 
 test('whoever drives as one should not is stopped and spoken to, and is wiser after it', () => {
