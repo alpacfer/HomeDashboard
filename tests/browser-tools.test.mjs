@@ -57,3 +57,12 @@ test('a missed selector is answered with the class names that come close', () =>
   assert.deepEqual(nearestSelectors('.zzz', onPage), []);
   assert.ok(nearestSelectors('.forecast-map-panel', onPage).length <= 5);
 });
+
+test('a path alone is enough for --url, whichever port this checkout is served on', () => {
+  const home = new URL(pageUrl({ url: '/?quality=full', offline: true }));
+  assert.equal(home.pathname, '/');
+  assert.equal(home.searchParams.get('quality'), 'full');
+  assert.equal(home.searchParams.get('weather'), 'off');
+  assert.equal(home.origin, new URL(pageUrl({})).origin);
+  assert.equal(new URL(pageUrl({ url: 'http://example.test:8080/x' })).origin, 'http://example.test:8080');
+});

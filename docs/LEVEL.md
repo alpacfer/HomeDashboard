@@ -721,8 +721,8 @@ For the page itself the dev server must be running. No capture should ask a
 weather provider:
 
 ```sh
-npm run shot -- --offline --transit-demo --url "http://127.0.0.1:3000/level?at=4"
-npm run motion -- --offline --transit-demo --url http://127.0.0.1:3000/level
+npm run shot -- --offline --transit-demo --url "/level?at=4"
+npm run motion -- --offline --transit-demo --url /level
 ```
 
 `?at=NN` runs the level NN seconds and holds it there, with a fixed seed, so

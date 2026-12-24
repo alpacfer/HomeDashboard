@@ -79,10 +79,10 @@ command runs the same software renderer in Node when a browser or local
 server is unavailable. It cannot verify layout, browser errors or pacing.
 
 ```sh
-npm run audit -- --url http://127.0.0.1:3000/ --offline --transit-demo
-npm run motion -- --url http://127.0.0.1:3000/ --offline --transit-demo
-npm run motion -- --url http://127.0.0.1:3000/ --offline --transit-demo --reduced-motion
-npm run shot -- --url http://127.0.0.1:3000/ --offline --transit-demo
+npm run audit -- --url / --offline --transit-demo
+npm run motion -- --url / --offline --transit-demo
+npm run motion -- --url / --offline --transit-demo --reduced-motion
+npm run shot -- --url / --offline --transit-demo
 npm run shot -- --street-frame 7 --offline --transit-demo --sky dusk
 ```
 
@@ -104,7 +104,7 @@ the signal phase and visiting cars. Use `--then --street-frame` and a new
 
 Use `/?quality=full` to compare the original 640 × 360 world with the
 default 320 × 180 street. Both keep the same 640 × 360 instruments. Direct
-captures also accept `--url "http://127.0.0.1:3000/?quality=full"`.
+captures also accept `--url "/?quality=full"`.
 
 To see a ramp with loose cargo during a speed surge, use this direct
 capture. The seed fixes the conditions. Vehicle positions still depend
@@ -117,7 +117,7 @@ npm run shot -- --offline --transit-demo --condition clear --sky dusk --street-s
 The offline renderer advances up to 90 seconds of traffic at 30 Hz before
 drawing a frame. The live director remembers earlier decisions, so long
 sessions can differ. To reproduce the older scheduled views in the table
-below, add `--url "http://127.0.0.1:3000/?camera=diagnostic"` to a direct
+below, add `--url "/?camera=diagnostic"` to a direct
 frame command. This switch only applies to offline rendering.
 
 | Seconds | Demo view |
@@ -173,15 +173,19 @@ Use `weather=off` for any capture that is not about the weather, and
 
 ## Three traps that cost hours
 
-**Port 3000 is usually already taken, by another session's dev server in this
-same folder.** Twenty-two of thirty-seven sessions in one week were refused by
-the preview tool for that reason and stopped to ask. Nothing needs asking: the
-scripts here only need a URL that answers, and a server started from this
-folder serves this working tree, edits included. Attach the preview with the
-`homedashboard-attach` configuration in `.claude/launch.json`, which opens the
-pane against the running server without starting one, or skip the pane and run
-the scripts. A port with nothing on it is a different case, and the scripts
-say so at once instead of waiting a minute for it.
+**A server shows one checkout, and there are usually several.** Every worktree
+under `.claude/worktrees/` can run its own dev server on its own port. The tools
+find the one for the folder they are run from by reading the lock file Next.js
+keeps in `.next/dev/`, so leave `--url` out, or give only a path:
+`--url "/?quality=full"`. Pointed at a port that serves another checkout, they
+stop and name it. They used to photograph port 3000 whatever folder they were
+run from, and an agent in a worktree verified code it had not written.
+
+In the main folder a server is usually already running, from another session.
+It serves this working tree, edits included, so use it: attach the preview with
+the `homedashboard-attach` configuration, or skip the pane and run the scripts.
+In a worktree start one with `npm run dev -- --port 0`, in the background, and
+stop it when finished. `npm run worktrees` lists who serves what.
 
 **The editor's browser pane is hidden, and Home TV draws nothing while its
 page is hidden.** `document.visibilityState` is `hidden` there, and

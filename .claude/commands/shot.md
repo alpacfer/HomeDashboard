@@ -5,12 +5,11 @@ allowed-tools: Bash(npm run shot:*), Bash(node scripts/screenshot.mjs:*), Read, 
 
 Capture Home TV for visual confirmation. Arguments: $ARGUMENTS
 
-1. Make sure a dev server answers on http://127.0.0.1:3000. If it does not,
-   start one with the preview tool (`homedashboard`); never with a bare Bash
-   `npm run dev`. If it already does, that is another session's server for
-   this same folder and it serves this working tree: use it. Attach the pane
-   with the `homedashboard-attach` configuration if the pane is needed at
-   all; the script only needs the URL.
+1. Make sure this checkout has a dev server: `npm run worktrees` names it. If
+   not, start one: in the main folder with the preview tool (`homedashboard`),
+   in a worktree with `npm run dev -- --port 0` in the background. The script
+   finds the port itself, so give `--url` only a path. Attach the pane with
+   `homedashboard-attach` if it is needed at all.
 2. Run `npm run shot -- <options>` with the arguments given, or choose them
    from the change being checked (`npm run shot -- --help` lists every flag;
    docs/DEBUGGING.md says why):

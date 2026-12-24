@@ -20,6 +20,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { devServer, foreignOwner, HERE, isLinked } from './checkout.mjs';
 
 export function findChrome(explicit) {
   const candidates = [
@@ -44,13 +45,26 @@ export function findChrome(explicit) {
   throw new Error('No Chrome found. Install Google Chrome or pass --chrome <path> (or set CHROME_PATH).');
 }
 
+// How to get a server for this checkout. A worktree takes any free port, and
+// the tools read which one from Next.js's own lock file.
+const START_SERVER = isLinked(HERE)
+  ? 'Start one for this worktree, in the background: npm run dev -- --port 0'
+  : 'Start the dev server with the preview tool (or npm run dev).';
+
 // Wait for the dev server, but not for one that is not there. A server that
 // is listening and still compiling gets the full minute; a port with nothing
 // on it is refused instantly, and waiting a minute to say so is the single
 // slowest way a capture can fail. Three seconds of refusal covers the gap
 // between `next dev` being launched and it binding the port.
 export async function waitForServer(url, timeoutMs = 60_000) {
-  const origin = new URL(url).origin;
+  const { origin, port, hostname } = new URL(url);
+  // The mistake that looks like success: a tool run in one worktree, pointed
+  // at a server that is showing another one's code.
+  const other = /^(localhost|127\.0\.0\.1)$/.test(hostname) ? foreignOwner(Number(port)) : null;
+  if (other) {
+    throw new Error(origin + ' is serving ' + other + ', not this checkout (' + HERE + '), so it would show someone'
+      + " else's code. " + (devServer() ? 'This one is served at ' + devServer().origin + ': leave --url out, or give only the path.' : START_SERVER));
+  }
   const started = Date.now();
   const deadline = started + timeoutMs;
   let lastError = 'no response';
@@ -63,8 +77,7 @@ export async function waitForServer(url, timeoutMs = 60_000) {
       lastError = error instanceof Error ? error.message : String(error);
       const code = error?.cause?.code ?? error?.code;
       if (code === 'ECONNREFUSED' && Date.now() - started > 3_000) {
-        throw new Error('Nothing is listening at ' + origin + ' (connection refused). Start the dev server with the'
-          + ' preview tool (or npm run dev); if another session already runs one on another port, pass --url.');
+        throw new Error('Nothing is listening at ' + origin + ' (connection refused). ' + START_SERVER);
       }
     }
     await new Promise(resolve => setTimeout(resolve, 500));
@@ -384,7 +397,9 @@ export async function printHelp(metaUrl) {
 export function pageUrl(options) {
   // Home TV's address. These tools were built to look at Home TV; the level at
   // the main address is reached with --url (docs/LEVEL.md).
-  const url = new URL(options.url ?? 'http://127.0.0.1:3000/tv');
+  // --url may be only a path. The server is this checkout's own, whatever port
+  // it got; 3000 is where the built site and a first dev server are.
+  const url = new URL(options.url ?? '/tv', devServer()?.origin ?? 'http://127.0.0.1:3000');
   if (options.scene) url.searchParams.set('scene', options.scene);
   if (options.offline) url.searchParams.set('weather', 'off');
   // The demo run is a kind of offline, and wins when both are asked for: it

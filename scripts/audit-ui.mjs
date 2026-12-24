@@ -25,7 +25,7 @@
 //                          shot? }] }. Every problem keeps its level, kind and
 //                          detail. Exit code is unchanged: 1 on any error.
 //   --all                  Report notes as well as warnings and errors.
-//   --url <url>            Page to audit. Default http://127.0.0.1:3000/tv
+//   --url <url>            Page to audit. Default /tv on this checkout's server
 //   --offline, --demo, --dry, --no-weather, --transit-demo, --transit, --time, --sky
 //                          The usual debug flags. Given any of them, the audit
 //                          checks that one state instead of the matrix (with

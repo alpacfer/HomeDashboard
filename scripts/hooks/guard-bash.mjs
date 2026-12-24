@@ -14,6 +14,7 @@
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { locate } from '../lib/checkout.mjs';
 import { PROTECTED } from './protected.mjs';
 
 let input = {};
@@ -95,9 +96,13 @@ for (const segment of command.split(/[\n;|&]+/)) {
 // onto a path the Edit guard would refuse. Read the path with the tool that
 // owns it, or say Alejandro asked for exactly this.
 const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
-const toRoot = token => {
+// Every way of reading the target: as written, and from the checkout it is in,
+// which for an agent in a worktree is not the project folder.
+const readings = token => {
   const bare = token.replace(/^["']|["']$/g, '').replace(/^\.\//, '');
-  return path.isAbsolute(bare) ? path.relative(root, bare).split(path.sep).join('/') : bare;
+  const written = path.isAbsolute(bare) ? path.relative(root, bare).split(path.sep).join('/') : bare;
+  const located = bare && locate(path.resolve(input.cwd ?? root, bare), root)?.relative;
+  return located && located !== written ? [written, located] : [written];
 };
 const WRITES = /\bsed\s+-[a-zA-Z]*i|>{1,2}\s*|\btee\s+(-a\s+)?|\b(cp|mv)\s+(?:-[a-zA-Z]+\s+)*\S+\s+/g;
 for (const write of command.matchAll(WRITES)) {
@@ -108,8 +113,7 @@ for (const write of command.matchAll(WRITES)) {
   const tokens = rest.trim().split(/\s+/).filter(Boolean);
   const targets = write[0].startsWith('sed') ? tokens : tokens.slice(0, 1);
   for (const target of targets) {
-    const relative = toRoot(target);
-    for (const [pattern, reason] of PROTECTED) {
+    for (const relative of readings(target)) for (const [pattern, reason] of PROTECTED) {
       if (pattern.test(relative)) refuse(relative + ' is ' + reason + ' A shell write goes around the Edit guard, not around the rule.');
     }
   }

@@ -6,7 +6,7 @@
 // built-in WebSocket talks to Chrome directly. Works on Ubuntu, macOS and the
 // GitHub runners, all of which have Chrome.
 //
-//   --url <url>            Page to capture. Default http://127.0.0.1:3000/tv
+//   --url <url>            Page to capture. Default /tv on this checkout's server
 //   --street-frame <s>     Render the street canvas directly at s seconds,
 //                          without Chrome. Requires --offline or --demo and --transit-demo.
 //   --street-seed <n>      Repeat a traffic session in direct captures. Default 0.

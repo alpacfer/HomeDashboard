@@ -17,6 +17,12 @@
 // that list, and removes it once the checks pass. Without a session id (an
 // older harness, a hand-run) it falls back to the whole tree.
 //
+// Subagents. One that works in its own worktree writes files the session's
+// project folder never sees, and the Stop hook does not fire for it, so its
+// work used to be handed back unchecked. Now every path is taken from the
+// checkout the file is in, SubagentStop runs --stop too, and a subagent keeps
+// its own ledger, so agents sharing a folder do not fail each other's turn.
+//
 // eslint reads code, so it only ever sees LINTABLE files. But the rules that
 // catch a :hover in a stylesheet, an unpaired keyframe, or a documentation
 // link pointing at a file that no longer exists live in check-rules.mjs and
@@ -30,21 +36,40 @@
 // (stop_hook_active).
 
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { checkoutOf, isLinked, locate, mainCheckout } from '../lib/checkout.mjs';
 
-const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+const project = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
 const mode = process.argv[2];
 const LINTABLE = /\.(ts|tsx|mjs|js)$/;
 const WATCHED = /\.(ts|tsx|mjs|js|css|md|json|ya?ml)$/;
 const IGNORED = /^(node_modules|\.next|out|dist|\.cache)\//;
-const LEDGERS = path.join(root, '.cache', 'agent-turns');
 
 let input = {};
 try { input = JSON.parse(readFileSync(0, 'utf8')); } catch { /* no stdin */ }
 
-const session = typeof input.session_id === 'string' && /^[\w-]+$/.test(input.session_id) ? input.session_id : null;
-const ledger = session ? path.join(LEDGERS, session + '.txt') : null;
+const id = value => typeof value === 'string' && /^[\w-]+$/.test(value) ? value : null;
+const session = id(input.session_id);
+const agent = id(input.agent_id);
+
+// The checkout this run is about: where the written file is, or where whoever
+// is stopping has been working. Anywhere else, the project folder.
+const here = mode === '--file' ? null : checkoutOf(input.cwd ?? project);
+const written = mode === '--file' && input.tool_input?.file_path ? locate(path.resolve(input.cwd ?? project, input.tool_input.file_path), project) : null;
+const root = written?.root ?? (here && mainCheckout(here) === mainCheckout(project) ? here : project);
+
+const LEDGERS = path.join(root, '.cache', 'agent-turns');
+const ledger = session ? path.join(LEDGERS, session + (agent ? '.' + agent : '') + '.txt') : null;
+
+// A subagent that was cut off never ran its own --stop. Once its ledger has
+// been quiet for ten minutes the session that started it answers for it.
+const ABANDONED_MS = 10 * 60_000;
+function abandoned() {
+  if (!session || agent || !existsSync(LEDGERS)) return [];
+  return readdirSync(LEDGERS).filter(name => name.startsWith(session + '.') && name !== session + '.txt')
+    .map(name => path.join(LEDGERS, name)).filter(file => Date.now() - statSync(file).mtimeMs > ABANDONED_MS);
+}
 
 function run(label, command, args) {
   const result = spawnSync(command, args, { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' });
@@ -53,9 +78,13 @@ function run(label, command, args) {
   return false;
 }
 
+// A worktree may have no node_modules of its own; the main folder above it does.
 const bin = name => {
-  const local = path.join(root, 'node_modules', '.bin', name);
-  return existsSync(local) ? local : name;
+  for (const base of [root, mainCheckout(root)]) {
+    const local = path.join(base, 'node_modules', '.bin', name);
+    if (existsSync(local)) return local;
+  }
+  return name;
 };
 
 // Every file the tree has changed against HEAD, plus what is untracked: the
@@ -70,7 +99,7 @@ let files = [];
 if (mode === '--file') {
   const target = input.tool_input?.file_path;
   if (!target) process.exit(0);
-  const relative = path.relative(root, path.resolve(root, target)).split(path.sep).join('/');
+  const relative = written?.relative ?? path.relative(root, path.resolve(root, target)).split(path.sep).join('/');
   // A file outside the repository -- a scratchpad script, a note in /tmp -- is
   // not this project's to lint. eslint reports one as a warning ("ignored
   // because outside of base path"), --max-warnings 0 made that exit 2, and
@@ -85,9 +114,13 @@ if (mode === '--file') {
 } else if (mode === '--stop') {
   if (input.stop_hook_active) process.exit(0);
   let listed = null;
-  if (ledger && existsSync(ledger)) {
-    try { listed = readFileSync(ledger, 'utf8').split('\n'); } catch { listed = null; }
+  for (const file of [ledger, ...abandoned()]) {
+    if (!file || !existsSync(file)) continue;
+    try { listed = [...(listed ?? []), ...readFileSync(file, 'utf8').split('\n')]; } catch { /* checked as the whole tree below */ }
   }
+  // A subagent that wrote nothing in a folder it shares has nothing to answer
+  // for. In a worktree of its own the whole tree is its work.
+  if (!listed && agent && !isLinked(root)) process.exit(0);
   if (!listed) console.error('lint-changed: no ledger for this session, so checking the whole working tree.');
   files = [...new Set((listed ?? wholeTree()).map(line => line.trim()).filter(Boolean))]
     .filter(file => WATCHED.test(file) && !IGNORED.test(file) && existsSync(path.join(root, file)));
@@ -110,7 +143,7 @@ if (mode === '--stop') {
   ok = run('npm run docs:check', 'node', ['scripts/check-docs.mjs']) && ok;
   // A clean stop closes the ledger; a failing one keeps it, so the turn that
   // fixes the problem is checked against the same files.
-  if (ok && ledger) { try { rmSync(ledger, { force: true }); } catch { /* left for the next stop */ } }
+  if (ok) for (const file of [ledger, ...abandoned()]) { try { if (file) rmSync(file, { force: true }); } catch { /* left for the next stop */ } }
 }
 if (!ok) {
   console.error('\nFix the problems above before finishing. Rules: AGENTS.md.');

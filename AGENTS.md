@@ -5,12 +5,17 @@ documentation lives in [README.md](README.md) and [docs/](docs/).
 
 ## What this is
 
-A Next.js wall display called Home TV: a pixel-art television channel in one
-160 x 90 canvas, where Ramona, a small EarthBound-style anchor, reads out the
-next bus and the weather from a studio desk, a weather wall and the week take
-turns with her, and a LEAVE NOW segment joins them when a watched bus is due.
+A Next.js wall display with three pages, each one canvas. They share the data
+hooks and the pixel layer, and nothing else:
+
+| Page | Shows | Code |
+| --- | --- | --- |
+| `/` | **The street: what the TV shows.** Kildegårds Plads in 3D, drawn in software at 320 x 180 under 640 x 360 instruments, 30 frames a second | `lib/street*.ts`, `components/street-dashboard.tsx` |
+| `/level` | A platform game that plays itself | `lib/level-*.ts`, `components/level-game.tsx` |
+| `/tv` | Home TV: Ramona, a small EarthBound-style anchor, 160 x 90, eight frames a second | `lib/tv-*.ts`, `components/home-tv.tsx` |
+
 It is deployed to a **Render free-plan web service** and shown in the **Silk
-browser on a Fire TV Stick HD**, running 24/7 without a reload.
+browser on a Fire TV Stick (3rd Gen)**, running 24/7 without a reload.
 
 Both ends are resource-constrained, and that decides most design questions.
 **Read [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before adding a dependency, an
@@ -24,7 +29,7 @@ animation, a polling loop, or any server-side work.** The short version:
 - No `:hover`, tooltips, or focus-only affordances. There is no pointer.
 - The server does almost nothing on purpose. Do not move browser fetches to it.
 
-The look is decided, and it is easy to drift from: **chunky pixels with care
+Home TV's look is decided, and it is easy to drift from: **chunky pixels with care
 in them, small cute characters, and text that reads from the sofa.** A 160 x 90
 grid at eight times, a palette of shaded ramps, one outline, dots for eyes;
 detail comes from shading, highlights and props, never from smaller pixels.
@@ -39,20 +44,50 @@ Where to read before changing something:
 | Where a piece of code belongs, or the data flow | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Departures, stop names, headsigns, disruptions | [docs/TRANSPORT.md](docs/TRANSPORT.md) |
 | The daily facts (kept, not on screen) | [docs/DAILY_FACTS.md](docs/DAILY_FACTS.md) |
-| The level, which is the main page `/`: what it shows, how it is generated | [docs/LEVEL.md](docs/LEVEL.md) |
+| The level at `/level`: what it shows, how it is generated | [docs/LEVEL.md](docs/LEVEL.md) |
 | How to see, measure or diagnose any of it | [docs/DEBUGGING.md](docs/DEBUGGING.md) |
 
-**Since December 2026 the main address `/` shows the level**, a platform game
-that plays itself and shows the same information
-([docs/LEVEL.md](docs/LEVEL.md)). Home TV is kept whole at `/tv`, and
-`npm run shot`, `audit` and `motion` open `/tv` unless given `--url`. Where
-the rest of this file says "the display", it was written about Home TV.
+`npm run shot`, `audit` and `motion` open `/tv` unless given `--url`; for the
+street pass `--url /`. Where the rest of this file says "the display" about a
+scene or Ramona, it was written about Home TV.
+
+## Working in parallel
+
+Several agents work here at once. **One agent, one worktree, one set of files.**
+
+- **Start from a commit.** A new worktree is cut from local `HEAD`
+  (`worktree.baseRef` in `.claude/settings.json`), so it holds nothing that is
+  uncommitted. Say so if the work you were given depends on uncommitted files.
+- **Nothing to install.** Lint, typecheck and tests work in a fresh worktree at
+  once. `npm run dev` and `npm run build` first clone `node_modules` from the
+  main folder (`scripts/ensure-deps.mjs`), in seconds.
+- **Your own server.** In a worktree run `npm run dev -- --port 0` in the
+  background and stop it when done. The tools find it by themselves; never pass
+  a port. The preview tool serves the main folder, not your worktree.
+- **`npm run worktrees`** says who is working where, on which port, and which
+  worktrees hold nothing `main` lacks.
+- **Stay in your files.** These split cleanly, one agent each:
+
+  | Area | Files |
+  | --- | --- |
+  | Street: movement | `lib/street-physics.ts`, `street-agents.ts`, `street-traffic.ts`, `street-drives.ts`, `street-routing.ts`, `street-services.ts`, `street-events.ts` |
+  | Street: picture | `lib/street-render.ts`, `lib/street-weather.ts` |
+  | Street: page, instruments, pacing | `lib/street.ts`, `components/street-dashboard.tsx` |
+  | The level | `lib/level-*.ts`, `components/level-game.tsx` |
+  | Home TV | `lib/tv-*.ts`, `components/home-tv.tsx` |
+  | Data | `components/use-*.ts`, `app/api/`, `lib/transit*.ts`, `lib/weather.ts`, `lib/*-forecast*.ts` |
+
+  `lib/street-model.ts`, `lib/pixel.ts`, `lib/tv-art.ts`, `package.json` and this
+  file are shared. Name one owner before two agents start, and let the others
+  report what they need changed in it.
+- **Finish with a commit on your own branch** and say what you ran. Whoever
+  started you merges. `npm run check` once in the merged tree is what counts.
 
 ## Commands
 
 ```sh
 npm ci            # install; use this, not npm install, unless changing deps
-npm run dev       # dev server on http://localhost:3000
+npm run dev       # dev server; port 3000, or `-- --port 0` for any free one in a worktree
 npm run check     # lint + typecheck + test + docs + rules + build. Run before delivering.
 npm test          # node:test over tests/*.test.mjs
 npm run shot -- --offline --scene studio        # screenshot the running display, 1280 x 720, headless Chrome
@@ -60,10 +95,13 @@ npm run shot -- --offline --scene studio --then --sky night --then --sky day   #
 npm run audit                          # every scene at 1280 x 720: scale, fill, palette, console
 npm run motion -- --scene leave --offline        # how evenly the canvas paints
 npm run strip -- --pose vault          # the level frame by frame, as one PNG; no browser, no server
+npm run bench                          # the street's cost a frame, and whether its pictures changed
+npm run bench:page                     # the page in a Chrome slowed 20 times; needs a built site
 npm run probe                          # ask every forecast provider as the browser would
 npm run probe:transit                  # ask every departure provider as the route would
 npm run facts:generate                 # rebuild the facts calendar from the local cache, seconds
 npm run facts:stats                    # the calendar by the numbers; every figure in DAILY_FACTS.md
+npm run worktrees                      # every checkout: branch, server, uncommitted and unmerged work
 npm run agents:sync                    # rewrite the Codex copies of .claude/ after editing it
 ```
 
@@ -77,6 +115,7 @@ index and the two rules that are not negotiable.
 | --- | --- |
 | `npm run audit` | **After any change to what is drawn**, before a screenshot. Nine states in ~25 s, as text: a fractional scale, a canvas that does not fill the screen, an unpainted pixel, a colour off the palette, a console error. `node scripts/audit-ui.mjs --json` for the findings as data. Exits 1 on an error. |
 | `npm run motion` | **After any change that animates something**, and again with `--reduced-motion`. A screenshot cannot show whether the canvas paints evenly or holds still when asked to. Exits 1 on a fault. |
+| `npm run bench` | **Before and after any change to the street meant to make it faster.** `--save before.json`, then `--compare before.json`: exits 1 if a single sampled frame differs. |
 | `npm run strip` | **After any change to how the fox moves or how anything in the level is drawn.** Consecutive frames of one move as a PNG, played in Node: `--pose vault`, `--feature wall`, `--sprites`; `--gallery` for every asset stood on flat ground, `--full` for whole frames. Needs no server. |
 | `npm run shot` | The picture, once the two above are clean. `--scene` and `--time` to fix the moment; `--then` for several states in one browser (about 5 s each, not 35). |
 | `npm run probe` | The studio monitor shows no signal, or its dot is blinking. |
@@ -95,12 +134,11 @@ Two rules:
   spent one stays spent until the first of the month.
 - **Do not screenshot through the browser pane.** Its crop is unsupported, and
   Home TV draws nothing while its page is hidden, so a hidden pane shows a stale
-  frame. The dev server must be running for any of these; start it with the
-  preview tool, never a bare `npm run dev` in Bash. **Port 3000 is usually
-  already held by another session's server in this folder.** That server serves
-  this working tree, so use it: attach the pane with the
-  `homedashboard-attach` configuration, or just run the scripts, which only
-  need the URL. Do not stop to ask about the port.
+  frame. The dev server must be running for any of these. In the main folder
+  start it with the preview tool, never a bare `npm run dev` in Bash; if one is
+  already running there, from another session, it serves this working tree, so
+  use it (`homedashboard-attach`) and do not stop to ask about the port. In a
+  worktree, see "Working in parallel".
 
 Three habits that save the most time with these tools:
 
@@ -212,7 +250,7 @@ These run without being asked, so a violation is reported before review:
   and `node_modules/`) and any `sed -i`, redirect, `tee`, `cp` or `mv` aimed
   at a generated file; `scripts/hooks/lint-changed.mjs` lints each written
   file and, before a turn
-  ends, lints and typechecks everything changed, runs the tests when `lib/` or
+  or a subagent ends, lints and typechecks everything changed, runs the tests when `lib/` or
   `tests/` changed, and runs `check:rules` and `docs:check` whenever anything
   they cover changed — including a stylesheet, which eslint cannot read. A
   failure keeps the turn open with the output shown.

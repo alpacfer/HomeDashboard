@@ -6,7 +6,9 @@
     "node": ">=22.13.0 <25"
   },
   "scripts": {
+    "predev": "node scripts/ensure-deps.mjs",
     "dev": "next dev --hostname 127.0.0.1",
+    "prebuild": "node scripts/ensure-deps.mjs",
     "build": "next build",
     "start": "next start --hostname 127.0.0.1",
     "start:render": "next start --hostname 0.0.0.0",
@@ -19,9 +21,12 @@
     "facts:harvest": "node scripts/harvest-anniversaries.mjs",
     "facts:stats": "node --import tsx scripts/facts-stats.mjs",
     "check:rules": "node scripts/check-rules.mjs",
+    "worktrees": "node scripts/worktrees.mjs",
     "agents:sync": "node scripts/sync-agent-config.mjs",
     "shot": "node scripts/screenshot.mjs",
     "motion": "node scripts/measure-motion.mjs",
+    "bench": "node --import tsx scripts/bench-street.mjs",
+    "bench:page": "node scripts/bench-page.mjs",
     "strip": "node --import tsx scripts/level-strip.mjs",
     "probe": "node --import tsx scripts/probe-forecast.mjs",
     "probe:transit": "node --import tsx scripts/probe-transit.mjs",
