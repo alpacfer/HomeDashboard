@@ -48,7 +48,8 @@ function scenario({seed,hz,weather}) {
     const seconds = tick/hz, now = epoch + seconds*1000;
     const world = street.advance({ seconds, now, time: now, transit, weather: forecast, light:'day' });
     // Read service handoffs only in Node. No diagnostic state on the TV.
-    const transfers = new Set([...street.services.retired, ...street.services.pickups.keys()]);
+    const transfers = new Set();
+    for (const { loaded, target } of street.services.calls.values()) if (loaded !== undefined && target) transfers.add(target.key);
     for (const [k,v] of street.services.cleanup) if (v.carried !== undefined) transfers.add(k);
     return { ...world, transfers, forecast };
   };

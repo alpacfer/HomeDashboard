@@ -189,7 +189,7 @@ function simulate(state: StreetState, seed: number, physics: StreetPhysics, asse
     responders(services, seconds, actors);
   }
   const bodies = interact(physics, seconds, actors, assets, grip);
-  services?.update(seconds, bodies, physics.impact);
+  services?.update(seconds, physics);
   return { actors, bodies, seconds, night };
 }
 

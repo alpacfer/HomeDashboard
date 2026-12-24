@@ -5,7 +5,7 @@ import { halfX, halfY, NEAR, planeX, planeY, type Lens } from './lens';
 import type { Face, Ground, Instance, Mesh } from './mesh';
 import type { Tiles } from './block';
 import { facesOf, packOf, type Pack } from './pack';
-import { makeRoom, MIDDLES, OWN, ring, slots, type Raster } from './raster';
+import { CLIPPED, makeRoom, MIDDLES, OWN, ring, slots, type Raster } from './raster';
 
 // The numbers of a pose, in this order: x, y, z, angle, spin, pitch, roll, pivot.
 export const POSE = 8;
@@ -220,8 +220,10 @@ export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: numbe
     if (stage.hidden()) return;
     touch(raster);
   } else {
-    raster.lefts.fill(0);
-    raster.rights.fill(WIDTH);
+    // No box to go by. `drawClose` says where each face of it landed, because half a
+    // bus is no reason to look for light on the whole screen.
+    bounds[0] = bounds[2] = Infinity;
+    bounds[1] = bounds[3] = -Infinity;
   }
   const faces = (pack.faces ??= facesOf(mesh));
   const { groups, middles, radii, firstCorner, firstFace, places, corners, starts, inks, levels, plain, flat } = faces;
@@ -286,6 +288,7 @@ export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: numbe
       raster.polygon(0, sides, face, shades.of(inks[index]), surface);
     }
   }
+  if (close && bounds[0] <= bounds[1]) touch(raster);
 }
 
 function measure() {
@@ -319,7 +322,8 @@ export function covered(lens: Lens, tiles: Tiles) {
   return true;
 }
 
-// A face that may cross the near plane, its corners still in camera space.
+// A face that may cross the near plane, its corners still in camera space. Widens the
+// bounds to where it lands.
 function drawClose(
   raster: Raster, face: Face, corners: Uint8Array, from: number, sides: number, ramp: Uint32Array, surface: number,
 ) {
@@ -335,5 +339,12 @@ function drawClose(
     mask &= (across < -wide ? 1 : 0) | (across > wide ? 2 : 0) | (down < -tall ? 4 : 0) | (down > tall ? 8 : 0) |
       (d < NEAR ? 16 : 0);
   }
-  if (!mask && (sides > 2 || !near)) raster.project(face, sides, near, ramp, surface);
+  if (mask || (sides < 3 && near)) return;
+  const first = near ? CLIPPED : 0, end = first + raster.project(face, sides, near, ramp, surface);
+  for (let i = first; i < end; i++) {
+    bounds[0] = Math.min(bounds[0], x[i]);
+    bounds[1] = Math.max(bounds[1], x[i]);
+    bounds[2] = Math.min(bounds[2], y[i]);
+    bounds[3] = Math.max(bounds[3], y[i]);
+  }
 }

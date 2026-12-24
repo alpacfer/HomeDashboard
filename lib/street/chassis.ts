@@ -1,16 +1,12 @@
+// How a vehicle stands on its wheels and rides on its springs. What vehicles there
+// are is in ./chassis/makes.
+import { makes, type Make } from './chassis/makes';
 import { norm, type Pose } from './traffic';
 
-// The wheels of a car, by its paint. 0 to 17 are all there are.
-const frames = Array.from({ length: 18 }, (_, paint) => {
-  const compact = paint % 5 === 2 && paint < 16;
-  return {
-    rear: compact ? 1 : 1.34,
-    front: compact ? 1.15 : 1.41,
-    radius: compact ? 0.31 : paint % 5 === 4 && paint !== 14 ? 0.39 : 0.35,
-    track: 0.82,
-  };
-});
-export const chassis = (paint: number) => frames[paint];
+export { AMBULANCE, FREIGHT, POLICE, VAN, builds, bus, garage, lottery, makes, visiting, type Extra, type Make, type Style } from './chassis/makes';
+
+// The figures of a car, by its paint.
+export const chassis = (paint: number): Make => makes[paint];
 export type Ride = { speed: number; distance: number; curvature: number; pitch: number; roll: number };
 export function copyRide(to: Ride, from: Ride) {
   to.speed = from.speed;
@@ -49,15 +45,15 @@ export function drivePose(
     (4 * (dx * (az + bz - 2 * z) - dz * (ax + bx - 2 * x))) / Math.max(0.001, length ** 3),
     bicycle ? 0.58 : 0.32,
   );
-  const softness = paint % 5 === 3 ? 0.74 : paint === 15 || paint % 5 === 4 ? 1.16 : 1;
+  const { soft } = chassis(paint);
   const ride = (out.ride ??= { speed: 0, distance: 0, curvature: 0, pitch: 0, roll: 0 });
   ride.speed = speed;
   ride.distance = distance;
   ride.curvature = curvature;
-  ride.pitch = limit(acceleration * 0.009 * softness, 0.055);
+  ride.pitch = limit(acceleration * 0.009 * soft, 0.055);
   ride.roll = bicycle
     ? -limit(Math.atan((speed * speed * curvature) / 9.81), 0.32)
-    : limit(speed * speed * curvature * 0.015 * softness, 0.085);
+    : limit(speed * speed * curvature * 0.015 * soft, 0.085);
   out.x = x + rear * Math.cos(angle);
   out.z = z + rear * Math.sin(angle);
   out.angle = angle;

@@ -36,7 +36,7 @@ asphalt.coarse = solid.pixels;
 export const roofFelt = { ...asphalt, surface: ROOF };
 export const awning = { ...solid, surface: ROOF };
 // Laid over the bridge deck: rain and snow settle on it, wheels ride the deck.
-export const crossing = { ...solid, surface: ROAD, overlay: true };
+export const crossing = { ...asphalt, overlay: true };
 export const lawn = texture(6, (x, y) => 12 + noise() * 6 + Math.sin(x * 0.2) * Math.cos(y * 0.25) * 2, GRASS);
 export const paving = texture(5, (x, y) => (x % 16 === 0 || y % 16 === 0 ? 10 : 14 + noise() * 4), PAVEMENT);
 paving.coarse = texture(5, (x, y) => (x % 32 < 2 || y % 32 < 2 ? 14 : 16)).pixels;

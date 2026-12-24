@@ -2,6 +2,7 @@
 import { StreetEvents, fly, originX } from '@/lib/street/events';
 import type { Pose } from '@/lib/street/traffic';
 import { now, type Body, type Impact, type ObjectState } from './body';
+import { bind, Fleet } from './cars/fleet';
 import { Cast } from './cast';
 import { collide } from './contact';
 import { watch } from './junctions';
@@ -14,6 +15,8 @@ const LISTED_LAST = 1e6;
 
 export class StreetPhysics {
   readonly events = new StreetEvents();
+  // Those who drive through the street by themselves.
+  readonly fleet = new Fleet();
   private states = new Map<string, ObjectState>();
   private near = new Sweep();
   private fixed: ObjectState[] = [];
@@ -62,11 +65,9 @@ export class StreetPhysics {
 
   // For how many seconds in all somebody was held up on this trip, less than 0 if
   // they ran ahead. Their timetable waits for them, or hurries, so that it is never
-  // far off, round the next bend. It gives up on a car that is stuck, and that one
-  // is on its own from then on.
-  late(key: string, patience = 10) {
-    const o = this.states.get(key);
-    return !o ? 0 : o.kind === 'car' && o.trapped > patience ? -Infinity : o.held;
+  // far off, round the next bend.
+  late(key: string) {
+    return this.states.get(key)?.held ?? 0;
   }
 
   // Bring the state of one body up to this frame, before anything moves.
@@ -103,6 +104,7 @@ export class StreetPhysics {
       return o;
     }
     refresh(o, this.states);
+    if (o.driver && o.driver.state !== o) bind(o.driver, o);
     return o;
   }
 
@@ -136,7 +138,8 @@ export class StreetPhysics {
     near.arrange(this.states, this.frame);
     near.sweep(dt);
     watch(time, movers);
-    for (let i = 0; i < movers.length; i++) react(movers[i], events);
+    this.fleet.crowd.gather(movers, this.fixed);
+    for (let i = 0; i < movers.length; i++) react(movers[i], events, this.fleet.crowd);
     const steps = Math.max(1, Math.ceil(dt * 40)),
       h = dt / steps;
     for (let k = 0; k < steps; k++) {

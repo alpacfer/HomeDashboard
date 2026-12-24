@@ -117,7 +117,7 @@ export function gape(p: Person, road: readonly ObjectState[], scene: Scene) {
 
 // Somebody whom a car has knocked over gets up, goes to the side of the road, and stands
 // there until the medic has seen to them, or until it is plain that nobody comes.
-const HARD = 0.45, WAITS = 26, CARE = 3.2;
+const HARD = 0.45, WAITS = 26, COMES = 110, CARE = 3.2;
 export function struck(p: Person, scene: Scene) {
   const { reaction, shock = 0 } = p.body;
   if (reaction !== 'impact' || shock < HARD || p.state === DO.hurt || p.state === DO.over) return;
@@ -128,6 +128,13 @@ export function struck(p: Person, scene: Scene) {
   p.waited = 0;
   p.speed = p.stuck = 0;
   pavement(p, Infinity);
+}
+// One of these by name, for the medic who is looking for them.
+export function patientOf(key: string, { crowd }: Scene) {
+  for (let i = 0; i < crowd.length; i++) {
+    const p = crowd[i] as Partial<Person>;
+    if (p.state === DO.hurt && p.body?.key === key) return p as Person;
+  }
 }
 // Returns true when they can go on.
 export function recover(p: Person, scene: Scene) {
@@ -142,9 +149,9 @@ export function recover(p: Person, scene: Scene) {
   if (gap > 0.5) return false;
   p.speed = 0;
   p.pose = p.nerve > 0.5 ? POSE.stand : POSE.phone;
+  // One is on its way, or stands there already.
   for (let i = 0; i < vehicles.length; i++) {
-    const { body, x, z } = vehicles[i];
-    if (body.service === 'ambulance' && body.urgent && Math.hypot(x - p.x, z - p.z) < 60 && time - p.since < 70) p.until = Math.max(p.until, time + 2);
+    if (vehicles[i].body.service === 'ambulance' && time - p.since < COMES) p.until = Math.max(p.until, time + 2);
   }
   for (let i = 0; i < crowd.length; i++) {
     const { x, z, key } = crowd[i];

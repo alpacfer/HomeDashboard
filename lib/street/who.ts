@@ -60,9 +60,7 @@ export const loadOf = (pose: number) => {
 export const CREW = {
   walk: 0,
   stand: 8,
-  // Both hands on the back of a car, walking.
-  push: 9,
   // Bent over the engine or over somebody on the ground, two pictures.
-  work: 17,
+  work: 9,
 } as const;
-export const CREW_POSES = 19;
+export const CREW_POSES = 11;

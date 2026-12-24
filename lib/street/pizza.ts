@@ -17,7 +17,10 @@ export const pizzaLot = [[-30, 52.6], [-15.7, 53.4], [-21.1, 84.7], [-39.2, 79]]
 export const pizzaBay = { x: -23.4, z: 77.6, angle: Math.PI / 2 };
 const destinations = ['car', 'bike'] as const;
 type Destination = (typeof destinations)[number];
+// When they come, and come again, in seconds. As often as the traffic lights change, so
+// that whoever comes by bicycle, and has to be here on time, crosses the junction on green.
 const stops: Record<Destination, number> = { car: 61, bike: 49 };
+const EVERY = 60;
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
 const swing = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t));
 const inside = pizzaDoor.x - 0.65, step = pizzaDoor.x + 1.6;
@@ -35,13 +38,13 @@ const paths: Record<Destination, Walk> = {
 const order = { key: 0, t: 0, elapsed: 0 };
 function visit(seconds: number, seed: number, index: number, cycle: number) {
   const key = (Math.imul(seed + cycle, 1664525) + index * 5307) >>> 0;
-  const t = seconds - stops[destinations[index]] - cycle * 64 - 0.38 * Math.sin(key);
+  const t = seconds - stops[destinations[index]] - cycle * EVERY - 0.38 * Math.sin(key);
   order.key = key;
   order.t = t;
   order.elapsed = t >= 0 ? t : -(5.1 + 0.63 * Math.cos(key)) - t;
 }
 function currentVisit(seconds: number, destination: Destination) {
-  return Math.floor((seconds - stops[destination] + 30) / 64);
+  return Math.floor((seconds - stops[destination] + 30) / EVERY);
 }
 
 type Person = Pose & { step: number; who: number; crouch: number };

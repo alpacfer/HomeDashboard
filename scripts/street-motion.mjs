@@ -114,7 +114,7 @@ function play(seed) {
     const { actors } = street.advance({ seconds: t, now, time: now, weather, transit, light: 'day' }), next = new Map();
     if (values.census) {
       if (i % (600 * HZ) === 0 || i === seconds * HZ - 1) cars.push(actors.filter((a) => a.kind === 'car').length);
-      if (i % HZ === 0) traffic.look(actors, t);
+      if (i % HZ === 0) traffic.look(actors, t, parked(street));
       continue;
     }
     for (const a of actors) {
@@ -128,6 +128,9 @@ function play(seed) {
   return { counts, examples, samples, cars, traffic: traffic.done(seconds) };
 }
 
+// Those who have got to where they were going, and stand in a bay or at a pump.
+const parked = ({ physics }) => new Set(physics.fleet.drivers.filter(({ call, make }) => call?.since < Infinity && make.length < 9).map(({ key }) => key));
+
 // Who stands where, once a second. Longer than a whole round of the lights is more
 // than waiting for green, and five of those at once are a jam.
 function watch() {
@@ -139,12 +142,12 @@ function watch() {
     jam = undefined;
   };
   return {
-    look(actors, t) {
+    look(actors, t, parked) {
       const now = new Map();
       let held = 0, x = 0, z = 0;
       for (const a of actors) {
         // The car outside the pizzeria is parked for good.
-        if ((a.kind !== 'car' && a.kind !== 'bus') || !a.key || a.key === 'pizza-parked') continue;
+        if ((a.kind !== 'car' && a.kind !== 'bus') || !a.key || a.key === 'pizza-parked' || parked.has(a.key)) continue;
         let s = standing.get(a.key);
         if (!s || Math.hypot(a.x - s.x, a.z - s.z) > 1) s = { x: a.x, z: a.z, since: t };
         now.set(a.key, s);

@@ -26,7 +26,7 @@ type Boarding = { opening: number; until: number; docked: boolean };
 export function platform(bus: Bus, now: number, out: Boarding = { opening: 0, until: 0, docked: false }) {
   const stop = STOPS[bus.direction];
   const until = ((bus.departure ?? bus.due) - now) / 1000, arrived = (bus.dwell ?? 12) - until;
-  out.docked = norm(bus.x - stop.x, bus.z - stop.z) < 0.01;
+  out.docked = bus.docked ?? norm(bus.x - stop.x, bus.z - stop.z) < 0.01;
   out.until = until;
   out.opening = out.docked ? ease(arrived / 0.55) * ease((until - 0.18) / 0.58) : 0;
   return out;

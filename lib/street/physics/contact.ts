@@ -3,11 +3,11 @@ import type { StreetEvents } from '@/lib/street/events';
 import { norm } from '@/lib/street/traffic';
 import { clamp, extent, now, type Impact, type Kind, type ObjectState } from './body';
 
+const solid = (kind: Kind) => kind === 'crate' || kind === 'bike' || kind === 'car' || kind === 'parked';
 // People and buses pass through each other and fixtures, and people through
 // parked cars. Their own paths already lead around those. Two people nudge.
 export function collides(a: Kind, b: Kind) {
   if (a === 'walker' && b === 'walker') return true;
-  const solid = (kind: Kind) => kind === 'crate' || kind === 'bike' || kind === 'car' || kind === 'parked';
   if (!solid(a) && !solid(b)) return false;
   return !((a === 'walker' && b === 'parked') || (b === 'walker' && a === 'parked'));
 }
@@ -15,14 +15,15 @@ export function collides(a: Kind, b: Kind) {
 // Project the two oriented footprints onto both pairs of axes. The least
 // overlap gives a separating normal even when the cars meet at a corner. Returns
 // whether they touch, and leaves how in `touch`.
-const touch = { depth: 0, nx: 0, nz: 0 };
+const touch = { depth: 0, nx: 0, nz: 0, x: 0, z: 0 };
 function contact(a: ObjectState, b: ObjectState) {
   const x = b.x - a.x,
     z = b.z - a.z;
   if (x * x + z * z > (a.radius + b.radius) ** 2) return false;
   let depth = Infinity,
     nx = 0,
-    nz = 0;
+    nz = 0,
+    edge = 0;
   for (let i = 0; i < 4; i++) {
     const o = i < 2 ? a : b;
     const u = i % 2 ? -o.s : o.c,
@@ -34,7 +35,21 @@ function contact(a: ObjectState, b: ObjectState) {
       depth = overlap;
       nx = d < 0 ? -u : u;
       nz = d < 0 ? -v : v;
+      edge = i;
     }
+  }
+  if (a.turnInv || b.turnInv) {
+    // The corner of one is against the flank of the other, or flank lies along flank.
+    // Then the middle of the length that they share takes the blow.
+    const corner = edge < 2 ? b : a, away = edge < 2 ? -1 : 1;
+    const u = away * (nx * corner.c + nz * corner.s), v = away * (nz * corner.c - nx * corner.s);
+    const p = clamp(u * 8, 1) * corner.length / 2, q = clamp(v * 8, 1) * corner.width / 2;
+    const px = corner.x + p * corner.c - q * corner.s, pz = corner.z + p * corner.s + q * corner.c;
+    const ra = extent(a, -nz, nx), rb = extent(b, -nz, nx), tb = z * nx - x * nz;
+    const along = Math.max(-ra, tb - rb, Math.min(ra, tb + rb, (pz - a.z) * nx - (px - a.x) * nz));
+    const out = extent(a, nx, nz) - depth / 2;
+    touch.x = a.x + out * nx - along * nz;
+    touch.z = a.z + out * nz + along * nx;
   }
   touch.depth = depth;
   touch.nx = nx;
@@ -69,7 +84,30 @@ function strike(o: ObjectState, nx: number, nz: number, speed: number) {
   if (!o.massInv) return;
   o.body.reaction = 'impact';
   o.alarm = Math.max(o.alarm, Math.min(2.4, 0.28 + speed * 0.18));
-  o.yaw += clamp((nz * o.c - nx * o.s) * speed * 0.12, 0.68);
+  if (!o.turnInv) o.yaw += clamp((nz * o.c - nx * o.s) * speed * 0.12, 0.68);
+}
+
+// The blow between two of which at least one is a vehicle that has weight: it pushes
+// where they touch, so it turns them as well, and metal scrapes along metal. How fast
+// they met there is what it returns.
+const BOUNCE = 0.14, SCRAPE = 0.32;
+function blow(a: ObjectState, b: ObjectState) {
+  const { nx, nz } = touch, ax = touch.x - a.x, az = touch.z - a.z, bx = touch.x - b.x, bz = touch.z - b.z;
+  const dx = a.vx - a.yaw * az - b.vx + b.yaw * bz, dz = a.vz + a.yaw * ax - b.vz - b.yaw * bx;
+  const speed = dx * nx + dz * nz;
+  if (speed <= 0) return speed;
+  const mass = a.massInv + b.massInv, na = ax * nz - az * nx, nb = bx * nz - bz * nx;
+  const push = (speed * (1 + (speed > 1.5 ? BOUNCE : 0))) / (mass + a.turnInv * na * na + b.turnInv * nb * nb);
+  const slide = dz * nx - dx * nz, ta = ax * nx + az * nz, tb = bx * nx + bz * nz;
+  const drag = clamp(slide / (mass + a.turnInv * ta * ta + b.turnInv * tb * tb), SCRAPE * push);
+  const x = push * nx - drag * nz, z = push * nz + drag * nx;
+  a.vx -= x * a.massInv;
+  a.vz -= z * a.massInv;
+  a.yaw -= (ax * z - az * x) * a.turnInv;
+  b.vx += x * b.massInv;
+  b.vz += z * b.massInv;
+  b.yaw += (bx * z - bz * x) * b.turnInv;
+  return speed;
 }
 
 // Push apart every pair that overlaps, and share out the blow. Whatever stood
@@ -104,14 +142,20 @@ export function collide(
       a.z -= nz * depth * fa;
       b.x += nx * depth * fb;
       b.z += nz * depth * fb;
-      const speed = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
-      if (speed <= 0) continue;
       const riders = a.kind === 'bike' && b.kind === 'bike';
-      const impulse = speed * (riders ? 1 : 1.12);
-      a.vx -= nx * impulse * fa;
-      a.vz -= nz * impulse * fa;
-      b.vx += nx * impulse * fb;
-      b.vz += nz * impulse * fb;
+      let speed;
+      if (!leans && (a.turnInv || b.turnInv)) {
+        speed = blow(a, b);
+        if (speed <= 0) continue;
+      } else {
+        speed = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
+        if (speed <= 0) continue;
+        const impulse = speed * (riders ? 1 : 1.12);
+        a.vx -= nx * impulse * fa;
+        a.vz -= nz * impulse * fa;
+        b.vx += nx * impulse * fb;
+        b.vz += nz * impulse * fb;
+      }
       if (riders || speed < 0.36) continue;
       // Walking into something is not a crash. Being walked into neither.
       if ((a.kind === 'walker' && b.vx * nx + b.vz * nz > -0.8) ||

@@ -123,8 +123,9 @@ export class Raster {
     this.rights.fill(0);
   }
 
-  // Clip and project the face in the first slots, in camera space, then draw it.
-  // The ramp is that of its colour, which an actor may have dyed.
+  // Clip and project the face in the first slots, in camera space, then draw it. The
+  // ramp is that of its colour, which an actor may have dyed. Says how many corners are
+  // left, from the first slot on or, when `near`, from CLIPPED.
   project(face: Face, count: number, near: boolean, ramp: Uint32Array, surface: number) {
     const { width: WIDTH, height: HEIGHT, focal: FOCAL } = this.lens, { x, y, w, u, v, haze } = slots;
     const start = this.hazeStart, rate = this.shades.air.hazeRate;
@@ -139,6 +140,7 @@ export class Raster {
       haze[i] = (d - start) * rate;
     }
     this.polygon(first, n, face, ramp, surface);
+    return n;
   }
 
   // Draw the face in the slots from `first` on, in pixels.

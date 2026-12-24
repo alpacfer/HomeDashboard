@@ -81,17 +81,20 @@ export function stanceOf(step: number): Stance {
   return { ...still, turn: 0.34 };
 }
 
-// Those who come to help. A mechanic bends over an engine, and a medic kneels by
-// whoever is on the ground.
-export function crewStance(step: number, kneels: boolean): Stance {
+// Those who come to help. Whoever has to do with an engine bends over it, a medic kneels
+// by whoever is on the ground, and an officer writes down what they are told.
+export type Duty = 'medic' | 'mechanic' | 'officer' | 'motorist';
+export function crewStance(step: number, duty: Duty): Stance {
   if (step >= CREW.work) {
     const other = step > CREW.work;
-    return kneels
+    if (duty === 'officer') return { ...still, nod: other ? -0.05 : 0.24, left: ahead(0.26, -0.2, -0.05), right: other ? { elbow: [0.05, -0.26], hand: [0.3, -0.03], out: 0.1 } : ahead(0.24, -0.15, -0.09), free: false };
+    return duty === 'medic'
       ? { ...still, legs: 'kneel', bend: other ? 0.36 : 0.62, nod: 0.2, left: ahead(0.33, -0.42, -0.1), right: other ? ahead(0.36, -0.12) : ahead(0.36, -0.42, -0.1), free: false }
       : { ...still, legs: 'brace', bend: other ? 0.62 : 0.86, nod: other ? -0.1 : 0.1, left: ahead(0.3, -0.36, -0.04), right: other ? { elbow: [0.06, -0.22], hand: [0.3, 0.02] } : ahead(0.34, -0.4, -0.08), free: false };
   }
-  if (step >= CREW.push) return { ...walk(step - CREW.push), bend: 0.4, nod: -0.25, left: ahead(0.36, -0.34), right: ahead(0.36, -0.34), free: false };
   if (step === CREW.stand) return { ...still, turn: 0.34 };
+  // Only the first two have come with their tools.
+  if (duty === 'officer' || duty === 'motorist') return walk(step);
   return { ...walk(step), right: { elbow: [-0.03, -0.27], hand: [0.04, -0.53] }, prop: 'kit', free: false };
 }
 

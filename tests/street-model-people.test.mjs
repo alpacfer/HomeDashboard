@@ -3,7 +3,7 @@ import test from 'node:test';
 import { Model } from '../lib/street/render.ts';
 import { worn } from '../lib/street/render/mesh.ts';
 import { facesOf } from '../lib/street/render/pack.ts';
-import { mechanics, medics, otherMechanics } from '../lib/street/model/crews.ts';
+import { mechanics, medics, motorists, officers } from '../lib/street/model/crews.ts';
 import { asWalker, inStep, pedestrian, walker } from '../lib/street/model/people.ts';
 import { FAR, figure } from '../lib/street/model/people/figure.ts';
 import { looks } from '../lib/street/model/people/looks.ts';
@@ -168,7 +168,7 @@ test('the walk is chosen by the metres walked, with what is in the hands, and wh
 });
 
 test('the crews have a picture for all they do, and wear what nobody else does', () => {
-  const crews = [medics, mechanics, otherMechanics], skins = new Set(everybody.map((who) => looks[who].dyes[0]));
+  const crews = [medics, mechanics, officers, motorists].flat(), skins = new Set(everybody.map((who) => looks[who].dyes[0]));
   for (const crew of crews) {
     assert.equal(crew.length, CREW_POSES);
     assert.equal(new Set(crew.map(drawn)).size, CREW_POSES);
@@ -177,15 +177,24 @@ test('the crews have a picture for all they do, and wear what nobody else does',
       assert.ok(low >= -1e-9 && high < 2.2 && mesh.length <= 141 && mesh.distant.length <= FAR);
     }
     const { dyes } = crew[0];
-    // One picture of the two is clearly not the other.
+    assert.ok(skins.has(dyes[0]));
+    // Whoever is at work bends over it, and one picture of the two is clearly not the
+    // other. An officer stands there with a notebook.
+    if (officers.includes(crew)) continue;
     const [a, b] = [0, 1].map((i) => reach(crew[CREW.work + i])[1]);
     assert.ok(Math.abs(a - b) > 0.05 && Math.max(a, b) < reach(crew[CREW.stand])[1] - 0.1);
-    assert.ok(skins.has(dyes[0]));
   }
-  const [medic, one, other] = crews.map((crew) => crew[0].dyes);
-  assert.ok(medic[4] !== one[4] && one[4] === other[4] && one[8] === one[4]);
-  assert.notEqual(drawn(mechanics[0]), drawn(otherMechanics[0]));
-  // Orange from top to toe, or yellow over red.
-  for (const { dyes } of looks) for (const [top, bottom] of [[medic[4], medic[8]], [one[4], one[8]]]) assert.ok(dyes[4] !== top || dyes[8] !== bottom);
-  for (const { dyes } of looks) assert.notEqual(dyes[4], medic[4]);
+  // No two of them look the same.
+  assert.equal(new Set(crews.map((crew) => drawn(crew[CREW.stand]))).size, crews.length);
+  // Yellow over red, orange from top to toe, and yellow over navy, whoever wears it.
+  const wear = [medics, mechanics, officers].map((list) => {
+    const worn = new Set(list.map(([{ dyes }]) => dyes[4] + ' ' + dyes[8]));
+    assert.equal(worn.size, 1);
+    return [...worn][0];
+  });
+  assert.equal(new Set(wear).size, 3);
+  for (const { dyes } of looks) {
+    assert.ok(!wear.includes(dyes[4] + ' ' + dyes[8]));
+    assert.notEqual(dyes[4], medics[0][0].dyes[4]);
+  }
 });

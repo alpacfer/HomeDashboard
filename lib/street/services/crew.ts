@@ -1,15 +1,40 @@
-// Those who come to help, on foot: the driver who looks under the bonnet, and the
-// medic. Nobody comes from nowhere. They get out
-// of the door of a vehicle, find their way round cars and people as everybody does
-// (lib/street/people), and get back in when they are done.
-import { createBody, type Body } from '@/lib/street/physics';
+// Those who come to help, on foot: whoever looks under their own bonnet, the medic, the
+// officer and the mechanic. Nobody comes from nowhere. They get out of the door of a
+// vehicle, find their way round cars and people as everybody does (lib/street/people),
+// and get back in when they are done.
+import type { Style } from '@/lib/street/chassis';
+import { createBody, type Driver } from '@/lib/street/physics';
 import { APART, carryOn, face, headFor, lead, look, roomAt, type Around, type Walker } from '@/lib/street/people';
 import { localPose } from '@/lib/street/platform';
 import type { Pose } from '@/lib/street/traffic';
 
 const SEATED = 0, OUT = 1, AFOOT = 2, IN = 3, BESIDE = 4;
 // What their hands do.
-export const DOES = { nothing: 0, work: 1, push: 2 } as const;
+export const DOES = { nothing: 0, work: 1 } as const;
+
+// A vehicle as it stands on the road, for those who have to do with it on foot. `seat`
+// is how far ahead of its middle somebody gets in, and `speed` how fast it goes.
+export type Vehicle = Pose & { key: string; length: number; width: number; speed: number; seat: number };
+// Where the front seats are in each body, behind the hinge of the door. The one beside
+// them is as far ahead.
+const seats: Record<Style, number> = {
+  city: 0.14, hatch: 0.16, saloon: 0.18, estate: 0.12, crossover: 0.2, suv: 0.12, coupe: 0.12, carrier: 0.3, electric: 0.28, classic: 0,
+  beetle: -0.04, van: 0.56, pickup: 0.46, lorry: 1.9, police: 0.24, freight: 3.3, ambulance: 1.2, patrol: 0.66, tow: 1.96, crane: 2.18,
+};
+export const seatOf = (style: Style) => seats[style];
+// That of a driver. The next call writes over it.
+const print: Vehicle = { x: 0, z: 0, angle: 0, key: '', length: 0, width: 0, speed: 0, seat: 0 };
+export function vehicleOf({ state, make, key, speed }: Driver) {
+  print.x = state!.x;
+  print.z = state!.z;
+  print.angle = state!.angle;
+  print.key = key;
+  print.length = make.length;
+  print.width = make.width;
+  print.speed = speed;
+  print.seat = seats[make.style];
+  return print;
+}
 
 export type Hand = Walker & {
   state: number;
@@ -36,7 +61,7 @@ export type Hand = Walker & {
   toZ: number;
   // For how long they have been trying to get back to their seat.
   late: number;
-  // One of two who look different.
+  // Which of those who do the same work they are, to look at.
   who: number;
 };
 
@@ -51,23 +76,23 @@ export function createHand(key: string, owner: string, who = 0): Hand {
   };
 }
 export const seated = (h: Hand) => h.state === SEATED;
+// Whether they are out in the street, and not in a door.
+export const afoot = (h: Hand) => h.state === AFOOT;
 // How far they bend down, in metres, on the way through the door.
 export const stoop = (h: Hand) => 0.62 * (1 - h.out);
 
-// Where the doors of a vehicle are, along it from its middle.
-const DOORS = { car: 0.12, police: 0.12, ambulance: 0, tow: 2.1 };
 const spot: Pose = { x: 0, z: 0, angle: 0 };
 // Beside the door, or partly in it: `out` is how far.
-function atDoor(vehicle: Body, by: number, out = 1) {
-  return localPose(vehicle, DOORS[vehicle.service ?? 'car'], by * (vehicle.width / 2 - 0.2 + 0.66 * out), by > 0 ? Math.PI / 2 : -Math.PI / 2, spot);
+function atDoor(vehicle: Vehicle, by: number, out = 1) {
+  return localPose(vehicle, vehicle.seat, by * (vehicle.width / 2 - 0.2 + 0.66 * out), by > 0 ? Math.PI / 2 : -Math.PI / 2, spot);
 }
 
-const open = ({ x, z }: Pose, own: Body, h: Hand, scene: Around) => {
+const open = ({ x, z }: Pose, own: Vehicle, h: Hand, scene: Around) => {
   look(spot, scene.ground, scene.vehicles, scene.crowd, own.key, h.body.key);
   return roomAt(x, z) > 0.26;
 };
 // Whether somebody can step out at a place: there is room, and nothing comes by.
-function safe({ x, z }: Pose, own: Body, scene: Around) {
+function safe({ x, z }: Pose, own: Vehicle, scene: Around) {
   look(spot, scene.ground, scene.vehicles, scene.crowd, own.key);
   if (roomAt(x, z) < 0.3) return false;
   for (let i = 0; i < scene.vehicles.length; i++) {
@@ -86,16 +111,15 @@ const swing = (h: Hand, open: boolean, dt: number) => {
 };
 
 // One frame of somebody's work: out of their vehicle and to `goal`, or back to their
-// seat if there is none. `fixed` is for a goal that moves and takes them along.
-// Returns whether they are there.
-export function tend(h: Hand, vehicle: Body, goal: Pose | undefined, scene: Around, fixed = false) {
+// seat if there is none. Returns whether they are there.
+export function tend(h: Hand, vehicle: Vehicle, goal: Pose | undefined, scene: Around) {
   const { dt } = scene, { body } = h;
   body.pitch = body.roll = body.pivot = undefined;
   if (h.state === SEATED) {
     swing(h, false, dt);
     if (!goal) return true;
     // Not before it stands still.
-    if (Math.abs(vehicle.ride?.speed ?? 0) > 0.3) return false;
+    if (Math.abs(vehicle.speed) > 0.3) return false;
     // By the driver's door, or by the other if there is no getting out of that one.
     h.by = safe(atDoor(vehicle, -1), vehicle, scene) ? -1 : safe(atDoor(vehicle, 1), vehicle, scene) ? 1 : 0;
     if (!h.by || !dt) return false;
@@ -155,17 +179,13 @@ export function tend(h: Hand, vehicle: Body, goal: Pose | undefined, scene: Arou
   }
   swing(h, false, dt);
   h.late = 0;
-  const holds = fixed && h.there;
-  if (holds) lead(h, goal.x, goal.z, 2.4, dt, goal.angle);
-  else {
-    const gap = walk(h, goal, scene);
-    h.there = gap < (h.there ? 0.55 : 0.3);
-    if (h.there) {
-      h.speed = h.stuck = h.tries = 0;
-      h.facing = goal.angle;
-    }
+  const gap = walk(h, goal, scene);
+  h.there = gap < (h.there ? 0.55 : 0.3);
+  if (h.there) {
+    h.speed = h.stuck = h.tries = 0;
+    h.facing = goal.angle;
   }
-  show(h, holds, dt);
+  show(h, false, dt);
   return h.there;
 }
 
@@ -214,7 +234,7 @@ function show(h: Hand, guided: boolean, dt: number) {
 // The places to work on a car: at the bonnet, over the wing on their own side of it, or
 // at the boot. `out` is filled in with the one somebody has chosen, or with the next
 // that has room.
-export function workplace(h: Hand, car: Body, scene: Around, out: Pose) {
+export function workplace(h: Hand, car: Vehicle, scene: Around, out: Pose) {
   const chooses = !h.there && (h.state === SEATED || h.tries > 1);
   if (h.tries > 1) {
     h.tries = 0;

@@ -16,7 +16,7 @@ test('any number makes somebody, and a child is never an adult', () => {
 test('the poses do not overlap, and each walk is eight pictures long', () => {
   for (const [poses, count, long] of [
     [POSE, POSES, { walk: 8, bag: 8, box: 8, umbrella: 8, eat: 4 }],
-    [CREW, CREW_POSES, { walk: 8, push: 8, work: 2, carry: 8 }],
+    [CREW, CREW_POSES, { walk: 8, work: 2 }],
   ]) {
     const taken = new Set();
     for (const [name, first] of Object.entries(poses)) for (let i = 0; i < (long[name] ?? 1); i++) {

@@ -38,7 +38,7 @@ loop, or anything that runs on the server.
    that needs more first loses the larger picture, 640 x 360 for 320 x 180, and
    then the rate (`StreetCadence` in `lib/street/pace.ts`). In dry weather the
    two sizes cost nearly the same, because only what moves is drawn again; in
-   heavy rain at night the larger is twice the work. Measure
+   heavy rain at night the larger is 1.7 times the work. Measure
    with `npm run bench` before and after, and `npm run bench:page` for the whole
    page in a slowed-down Chrome. Garbage counts as work: what a frame throws
    away is collected later, in the middle of another frame. So does anything

@@ -1,4 +1,5 @@
-import { drivePose, type Ride } from './chassis';
+import { drivePose, visiting, type Ride } from './chassis';
+import type { Driver } from './physics';
 import { entrances, fronts, stations, type Plot } from './plan';
 import { bayZ, lanes, lotObstacles, parkingBay } from './plan/lot';
 import { CROSS, WEST_STOP, norm, signals, streetLights, roadPose, type Bus, type Pose } from './traffic';
@@ -188,6 +189,11 @@ function visitPlan(destination: Drive['destination'], minute: number, seed: numb
   const late = circle ? 1.09 - 0.18 * pace : 0.36 * Math.cos(character);
   return { arrival, departure, early, late, character, pace };
 }
+// When somebody is there, in seconds of their minute, and when they go again.
+export function stayOf(destination: Drive['destination'], minute: number, seed: number) {
+  const { arrival, departure, early, late } = visitPlan(destination, minute, seed);
+  return { arrives: arrival - early, leaves: departure + late };
+}
 export function shopsAfterFuel(minute: number, seed: number) {
   return visitPlan('shell', minute, seed).character % 3 !== 1;
 }
@@ -364,38 +370,32 @@ const deck: Pose = { x: 0, z: 0, angle: 0 };
 const roundWestbound = (d: number) => roadPose(-d, -5.3 + 3.22 * passing(d), false, deck);
 
 // Its key and that of its driver, when it came, and by how many seconds it is late.
-type Visitor = Moving & {
+export type Visitor = Moving & {
   paint: number; destination: District['destination']; minute: number; key: string; owner: string; late: number;
+  // Whoever drives it, where they drive for themselves.
+  driver?: Driver;
 };
 const createVisitor = (): Visitor => ({
   ...createMoving(), paint: 0, destination: 'parking', minute: 0, key: '', owner: '', late: 0,
 });
 
-// For how many seconds a visitor puts up with standing still. Longer than those on
-// the road: in a car park nobody gets anywhere without a journey to follow.
-const PATIENCE = 60;
-
 // The cars that call at the car park and the fuel stations. The records in
-// `out`, if there are any, are filled in again for this moment. Somebody who was held
-// up on the way has a timetable that waits for them, as on the bridges. Without that
-// it would drive on alone, and they would cut across the yards to catch up.
-export function visitors(
-  seconds: number, seed = 0, buses: readonly Bus[] = [], out: Visitor[] = [],
-  planner?: { late(key: string, patience: number): number },
-) {
+// `out`, if there are any, are filled in again for this moment. This is the timetable:
+// in the live street they drive for themselves, and ./physics/cars/visits.ts says how
+// far they are.
+export function visitors(seconds: number, seed = 0, buses: readonly Bus[] = [], out: Visitor[] = []) {
   const minute = Math.floor(seconds / 60);
   let count = 0;
   ahead = buses;
   // Consecutive trips can be on opposite ends of the road at once.
   for (let n = minute - 1; n <= minute; n++) {
     for (let k = 0; k < districts.length; k++) {
-      const drive = districts[k], elapsed = seconds - 60 * n;
-      if (elapsed < drive.first) continue;
-      const paint = (((n * 5 + drive.paint * 3 + 6) % 14) + 14) % 14;
+      const drive = districts[k], time = seconds - 60 * n;
+      if (time < drive.first) continue;
+      const paint = visiting[(((n * 5 + drive.paint * 3 + 6) % visiting.length) + visiting.length) % visiting.length];
       // Plan the rest now on the first frame, or after the clock jumped.
       const trip = tripAt(drive, n, seed);
-      const held = planner ? planner.late(trip.car, PATIENCE) : 0, late = Math.max(0, held), time = elapsed - late;
-      if (time > drive.last || held === -Infinity) continue;
+      if (time > drive.last) continue;
       if (trip.work) advance(trip, Infinity);
       if (!trip.pose) continue;
       const car = (out[count++] ??= createVisitor());
@@ -404,7 +404,7 @@ export function visitors(
       car.minute = n;
       car.key = trip.car;
       car.owner = trip.owner;
-      car.late = late;
+      car.late = 0;
       trip.pose(time, paint, car);
       const { ride } = car;
       if (drive.destination === 'parking' && car.z > -28) {

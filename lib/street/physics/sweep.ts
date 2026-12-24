@@ -10,7 +10,8 @@ import { notice } from './notice';
 function behind(a: ObjectState, b: ObjectState) {
   return a.order > b.order ? a.edge - b.x + b.spanX >= 0 : b.edge - a.x + a.spanX < 0;
 }
-const FIXED = 0, PARKED = 1, ACTIVE = 2, WALL = 3;
+// Somebody `DRIVEN` has eyes of their own: see ./cars/sight.
+const FIXED = 0, PARKED = 1, ACTIVE = 2, WALL = 3, DRIVEN = 4;
 // How far off anybody is looked at, and a wall: nobody is afraid of one until
 // it is close ahead, and there is always one beside the road.
 const SIGHT = 22, WALL_SIGHT = 9;
@@ -76,7 +77,7 @@ export class Sweep {
       zs[i] = o.z;
       spansX[i] = o.spanX;
       spansZ[i] = o.spanZ;
-      weight[i] = o.kind === 'wall' ? WALL : !o.massInv ? FIXED : o.kind === 'parked' ? PARKED : ACTIVE;
+      weight[i] = o.kind === 'wall' ? WALL : !o.massInv ? FIXED : o.kind === 'parked' ? PARKED : o.driver ? DRIVEN : ACTIVE;
       if (o.massInv) loose[last++] = i;
       if (!o.still) movers[moving++] = o;
     }
@@ -101,7 +102,7 @@ export class Sweep {
         if (a.ownerOf === b.key || b.ownerOf === a.key) continue;
         if (w === ACTIVE && !a.airborne) notice(a, b);
         if (v === ACTIVE && !b.airborne) notice(b, a);
-        if (gap <= close && lateral <= close && collides(a.kind, b.kind)) {
+        if (gap <= close && lateral <= close && (collides(a.kind, b.kind) || (a.driver && b.driver))) {
           pairs[touching++] = a;
           pairs[touching++] = b;
         }

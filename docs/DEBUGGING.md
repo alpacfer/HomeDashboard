@@ -44,10 +44,11 @@ somebody who is hit does jump. Compare with the numbers before, not with zero.
 
 **`--census` after any change to how cars drive or queue.** It counts the cars
 and lists every jam: when it began and ended, how many it held, and who stood
-longest. Jams belong to the street, and every one must clear by itself, because
+longest. Cars parked in a bay or at a pump do not count. Jams belong to the street, and every one must clear by itself, because
 nobody reloads the display. It exits 1 when somebody has stood in one place for
 ten minutes, and says what share of the time was jammed: a street that is
-always jammed has stopped being one.
+always jammed has stopped being one. Play an hour from ten seeds or more: a knot
+that never comes undone may take forty minutes to happen, and one seed in ten.
 
 ## Looking at the street's models
 
@@ -56,6 +57,11 @@ near, far and turned, at the size the page draws it, and writes one PNG. `views 
 7` draws the street itself from the cameras of `camera/director.ts` with those
 numbers. Take one by day and one with `--light night`: a post that is right near
 by can be under a pixel wide where the camera usually is.
+
+`cars`, `trucks`, `buses` and `rescue` show every vehicle there is, and take names of
+makes or of views behind them: `npm run street:models -- cars taxi front back night`
+is the taxi from both ends. The views are `front`, `back`, `side`, `ahead`, `behind`,
+`above`, `far` and `road`, and the states `brake`, `reverse`, `blink`, `door` and `parked`.
 
 ## Finding street simulation bugs
 

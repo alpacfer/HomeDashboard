@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pizzaCustomers, pizzaBicycles, pizzaRack } from '../lib/street/pizza.ts';
+import { SIGNAL_OFFSET, signal } from '../lib/street/traffic.ts';
 
 test('customers enter empty handed, order inside and leave through the open door with a pizza', () => {
   for (const [destination, stop] of Object.entries({ car: 61, bike: 49 })) {
@@ -27,5 +28,20 @@ test('bicycle stops for collection, takes the box and rides beyond the court wit
     const a = rider(i / 10),
       b = rider((i + 1) / 10);
     assert.ok(b.z >= a.z && Math.hypot(b.x - a.x, b.z - a.z) < 0.65);
+  }
+});
+
+test('whoever comes for a pizza by bicycle crosses the junction on green, whatever the day', () => {
+  for (const seed of [0, 7, 82616]) {
+    const passed = new Set();
+    for (let t = 0; t < 1800; t += 0.1) {
+      for (const bike of pizzaBicycles(t, seed)) {
+        if (bike.z < -19.2 || bike.z > 0 || passed.has(bike.cycle)) continue;
+        passed.add(bike.cycle);
+        assert.equal(signal(t + SIGNAL_OFFSET, false).colour, 'green', `visit ${bike.cycle} at ${t.toFixed(0)}`);
+        assert.equal(signal(t + 5 + SIGNAL_OFFSET, false).colour, 'green');
+      }
+    }
+    assert.ok(passed.size > 25);
   }
 });

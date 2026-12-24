@@ -32,7 +32,7 @@ function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, 
   const { climate, camera, depth, pixels, width, height, focal, cp, sp, shelter, material, sky, land = flat } = b;
   const { seconds, wx, wz, wet } = climate;
   const { x, z, c, s } = camera;
-  const { x: startX, y: startY, z: startZ, speed, gleam, column } = swarm;
+  const { x: startX, y: startY, z: startZ, speed, gleam, number, starts } = swarm;
   const { low, high } = columns, road = ROAD, pavement = PAVEMENT, nearest = NEAREST, furthest = FURTHEST;
   const centreX = x - 9 * s * cp,
     centreZ = z - 9 * c * cp,
@@ -44,87 +44,89 @@ function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, 
   const puddles = flake || !wet ? undefined : maps.puddles, levels = maps.prepareWater(wet);
   const lateralSpeed = c * vx - s * vz, towards = sp * (s * vx + c * vz);
   columns.look(b, centreX, centreZ, seconds * vx, seconds * vz, flake ? SWAY : 0);
-  for (let i = 0; i < count; i++) {
-    const top = high[column[i]];
+  for (let area = 0; area < high.length; area++) {
+    const top = high[area], bottom = Math.max(LOWEST, low[area]);
     // Nothing is worth drawing below the motorway.
     if (top < LOWEST) continue;
-    const y = centreY + wrap(startY[i] - speed[i] * seconds - centreY);
-    if (y < LOWEST || y > top || y < low[column[i]]) continue;
-    const dy = y - camera.height;
-    const v = centreZ + wrap(startZ[i] + seconds * vz - centreZ), dz = v - z;
-    const across = startX[i] + seconds * vx - centreX;
-    let u = centreX + wrap(across);
-    if (flake) {
-      // The sway costs more than all the rest. Turn down first what is out of
-      // view with the most it could add.
-      if (Math.abs(u - centreX) < 17.6) {
-        const dx = u - x, f = -s * dx - c * dz, d = cp * f - sp * dy;
-        if (d < 1.25 || d > 23.35 || Math.abs(c * dx - s * dz) > (d + 0.35) * halfWidth + 0.35 ||
-          Math.abs(sp * f + cp * dy) > (d + 0.35) * halfHeight + 0.35) continue;
+    for (let i = starts[area], end = starts[area + 1]; i < end && number[i] < count; i++) {
+      const y = centreY + wrap(startY[i] - speed[i] * seconds - centreY);
+      if (y > top || y < bottom) continue;
+      const dy = y - camera.height;
+      const v = centreZ + wrap(startZ[i] + seconds * vz - centreZ), dz = v - z;
+      const across = startX[i] + seconds * vx - centreX;
+      let u = centreX + wrap(across);
+      if (flake) {
+        // The sway costs more than all the rest. Turn down first what is out of
+        // view with the most it could add.
+        if (Math.abs(u - centreX) < 17.6) {
+          const dx = u - x, f = -s * dx - c * dz, d = cp * f - sp * dy;
+          if (d < 1.25 || d > 23.35 || Math.abs(c * dx - s * dz) > (d + 0.35) * halfWidth + 0.35 ||
+            Math.abs(sp * f + cp * dy) > (d + 0.35) * halfHeight + 0.35) continue;
+        }
+        u = centreX + wrap(across + SWAY * Math.sin(seconds * 1.6 + number[i]));
       }
-      u = centreX + wrap(across + SWAY * Math.sin(seconds * 1.6 + i));
-    }
-    const dx = u - x;
-    const f = -s * dx - c * dz,
-      d = cp * f - sp * dy;
-    if (d < nearest || d > furthest) continue;
-    const scale = focal / d;
-    const col = Math.floor(width / 2 + (c * dx - s * dz) * scale);
-    const row = Math.floor(height / 2 - (sp * f + cp * dy) * scale);
-    if (col < 2 || row < 2 || col >= width - 2 || row >= height - 2) continue;
-    const at = row * width + col;
-    // Behind something. Only a drop near the ground can still leave a ring.
-    const hidden = depth[at] * d > 1;
-    const street = land(u, v);
-    if (hidden && (flake || y > street + 0.3)) continue;
-    const roof = overhead(shelter, u, v);
-    const ground = Math.max(roof, street + (u > CUT.west && u < CUT.east ? CUT.floor : 0.12));
-    if (y < ground) {
-      // Expanding rings where drops have just hit open water.
-      if (
-        !puddles ||
-        ground - y > 1.3 ||
-        ground > street + 0.3 ||
-        (material[at] !== road && material[at] !== pavement) ||
-        levels[puddles[mapCell(u, v)] + (material[at] === road ? 0 : 256)] < 0.45
-      )
+      const dx = u - x;
+      const f = -s * dx - c * dz,
+        d = cp * f - sp * dy;
+      if (d < nearest || d > furthest) continue;
+      const scale = focal / d;
+      const col = Math.floor(width / 2 + (c * dx - s * dz) * scale);
+      const row = Math.floor(height / 2 - (sp * f + cp * dy) * scale);
+      if (col < 2 || row < 2 || col >= width - 2 || row >= height - 2) continue;
+      const at = row * width + col;
+      // Behind something. Only a drop near the ground can still leave a ring.
+      const hidden = depth[at] * d > 1;
+      const street = land(u, v);
+      if (hidden && (flake || y > street + 0.3)) continue;
+      const roof = overhead(shelter, u, v);
+      const ground = Math.max(roof, street + (u > CUT.west && u < CUT.east ? CUT.floor : 0.12));
+      if (y < ground) {
+        // Expanding rings where drops have just hit open water.
+        if (
+          !puddles ||
+          ground - y > 1.3 ||
+          ground > street + 0.3 ||
+          (material[at] !== road && material[at] !== pavement) ||
+          levels[puddles[mapCell(u, v)] + (material[at] === road ? 0 : 256)] < 0.45
+        )
+          continue;
+        const hit = Math.round(row - (ground - y) * cp * scale);
+        const radius = Math.min(8 / zoom, Math.round((ground - y) * scale * 0.17));
+        if (hit < 3 || hit >= height - 3 || col < radius || col >= width - radius || radius < 2) continue;
+        for (let j = -radius; j <= radius; j++) {
+          const share = j / radius, offset = Math.round(1.6 * (1 - share * share));
+          for (let k = -1; k <= 1; k += 2) {
+            const n = (hit + k * offset) * width + col + j;
+            if ((material[n] === road || material[n] === pavement) && Math.abs(depth[n] * d - 1) < 0.12)
+              pixels[n] = tint(pixels[n] | 0, 185, 210, 239, 0.43);
+          }
+        }
         continue;
-      const hit = Math.round(row - (ground - y) * cp * scale);
-      const radius = Math.min(8 / zoom, Math.round((ground - y) * scale * 0.17));
-      if (hit < 3 || hit >= height - 3 || col < radius || col >= width - radius || radius < 2) continue;
-      for (let j = -radius; j <= radius; j++) {
-        const share = j / radius, offset = Math.round(1.6 * (1 - share * share));
-        for (let k = -1; k <= 1; k += 2) {
-          const n = (hit + k * offset) * width + col + j;
-          if ((material[n] === road || material[n] === pavement) && Math.abs(depth[n] * d - 1) < 0.12)
-            pixels[n] = tint(pixels[n] | 0, 185, 210, 239, 0.43);
-        }
       }
-      continue;
-    }
-    if (hidden) continue;
-    const alpha = clamp((23 - d) * 0.19) * clamp((d - 1.6) * 0.6) * gleam[i];
-    if (flake) {
-      const size = Math.ceil((d < 6 ? 3 : d < 14 ? 2 : 1) / zoom);
-      for (let j = 0; j < size; j++)
-        for (let k = 0; k < size; k++) {
-          const n = at + j * width + k;
-          if (depth[n] * d <= 1) pixels[n] = tint(pixels[n] | 0, 244, 249, 255, alpha * (j === k ? 1 : 0.75));
+      if (hidden) continue;
+      const alpha = clamp((23 - d) * 0.19) * clamp((d - 1.6) * 0.6) * gleam[i];
+      if (flake) {
+        const size = Math.ceil((d < 6 ? 3 : d < 14 ? 2 : 1) / zoom);
+        for (let j = 0; j < size; j++)
+          for (let k = 0; k < size; k++) {
+            const n = at + j * width + k;
+            if (depth[n] * d <= 1) pixels[n] = tint(pixels[n] | 0, 244, 249, 255, alpha * (j === k ? 1 : 0.75));
+          }
+      } else {
+        const lateral = lateralSpeed * scale * 0.024;
+        const drop = (cp * speed[i] + towards) * scale * 0.024;
+        // Not Math.hypot, which allocates.
+        const length = Math.max(1, Math.min(14, Math.ceil(Math.sqrt(lateral * lateral + drop * drop))));
+        const strength = sky.night ? 0.46 : 0.57;
+        for (let j = 0; j < length; j++) {
+          const t = j / length;
+          const px = col - Math.round(t * lateral),
+            py = row - Math.round(t * drop);
+          if (px < 0 || py < 0 || px >= width || py >= height) break;
+          const n = py * width + px;
+          if (depth[n] * d <= 1)
+            pixels[n] = tint(pixels[n] | 0, 173, 206, 239, alpha * (1 - t * 0.72) * strength);
         }
-    } else {
-      const lateral = lateralSpeed * scale * 0.024;
-      const drop = (cp * speed[i] + towards) * scale * 0.024;
-      // Not Math.hypot, which allocates.
-      const length = Math.max(1, Math.min(14, Math.ceil(Math.sqrt(lateral * lateral + drop * drop))));
-      const strength = sky.night ? 0.46 : 0.57;
-      for (let j = 0; j < length; j++) {
-        const t = j / length;
-        const px = col - Math.round(t * lateral),
-          py = row - Math.round(t * drop);
-        if (px < 0 || py < 0 || px >= width || py >= height) break;
-        const n = py * width + px;
-        if (depth[n] * d <= 1)
-          pixels[n] = tint(pixels[n] | 0, 173, 206, 239, alpha * (1 - t * 0.72) * strength);
       }
     }
   }

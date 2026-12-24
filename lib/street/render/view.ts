@@ -128,8 +128,10 @@ export class StreetView implements Stage {
     if (relit) still.stale = true;
     if (origin !== shot.origin) shot.drift(scene, origin);
     const buffer = weatherBuffer(raster, scene);
-    if (rounds.next(buffer, shot.exposed, relit || (cut && !shot.coated)))
-      shot.coat(scene, rounds.from, rounds.to, rounds.step);
+    if (rounds.next(buffer, shot.exposed, relit || (cut && !shot.coated))) {
+      if (rounds.to) shot.coat(scene, rounds.from, rounds.to, rounds.step);
+      if (rounds.last > rounds.first) shot.ripple(scene, rounds.first, rounds.last);
+    }
 
     const { pixels, depth, materials } = raster, { bare } = shot;
     gather(this, actors, cast);

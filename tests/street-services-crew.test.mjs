@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene } from '../lib/street/people.ts';
-import { DOES, createHand, seated, stoop, tend, workplace } from '../lib/street/services/crew.ts';
+import { chassis, makes } from '../lib/street/chassis.ts';
+import { hingeOf } from '../lib/street/model/cars.ts';
+import { isTruck } from '../lib/street/model/trucks.ts';
+import { DOES, createHand, seatOf, seated, stoop, tend, vehicleOf, workplace } from '../lib/street/services/crew.ts';
 
 const vehicle = (x, z, more = {}) => {
-  const o = { key: 'car', kind: 'car', x, z, angle: 0, length: 4.24, width: 1.86, vx: 0, vz: 0, lift: 0, ...more };
+  const o = { key: 'car', kind: 'car', x, z, angle: 0, length: 4.24, width: 1.86, vx: 0, vz: 0, lift: 0, speed: 0, seat: 0.12, ...more };
   return { ...o, c: Math.cos(o.angle), s: Math.sin(o.angle), radius: Math.hypot(o.length, o.width) / 2 };
 };
 // How far a place is outside a vehicle, and less than 0 inside it.
@@ -71,13 +74,24 @@ test('nobody opens the door in front of a car that goes by, or where there is no
 });
 
 test('nobody gets out while the car still rolls', () => {
-  const car = vehicle(0, 0, { ride: { speed: 2 } }), scene = new Scene(0), hand = createHand('mechanic:car', 'car');
+  const car = vehicle(0, 0, { speed: 2 }), scene = new Scene(0), hand = createHand('mechanic:car', 'car');
   scene.dt = 1 / 30;
   scene.vehicles.push(car);
   const goal = { x: 3, z: 0, angle: 0 };
   tend(hand, car, goal, scene);
   assert.ok(seated(hand));
-  car.ride.speed = 0;
+  car.speed = 0;
   tend(hand, car, goal, scene);
   assert.ok(!seated(hand));
+});
+
+test('everybody gets out where the door of their own vehicle is', () => {
+  for (const { paint, style, length } of makes) {
+    const seat = seatOf(style), hinge = hingeOf(paint).x;
+    // Somewhere in the opening behind the hinge.
+    if (!isTruck(paint)) assert.ok(hinge - seat > 0.4 && hinge - seat < 0.75, `${style}: ${hinge - seat}`);
+    else assert.ok(seat < length / 2 && seat > 0, style);
+  }
+  const state = { x: 3, z: 4, angle: 0.5 }, car = vehicleOf({ key: 'a', make: chassis(0), speed: 1, state });
+  assert.deepEqual({ ...car }, { ...state, key: 'a', length: chassis(0).length, width: chassis(0).width, speed: 1, seat: seatOf(chassis(0).style) });
 });

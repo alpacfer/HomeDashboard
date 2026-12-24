@@ -14,10 +14,12 @@
 //   signs           road signs, what they hang on, and the islands in the road
 //   people          people, what they wear, do and carry
 //   bicycles        bicycles and their riders
-//   cars            the shape of a car
-//   trucks          buses, the ambulance, the goods and the recovery truck
+//   cars            the shape of a car; its parts are in cars/
+//   trucks          lorries, the ambulance with a box, and the recovery trucks
+//   buses           the buses, old and new
 //   vehicles        every vehicle ready to place, and a car on its wheels
-//   emergency       who comes after a collision or a breakdown
+//   rescue          flashing lights, the rope, and a car on its way up to the bed
+//   emergency       the crews who come after a collision or a breakdown
 //   frame           what moves in one frame, and the physics applied to it
 //
 //   materials       colours, textures and sign lettering

@@ -1,7 +1,8 @@
 // The road users and things of the simulation, and the record it keeps of each.
 import type { Pose } from '@/lib/street/traffic';
-import type { Service } from '@/lib/street/services';
+import type { Service } from './cars/duty';
 import type { Ride } from '@/lib/street/chassis';
+import type { Driver } from './cars/driver';
 
 export type Kind = 'car' | 'parked' | 'bus' | 'walker' | 'bike' | 'pole' | 'wall' | 'crate';
 export type Body = Pose & {
@@ -29,11 +30,7 @@ export type Body = Pose & {
   service?: Service;
   urgent?: boolean;
   pursuit?: string;
-  cruise?: number;
-  laneError?: number;
-  pushed?: boolean;
   disabled?: boolean;
-  cable?: Pose;
   // Somebody whose next step starts from wherever they are, as a crew's does.
   led?: boolean;
   // Somebody who sees for themselves what stands in the way (lib/street/people/steer.ts).
@@ -47,6 +44,10 @@ export type Body = Pose & {
   queued?: boolean;
   // A driver with a foot on the brake, for the lights at the back.
   braking?: boolean;
+  // Somebody who drives this car themselves, instead of being moved by a timetable.
+  driver?: Driver;
+  // Which way it says that it is going, -1 being left and 1 right.
+  signal?: -1 | 0 | 1;
   // How far somebody on foot has walked, in metres, and nothing while they stand.
   walked?: number;
 };
@@ -81,7 +82,6 @@ export type ObjectState = State & {
   ownerOf?: string;
   urgent: boolean;
   disabled: boolean;
-  reckless: boolean;
   outlook: number;
   // Through traffic, which can leave its schedule.
   stream: boolean;
@@ -110,19 +110,16 @@ export type ObjectState = State & {
   front?: ObjectState;
   // How hard it pulls, or brakes if that is under 0.
   thrust: number;
-  brakes: boolean;
   lean: number;
   handlebar: number;
   dodgeSide: number;
   dodgeHold: number;
-  recovery: undefined | { reverse: boolean; side: number; remaining: number; reach: number; x: number; z: number };
+  recovery: undefined | { reverse: boolean; side: number; remaining: number; reach: number; wait: number };
   rearGap: number;
   frontGap: number;
-  facing: boolean;
   exitLeft: boolean;
   exitRight: boolean;
   bias: number;
-  evade: number;
   siren: number;
   nerve: number;
   delay: number;
@@ -136,7 +133,6 @@ export type ObjectState = State & {
   passed: boolean;
   ahead: number;
   blocked: boolean;
-  priority: boolean;
   watch: number;
   social: number;
   sidestep: number;
@@ -146,6 +142,9 @@ export type ObjectState = State & {
   spanX: number;
   spanZ: number;
   massInv: number;
+  // How easily it is turned round by a blow, where that is worked out. Otherwise 0.
+  turnInv: number;
+  driver?: Driver;
   dx: number;
   dz: number;
   risk: number;

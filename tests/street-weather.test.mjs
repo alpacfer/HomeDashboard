@@ -12,7 +12,8 @@ import {
   PAVEMENT,
   FOLIAGE,
   Exposed,
-  lampReflections,
+  paintGround,
+  paintRipples,
   paintSurfaces,
   Rounds,
   MAP_SIZE,
@@ -103,17 +104,22 @@ function streetAt(climate, light = 'night') {
   };
 }
 const lamps = [[-3, 6, -52], [-14, 6, -60]];
-function paintGround(b, exposed, { from, to, step } = { from: 0, to: b.height, step: 1 }) {
+function painted(b, exposed, { from, to, step, first = 0, last = 0 } = { from: 0, to: b.height, step: 1 }) {
   for (let row = from; row < to; row += step)
     b.pixels.set(b.lit.subarray(row * b.width, (row + 1) * b.width), row * b.width);
-  paintSurfaces(b, maps, exposed, from, to, step);
-  if (b.climate.wet) lampReflections(b, maps, lamps, from, to, step);
+  if (to) paintGround(b, maps, exposed, lamps, from, to, step);
+  if (last > first) paintRipples(b.pixels, b.climate, exposed, first, last);
 }
 
 test('one round leaves the ground as painting it at once does, each frame doing its share', () => {
   for (const [parts, before, after] of [
-    [3, { wet: 0.6, cover: 0, rain: 1 }, { wet: 0.61, cover: 0, rain: 1 }],
-    [3, { wet: 0.4, cover: 0.3, rain: 0.4 }, { wet: 0.405, cover: 0.31, rain: 0.4 }],
+    // Another ripple, over water that stands as high as it did.
+    [3, { wet: 0.6, cover: 0, rain: 1 }, { wet: 0.6, cover: 0, rain: 1 }],
+    [3, { wet: 0.4, cover: 0.3, rain: 0.4 }, { wet: 0.4, cover: 0.3, rain: 0.4 }],
+    [12, { wet: 0.6, cover: 0, rain: 1 }, { wet: 0.61, cover: 0, rain: 1 }],
+    [12, { wet: 0.4, cover: 0.3, rain: 0.4 }, { wet: 0.405, cover: 0.31, rain: 0.4 }],
+    // A thaw in the rain: as much more water as there is less snow.
+    [12, { wet: 0.4, cover: 0.3, rain: 0.4 }, { wet: 0.409, cover: 0.291, rain: 0.4 }],
     [12, { wet: 0, cover: 0.5, rain: 0 }, { wet: 0, cover: 0.515, rain: 0 }],
     [12, { wet: 0.3, cover: 0.2, rain: 0 }, { wet: 0.309, cover: 0.191, rain: 0 }],
     // The first of the thaw: the lists have to be made again on the way round.
@@ -123,19 +129,23 @@ test('one round leaves the ground as painting it at once does, each frame doing 
     const exposed = new Exposed(b.width, b.height), rounds = new Rounds();
     assert.equal(rounds.next(b, undefined, false), true);
     assert.deepEqual([rounds.from, rounds.to], [0, b.height]);
-    paintGround(b, exposed);
+    painted(b, exposed);
     const old = b.pixels.slice();
     b.climate = { ...after, seconds: 8.12 };
     let frames = 0, most = 0;
     while (rounds.next(b, exposed, false)) {
-      paintGround(b, exposed, rounds);
+      painted(b, exposed, rounds);
       let open = 0;
       for (let row = rounds.from; row < rounds.to; row += rounds.step) open += exposed.rows[row + 1] - exposed.rows[row];
+      if (parts === 3) {
+        assert.equal(open, 0, 'the ground itself was painted again');
+        open = exposed.rows[rounds.last] - exposed.rows[rounds.first];
+      }
       most = Math.max(most, open);
       frames++;
     }
     const whole = streetAt(b.climate);
-    paintGround(whole, new Exposed(b.width, b.height));
+    painted(whole, new Exposed(b.width, b.height));
     assert.deepEqual(b.pixels, whole.pixels);
     assert.notDeepEqual(b.pixels, old);
     assert.equal(frames, parts);
@@ -150,7 +160,7 @@ test('two shots found and painted a few rows at a time, in turn, keep out of eac
   next.camera = { x: -20, z: 14, c: -0.6, s: 0.8, height: 5 };
   const whole = [here, next].map((b) => {
     const copy = { ...b, pixels: b.lit.slice() };
-    paintGround(copy, new Exposed(b.width, b.height));
+    painted(copy, new Exposed(b.width, b.height));
     return copy.pixels;
   });
   assert.notDeepEqual(...whole);
@@ -161,7 +171,7 @@ test('two shots found and painted a few rows at a time, in turn, keep out of eac
     const shot = shots[turn % 2], { b, exposed, row } = shot, to = Math.min(b.height, row + 7 + (turn % 3));
     // Found ahead of the paint, level with it, or left for the paint to do.
     if (turn % 5) exposed.find(b, maps, Math.min(b.height, to + 4 * (turn % 3)));
-    paintGround(b, exposed, { from: row, to, step: 1 });
+    painted(b, exposed, { from: row, to, step: 1 });
     shot.row = to;
   }
   assert.deepEqual([here.pixels, next.pixels], whole);
@@ -169,8 +179,60 @@ test('two shots found and painted a few rows at a time, in turn, keep out of eac
   shots[0].exposed.forget();
   here.camera = next.camera;
   here.sky = next.sky;
-  paintGround(here, shots[0].exposed);
+  painted(here, shots[0].exposed);
   assert.deepEqual(here.pixels, whole[1]);
+});
+
+test('in lasting rain the ground is painted again as the water rises, and hardly ever otherwise', () => {
+  const b = streetAt({ wet: 0.6, cover: 0, rain: 0.6, seconds: 1 });
+  const exposed = new Exposed(b.width, b.height), rounds = new Rounds();
+  let paints = 0, ripples = 0;
+  for (let i = 0; i < 900; i++) {
+    b.climate = { ...b.climate, wet: 0.6 + (i / 30) * 0.0007, seconds: 1 + i / 30 };
+    if (rounds.next(b, exposed, false)) painted(b, exposed, rounds);
+    paints += Number(rounds.to > 0);
+    ripples += Number(rounds.last > rounds.first);
+  }
+  // Half a minute: 0.021 more water is ten rounds of twelve frames.
+  assert.ok(paints > 100 && paints < 140, paints + ' paints');
+  assert.ok(ripples > 780, ripples + ' ripples');
+  // What is on screen is at most a shade or two behind.
+  b.pixels.set(b.lit);
+  const shown = b.pixels.slice();
+  painted(b, exposed);
+  const now = b.pixels.slice();
+  painted({ ...b, pixels: shown, climate: { ...b.climate, wet: b.climate.wet - 0.0025 } }, new Exposed(b.width, b.height));
+  let behind = 0;
+  now.forEach((colour, i) => {
+    if (colour === shown[i]) return;
+    behind++;
+    for (const shift of [0, 8, 16]) assert.ok(Math.abs(((colour >> shift) & 255) - ((shown[i] >> shift) & 255)) <= 16);
+  });
+  assert.ok(behind < now.length * 0.05, behind + ' pixels behind');
+});
+
+test('ripples are never taken from another shot, another weather or an earlier shower', () => {
+  const rain = { wet: 0.5, cover: 0.2, rain: 0.8, seconds: 4 }, b = streetAt(rain);
+  const exposed = new Exposed(b.width, b.height);
+  assert.equal(exposed.ripples(rain), false);
+  painted(b, exposed, { from: 0, to: 30, step: 1 });
+  assert.equal(exposed.ripples(rain), false, 'half of it is not painted');
+  painted(b, exposed, { from: 30, to: b.height, step: 1 });
+  assert.equal(exposed.ripples(rain), true);
+  // The last of the snow is gone, which the lists are made again for.
+  assert.equal(exposed.ripples({ ...rain, cover: 0 }), false);
+  const forgotten = [() => exposed.forget(), () => painted({ ...b, climate: { ...rain, rain: 0 } }, exposed)];
+  for (const forget of forgotten) {
+    painted(b, exposed);
+    assert.equal(exposed.ripples(rain), true);
+    forget();
+    assert.equal(exposed.ripples(rain), false);
+    // So the first frame of rain paints all of it.
+    const rounds = new Rounds();
+    rounds.next(b, exposed, true);
+    rounds.next({ ...b, climate: { ...rain, seconds: 4.03 } }, exposed, false);
+    assert.deepEqual([rounds.from, rounds.to, rounds.step], [0, b.height, 1]);
+  }
 });
 
 test('the ground is painted whole after a cut, a leap or a pause, and not at all when still', () => {
@@ -179,7 +241,7 @@ test('the ground is painted whole after a cut, a leap or a pause, and not at all
   const frame = (climate, relit = false) => {
     b.climate = { ...b.climate, ...climate };
     if (!rounds.next(b, exposed, relit)) return 'nothing';
-    paintGround(b, exposed, rounds);
+    painted(b, exposed, rounds);
     return rounds.step === 1 && rounds.to - rounds.from === b.height ? 'whole' : 'part';
   };
   assert.equal(frame({}, true), 'nothing');
@@ -354,25 +416,36 @@ test('precipitation animates on the open street and freezes with reduced motion'
     assert.ok(later.every((v, i) => (i % 4 === 3 ? v === 255 : v % 8 === 0)));
   }
 });
+test('a lighter shower has the first of the drops, in whatever column they fall', () => {
+  const heavy = swarm(false, 4000), light = swarm(false, 1500);
+  const found = [];
+  for (let column = 0; column < heavy.starts.length - 1; column++)
+    for (let i = heavy.starts[column]; i < heavy.starts[column + 1] && heavy.number[i] < light.count; i++) found.push(i);
+  assert.equal(heavy.starts.at(-1), heavy.count);
+  assert.deepEqual(found.map((i) => [heavy.number[i], heavy.x[i], heavy.y[i], heavy.z[i], heavy.speed[i], heavy.gleam[i]]),
+    Array.from(light.number, (number, i) => [number, light.x[i], light.y[i], light.z[i], light.speed[i], light.gleam[i]]));
+});
+
 test('a drop or a flake is only turned down by its column of air when it is out of view', () => {
   const columns = new Columns(), width = 320, height = 180, focal = 193;
   let inView = 0, turnedDown = 0, all = 0;
   for (let n = 0; n < 240; n++) {
-    const flakes = n % 2 === 0, sway = flakes ? 0.34 : 0, { count, x, y, z, speed, column } = swarm(flakes, 1500);
+    const flakes = n % 2 === 0, sway = flakes ? 0.34 : 0, { count, x, y, z, speed, number, starts } = swarm(flakes, 1500);
     // Level, looking down from a roof, up from the motorway, and straight down.
     const angle = n * 2.4, pitch = [0.1, 0.5, -0.25, 1.5][n % 4], cp = Math.cos(pitch), sp = Math.sin(pitch);
     const camera = { x: (n * 37) % 90, z: -(n * 53) % 70, height: [2, 30, -4, 40][n % 4], c: Math.cos(angle), s: Math.sin(angle) };
     const seconds = n < 200 ? n * 7.3 : n * 40000, slideX = seconds * 3.1, slideZ = seconds * -1.7;
     const centreX = camera.x - 9 * camera.s * cp, centreZ = camera.z - 9 * camera.c * cp, centreY = camera.height - 9 * sp;
     columns.look({ camera, cp, sp, width, height, focal }, centreX, centreZ, slideX, slideZ, sway);
-    for (let i = 0; i < count; i++) {
+    for (let i = 0, column = 0; i < count; i++) {
+      while (i >= starts[column + 1]) column++;
       const up = centreY + wrap(y[i] - speed[i] * seconds - centreY), dy = up - camera.height;
-      const dx = centreX + wrap(x[i] + slideX - centreX + sway * Math.sin(seconds * 1.6 + i)) - camera.x;
+      const dx = centreX + wrap(x[i] + slideX - centreX + sway * Math.sin(seconds * 1.6 + number[i])) - camera.x;
       const dz = centreZ + wrap(z[i] + slideZ - centreZ) - camera.z;
       const f = -camera.s * dx - camera.c * dz, d = cp * f - sp * dy;
       const seen = d >= NEAREST && d <= FURTHEST && Math.abs(camera.c * dx - camera.s * dz) * focal < (d * width) / 2 &&
         Math.abs(sp * f + cp * dy) * focal < (d * height) / 2;
-      const kept = up >= columns.low[column[i]] && up <= columns.high[column[i]];
+      const kept = up >= columns.low[column] && up <= columns.high[column];
       assert.ok(kept || !seen, `number ${i} of view ${n} is in view`);
       if (n % 4 === 3) continue;
       all++;

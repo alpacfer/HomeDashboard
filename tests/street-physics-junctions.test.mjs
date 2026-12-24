@@ -1,70 +1,81 @@
+// What drivers do at a junction: the lights, those who have the right of way, and
+// whether there is any room on the other side.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StreetPhysics } from '../lib/street/physics.ts';
+import { choices } from '../lib/street/physics/cars/network.ts';
 import { approaches } from '../lib/street/physics/junctions.ts';
 import { SIGNAL_OFFSET, signal } from '../lib/street/traffic.ts';
+import { Road, abandoned } from './helpers/road.mjs';
 
-const car = (key, z, speed, more = {}) => ({
-  key, kind: 'car', x: 0, z, length: 4.24, width: 1.86, angle: Math.PI / 2, style: 'steady',
-  ride: { speed, distance: z, pitch: 0, roll: 0, curvature: 0 }, ...more,
-});
 const green = (t) => signal(t + SIGNAL_OFFSET, false).colour === 'green';
 // The first moment from `t` on at which the service road has that light.
 const when = (t, open) => {
   while (green(t) !== open) t += 1 / 30;
   return t;
 };
-// Drive one car, whose journey does not wait for lights, towards the first junction.
-function approach(start, seconds, others = () => [], more) {
-  const p = new StreetPhysics(), trail = [];
-  for (let i = 0; i < seconds * 30; i++) {
-    const t = i / 30, one = car('late', -60 + 9 * t, 9, more);
-    p.step(start + t, [one, ...others(t, start + t)]);
-    trail.push({ t: start + t, z: one.z, speed: one.ride.speed });
-  }
-  return trail;
-}
-const line = -approaches[0][0].stop;
+const named = (name) => Object.values(choices).flat().find((c) => c.name === name).way();
+const south = named('south'), gate = south.gates.find((g) => !g.way.north), steady = { nerve: 0.5, care: 1, eager: 1 };
 
-test('a driver who is late waits at a red light, and drives on at the next green', () => {
-  const start = when(when(0, true), false) - 1, next = when(start + 2, true);
-  const trail = approach(start, next - start + 12);
-  const held = trail.filter((o) => o.t > start + 8 && o.t < next);
-  assert.ok(held.length > 60);
-  for (const o of held) assert.ok(o.z < line + 1.2, 'over the line at ' + o.z);
-  assert.ok(Math.abs(held.at(-1).speed) < 0.05 && held.at(-1).z > line - 3);
-  assert.ok(trail.at(-1).z > 0);
+test('a driver stops at the line for a red light, waits there, and drives on at the next green', () => {
+  for (let seed = 0; seed < 6; seed++) {
+    const road = new Road(), red = when(when(0, true), false) + 3, next = when(red, true);
+    road.time = red;
+    const d = road.add(south, { at: gate.line - 70, speed: 11, seed, mood: steady });
+    road.run(next - red, () => assert.ok(d.at + d.nose < gate.line + 0.3, 'over the line'));
+    assert.ok(d.stood > 1 && gate.line - d.at - d.nose < 2.5, `stands ${(gate.line - d.at - d.nose).toFixed(1)} m before it`);
+    assert.ok(road.run(12, () => d.at > gate.clear), 'and goes at green');
+  }
 });
 
 test('nobody enters a junction on green while the road behind it is full', () => {
-  // A row of cars that stands on the other side, until it drives away.
-  const start = when(when(0, false), true) - 3;
-  const row = (t) => [13, 19.5, 26].map((z, i) => car('queue' + i, t < 14 ? z : z + 10 * (t - 14), t < 14 ? 0 : 10));
-  const trail = approach(start, 26, row);
-  const full = trail.filter((o) => o.t > start + 7 && o.t < start + 13);
-  for (const o of full) assert.ok(o.z < line + 1.2, 'stands in the junction at ' + o.z);
-  assert.ok(green(start + 7) && green(start + 12));
-  // One that has broken down there is an obstacle, and not a queue.
-  const wreck = () => [car('queue0', 13, 0, { disabled: true })];
-  assert.ok(approach(start, 13, wreck).some((o) => o.z > line + 4));
+  const road = new Road(), start = when(when(0, false), true) + 1;
+  road.time = start;
+  // Both lanes are blocked further down, and there is a queue in each.
+  const block = [0, -3.55].map((x) => abandoned(x, 46, 0, Math.PI / 2));
+  road.things.push(...block);
+  for (const lane of [0, 3.55]) for (let i = 0; i < 4; i++) road.add(south, { key: `queue:${lane}:${i}`, at: gate.clear + 22 - i * 7, lane });
+  const d = road.add(south, { key: 'late', at: gate.line - 45, speed: 9, mood: { ...steady, think: 1e9 } });
+  road.run(14, () => assert.ok(d.at + d.nose < gate.line + 0.3, 'stands in the junction'));
+  assert.ok(green(road.time) && d.stood > 1);
+  road.things.length = 0;
+  const free = when(when(road.time, false), true);
+  assert.ok(road.run(free - road.time + 20, () => d.at > gate.clear), 'until it has drained');
 });
 
-test('two cars nose to nose in one lane get out of it by themselves', () => {
-  const p = new StreetPhysics();
-  let done;
-  for (let i = 0; i < 30 * 90 && !done; i++) {
-    const t = i / 30;
-    // On the northern bridge, where there is no other lane to use.
-    const a = { ...car('stream:1', 0, 8), x: 18 + 8 * t, z: -91.25, angle: 0, cruise: 8, laneError: 0 };
-    const b = { ...car('stream:2', 0, 8), x: 32 - 8 * t, z: -94.75, angle: Math.PI, cruise: 8, laneError: 0 };
-    if (!i) a.z = b.z = -93.6;
-    const one = p.states.get('stream:1'), two = p.states.get('stream:2');
-    for (const [o, body, z] of [[one, a, -91.25], [two, b, -94.75]]) if (o) {
-      const way = Math.cos(body.angle);
-      Object.assign(body, { x: o.x + way * 8 / 30, z: o.z, laneError: (z - o.z) * way });
-    }
-    p.step(t, [a, b]);
-    done = one && one.x > 34 && two.x < 16 && t;
+test('whoever turns right lets the cyclist go first', () => {
+  const way = named('south-west'), turn = way.gates.find((g) => g.turn === 1), start = when(when(0, false), true) + 2;
+  assert.ok(turn && turn.foes.some((f) => f.bikes));
+  for (const seed of [1, 2, 3]) {
+    const road = new Road();
+    road.time = start;
+    const d = road.add(way, { at: turn.line - 28, speed: 7, seed, mood: { ...steady, blind: false } });
+    let nearest = Infinity, passed = 0, crossed = 0;
+    road.others = (t) => [{ key: 'rider', kind: 'bike', x: -6.15, z: -34 + 5.2 * (t - start), angle: Math.PI / 2, length: 1.8, width: 0.51,
+      ride: { speed: 5.2, distance: 0, pitch: 0, roll: 0, curvature: 0 } }];
+    road.run(16, (t) => {
+      const rider = road.physics.states.get('rider');
+      nearest = Math.min(nearest, Math.hypot(rider.x - d.state.x, rider.z - d.state.z));
+      if (rider.z > 6) passed ||= t;
+      if (d.state.x < -9) crossed ||= t;
+    });
+    assert.ok(nearest > 1.6 && !road.physics.impact, `seed ${seed}: ${nearest.toFixed(1)} m`);
+    assert.ok(crossed && passed && crossed > passed - 1.5, `seed ${seed} turns at ${(crossed - start).toFixed(1)}, the rider is past at ${(passed - start).toFixed(1)}`);
   }
-  assert.ok(done, 'they never got past each other');
+});
+
+test('a rider who is late waits at a red light, and rides on at the next green', () => {
+  const start = when(when(0, true), false) - 1, next = when(start + 2, true);
+  const p = new StreetPhysics(), trail = [], line = -approaches[0][0].stop;
+  for (let i = 0; i < (next - start + 14) * 30; i++) {
+    const t = i / 30, one = { key: 'late', kind: 'bike', x: -6.15, z: -44 + 6 * t, angle: Math.PI / 2, length: 1.8, width: 0.51,
+      ride: { speed: 6, distance: 0, pitch: 0, roll: 0, curvature: 0 } };
+    p.step(start + t, [one]);
+    trail.push({ t: start + t, z: one.z, speed: one.ride.speed });
+  }
+  const held = trail.filter((o) => o.t > start + 10 && o.t < next);
+  assert.ok(held.length > 60);
+  for (const o of held) assert.ok(o.z < line + 1.2, 'over the line at ' + o.z);
+  assert.ok(Math.abs(held.at(-1).speed) < 0.05 && held.at(-1).z > line - 5);
+  assert.ok(trail.at(-1).z > 0);
 });

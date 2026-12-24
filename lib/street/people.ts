@@ -41,6 +41,7 @@ export { Scene } from './people/scene';
 export { APART, look, roomAt } from './people/steer';
 export { besides, headFor, type Around, type Walker } from './people/way';
 export { LIFT, type Loose } from './people/fetch';
+export { patientOf } from './people/company';
 
 // Who they are: by day about this many are out at a time, and fewer at night or in
 // the rain. The looks from `STRANGERS` on are for those the timetable moves.
