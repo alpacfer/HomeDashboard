@@ -1,0 +1,38 @@
+import { Crew, type Hand } from '@/lib/street/render';
+import type { Note } from '@/lib/street/street';
+import type { Answer, Ask } from './street-plates.worker';
+
+// The workers that paint for a camera that moves, and the crew that shares the work
+// out among them. A browser that has none, or a device with nothing to spare, gets
+// null: the street then keeps to its still shots.
+
+export type StreetCrew = { crew: Crew<Note>; close(): void };
+
+export function openCrew(): StreetCrew | null {
+  // One processor is for the page and one for the browser's own drawing.
+  const cores = navigator.hardwareConcurrency || 1, count = Math.min(2, cores - 2);
+  if (typeof Worker === 'undefined' || count < 1) return null;
+  const workers: Worker[] = [];
+  try {
+    for (let i = 0; i < count; i++) workers.push(new Worker(new URL('./street-plates.worker.ts', import.meta.url), { type: 'module' }));
+  } catch {
+    for (const worker of workers) worker.terminate();
+    return null;
+  }
+  const crew = new Crew<Note>(workers.map((worker): Hand => ({
+    warm: (light) => worker.postMessage({ warm: light } satisfies Ask),
+    make: (order, buffer) => worker.postMessage({ order, buffer } satisfies Ask, [buffer]),
+  })));
+  for (const [i, worker] of workers.entries()) {
+    worker.onmessage = ({ data }: MessageEvent<Answer>) => {
+      if ('warm' in data) crew.ready(i, data.warm);
+      else crew.delivered(i, data.id, data.buffer, data.took);
+    };
+    // A worker that fails is let go. With none left there are only still shots.
+    worker.onerror = () => {
+      worker.terminate();
+      crew.lost(i);
+    };
+  }
+  return { crew, close: () => workers.forEach((worker) => worker.terminate()) };
+}

@@ -56,7 +56,14 @@ export function browserName(agent: string) {
   return ['Chromium ' + (chromium ?? 'unknown'), silk && 'Silk ' + silk, model].filter(Boolean).join('  ');
 }
 
-export function perfText(reading: ReturnType<StreetMeter['read']>, pace: { rate: number; hertz: number }, device: Device, picture: { width: number; height: number }) {
+// Who paints for a camera that moves: how many, how long they take, how often they are
+// late, and whether they paint half the size.
+export type Painters = { hands: number; zoom: 1 | 2; takes: number; late: number };
+
+export function perfText(
+  reading: ReturnType<StreetMeter['read']>, pace: { rate: number; hertz: number }, device: Device,
+  picture: { width: number; height: number }, painters?: Painters,
+) {
   const ms = (value: number) => value.toFixed(1);
   const yes = (value: boolean) => (value ? 'yes' : 'no');
   return [
@@ -64,6 +71,9 @@ export function perfText(reading: ReturnType<StreetMeter['read']>, pace: { rate:
     'street ' + picture.width + ' x ' + picture.height,
     'work   ' + ms(reading.usual) + ' ms usual, ' + ms(reading.worst) + ' worst, longest gap ' + Math.round(reading.gap),
     'of it  simulation ' + ms(reading.simulation) + ', drawing ' + ms(reading.drawing) + ', handing over ' + ms(reading.handover),
+    painters
+      ? 'plates ' + painters.hands + ' workers, ' + ms(painters.takes) + ' ms each at ' + (painters.zoom === 1 ? 'full' : 'half') + ' size, ' + Math.round(painters.late * 100) + '% late'
+      : 'plates none: still shots only',
     browserName(device.agent),
     device.width + ' x ' + device.height + ' at ' + Number(device.ratio.toFixed(3)) + 'x, ' + (device.cores || 'unknown') + ' cores',
     'WebGL ' + yes(device.webgl) + ', WebGL 2 ' + yes(device.webgl2) + ', OffscreenCanvas ' + yes(device.offscreen),

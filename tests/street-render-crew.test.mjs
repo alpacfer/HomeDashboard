@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Crew } from '../lib/street/render/plates/crew.ts';
+import { plateBytes } from '../lib/street/render/plates/plate.ts';
+
+const FRAME = 1 / 30, what = { camera: {}, light: 'day', climate: {}, origin: 0, outages: '' };
+
+// A crew whose hands take `slow(zoom)` seconds for a plate, played frame by frame.
+function play({ slow, hands = 2, warm = 10 }) {
+  const free = Array(hands).fill(0), post = [], asked = [], log = { shown: [], sizes: [], open: [] };
+  let t = 0;
+  const crew = new Crew(Array.from({ length: hands }, (_, hand) => ({
+    warm: (light) => asked.push([hand, light]),
+    make(order, buffer) {
+      assert.equal(buffer.byteLength, plateBytes(order.zoom));
+      const takes = slow(order.zoom, t);
+      free[hand] = Math.max(free[hand], t) + takes;
+      post.push({ at: free[hand], hand, id: order.id, buffer, takes });
+    },
+  })));
+  const frame = (order = true) => {
+    t += FRAME;
+    for (const letter of post.splice(0)) {
+      if (letter.at > t) post.push(letter);
+      else crew.delivered(letter.hand, letter.id, letter.buffer, letter.takes * 1000);
+    }
+    const open = crew.open('day', t);
+    log.open.push(open);
+    if (open && order) crew.order(what, 1, t + crew.ahead, t + crew.ahead);
+    const due = crew.due(t);
+    log.shown.push(due && due.note - t);
+    log.sizes.push(due?.plate.order.zoom);
+    return due;
+  };
+  assert.equal(crew.open('day', t), false, 'nobody is ready yet');
+  for (let i = 0; i < hands; i++) crew.ready(i, warm);
+  return { crew, frame, log, asked, run: (seconds, order) => { for (let i = 0; i < seconds * 30; i++) frame(order); }, now: () => t };
+}
+
+test('plates are ordered ahead, and each is shown at its moment', () => {
+  const { crew, run, log, asked } = play({ slow: () => 0.045 });
+  assert.deepEqual(asked, [[0, 'day'], [1, 'day']]);
+  run(10);
+  const steady = log.shown.slice(10);
+  assert.ok(steady.every((off) => Math.abs(off) < FRAME / 2), 'one was missing, or for another moment');
+  assert.ok(Math.abs(crew.ahead - 5 * FRAME) < 0.01);
+  assert.ok(log.sizes.slice(10).every((zoom) => zoom === 1));
+  assert.deepEqual([crew.report.hands, Math.round(crew.report.takes)], [2, 45]);
+  assert.equal(crew.report.late, 0);
+});
+
+test('a plate that comes late is left out, and what is shown never goes back in time', () => {
+  // One in forty takes a sixth of a second longer.
+  let n = 0;
+  const { run, log, now } = play({ slow: () => (++n % 40 ? 0.03 : 0.2) });
+  const times = [];
+  run(20);
+  log.shown.forEach((off, i) => off !== undefined && times.push(off + (i + 1) * FRAME));
+  assert.ok(now() > 19);
+  assert.ok(times.every((time, i) => !i || time > times[i - 1]));
+  const missed = log.shown.slice(10).filter((off) => off === undefined).length;
+  assert.ok(missed > 0 && missed < 60, missed + ' pictures missed');
+});
+
+test('hands that cannot keep up make smaller plates, and larger ones again when a cut hides it', () => {
+  let load = 1;
+  const { crew, frame, run, log } = play({ slow: (zoom) => (zoom === 1 ? 0.09 : 0.025) * load });
+  run(20);
+  assert.equal(log.sizes.at(-1), 2);
+  assert.equal(crew.report.zoom, 2);
+  assert.ok(log.shown.slice(-200).every((off) => off !== undefined));
+  // The device has more time now, but nobody sees the size change within a shot.
+  load = 0.3;
+  run(120);
+  assert.equal(log.sizes.at(-1), 2);
+  frame(false);
+  crew.order(what, 1, 1e3, 0, true);
+  assert.equal(crew.report.zoom, 1);
+});
+
+test('a device that knows it is slow begins with small plates', () => {
+  const { run, log } = play({ slow: (zoom) => (zoom === 1 ? 0.12 : 0.03), warm: 120 });
+  run(5);
+  assert.ok(!log.sizes.includes(1) && log.sizes.includes(2));
+});
+
+test('a device that cannot do it at all rests from moving shots, longer each time', () => {
+  const { run, log } = play({ slow: () => 0.2 });
+  run(600);
+  const rests = [];
+  let since;
+  log.open.forEach((open, i) => {
+    if (!open) since ??= i;
+    else if (since !== undefined) {
+      rests.push(Math.round((i - since) / 30));
+      since = undefined;
+    }
+  });
+  assert.ok(rests.length >= 2, rests.join(' '));
+  assert.ok(rests[0] >= 60 && rests[1] > rests[0] * 1.5, rests.join(' '));
+});
+
+test('a hiccup now and then over a long time never adds up to a long rest', () => {
+  // Three seconds in every five minutes nothing gets done in time.
+  const { run, log } = play({ slow: (zoom, t) => (t % 300 > 290 && t % 300 < 293 ? 0.4 : zoom === 1 ? 0.1 : 0.02), warm: 100 });
+  run(3000);
+  const shut = log.open.filter((open) => !open).length / 30;
+  assert.ok(shut > 0 && shut < 3000 * 0.25, shut + ' s of rest');
+});
+
+test('a hand that is lost leaves its work to the other, and nobody left means no moving shots', () => {
+  const { crew, run, log } = play({ slow: () => 0.02 });
+  run(3);
+  crew.lost(0);
+  run(3);
+  assert.ok(log.shown.slice(-60).every((off) => off !== undefined));
+  assert.equal(crew.report.hands, 1);
+  crew.lost(1);
+  assert.equal(crew.open('day', 99), false);
+});
+
+test('a plate nobody waits for any more is not shown, and its memory is used again', () => {
+  const made = [], seen = new Set();
+  let done;
+  const crew = new Crew([{ warm() {}, make: (order, buffer) => { made.push([order, buffer]); seen.add(buffer); } }], 0);
+  crew.open('day', 0);
+  crew.ready(0);
+  for (let i = 0; i < 200; i++) {
+    const t = i / 30;
+    crew.order(what, 2, t, i);
+    done = made.shift();
+    if (i % 3 === 0) crew.clear();
+    crew.delivered(0, done[0].id, done[1], 1);
+    const due = crew.due(t);
+    if (i % 3 === 0) assert.equal(due, undefined);
+    else assert.equal(due.note, i);
+  }
+  assert.ok(seen.size < 6, seen.size + ' memories');
+  // Night: everybody has to get ready again.
+  assert.equal(crew.open('night', 9), false);
+});

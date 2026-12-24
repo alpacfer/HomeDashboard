@@ -6,7 +6,7 @@ import { NEAR, type Lens } from './lens';
 import type { Instance, Mesh, Point } from './mesh';
 import type { Raster } from './raster';
 
-const POOLS = 1024, POOL_SCALE = 2;
+export const POOLS = 1024, POOL_SCALE = 2;
 // The light of each strength in the pools, from none to all of it.
 const share = Float64Array.from({ length: 256 }, (_, i) => i / 255);
 // A bulb in view: where, how far, the depth cell that can hide it, and its halo.
@@ -17,7 +17,8 @@ export class Lamps {
   // Every lamp of the block that nobody has driven into.
   active: Point[] = [];
   private mesh?: Mesh;
-  private outages = '';
+  // The numbers of those that are out, each between two strokes.
+  outages = '';
 
   // Bake illumination once for each night scene, then sample it with the
   // surface position from the depth buffer. Road paint and kerbs stay visible.
@@ -25,6 +26,10 @@ export class Lamps {
   update(mesh: Mesh, actors: Instance[]) {
     let outages = '';
     for (const actor of actors) if (actor.broken && actor.bulb !== undefined) outages += '/' + actor.bulb + '/';
+    return this.light(mesh, outages);
+  }
+
+  light(mesh: Mesh, outages: string) {
     if (this.mesh === mesh && outages === this.outages) return false;
     this.mesh = mesh;
     this.outages = outages;

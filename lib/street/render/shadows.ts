@@ -12,6 +12,8 @@ import type { Raster } from './raster';
 // the west casts the balcony rails on the pavement and the bridges on traffic.
 const MAP = MAP_SIZE,
   SCALE = 5;
+// Cells to a metre, for whoever else reads the map.
+export const SUN_SCALE = SCALE;
 //
 // It takes as long as ten frames, so it can be made ahead of the first shower or
 // the first sunrise: `grow` does some faces, and `whole` whatever is left.

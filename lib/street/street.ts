@@ -1,14 +1,15 @@
 import { copenhagenClock } from '@/lib/shared/copenhagen';
-import { StreetDirector, barSway, cameraDetails, streetCamera, platformCamera, impactCamera } from './camera';
+import { StreetDirector, cameraDetails, overlayMoves, streetCamera, platformCamera, impactCamera, type Framing } from './camera';
 import { createFrame, sprite, drawSprite, drawText, fillRect, FONT_TEXT, textWidth, type Frame, type Rgb } from '@/lib/shared/pixel';
 import { conditionIcon, ICONS, PALETTE as P } from '@/lib/shared/tv-art';
 import type { ForecastView } from '@/lib/data/forecast-view';
 import type { Light } from '@/lib/shared/light';
 import { LINES, BOARD_EXPIRED_MS, BOARD_STALE_MS, boardKey, type TransitData } from '@/lib/data/transit';
+import { Film, type Note } from './film';
 import { Services } from './services';
 import { neighbourhood, traffic, responders, interact, type Actor } from './model';
 import { StreetPhysics } from './physics';
-import { HEIGHT, StreetView, WIDTH, type Mesh } from './render';
+import { alone, HEIGHT, PlateMaker, StreetView, WIDTH, type Crew, type Mesh } from './render';
 import { streetBuses, type Bus } from './traffic';
 
 type StreetState = {
@@ -21,8 +22,8 @@ type StreetState = {
   trips: Bus[];
   frozen?: boolean;
 };
-type Framing = ReturnType<StreetDirector['frame']>;
 type Overlay = Framing['overlay'];
+export type { Note };
 
 // Put two calls inside the demo's two-minute refresh interval. Both the
 // board and the model use this same time, only with ?transit=demo.
@@ -195,10 +196,15 @@ function simulate(state: StreetState, seed: number, physics: StreetPhysics, asse
 
 export class Street {
   private readonly view: StreetView;
-  private director?: StreetDirector;
-  constructor(private readonly seed = 0, full = true, diagnostic = false) {
-    if (!diagnostic) this.director = new StreetDirector();
+  private readonly live?: Film;
+  // `crew` makes the pictures of a camera that moves. Without one there is none, and
+  // unless it is given one the street does that by itself, as slowly as that is.
+  constructor(
+    private readonly seed = 0, full = true, diagnostic = false,
+    { shot, crew = alone(() => new PlateMaker((night) => neighbourhood(night))) }: { shot?: string; crew?: Crew<Note> | null } = {},
+  ) {
     this.view = new StreetView(full ? 1 : 2);
+    if (!diagnostic) this.live = new Film(this.view, new StreetDirector(seed, shot), crew ?? undefined);
     this.small = {
       width: WIDTH / 2,
       height: HEIGHT / 2,
@@ -216,7 +222,6 @@ export class Street {
   private night = false;
   private block?: Mesh;
   private trips: Bus[] = [];
-  private showing?: Framing;
   private prepare(state: Omit<StreetState, 'trips'>, reduced: boolean) {
     const night = state.light === 'night';
     if (!this.block || this.night !== night) {
@@ -233,40 +238,33 @@ export class Street {
   advance(state: Omit<StreetState, 'trips'>) {
     const prepared = this.prepare(state, false);
     const world = simulate(prepared, this.seed, this.physics, this.assets, this.services);
-    const framing = this.director?.frame(world.seconds, world.actors, this.seed, this.physics.impact, prepared.trips, state.now);
     // Offline probes must copy any poses they keep. The next step can
     // mutate service vehicles, workers and other persistent bodies.
-    return { ...world, camera: framing?.camera };
+    return { ...world, framing: this.live?.skip(this.scene(prepared, world.actors, world.seconds)) };
   }
   // Draw the world at 640 x 360, or at 320 x 180. The smaller size is on screen
   // about half a second later, the larger one from the next cut.
   resize(full: boolean) {
     this.view.wanted = full ? 1 : 2;
   }
+  private scene({ trips, now, light, weather }: StreetState, actors: Actor[], t: number) {
+    return { t, actors, impact: this.physics.impact, trips, now, light, block: this.block!, forecast: weather };
+  }
   // Simulate, choose the camera and draw what it sees, with nothing over it.
   private film(state: StreetState, reduced: boolean, simulated?: () => void) {
-    const { seed, view } = this;
+    const { seed, view } = this, { light, weather, trips, now } = state;
     const physics = reduced ? new StreetPhysics() : this.physics;
-    const director = reduced ? undefined : this.director;
     const { actors, seconds, night } = simulate(state, seed, physics, this.assets, reduced ? undefined : this.services);
     simulated?.();
-    const diagnostic = director ? undefined : streetCamera(seconds, actors, seed);
-    const framing = diagnostic
-      ? impactCamera(physics.impact, seconds) ?? platformCamera(state.trips, state.now, diagnostic.shot) ?? diagnostic
-      : director!.frame(seconds, actors, seed, physics.impact, state.trips, state.now);
-    // The next shot of the live camera takes half a second to make, a little in
-    // each frame, and the old one stays on until it is there.
-    if (diagnostic || !this.showing || view.ready(framing.camera, seconds)) this.showing = framing;
-    const { camera, hide, overlay } = this.showing;
-    view.draw(
-      camera,
-      state.light,
-      this.block!,
-      hide ? actors.filter((a) => a !== hide) : actors,
-      state.weather,
-      seconds,
-    );
-    return { overlay, seconds, night };
+    const block = this.block!;
+    if (this.live && !reduced) {
+      const { picture, overlay } = this.live.frame(this.scene(state, actors, seconds));
+      return { picture, overlay, seconds, night };
+    }
+    const diagnostic = streetCamera(seconds, actors, seed);
+    const { camera, hide, overlay } = impactCamera(physics.impact, seconds) ?? platformCamera(trips, now, diagnostic.shot) ?? diagnostic;
+    const picture = view.draw(camera, light, block, hide ? actors.filter((a) => a !== hide) : actors, weather, seconds);
+    return { picture, overlay, seconds, night };
   }
   // One finished 640 x 360 picture, instruments included, for the tools.
   draw(state: Omit<StreetState, 'trips'>, reduced: boolean) {
@@ -280,12 +278,15 @@ export class Street {
   }
   // The same picture as the page shows it, in two layers: the world at its own
   // size every frame, for the browser to scale, and the instruments only when
-  // they change. `simulated` is called between the simulation and the drawing.
+  // they change. No world: the picture on screen stays for another frame. Its memory is
+  // only lent until the next call. `simulated` is called between the simulation and the
+  // drawing.
   paint(state: Omit<StreetState, 'trips'>, reduced: boolean, simulated?: () => void) {
     const prepared = this.prepare(state, reduced);
     this.view.doubled = false;
-    const { overlay, seconds, night } = this.film(prepared, reduced, simulated);
-    return { world: this.view.lens.zoom === 1 ? this.view.frame : this.small, instruments: this.legend(prepared, overlay, seconds, night) };
+    const { picture, overlay, seconds, night } = this.film(prepared, reduced, simulated);
+    const world = picture === this.view.frame && this.view.lens.zoom === 2 ? this.small : picture;
+    return { world, instruments: this.legend(prepared, overlay, seconds, night) };
   }
   // Forget what the instruments last showed, after the browser has lost it.
   refresh() {
@@ -294,9 +295,10 @@ export class Street {
   }
   // Null while the layer on screen is still right. Read once a second and when
   // an input changes: the clock, a departure and a turned page can wait for
-  // the second. Of the director's own overlays only the handlebars move.
+  // the second. Of what is drawn over a shot only the handlebars and a gull's
+  // wings move.
   private legend(state: StreetState, overlay: Overlay, seconds: number, night: boolean) {
-    const sway = overlay === 'bars' ? barSway(seconds) : 0;
+    const sway = overlayMoves(overlay, seconds);
     const { now, light, weather, transit } = state, last = this.read;
     if (last && Math.floor(now / 1000) === Math.floor(last.now / 1000) && light === last.light &&
         weather === last.weather && transit === last.transit && overlay === last.overlay && sway === last.sway) return null;

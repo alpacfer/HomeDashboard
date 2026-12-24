@@ -33,9 +33,11 @@ driveway in Kongelysvej, park in a free bay, reverse out and leave the same
 way. Others stop at the Circle K and Shell pumps before
 rejoining Kildegårdsvej.
 
-The camera mixes flyovers, fixed views and CCTV angles with first-person
-and following shots of cars, cyclists and pedestrians. Each session shuffles
-the shots around the signals and arrivals. The map credit collapses to a
+The camera is never long in one place. It rides along at the wheel, on a
+saddle or in a seat of the bus, follows people from behind, looks straight
+down, circles like a news helicopter and flies as a gull over the roofs and
+under the motorway bridges. When a car takes the ramp too fast, somebody
+crashes or a siren comes by, it cuts there. Each session is filmed differently. The map credit collapses to a
 linked information icon beside the board after five seconds.
 The street and the instruments are drawn at 640 × 360, 30 frames per second.
 A device that cannot keep up gets the street at 320 × 180, and only then

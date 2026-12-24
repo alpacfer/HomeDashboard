@@ -9,8 +9,10 @@
 // little on every frame of this one: a clock moved on to the end of the minute
 // would measure all of that at once, which the display never does.
 //
-// The factor is a stand-in, not the stick: Chrome slows the main thread only,
-// and this computer's memory and graphics stay fast. Measure a built site
+// The factor is a stand-in, not the stick: this computer's memory and graphics
+// stay fast. Chrome slows the main thread only, so the workers that paint for a
+// moving camera are slowed here: each holds its answer back, busy, for as long as
+// a slower processor would have taken. Measure a built site
 // (`npm run build`, then `npm start -- --port 3111`): `next dev` is slower.
 //
 //   --throttle <n>     Default 20. 1 is this computer's own speed.
@@ -54,6 +56,19 @@ const WATCH = `
     callback(stamp);
     if (painted) window.bench.frames.push([began, performance.now() - began, document.querySelector('.tv-screen')?.width]);
   });`;
+// Runs in a worker before its own code.
+const slow = times => `{
+  const post = self.postMessage.bind(self);
+  let began = performance.now();
+  self.addEventListener('message', () => { began = performance.now(); });
+  self.postMessage = (message, ...rest) => {
+    const until = began + (performance.now() - began) * ${times};
+    while (performance.now() < until);
+    if (message?.took) message.took *= ${times};
+    if (message?.warm) message.warm *= ${times};
+    post(message, ...rest);
+  };
+}`;
 const wait = seconds => new Promise(resolve => setTimeout(resolve, seconds * 1000));
 const at = (values, share) => values.toSorted((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * share))] ?? 0;
 const spread = values => [0.5, 0.95, 1].map(share => at(values, share).toFixed(1)).join(' / ') + ' ms   (usual / p95 / worst)';
@@ -71,6 +86,12 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
   await send('Emulation.setCPUThrottlingRate', { rate: options.throttle });
+  devtools.on(({ method, params }) => {
+    if (method !== 'Target.attachedToTarget' || params.targetInfo.type !== 'worker') return;
+    const to = (name, more) => devtools.send(name, more, params.sessionId).catch(() => {});
+    void to('Runtime.evaluate', { expression: slow(options.throttle) }).then(() => to('Runtime.runIfWaitingForDebugger'));
+  });
+  await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
   const loaded = devtools.once('Page.loadEventFired', sessionId, 60_000);
   await send('Page.navigate', { url });
   await loaded;

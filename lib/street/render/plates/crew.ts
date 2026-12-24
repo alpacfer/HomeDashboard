@@ -1,0 +1,237 @@
+// Who makes the plates of a moving camera, and which of them is on screen when.
+//
+// Every frame orders the plate that will be shown `lead` frames later, from where the
+// camera will be by then. The hands, which are workers in the page, make them side by
+// side, so no frame waits for its own. A plate that comes too late is skipped, never
+// shown late: the camera would stutter. If that keeps happening the plates get
+// smaller, and if that does not help either there are no moving shots for a while.
+//
+// Pure. What a hand is, and how a plate gets there and back, is up to whoever makes
+// the crew: components/street-crew.ts for the page, `alone` below for the tools.
+import type { Light } from '@/lib/shared/light';
+import { plateBytes, plateOf, type Order, type Plate, type PlateMaker } from './plate';
+
+export type Hand = {
+  // Get ready for the plates of this light, and call `ready` once it is.
+  warm(light: Light): void;
+  // Make this plate in this memory, and call `delivered` with it.
+  make(order: Order, buffer: ArrayBuffer): void;
+};
+// A plate on order, for the moment `time`, and what `note` says about it.
+type Job<Note> = { order: Order; time: number; note: Note; hand: number; plate?: Plate };
+
+// Frames between the order and the picture. With two hands each has two frames for a
+// plate, and there are three more for the days that everything takes longer.
+const LEAD = 5;
+// A plate may be shown this part of a frame before its moment, but not later than the
+// next one is due.
+const EARLY = 0.5;
+// How much of their time the hands may be at work, for a larger plate to be tried, and
+// how many times the work of a small one that is.
+const BUSY = 0.7, LARGER = 3.4;
+// One late plate in fifteen, over some seconds, is too many.
+const LATE = 0.065, PATIENCE = 60;
+const FIRST_REST = 60, LONGEST_REST = 1800;
+
+export class Crew<Note> {
+  private readonly queue: Job<Note>[] = [];
+  // On order, but nobody is waiting for them any more.
+  private readonly dropped = new Map<number, Job<Note>>();
+  private readonly memory: Record<1 | 2, ArrayBuffer[]> = { 1: [], 2: [] };
+  private readonly load: number[];
+  private readonly warm: boolean[];
+  private readonly alive: boolean[];
+  private shown?: Job<Note>;
+  private count = 0;
+  private night?: boolean;
+  // Seconds between two frames, of late, and when the last one was.
+  private interval = 1 / 30;
+  private looked = -Infinity;
+  private late = 0;
+  private asked = 0;
+  // What a plate takes, in milliseconds, by size. Nothing until one was made.
+  private readonly takes: Record<1 | 2, number> = { 1: 0, 2: 0 };
+  private size: 1 | 2 = 1;
+  // How long the next rest from moving shots is, and the next one from large plates.
+  private rest = FIRST_REST;
+  private wait = FIRST_REST;
+  private restingTo = -Infinity;
+  // When a larger plate may be tried again.
+  private again = -Infinity;
+
+  constructor(private readonly hands: readonly Hand[], private readonly lead = LEAD) {
+    this.load = hands.map(() => 0);
+    this.warm = hands.map(() => false);
+    this.alive = hands.map(() => true);
+  }
+
+  // How many seconds after its order a plate will be on screen.
+  get ahead() {
+    return this.lead * this.interval;
+  }
+
+  // Whether a moving shot can start, or go on. The first question about a light that
+  // is new to the hands sends them to get ready for it.
+  open(light: Light, seconds: number) {
+    const night = light === 'night';
+    if (this.night !== night) {
+      this.night = night;
+      this.warm.fill(false);
+      this.forgive();
+      this.hands.forEach((hand, i) => this.alive[i] && hand.warm(light));
+    }
+    if (seconds < this.looked) this.restingTo = this.again = -Infinity;
+    return seconds >= this.restingTo && this.warm.some((ready, i) => ready && this.alive[i]);
+  }
+
+  // A hand is warm. It may say what a full plate took it while it got there.
+  ready(hand: number, milliseconds = 0) {
+    this.warm[hand] = true;
+    // The first plates of all are slow, and say little about those to come.
+    this.forgive(PATIENCE);
+    if (milliseconds) this.takes[1] = Math.max(this.takes[1], milliseconds);
+    if (!this.fits(1)) this.size = 2;
+  }
+
+  // A hand is no more. What it was making is lost.
+  lost(hand: number) {
+    this.alive[hand] = false;
+    for (let i = this.queue.length - 1; i >= 0; i--)
+      if (this.queue[i].hand === hand && !this.queue[i].plate) this.queue.splice(i, 1);
+  }
+
+  // Order the plate for the moment `time`. A larger size waits for `cut`, the first
+  // plate of another shot, where nobody sees it change.
+  order(what: Omit<Order, 'id' | 'zoom'>, wanted: 1 | 2, time: number, note: Note, cut = false) {
+    const hand = this.free();
+    if (hand < 0) return;
+    // They are so far behind that this one is late before it was begun.
+    if (this.queue.length > this.lead + 2) return this.judge(this.looked, true);
+    if (cut && this.size === 2 && time >= this.again && this.fits(1)) this.size = 1;
+    const zoom = wanted > this.size ? wanted : this.size;
+    const order: Order = { ...what, id: ++this.count, zoom };
+    this.queue.push({ order, time, note, hand });
+    this.load[hand]++;
+    this.hands[hand].make(order, this.memory[zoom].pop() ?? new ArrayBuffer(plateBytes(zoom)));
+  }
+
+  // What a hand sends back, and how long it was at it.
+  delivered(hand: number, id: number, buffer: ArrayBuffer, milliseconds: number) {
+    this.load[hand]--;
+    const job = this.queue.find(({ order }) => order.id === id) ?? this.dropped.get(id);
+    if (!job) return;
+    const { order } = job, { zoom } = order, { takes } = this;
+    takes[zoom] = takes[zoom] ? takes[zoom] + (milliseconds - takes[zoom]) / 15 : milliseconds;
+    if (this.dropped.delete(id)) this.keep(zoom, buffer);
+    else job.plate = plateOf(order, buffer);
+  }
+
+  // The plate for this moment, with its note, or nothing if there is none. It stays
+  // whole until the next one is given out.
+  due(seconds: number): { plate: Plate; note: Note } | undefined {
+    const { queue } = this, gap = seconds - this.looked;
+    if (gap > 0 && gap < 0.2) this.interval += (gap - this.interval) / 20;
+    this.looked = seconds;
+    const until = seconds + EARLY * this.interval;
+    let at = -1, wanted = false;
+    for (let i = 0; i < queue.length && queue[i].time <= until; i++) {
+      wanted = true;
+      if (queue[i].plate) at = i;
+    }
+    const job = queue[at], fresh = job && job.time > seconds - 1.5 * this.interval;
+    if (wanted) this.judge(seconds, !fresh);
+    if (!job) return;
+    this.release();
+    for (const old of queue.splice(0, at + 1)) if (old !== job) this.drop(old);
+    this.shown = job;
+    return { plate: job.plate!, note: job.note };
+  }
+
+  // Another kind of shot is on, or time has jumped: nothing on order will be shown.
+  clear() {
+    this.release();
+    for (const job of this.queue) this.drop(job);
+    this.queue.length = 0;
+  }
+
+  // For the panel of numbers.
+  get report() {
+    return { hands: this.alive.filter(Boolean).length, zoom: this.size, takes: this.takes[this.size], late: this.late };
+  }
+
+  private free() {
+    const { load, alive, warm } = this;
+    let best = -1;
+    for (let i = 0; i < load.length; i++) if (alive[i] && warm[i] && (best < 0 || load[i] < load[best])) best = i;
+    return best;
+  }
+
+  // Whether the hands keep up with plates of this size, as far as is known.
+  private fits(zoom: 1 | 2) {
+    // Small plates of today say more about a large one than the first few ever made.
+    const { takes, interval } = this, each = zoom === 1 && takes[2] ? takes[2] * LARGER : takes[zoom];
+    const hands = this.alive.filter(Boolean).length;
+    return each < BUSY * hands * interval * 1000;
+  }
+
+  // Begin to count again, after so many frames.
+  private forgive(after = 0) {
+    this.late = 0;
+    this.asked = -after;
+  }
+
+  private judge(seconds: number, late: boolean) {
+    if (++this.asked <= 0) return;
+    this.late += (Number(late) - this.late) / PATIENCE;
+    if (this.asked < PATIENCE / 2 || this.late <= LATE) {
+      // It went well for a whole minute.
+      if (this.asked === 1800) {
+        this.rest = FIRST_REST;
+        if (this.size === 1) this.wait = FIRST_REST;
+      }
+      return;
+    }
+    // The hands have a pile of large plates to get through first.
+    this.forgive(PATIENCE);
+    if (this.size === 1) {
+      this.size = 2;
+      // What was too much once is not tried on every cut.
+      this.takes[1] = 0;
+      this.again = seconds + this.wait;
+      this.wait = Math.min(LONGEST_REST, this.wait * 2);
+    } else {
+      this.restingTo = seconds + this.rest;
+      this.rest = Math.min(LONGEST_REST, this.rest * 2);
+    }
+  }
+
+  private release() {
+    if (this.shown) this.keep(this.shown.order.zoom, this.shown.plate!.buffer);
+    this.shown = undefined;
+  }
+
+  private drop(job: Job<Note>) {
+    if (job.plate) this.keep(job.order.zoom, job.plate.buffer);
+    else if (this.alive[job.hand]) this.dropped.set(job.order.id, job);
+  }
+
+  private keep(zoom: 1 | 2, buffer: ArrayBuffer) {
+    const { memory, lead } = this;
+    if (memory[zoom].length < lead + 3) memory[zoom].push(buffer);
+    // The other size is gone for now, and its memory with it.
+    memory[zoom === 1 ? 2 : 1].length = 0;
+  }
+}
+
+// A crew of one that makes a plate the moment it is ordered, for the tools and the
+// tests: they play the street without a page, and wait for every picture.
+export function alone<Note>(maker: () => PlateMaker) {
+  let own: PlateMaker | undefined;
+  const crew: Crew<Note> = new Crew<Note>([{
+    warm: () => crew.ready(0),
+    make(order, buffer) {
+      crew.delivered(0, order.id, (own ??= maker()).make(order, buffer).buffer, 0);
+    },
+  }], 0);
+  return crew;
+}

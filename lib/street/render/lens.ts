@@ -8,11 +8,6 @@ export const WIDTH = 640,
 export const NEAR = 0.65;
 const FOCAL = 386;
 
-// Half the width and height of the view a metre ahead, and the length of the
-// normals of the planes through its edges.
-export const halfX = WIDTH / (2 * FOCAL), halfY = HEIGHT / (2 * FOCAL);
-export const planeX = Math.hypot(1, halfX), planeY = Math.hypot(1, halfY);
-
 // Eight seconds between camera marks. Interpolate the viewing angles rather
 // than the target. Passing a nearby target otherwise whips the view around.
 // [eye x, eye z, height, look x, look z, look height], the heights above the ground.
@@ -70,16 +65,25 @@ export function orbit(seconds: number) {
   return { x, z, height, c: Math.cos(angle), s: Math.sin(angle), angle, pitch: sample(4) };
 }
 
-export type Camera = ReturnType<typeof orbit>;
+// `tele` is how much longer the lens is than usual: 2 shows half as much, twice the
+// size.
+export type Camera = ReturnType<typeof orbit> & { tele?: number };
 
-// One view of the street: the picture's measures, which never change, and the
-// camera of the frame being drawn. Every pass takes it first and reads it into
+// One view of the street: the picture's measures, and the camera of the frame being
+// drawn, with how much it takes in. Every pass takes it first and reads it into
 // locals. (column, row, depth) becomes a place again with sideRay, cp and sp:
 // see `sunlight` in ./shadows.
 export class Lens {
   readonly width: number;
   readonly height: number;
-  readonly focal: number;
+  focal = 0;
+  tele = 0;
+  // Half the width and height of the view a metre ahead, and the length of the
+  // normals of the planes through its edges.
+  halfX = 0;
+  halfY = 0;
+  planeX = 1;
+  planeY = 1;
   // Metres to the side for every metre ahead, by column.
   readonly sideRay: Float64Array;
   camera: Camera = orbit(0);
@@ -89,11 +93,24 @@ export class Lens {
   constructor(readonly zoom: 1 | 2) {
     this.width = WIDTH / zoom;
     this.height = HEIGHT / zoom;
-    this.focal = FOCAL / zoom;
-    this.sideRay = Float64Array.from({ length: this.width }, (_, i) => (i + 0.5 - this.width / 2) / this.focal);
+    this.sideRay = new Float64Array(this.width);
+    this.reach(1);
+  }
+
+  private reach(tele: number) {
+    const { width, height, zoom, sideRay } = this, focal = (FOCAL / zoom) * tele;
+    this.tele = tele;
+    this.focal = focal;
+    this.halfX = width / (2 * focal);
+    this.halfY = height / (2 * focal);
+    this.planeX = Math.hypot(1, this.halfX);
+    this.planeY = Math.hypot(1, this.halfY);
+    for (let i = 0; i < width; i++) sideRay[i] = (i + 0.5 - width / 2) / focal;
   }
 
   aim(camera: Camera) {
+    const { tele = 1 } = camera;
+    if (tele !== this.tele) this.reach(tele);
     this.camera = camera;
     this.cp = Math.cos(camera.pitch);
     this.sp = Math.sin(camera.pitch);

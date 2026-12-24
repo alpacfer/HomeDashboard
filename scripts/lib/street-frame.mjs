@@ -26,7 +26,7 @@ export function streetFrame(options) {
   const time = instant.getTime();
   const weather = forecastView(demoWeatherHours(instant, flags.condition), instant);
   const transit = streetDemo(demoTransitData(time - (seconds % 120) * 1000));
-  const street = new Street(options.streetSeed ?? 0, flags.quality !== 'half', url.searchParams.get('camera') === 'diagnostic');
+  const street = new Street(options.streetSeed ?? 0, flags.quality !== 'half', url.searchParams.get('camera') === 'diagnostic', { shot: flags.shot ?? undefined });
   // Run in at the same cadence as the display to capture local reactions.
   if (!options.reducedMotion) {
     for (let i = Math.min(2700, Math.floor(seconds * 30)); i > 0; i--) {
@@ -42,10 +42,10 @@ export function streetFrame(options) {
     }
   }
   // Optional close inspection of a subject in the final offline frame.
-  // Leave the live director and every simulation step unchanged.
+  // Leave every simulation step unchanged.
   const subject = url.searchParams.get('inspect');
-  if (subject && street.director && !options.reducedMotion) {
-    street.director.frame = (_, actors) => {
+  if (subject && street.live && !options.reducedMotion) {
+    street.live.director.frame = ({ actors }) => {
       const a = actors.find(a => a.service === subject || a.key === subject ||
         (subject === 'mechanic' && a.key?.startsWith('mechanic:')) ||
         (subject === 'reverse' && a.kind === 'bike' && a.intent === 'reverse'));
@@ -53,8 +53,8 @@ export function streetFrame(options) {
       const angle = -a.angle + Number(url.searchParams.get('offset') ?? 0.6);
       const c = Math.cos(angle), s = Math.sin(angle);
       const distance = subject === 'reverse' ? 4 : 8;
-      return { camera: { x: a.x + distance * s, z: a.z + distance * c, height: 2.2,
-        angle, c, s, pitch: Math.atan2(1, distance) } };
+      return { shot: 'inspect', next: { camera: { x: a.x + distance * s, z: a.z + distance * c, height: 2.2,
+        angle, c, s, pitch: Math.atan2(1, distance) } } };
     };
   }
   const frame = street.draw(

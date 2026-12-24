@@ -11,6 +11,8 @@ import { blockBounds, roadSurface } from './block';
 import { glowsChanged, lampGlows, lampPools, Lamps } from './lamps';
 import { HEIGHT, Lens, WIDTH, type Camera } from './lens';
 import type { Ground, Instance, Mesh } from './mesh';
+import { Foreground } from './plates/over';
+import type { Order, Plate } from './plates/plate';
 import { ACTOR, Raster, Shades } from './raster';
 import { HeightMap, sameShape, sunlight } from './shadows';
 import { settled, Shot, weatherBuffer, type Scene } from './shot';
@@ -46,13 +48,20 @@ export class StreetView implements Stage {
   private block?: Mesh;
   ground: Ground = () => 0;
   land: Land = flat;
-  // When the last frame was, and whether this one has had its share of work.
+  // When this frame is and when the last one was, and whether this one has had its
+  // share of work.
+  private now = -Infinity;
   private seconds = -Infinity;
   private busy = false;
+  // What goes in front of a plate, and whether the last frame was one of those. The
+  // shot from before them has missed all that has changed since.
+  private readonly foreground: Foreground;
+  private moving = false;
 
   constructor(zoom: 1 | 2 = 1) {
     const air = atmosphere('partly', 'day');
     this.shades = new Shades(air);
+    this.foreground = new Foreground(this.shades);
     this.wanted = zoom;
     this.resize(zoom);
     this.shot = new Shot(zoom, this.shades);
@@ -79,8 +88,8 @@ export class StreetView implements Stage {
   // behind, so it is made for the camera on screen too. A larger one waits for the
   // next cut, where nobody sees it change.
   ready(camera: Camera, seconds: number) {
-    const { shot, scene, wanted } = this;
-    if (!shot.camera || (shot.from(camera) && shot.zoom >= wanted) || !this.live(seconds)) return true;
+    const { shot, scene, wanted, moving } = this;
+    if (!this.live(seconds) || (!moving && (!shot.camera || (shot.from(camera) && shot.zoom >= wanted)))) return true;
     if (this.next?.zoom !== wanted) this.next = new Shot(wanted, this.shades);
     const { next } = this;
     if (!next.from(camera)) next.begin(camera, scene.air);
@@ -98,19 +107,49 @@ export class StreetView implements Stage {
     forecast: ForecastView | null = null,
     seconds = 0,
   ) {
-    const { scene, cast, rounds, wanted } = this, live = this.live(seconds);
-    const climate = (scene.climate = this.weather.update(forecast, seconds));
-    if (light !== scene.light || climate.kind !== scene.air.kind) this.recolour(light);
+    this.follow(light, mesh, actors, forecast, seconds);
+    return this.film(camera, actors);
+  }
+
+  // The street as it is by now, whoever is going to look at it.
+  follow(light: Light, mesh: Mesh, actors: Instance[], forecast: ForecastView | null, seconds: number) {
+    const { scene } = this;
+    this.now = seconds;
+    scene.climate = this.weather.update(forecast, seconds);
+    if (light !== scene.light || scene.climate.kind !== scene.air.kind) this.recolour(light);
     if (this.block !== mesh) this.rebuild(mesh);
     if (light === 'night' && scene.lamps.update(mesh, actors)) {
       this.shot.relight();
       this.next?.relight();
     }
+  }
 
+  // What a plate of it is ordered with, for a camera that will be there at `seconds`.
+  order(camera: Camera, seconds: number): Omit<Order, 'id' | 'zoom'> {
+    const { light, climate, lamps } = this.scene;
+    return { camera, light, climate, origin: this.origin(camera, seconds), outages: light === 'night' ? lamps.outages : '' };
+  }
+
+  // One frame of a camera that moves: a plate made for it, with everybody in front.
+  show(plate: Plate, actors: Instance[], beams = actors) {
+    const { frame } = this, { zoom } = plate.order, live = this.live(this.now);
+    this.foreground.draw(plate, this.scene, this.ground, this.land, this.scene.light, actors, beams);
+    this.moving = true;
+    this.rested(live);
+    if (!this.doubled) return plate.frame;
+    new Uint32Array(frame.data.buffer).set(plate.pixels);
+    if (zoom === 2) this.doublePixels();
+    return frame;
+  }
+
+  // One frame of a camera that holds still.
+  film(camera: Camera, actors: Instance[], beams = actors) {
+    const { scene, cast, rounds, wanted, now: seconds } = this, live = this.live(seconds), { light, climate } = scene;
     const { next } = this, made = next?.zoom === wanted && next.from(camera);
     // `busy` is the frame that made the last part of it, which has done enough.
-    const cut = !this.shot.from(camera) || (made && next.done && !this.busy && this.shot.zoom < wanted);
+    const cut = this.moving || !this.shot.from(camera) || (made && next.done && !this.busy && this.shot.zoom < wanted);
     if (cut) {
+      this.moving = false;
       if (made) [this.shot, this.next] = [next, this.shot];
       else {
         if (this.shot.zoom !== wanted) this.shot = new Shot(wanted, this.shades);
@@ -151,14 +190,19 @@ export class StreetView implements Stage {
     }
     this.lightActors(raster);
     if (still.size) still.lay(pixels, materials, this.lightActors);
-    if (light === 'night') headlights(lens, pixels, depth, actors, this.land);
+    if (light === 'night') headlights(lens, pixels, depth, beams, this.land);
     if (climate.rain || climate.snow) precipitation(buffer, scene.maps);
     if (lens.zoom === 2 && this.doubled) this.doublePixels();
 
-    this.seconds = seconds;
-    if (live && !cut && !this.busy) this.spare();
-    this.busy = false;
+    this.rested(live && !cut);
     return this.frame;
+  }
+
+  // The end of a frame, with what is left of its time.
+  private rested(quiet: boolean) {
+    this.seconds = this.now;
+    if (quiet && !this.busy) this.spare();
+    this.busy = false;
   }
 
   // Whether this frame follows the last one closely enough to go on from it.
@@ -222,7 +266,7 @@ export class StreetView implements Stage {
   // The world occupies the first quarter of the output buffer. Expand
   // backwards so unread rows survive. The HUD is drawn afterwards at 1:1.
   private doublePixels() {
-    const p = this.raster.pixels, { width, height } = this.lens;
+    const p = new Uint32Array(this.frame.data.buffer), width = WIDTH / 2, height = HEIGHT / 2;
     for (let y = height - 1; y >= 0; y--) {
       const source = y * width, target = y * 2 * WIDTH;
       for (let x = width - 1; x >= 0; x--) {

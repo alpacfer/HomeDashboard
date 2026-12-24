@@ -1,0 +1,53 @@
+// The actors in front of a plate. It is used once, so they are drawn straight into it:
+// no copy of the block is made, and nothing is kept for the next frame.
+import { precipitation } from '@/lib/street/weather';
+import type { Light } from '@/lib/shared/light';
+import type { Land } from '@/lib/street/land';
+import { Cast, covered, drawActor, gather, type Stage } from '../actors';
+import { headlights } from '../beams';
+import { findGlows, lampGlows, lampPools } from '../lamps';
+import { Lens } from '../lens';
+import type { Ground, Instance } from '../mesh';
+import { Raster, type Shades } from '../raster';
+import { sunlight } from '../shadows';
+import { hazeStart, weatherBuffer, type Scene } from '../shot';
+import type { Plate } from './plate';
+
+export class Foreground implements Stage {
+  private readonly lenses = { 1: new Lens(1), 2: new Lens(2) };
+  private readonly cast = new Cast();
+  lens = this.lenses[1];
+  raster!: Raster;
+  ground: Ground = () => 0;
+  land!: Land;
+  private farthest: Float32Array = new Float32Array(0);
+
+  constructor(private readonly shades: Shades) {}
+
+  // `beams` are those whose headlights are on: also the car that the camera is in,
+  // which nobody sees.
+  draw(plate: Plate, scene: Scene, ground: Ground, land: Land, light: Light, actors: Instance[], beams = actors) {
+    const { order, pixels, depth, marks } = plate, { shades, cast } = this;
+    const lens = (this.lens = this.lenses[order.zoom]), { air, climate, lamps, shadows, maps } = scene;
+    lens.aim(order.camera);
+    const raster = (this.raster = new Raster(lens, pixels, shades, undefined, depth, marks));
+    raster.hazeStart = hazeStart(order.camera, air);
+    raster.untouched();
+    this.ground = ground;
+    this.land = land;
+    this.farthest = plate.farthest;
+    gather(this, actors, cast);
+    for (let i = 0; i < cast.count; i++) drawActor(this, raster, cast, i);
+    if (light === 'night') {
+      lampPools(lens, pixels, depth, lamps.pools, land, raster);
+      // What stands in front of a bulb by now hides its halo.
+      lampGlows(lens, pixels, depth, findGlows(lens, depth, lamps.active, air.kind === 'fog'));
+      headlights(lens, pixels, depth, beams, land);
+    } else if (air.sun > 0) sunlight(lens, pixels, depth, shadows.whole, air.sun, raster);
+    if (climate.rain || climate.snow) precipitation(weatherBuffer(raster, scene), maps);
+  }
+
+  hidden() {
+    return covered(this.lens, { farthest: this.farthest, across: Math.ceil(this.lens.width / 8) });
+  }
+}

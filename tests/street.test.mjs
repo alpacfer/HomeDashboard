@@ -30,9 +30,12 @@ test('the two layers of the page make the finished picture of the tools', () => 
     const page = new Street(0, full), whole = new Street(0, full);
     // The views from a saddle, a driver's seat and a camera on a pole have
     // something of their own over the street. The handlebars sway.
-    if (overlay) for (const { director } of [page, whole]) {
-      const frame = director.frame.bind(director);
-      director.frame = (...shot) => ({ ...frame(...shot), overlay });
+    if (overlay) for (const { live: { director } } of [page, whole]) {
+      const frame = director.frame.bind(director), over = (framing) => framing && { ...framing, overlay };
+      director.frame = (...args) => {
+        const cue = frame(...args);
+        return { ...cue, moving: over(cue.moving), next: over(cue.next) };
+      };
     }
     let glass;
     for (let i = 0; i < 40; i++) {
@@ -154,7 +157,8 @@ test('the shadow map holds the highest surface over every cell and outlasts the 
 });
 
 test('the instruments are painted again only when they say something new', () => {
-  const street = new Street();
+  // With a camera that stands still: handlebars and wings move over the picture.
+  const street = new Street(0, true, false, { crew: null });
   const start = Date.parse('2026-07-12T12:15:00Z') + 500;
   const boards = { ...state.transit.boards };
   const [bus] = boards['184:north'];

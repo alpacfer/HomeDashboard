@@ -16,8 +16,21 @@
 //   shot.ts      the block from one camera, in layers: on screen, or for the next cut
 //   view.ts      StreetView, which runs all of these in order
 //
+// and, for a camera that moves, where nothing can be kept from the frame before, in
+// ./render/plates/:
+//
+//   plate.ts     a plate: the block, lit and wet, for one picture; and who makes them
+//   packed.ts    the block in typed arrays, front to back, as the makers want it
+//   groups.ts    which faces of it are in the picture and not hidden
+//   spans.ts     one face onto the pixels, sixteen of them at a time
+//   light.ts     the sun and the lamps on it, face by face where that will do
+//   over.ts      the actors in front of a plate
+//   crew.ts      plates made ahead, side by side, and shown when they are due
+//
 // Rain, snow and wet ground are lib/street/weather.ts.
-export { WIDTH, HEIGHT, orbit } from './render/lens';
+export { WIDTH, HEIGHT, orbit, type Camera } from './render/lens';
 export { Model, solid, texture, type Instance, type Mesh, type Point, type Texture } from './render/mesh';
 export { roadSurface } from './render/block';
 export { StreetView } from './render/view';
+export { PlateMaker, type Order } from './render/plates/plate';
+export { alone, Crew, type Hand } from './render/plates/crew';

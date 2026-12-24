@@ -45,6 +45,9 @@ export const settled = ({ wet, cover }: Climate) => wet > 0 || cover > 0;
 
 const nowhere = new Float32Array(0);
 
+// Keep detail immediately below a high camera above the fog layer.
+export const hazeStart = (camera: Camera, { start, cloud }: Air) => start + Math.max(0, camera.height - 8) * cloud * 0.78;
+
 // A raster as the weather wants it. In a dry street nothing asks for shelter.
 export function weatherBuffer(raster: Raster, { mesh, air, climate, shelter }: Scene): WeatherBuffer {
   const { lens, pixels, depth, materials, hazeStart } = raster;
@@ -80,10 +83,10 @@ export class Shot {
     this.tiles = new Tiles(lens);
   }
 
-  from({ x, z, height, pitch, angle, s, c }: Camera) {
+  from({ x, z, height, pitch, angle, s, c, tele }: Camera) {
     const own = this.camera;
     return !!own && x === own.x && z === own.z && height === own.height && pitch === own.pitch &&
-      angle === own.angle && s === own.s && c === own.c;
+      angle === own.angle && s === own.s && c === own.c && tele === own.tele;
   }
 
   get zoom() {
@@ -100,11 +103,10 @@ export class Shot {
     this.drawn = false;
   }
 
-  begin(camera: Camera, { start, cloud }: Air) {
+  begin(camera: Camera, air: Air) {
     this.camera = { ...camera };
     this.bare.lens.aim(this.camera);
-    // Keep detail immediately below a high camera above the fog layer.
-    this.bare.hazeStart = start + Math.max(0, camera.height - 8) * cloud * 0.78;
+    this.bare.hazeStart = hazeStart(camera, air);
     this.exposed?.forget();
     this.faces = 0;
     this.drawn = false;

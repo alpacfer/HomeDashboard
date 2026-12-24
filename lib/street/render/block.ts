@@ -2,7 +2,7 @@
 // mesh, and the drawing of it once per shot.
 import { PAVEMENT, ROAD } from '@/lib/street/weather';
 import { flat } from '@/lib/street/land';
-import { halfX, halfY, NEAR, planeX, planeY, type Lens } from './lens';
+import { NEAR, type Lens } from './lens';
 import type { Ground, Mesh, Vertex } from './mesh';
 import { slots, type Raster } from './raster';
 
@@ -103,7 +103,7 @@ export class Tiles {
 // All of it, or some faces at a time in the order of the mesh, starting from 0,
 // which clears the raster, and in whole GROUPs.
 export function drawBlock(raster: Raster, mesh: Mesh, bounds: Bound[], from = 0, to = mesh.length) {
-  const { width: WIDTH, height: HEIGHT, focal: FOCAL, camera, cp, sp } = raster.lens;
+  const { width: WIDTH, height: HEIGHT, focal: FOCAL, camera, cp, sp, halfX, halfY, planeX, planeY } = raster.lens;
   const { x, z, height, c, s } = camera, corner = slots;
   if (from === 0) {
     raster.depth.fill(0);

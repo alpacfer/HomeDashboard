@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Film } from '../lib/street/film.ts';
+import { neighbourhood } from '../lib/street/model.ts';
+import { alone, PlateMaker, StreetView, orbit } from '../lib/street/render.ts';
+
+const block = neighbourhood(false), FRAME = 1 / 30;
+const actors = [{ key: 'car:1', kind: 'car', mesh: [], x: 0, z: 0, angle: 0, y: 0 }];
+
+// A film by a director who does as it is told, `cue`, and a crew that waits for nobody.
+function studio(crew = alone(() => new PlateMaker(() => block))) {
+  const view = new StreetView(2), cuts = [], stages = [], cue = { next: { camera: orbit(6) }, shot: 'still' };
+  const director = {
+    frame: (stage, rolling) => { stages.push([stage, rolling]); return cue.now; },
+    cut: (t) => { cuts.push(t); cue.now = { shot: 'still' }; },
+  };
+  cue.now = { next: cue.next, shot: 'still' };
+  view.doubled = false;
+  const film = new Film(view, director, crew);
+  let t = 1;
+  const frame = () => film.frame({ t: (t += FRAME), actors, block, forecast: null, light: 'day', trips: [], now: 0 });
+  return { film, view, cue, cuts, stages, frame, skip: (seconds) => (t += seconds) };
+}
+const pan = (i) => ({ moving: { camera: orbit(6 + i / 10) }, shot: 'pan' });
+
+test('still shots come from the view, and moving ones out of the crew', () => {
+  const { view, cue, cuts, frame } = studio();
+  assert.equal(frame().picture, view.frame);
+  assert.equal(cuts.length, 1);
+  for (let i = 0; i < 5; i++) {
+    cue.now = { ...pan(i), fresh: !i };
+    const { picture } = frame();
+    assert.notEqual(picture, view.frame);
+    assert.equal(picture.width, 320);
+  }
+});
+
+test('a moving camera goes on until the still shot after it is made, and then there is one cut', () => {
+  const { view, cue, cuts, frame } = studio();
+  frame();
+  cue.now = { ...pan(0), fresh: true };
+  frame();
+  cuts.length = 0;
+  let frames = 0;
+  while (!cuts.length) {
+    cue.now = { ...pan(++frames), next: { camera: orbit(70) } };
+    assert.ok(frames < 30, 'the cut never came');
+    if (frame().picture === view.frame) assert.equal(cuts.length, 1);
+  }
+  assert.ok(frames > 9, 'made in ' + frames + ' frames, which somebody will see');
+});
+
+test('without a crew nothing moves, and a late picture leaves the one before it on screen', () => {
+  const none = studio(null);
+  none.frame();
+  assert.equal(none.stages[0][1], false);
+  // A crew that never delivers.
+  const busy = { ahead: 0.1, open: () => true, order() {}, due() {}, clear() {} }, late = studio(busy);
+  assert.ok(late.frame().picture);
+  assert.equal(late.stages[0][0].ahead, 0.1);
+  late.cue.now = { ...pan(1), fresh: true };
+  // The still shot stays, and the street in it goes on.
+  assert.equal(late.frame().picture, late.view.frame);
+});
+
+test('whom the camera is inside of is left out, and is still there for the lights', () => {
+  const { view, cue, frame } = studio(), seen = [];
+  frame();
+  const show = view.show.bind(view);
+  view.show = (plate, cast, beams) => { seen.push([cast.length, beams.length]); return show(plate, cast, beams); };
+  cue.now = { moving: { camera: orbit(6), hide: { key: 'car:1' }, overlay: 'wheel' }, fresh: true, shot: 'dash' };
+  assert.equal(frame().overlay, 'wheel');
+  assert.deepEqual(seen, [[0, 1]]);
+});
+
+test('a device that slept starts with nothing on order', () => {
+  let cleared = 0;
+  const crew = { ahead: 0, open: () => true, order() {}, due() {}, clear: () => cleared++ }, { frame, skip } = studio(crew);
+  frame();
+  frame();
+  cleared = 0;
+  frame();
+  assert.equal(cleared, 0);
+  skip(3600);
+  frame();
+  assert.equal(cleared, 1);
+});
+
+test('a skipped frame keeps the shot and its camera, for the tools', () => {
+  const { film, cue } = studio(), scene = { t: 2, actors, block, forecast: null, light: 'day', trips: [], now: 0 };
+  assert.deepEqual(film.skip(scene), { shot: 'still', camera: orbit(6) });
+  assert.equal(film.skip({ ...scene, t: 2.1 }).camera.x, orbit(6).x);
+  cue.now = pan(3);
+  assert.deepEqual(film.skip({ ...scene, t: 2.2 }), { shot: 'pan', camera: orbit(6.3) });
+});

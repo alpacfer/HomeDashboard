@@ -30,7 +30,7 @@ timestamps, easing it towards the wall clock and cutting when that was set or
 the device slept. It aims for 30 frames per second, always a whole number of
 screen refreshes apart. When frames arrive late it steps down, first to the
 smaller street and then to 20 or 15. `StreetView` makes the smaller one beside
-the picture on screen, as it does the next camera shot, so going over to it
+the picture on screen, as it does the next still shot, so going over to it
 costs no pause. The larger one comes back at a camera cut.
 The simulation uses elapsed time at every cadence. It skips hidden frames.
 Reduced motion holds
@@ -180,12 +180,31 @@ after 85 seconds, and a flatbed whose car is gone drives on. After a change to
 how anybody drives, queues or is rescued, play a few hours from several seeds
 and count the cars: it should stay near 40.
 
-`lib/street/camera.ts` selects a fixed view every 36–61 seconds. The
-director weighs nearby activity, avoids recent angles and can frame a
-ramp, bus or incident at a cut. The old view stays on for about half a second
-after that, while the new one is made. The camera transform stays constant
-throughout each shot so the background cache can be reused. The earlier
-moving views are available in diagnostic captures only.
+`lib/street/camera.ts` films all this, and most of its shots move. A scout
+(`lib/street/camera/stories.ts`) watches who goes where and lists what there is to
+film, each with a heat: a car is about 15, a bus at its stop 56, a police chase
+74, a car about to fly off the ramp 88, a crash up to 100. The director
+(`lib/street/camera/director.ts`) takes the hottest, but likes what has not been
+seen for a while and avoids the same kind of shot or the same person twice in a
+row. A crash, a jump or a siren cuts in. Between two shots that are near each
+other the camera flies over instead of cutting, and every three to five of them a
+still view gives the eyes a rest. How a shot is filmed is a rig, one function each in
+`lib/street/camera/rigs/`: behind somebody or through their eyes, from above, as a
+gull, along the motorway, from a wheel or a tripod. `lib/street/camera/clearance.ts`
+knows where walls, trees and roofs are, and keeps the camera out of them. The
+earlier timed views are available in diagnostic captures only.
+
+A moving camera would mean drawing the whole block in every frame, which is more
+than one slow core can do. So the picture is made in two halves. The block with its
+sky, light and wet ground is a *plate* (`lib/street/render/plates/`), painted by two
+background workers (`components/street-crew.ts`) a sixth of a second before it is
+needed. The camera is therefore asked where it will be, and a rig follows its
+subject to where they will be. The page itself only draws the actors into the
+plate. `Crew` hands out the work, shows each plate at its moment and leaves out one
+that comes late. When that happens too often plates go over to half the size, and
+if that does not help either there are only still shots for a while. Plates and
+their memory go back and forth without being copied. `lib/street/film.ts` joins the
+two kinds of shot: a still one is made beside a moving one over half a second.
 `lib/street/model.ts` builds the block and reusable
 meshes for vehicles, people, bicycles and moving door panels; the top of the
 file says which part in `lib/street/model/` holds what.
@@ -258,7 +277,7 @@ No source file is longer than 700 lines; most should be 150 to 400. A module tha
 
 ```text
 lib/street/camera.ts            says what is where, re-exports what others use
-lib/street/camera/director.ts   one part: the live camera
+lib/street/camera/director.ts   one part: which shot is on
 lib/street/camera/cockpit.ts    another: what is drawn over it
 ```
 
@@ -398,7 +417,8 @@ names the place that was forgotten.
 
 | To add | Write it in | Then |
 | --- | --- | --- |
-| A camera view of the street | a line in `viewpoints`, `lib/street/camera/director.ts` | look at it by day, by night and in rain: every layer is kept per shot |
+| A still view of the street | a line in `viewpoints`, `lib/street/camera/viewpoints.ts` | look at it by day, by night and in rain: every layer is kept per shot |
+| A way of filming that moves | a rig in the file of `lib/street/camera/rigs/` it fits | when to use it and how hot that is, in `lib/street/camera/stories.ts`; its name in `tests/street-camera-rigs.test.mjs`, which checks that it stays out of walls and does not jerk; `/?shot=<name>` to look at it |
 | A vehicle | a line in `lib/street/chassis/makes.ts`: size, mass, power, and how many there are | its look in `lib/street/model/cars/look.ts` and, for a new shape, its outline in `lib/street/model/cars/bodies.ts`, or `lib/street/model/trucks/plans.ts` for a truck. It joins the traffic by itself; `npm run street:models -- cars` shows it |
 | Something drivers do | what they need to have seen in `lib/street/physics/cars/sight.ts`, kept in `driver.ts` | the decision in `pilot.ts` or `lanes.ts`, and a test in `tests/street-physics-cars.test.mjs`, or in `tests/street-physics-stuck.test.mjs` for a way out of a jam |
 | A building or a shop | a new file in `lib/street/model/`, from the pieces in `building.ts` | its place in `lib/street/plan.ts`, and a call in `lib/street/model/neighbourhood.ts` |

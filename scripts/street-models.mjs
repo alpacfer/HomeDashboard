@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Model, StreetView } from '../lib/street/render.ts';
-import { viewpoints } from '../lib/street/camera/director.ts';
+import { viewpoints } from '../lib/street/camera/viewpoints.ts';
 import { neighbourhood } from '../lib/street/model.ts';
 import { asBicycle, riders } from '../lib/street/model/bicycles.ts';
 import * as furniture from '../lib/street/model/furniture.ts';
@@ -170,7 +170,7 @@ if (values.help || !positionals.length) {
   console.log(`npm run street:models -- <${Object.keys(sheets).join('|')}> [options]
 npm run street:models -- cars back brake   some of: ${Object.keys(views).join(', ')}
 npm run street:models -- views 0 7 "[9,1,5.5,-14,-23,3.8]"   the street itself, from
-                     cameras of camera/director.ts by number, or [x, z, height, look x, look z, look height]
+                     cameras of camera/viewpoints.ts by number, or [x, z, height, look x, look z, look height]
   --light day        day, night, dawn or dusk
   --weather clear    a condition
   --seconds 40       for views: how long the street has run

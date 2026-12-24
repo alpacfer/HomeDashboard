@@ -17,7 +17,7 @@ export function measureVisibility(step, events) {
   for (let tick=0; checks.size; tick++) {
     const world = step(tick);
     if (!checks.has(tick)) continue;
-    const { camera, actors, forecast, seconds } = world;
+    const { framing: { camera }, actors, forecast, seconds } = world;
     const draw = list => new Uint32Array(view.draw(camera,'day',block,list,forecast,seconds).data.buffer);
     let original;
     for (const e of checks.get(tick)) {

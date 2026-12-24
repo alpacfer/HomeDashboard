@@ -36,7 +36,10 @@ loop, or anything that runs on the server.
    drawn by the processor, not the graphics chip: 30 frames a second leaves
    33 ms for the simulation, the drawing and the hand-over together. A device
    that needs more first loses the larger picture, 640 x 360 for 320 x 180, and
-   then the rate (`StreetCadence` in `lib/street/pace.ts`). In dry weather the
+   then the rate (`StreetCadence` in `lib/street/pace.ts`). While the camera moves,
+   two background workers paint the block behind the actors ahead of time, on the
+   cores the page does not use (`components/street-crew.ts`). Workers are for that
+   work only: a third one would take the core the browser draws with. In dry weather the
    two sizes cost nearly the same, because only what moves is drawn again; in
    heavy rain at night the larger is 1.7 times the work. Measure
    with `npm run bench` before and after, and `npm run bench:page` for the whole

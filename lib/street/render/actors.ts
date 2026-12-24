@@ -1,7 +1,7 @@
 // What stands or moves in front of the block: who is in view, and the drawing of
 // one part of them. What has stood still for a while is kept in ./still.
 import type { Land } from '@/lib/street/land';
-import { halfX, halfY, NEAR, planeX, planeY, type Lens } from './lens';
+import { NEAR, type Lens } from './lens';
 import type { Face, Ground, Instance, Mesh } from './mesh';
 import type { Tiles } from './block';
 import { facesOf, packOf, type Pack } from './pack';
@@ -50,9 +50,9 @@ export type Stage = {
 };
 
 export function gather(stage: Stage, actors: Instance[], cast: Cast) {
-  const { width: WIDTH, focal: FOCAL, zoom, camera, cp, sp } = stage.lens;
+  const { width: WIDTH, focal: FOCAL, zoom, tele, camera, cp, sp, halfX, halfY, planeX, planeY } = stage.lens;
   const { parts, owners, meshes, packs } = cast, whole = actors.length;
-  const near = (42 / zoom) ** 2, { land } = stage;
+  const near = ((42 * tele) / zoom) ** 2, far = (36 * tele) ** 2, { land } = stage;
   let made = 0, count = 0;
   for (let i = 0; i < whole + made; i++) {
     const item = i < whole ? actors[i] : parts[i - whole];
@@ -74,7 +74,7 @@ export function gather(stage: Stage, actors: Instance[], cast: Cast) {
     if (!mesh.length) continue;
     // Distant models only affect drawing. Physics and the camera still
     // follow the original actor, including its wheels and steering.
-    if (zoom === 2 && mesh.distant && rx * rx + rz * rz > 36 * 36) mesh = mesh.distant;
+    if (zoom === 2 && mesh.distant && rx * rx + rz * rz > far) mesh = mesh.distant;
     const { angle, spin = 0, pitch = 0, roll = 0, pivot = 0.54 } = item, pack = packOf(mesh);
     if (!pitch && !roll) {
       const { radius } = pack;
@@ -206,7 +206,7 @@ function touch({ lens: { width: WIDTH, height: HEIGHT }, lefts, rights }: Raster
 
 // Draw one part of the cast.
 export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: number) {
-  const { width: WIDTH, height: HEIGHT, focal: FOCAL } = raster.lens, surface = raster.actor;
+  const { width: WIDTH, height: HEIGHT, focal: FOCAL, halfX, halfY, planeX, planeY } = raster.lens, surface = raster.actor;
   const mesh = cast.meshes[index], pack = cast.packs[index], { poses } = cast, k = index * POSE;
   const { radius } = pack, stretch = Math.abs(poses[k + 5]) + Math.abs(poses[k + 6]);
   // How far tilting can carry a corner beyond the radius of the mesh, and
@@ -309,7 +309,7 @@ function measure() {
 }
 
 // Whether the box around an actor is off the screen or wholly behind the block.
-export function covered(lens: Lens, tiles: Tiles) {
+export function covered(lens: Lens, tiles: Pick<Tiles, 'farthest' | 'across'>) {
   const { width: WIDTH, height: HEIGHT } = lens, { farthest, across: tilesAcross } = tiles;
   const left = bounds[0], right = bounds[1], top = bounds[2], bottom = bounds[3];
   // Leave room for roundoff on every side.
@@ -327,7 +327,7 @@ export function covered(lens: Lens, tiles: Tiles) {
 function drawClose(
   raster: Raster, face: Face, corners: Uint8Array, from: number, sides: number, surface: number,
 ) {
-  const { x, y, w, u, v } = slots;
+  const { x, y, w, u, v } = slots, { halfX, halfY } = raster.lens;
   let mask = 31, near = false;
   for (let i = 0; i < sides; i++) {
     const at = corners[from + i], p = face.points[i];

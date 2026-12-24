@@ -108,9 +108,12 @@ export class Raster {
     readonly shades: Shades,
     // What marks the pixels of the actors in it.
     readonly actor = ACTOR,
+    // The memory of a picture that is there already.
+    depth: Float32Array = new Float32Array(lens.width * lens.height),
+    materials: Uint8Array = new Uint8Array(depth.length),
   ) {
-    this.depth = new Float32Array(lens.width * lens.height);
-    this.materials = new Uint8Array(this.depth.length);
+    this.depth = depth;
+    this.materials = materials;
     this.lefts = new Int16Array(lens.height);
     this.rights = new Int16Array(lens.height);
   }
@@ -119,6 +122,11 @@ export class Raster {
   reset(depth: Float32Array, materials: Uint8Array) {
     this.depth.set(depth);
     this.materials.set(materials);
+    this.untouched();
+  }
+
+  // No actor has been drawn yet.
+  untouched() {
     this.lefts.fill(this.lens.width);
     this.rights.fill(0);
   }

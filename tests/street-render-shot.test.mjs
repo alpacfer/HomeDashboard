@@ -184,20 +184,21 @@ test('a shot is taken at once when there is nothing on screen to go on from', ()
 });
 
 test('the live street holds the old shot while it makes the next, and never two at once', () => {
-  const street = new Street(), now = Date.parse('2026-07-12T12:15:00Z'), wanted = [], shown = [];
-  const frame = street.director.frame.bind(street.director), draw = street.view.draw.bind(street.view);
-  street.director.frame = (...args) => {
-    const framing = frame(...args);
-    wanted.push(framing.camera);
-    return framing;
+  // A device that cannot make pictures of a camera that moves.
+  const street = new Street(0, true, false, { crew: null }), now = Date.parse('2026-07-12T12:15:00Z'), wanted = [], shown = [];
+  const { director } = street.live, frame = director.frame.bind(director), film = street.view.film.bind(street.view);
+  director.frame = (...args) => {
+    const cue = frame(...args);
+    wanted.push(cue.next?.camera);
+    return cue;
   };
-  street.view.draw = (camera, ...rest) => {
+  street.view.film = (camera, ...rest) => {
     shown.push(camera);
-    return draw(camera, ...rest);
+    return film(camera, ...rest);
   };
   for (let i = 0; i < 30 * 64; i++)
     street.paint({ time: now + i * 33, now: now + i * 33, seconds: 0.5 + i / 30, light: 'day', weather: null, transit: null }, false);
-  const asked = wanted.findIndex((camera) => camera !== wanted[0]), cut = shown.findIndex((camera) => camera !== shown[0]);
+  const asked = wanted.findIndex((camera, i) => i && camera), cut = shown.findIndex((camera) => camera !== shown[0]);
   assert.ok(asked > 30 * 35);
   assert.ok(cut - asked > 9 && cut - asked < 20, cut - asked + ' frames late');
   assert.equal(shown[cut], wanted[asked]);

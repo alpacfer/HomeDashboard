@@ -52,6 +52,10 @@
 //   ?quality=full  The street only: holds it at 640 x 360 however slow the device
 //                  is, and `half` holds it at 320 x 180. Without the flag it
 //                  starts at the first and falls back to the second by itself.
+//   ?shot=<name>   The street only: holds the camera to one way of filming, such as
+//                  chase, dash, overhead or gull. The names are in
+//                  lib/street/camera/rigs.ts. Where there is nobody to film like
+//                  that, a still shot is on until there is.
 //   ?perf=1        The street only: a panel over the picture with the frame
 //                  rate, what a frame costs and what the browser is, for
 //                  reading off the television itself.
@@ -79,6 +83,7 @@ export type DebugFlags = {
   scene: Scene | null;
   sky: Light | null;
   quality: Quality | null;
+  shot: string | null;
   perf: boolean;
 };
 
@@ -94,6 +99,7 @@ export function debugFlags(search: string): DebugFlags {
     scene: oneOf(SCENES, params.get('scene')),
     sky: oneOf(LIGHTS, params.get('sky')),
     quality: oneOf(QUALITIES, params.get('quality')),
+    shot: /^[a-z]{1,20}$/.exec(params.get('shot') ?? '')?.[0] ?? null,
     perf: params.get('perf') === '1',
   };
 }

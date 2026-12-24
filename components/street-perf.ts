@@ -1,6 +1,7 @@
 import { StreetMeter, perfText, type Device } from '@/lib/street/perf';
 import type { StreetCadence } from '@/lib/street/pace';
 import type { Frame } from '@/lib/shared/pixel';
+import type { StreetCrew } from './street-crew';
 
 // The ?perf=1 panel of the street page: what the device is and how it copes,
 // written over the picture to be read from the sofa. The page imports this file
@@ -29,7 +30,7 @@ function describe(): Device {
   };
 }
 
-export function openPerf(beside: HTMLElement, cadence: StreetCadence) {
+export function openPerf(beside: HTMLElement, cadence: StreetCadence, crew?: StreetCrew['crew']) {
   const panel = document.createElement('pre');
   panel.className = 'street-perf';
   beside.after(panel);
@@ -41,7 +42,7 @@ export function openPerf(beside: HTMLElement, cadence: StreetCadence) {
       meter.add(stamp, began, simulated, drawn, done);
       if (stamp - shown < 1000) return;
       shown = stamp;
-      panel.textContent = perfText(meter.read(), { rate: cadence.rate, hertz: cadence.hertz }, device, world);
+      panel.textContent = perfText(meter.read(), { rate: cadence.rate, hertz: cadence.hertz }, device, world, crew?.report);
     },
     close() { panel.remove(); },
   };

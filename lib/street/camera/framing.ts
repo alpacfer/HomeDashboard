@@ -3,7 +3,7 @@
 
 import type { Impact } from '@/lib/street/physics';
 import type { Actor } from '@/lib/street/model';
-import type { orbit } from '@/lib/street/render';
+import type { Camera } from '@/lib/street/render';
 import { land } from '@/lib/street/land';
 import { localPose } from '@/lib/street/platform';
 import { STOPS, type Bus } from '@/lib/street/traffic';
@@ -67,9 +67,9 @@ export function aim(x: number, z: number, height: number, tx: number, tz: number
   };
 }
 export type Framing = {
-  camera: ReturnType<typeof orbit>;
+  camera: Camera;
   hide?: Actor;
-  overlay?: 'wheel' | 'bars' | 'cam1' | 'cam2';
+  overlay?: 'wheel' | 'bars' | 'cam1' | 'cam2' | 'seat' | 'sky' | 'wings';
 };
 // Hold a single view of a substantial impact and the following traffic.
 export function impactCamera(event: Impact | undefined, seconds: number): Framing | undefined {

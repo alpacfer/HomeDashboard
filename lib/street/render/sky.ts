@@ -55,13 +55,22 @@ export class Sky {
   // How far each column of the picture is from the middle one in the panorama,
   // by the width of the picture.
   private readonly columns = new Map<number, Int16Array>();
+  // The same for a lens that zooms, and the focal length it is for.
+  private zoomed = new Int16Array(0);
+  private reach = 0;
 
-  private column({ width, focal }: Lens) {
-    let column = this.columns.get(width);
-    if (!column) {
-      column = Int16Array.from({ length: width }, (_, i) => Math.round(bearings * Math.atan((i - width / 2) / focal)));
-      this.columns.set(width, column);
+  private column({ width, focal, tele }: Lens) {
+    const measure = (column: Int16Array) => {
+      for (let i = 0; i < width; i++) column[i] = Math.round(bearings * Math.atan((i - width / 2) / focal));
+      return column;
+    };
+    if (tele !== 1) {
+      if (this.reach === focal && this.zoomed.length === width) return this.zoomed;
+      this.reach = focal;
+      return measure((this.zoomed = this.zoomed.length === width ? this.zoomed : new Int16Array(width)));
     }
+    let column = this.columns.get(width);
+    if (!column) this.columns.set(width, (column = measure(new Int16Array(width))));
     return column;
   }
 

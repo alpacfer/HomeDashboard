@@ -9,11 +9,12 @@ import { Street, streetDemo, streetSummary } from '@/lib/street/street';
 import { StreetCadence, StreetClock } from '@/lib/street/pace';
 import { forecastView } from '@/lib/data/forecast-view';
 import { lightAt, type Light } from '@/lib/shared/light';
+import { openCrew } from './street-crew';
 import { useDepartures } from './use-departures';
 import { useForecast } from './use-forecast';
 import { useReducedMotion } from './use-reduced-motion';
 
-// Each layer repaints the same tightly packed RGBA buffer, so it is wrapped once.
+// A tightly packed RGBA buffer. Most layers repaint the same one, so it is wrapped once.
 const wrap = ({ data, width, height }: Frame) => new ImageData(data as Uint8ClampedArray<ArrayBuffer>, width, height);
 
 export default function StreetDashboard() {
@@ -36,11 +37,14 @@ export default function StreetDashboard() {
     const flags = debugFlags(window.location.search);
     const clock = new StreetClock();
     const cadence = new StreetCadence(flags.quality);
-    const street = new Street(flags.transit === 'demo' ? 0 : Date.now(), cadence.full);
+    // Whoever would rather that nothing moves needs nobody to paint it. Asked here,
+    // because `reduced` is not known yet when the page has only just loaded.
+    const plates = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? null : openCrew();
+    const street = new Street(flags.transit === 'demo' ? 0 : Date.now(), cadence.full, false, { shot: flags.shot ?? undefined, crew: plates?.crew ?? null });
     let perf: ReturnType<typeof import('./street-perf').openPerf> | undefined;
     let closed = false;
     if (flags.perf) void import('./street-perf').then(({ openPerf }) => {
-      if (!closed) perf = openPerf(overlay, cadence);
+      if (!closed) perf = openPerf(overlay, cadence, plates?.crew);
     });
     let image: ImageData | undefined, letters: ImageData | undefined;
     let request = 0,
@@ -72,16 +76,21 @@ export default function StreetDashboard() {
       street.resize(cadence.full);
       const { world, instruments: legend } = street.paint({ seconds, now, time, light, transit, weather }, state.reduced, perf?.simulated);
       const drawn = performance.now();
-      // The street changes size by itself. The stylesheet stretches either one
-      // over the whole screen, by two or by four.
-      if (image?.width !== world.width) {
-        image = wrap(world);
-        screen.width = world.width;
-        screen.height = world.height;
+      // No world: the picture for this moment is late, and the last one stays.
+      if (world) {
+        // The street changes size by itself. The stylesheet stretches either one
+        // over the whole screen, by two or by four.
+        if (screen.width !== world.width) {
+          screen.width = world.width;
+          screen.height = world.height;
+        }
+        // Of a camera that moves every picture comes in a memory of its own.
+        if (image?.data !== world.data) image = wrap(world);
+        context.putImageData(image, 0, 0);
       }
-      context.putImageData(image, 0, 0);
       if (legend) instruments.putImageData((letters ??= wrap(legend)), 0, 0);
       const done = performance.now();
+      if (!world) return;
       cadence.record(done - began, world.width === WIDTH);
       perf?.frame(stamp, began, drawn, done, world);
     };
@@ -94,6 +103,7 @@ export default function StreetDashboard() {
       closed = true;
       window.cancelAnimationFrame(request);
       overlay.removeEventListener('contextrestored', restore);
+      plates?.close();
       perf?.close();
     };
   }, []);

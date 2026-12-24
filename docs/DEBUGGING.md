@@ -54,7 +54,7 @@ that never comes undone may take forty minutes to happen, and one seed in ten.
 
 `npm run street:models -- signals` stands every state of a model on flat ground,
 near, far and turned, at the size the page draws it, and writes one PNG. `views 0
-7` draws the street itself from the cameras of `camera/director.ts` with those
+7` draws the street itself from the cameras of `camera/viewpoints.ts` with those
 numbers. Take one by day and one with `--light night`: a post that is right near
 by can be under a pixel wide where the camera usually is.
 
@@ -138,7 +138,9 @@ In the browser use `/?weather=demo&condition=snow&transit=demo`.
 Live forecasts ignore the condition override.
 
 Demo departures also fix the camera seed. In live use the camera changes
-with each session. Direct frames sample seconds since the start, including
+with each session. `/?shot=chase` holds it to one way of filming, for looking at
+that one: the names are those of the functions in `lib/street/camera/rigs/`.
+Direct frames take it too, as `--url "/?shot=gull"`. Direct frames sample seconds since the start, including
 the signal phase and visiting cars. Use `--then --street-frame` and a new
 `--out` for each additional view.
 
@@ -163,6 +165,9 @@ page runs cold. Add `&weather=demo&condition=heavy-rain&sky=night`
 for the dearest street. The second line is the size of the street by now:
 `320 x 180` means the stick could not hold 30 frames a second at the larger one.
 With `&quality=full` it stays large, and the panel shows by how much it misses.
+The `plates` line is about the background workers that paint for a moving camera:
+two of them have 66 ms for each plate. `half` size means that they could not keep
+up at the larger one, and `none` that there are only still shots.
 Three more readings say where to look.
 
 - Frames below the rate aimed for, with the usual work well under a frame (33
@@ -231,7 +236,8 @@ can never leave the wall display stuck. They combine:
 | `?time=HH:MM` | The clock reads that Copenhagen time; seconds still tick. Everything that reads the clock follows: the greeting, the window's light, the forecast's window, LEAVE NOW's quiet hours. The departures are moved by the same offset, so their countdowns stay true at the pinned time. |
 | `?sky=night`, `dawn`, `day`, `dusk` | Pins the light in the studio window, which otherwise follows the sun's real elevation. |
 | `/?quality=full`, `half` | The street only: holds it at 640 × 360 or at 320 × 180. A device that cannot keep up then loses frames only. Without the flag it starts at the first and falls back to the second by itself. |
-| `/?perf=1` | The street only: a panel over the picture, refreshed once a second, to be read off the television itself. It shows the frames a second, the rate the page has settled on and the size of the street; the usual and worst script time of a frame over five seconds, split into simulation, drawing and handing the pixels to the browser; and what the device is: Chromium and Silk version, viewport and pixel ratio, cores, WebGL and OffscreenCanvas support, and the graphics chip. The code for it is downloaded only with the flag. See [Measuring the Fire TV](#measuring-the-fire-tv). |
+| `/?shot=chase` | The street only: holds the camera to one way of filming, for looking at it. Where there is nobody to film like that, a still view is on until there is. |
+| `/?perf=1` | The street only: a panel over the picture, refreshed once a second, to be read off the television itself. It shows the frames a second, the rate the page has settled on and the size of the street; the usual and worst script time of a frame over five seconds, split into simulation, drawing and handing the pixels to the browser; how long the background workers take and how often they are late; and what the device is: Chromium and Silk version, viewport and pixel ratio, cores, WebGL and OffscreenCanvas support, and the graphics chip. The code for it is downloaded only with the flag. See [Measuring the Fire TV](#measuring-the-fire-tv). |
 | `/level?at=NN` | The level only ([LEVEL.md](LEVEL.md)): runs it NN seconds with a fixed seed and holds it there, so one moment of its loop can be photographed and the same URL is the same picture. Parsed by `levelHold` in `lib/level/world.ts`. |
 | `/level?wish=a,b` | The level only: asks its generator for these things by name instead of rolling them, every time they come up (a way onto a bus, a roof moment, a way off, a rider, what a forecast hour is made of; all listed in `WISHES`), so one can be looked at on purpose. Unknown names are ignored. Parsed by `levelWish` in `lib/level/world.ts`; `npm run strip -- --wish` takes the same names. |
 | `?source=google`, `dmi`, `open-meteo`, `met` | Puts that provider's credit link in the page while the weather is a placeholder, so each one can be checked without asking anyone for a forecast. **Ignored when the weather is live**, where the credit names whoever actually answered. |
