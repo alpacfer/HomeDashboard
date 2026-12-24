@@ -47,7 +47,7 @@ function aim(call: Call) {
   // A truck goes by in the other lane, if there is one, and pulls in after that.
   const by = tow && unit.at - unit.tail < at + target!.make.length / 2 + 1;
   unit.home = !by ? lane : lane ? 0 : way.left[i] > 1 ? -LANE : way.right[i] > 1 ? LANE : undefined;
-  const stop = tow ? at + target!.make.length / 2 + 2.6 + unit.tail : at - 5.5 - unit.nose;
+  const stop = tow ? at + target!.make.length / 2 + 4 + unit.tail : at - 5.5 - unit.nose;
   if (unit.call) unit.call.at = stop;
   else unit.call = { at: stop, since: Infinity, until: Infinity, stay: 0 };
 }
@@ -148,7 +148,8 @@ function recover(call: Call, job: Job | undefined, crew: Body, t: number, dt: nu
   hook.x = state!.x - back * state!.c;
   hook.z = state!.z - back * state!.s;
   round(crew, foot(unit), -back + 0.4, -(unit.make.width / 2 + 0.6), WALK * dt);
-  if (gap > 0.45 && call.work < 12) return;
+  // To the foot of the ramps, or right behind the tail if there is a crane.
+  if (gap > (unit.make.style === 'crane' ? 0.6 : 2.25) && call.work < 12) return;
   const { x, z, angle } = car.state, dx = x - state!.x, dz = z - state!.z;
   call.from.x = dx * state!.c + dz * state!.s;
   call.from.z = dz * state!.c - dx * state!.s;

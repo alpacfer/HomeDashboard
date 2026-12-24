@@ -9,7 +9,7 @@
 import { copyRide } from '@/lib/street/chassis';
 import { originX, originZ } from '@/lib/street/events';
 import { Cast, castOf, copyActor, show, type Body, type StreetPhysics } from '@/lib/street/physics';
-import { platform, ENTRY, EXIT, localPose } from '@/lib/street/platform';
+import { platform } from '@/lib/street/platform';
 import { branch, shopper, stream, walkersAt, motorway } from '@/lib/street/agents';
 import { createStop, errand, visitors } from '@/lib/street/drives';
 import { windowPose, entrances, fronts, shops, visits } from '@/lib/street/plan';
@@ -23,7 +23,7 @@ import { hoses } from './fuel';
 import { deadSignal, lamps, lightMesh, stump, jump, crate } from './furniture';
 import { asWalker, inStep } from './people';
 import { riders, asBicycle } from './bicycles';
-import { buses, busLeaf } from './trucks';
+import { asBus, lines } from './buses';
 import { motorwayCars, doorPanel, blinkers, asCar } from './vehicles';
 import { pizzaTraffic } from './pizzeria';
 
@@ -278,30 +278,15 @@ const boarding: ReturnType<typeof platform> = { opening: 0, people: [], until: 0
 function busActors(cast: Cast, trips: Bus[], now: number, seed: number, planner?: StreetPhysics) {
   for (let i = 0; i < trips.length; i++) {
     const trip = trips[i];
-    const mesh = buses.get(trip.line);
-    if (!mesh) continue;
+    if (!lines.includes(trip.line)) continue;
     const { opening, people } = platform(trip, now, seed, boarding);
-    const y = trip.direction === 'west' ? 0.16 : 0.105;
     const names = busName(trip);
     const bus = cast.place();
-    bus.mesh = mesh;
-    bus.kind = 'bus';
+    asBus(bus, trip, opening);
+    bus.ride = cast.ride();
     bus.key = names.bus;
-    bus.length = 12;
-    bus.width = 2.7;
-    bus.x = trip.x;
-    bus.z = trip.z;
-    bus.y = y;
-    bus.angle = trip.angle;
     bus.id = busIds[trip.direction];
     bus.driver = planner?.fleet.driverOf(trip);
-    for (let k = 0; k < 4; k++) {
-      const leaf = cast.place();
-      leaf.mesh = busLeaf;
-      localPose(trip, (k < 2 ? ENTRY : EXIT) + (k & 1 ? 1 : -1) * (0.334 + opening * 0.65), 1.37, 0, leaf);
-      leaf.y = y;
-      leaf.parentKey = names.bus;
-    }
     for (let k = 0; k < people.length; k++) {
       const person = people[k], a = cast.place();
       asWalker(a, person.outfit, person.step);
@@ -408,7 +393,7 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
     if (a.lift) a.y += a.lift;
     if (i >= moving.length && a.mesh.length) cast.add(a);
     if (a.look !== undefined) inStep(a);
-    if (!blink || (a.kind !== 'car' && a.kind !== 'parked')) continue;
+    if (!blink || (a.kind !== 'car' && a.kind !== 'parked' && a.kind !== 'bus')) continue;
     const warns = a.disabled || (a.shock ?? 0) > 0.025;
     const side = warns ? 0 : a.signal || (a.turning && turnsOff(a) ? 1 : undefined);
     if (side !== undefined) {
@@ -418,6 +403,9 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
       lights.z = a.z;
       lights.y = a.y;
       lights.angle = a.angle;
+      // They lean with the body that they are on.
+      lights.pitch = (a.ride?.pitch ?? 0) + (a.incline ?? 0);
+      lights.roll = a.ride?.roll ?? 0;
     }
   }
   return bodies;

@@ -108,8 +108,8 @@ function inside(m: Model, shape: Shape) {
 // The gap round each door, thinner than a pixel from across the street: a wire is
 // always one, where a thin box came out as dashes.
 function seams(m: Model, shape: Shape, open: boolean) {
-  const { door: [from, to], floor, deckAt, side, half, colour, wheels: [rear], arch, make } = shape, seam = shaded(colour);
-  const four = make.style !== 'coupe' && make.style !== 'van' && make.style !== 'pickup';
+  const { door: [from, to], floor, deckAt, side, half, colour, wheels: [rear], arch, make, body } = shape, seam = shaded(colour);
+  const four = make.style !== 'coupe' && make.style !== 'pickup' && !body.doors;
   for (const hand of [-1, 1]) {
     const gap = (x: number) => {
       m.wire([x, floor + 0.12, hand * (half + 0.012)], [x, deckAt(x) - 0.01, hand * (side(x, deckAt(x)) + 0.012)], seam);

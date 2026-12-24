@@ -11,9 +11,11 @@ import { asBicycle, riders } from '../lib/street/model/bicycles.ts';
 import * as furniture from '../lib/street/model/furniture.ts';
 import { walker } from '../lib/street/model/people.ts';
 import { bollard, kinds, roadSigns, sign } from '../lib/street/model/signs.ts';
-import { buses } from '../lib/street/model/trucks.ts';
+import { asBus, lines } from '../lib/street/model/buses.ts';
+import { beacon, carried, pickup, winch } from '../lib/street/model/rescue.ts';
 import { asCar, blinkers, distantCars, doorPanel, motorwayCars } from '../lib/street/model/vehicles.ts';
-import { makes } from '../lib/street/chassis.ts';
+import { garage, makes } from '../lib/street/chassis.ts';
+import { Cast } from '../lib/street/physics.ts';
 import { Street, streetDemo } from '../lib/street/street.ts';
 import { demoTransitData } from '../lib/data/transit-demo.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
@@ -41,9 +43,9 @@ const cyclist = (rider, step, x, angle) => {
 };
 const row = (list, gap, make) => list.map((item, i) => make(item, (i - (list.length - 1) / 2) * gap, i));
 const from = (x, height, z, look) => [x, z, height, 0, 0, look];
-// The vehicles in rows, by the order of lib/street/chassis/makes.ts, without the two
-// that are only on the motorway.
-const every = makes.filter((m) => m.style !== 'freight' && m.style !== 'ambulance').map((m) => m.paint);
+// The vehicles in rows, by the order of lib/street/chassis/makes.ts, and those that are
+// longer than a van on a sheet of their own.
+const [every, big] = [(m) => m.length < 5.5, (m) => m.length >= 5.5].map((fits) => makes.filter(fits).map((m) => m.paint));
 // A camera here has two numbers more: the rows of the picture that are worth keeping.
 const rows = (count, [camera, crop], gap, angle, list = every, more, blinks) =>
   Array.from({ length: Math.ceil(list.length / count) }, (_, i) => list.slice(i * count, i * count + count)).map((paints) =>
@@ -52,7 +54,7 @@ const rows = (count, [camera, crop], gap, angle, list = every, more, blinks) =>
       return blinks === undefined ? [a] : [a, put(blinkers(a, blinks), x, 0, angle)];
     }).flat(), undefined, crop]);
 const close = [from(0, 3.4, 10, 0.9), [96, 256]], level = [from(0, 1.5, 17, 1), [100, 220]], mixed = [1, 18, 25, 10, 27, 32, 15, 39, 41, 0];
-const garage = {
+const views = {
   front: () => rows(4, close, 3.9, 0.75),
   back: () => rows(4, close, 3.9, 0.75 + Math.PI),
   side: () => rows(4, level, 5.6, 0),
@@ -74,14 +76,61 @@ const garage = {
 };
 // What a sheet holds: a camera, the actors, and what is drawn into the block.
 const sheets = {
-  // Every vehicle there is: `cars` for all of it, or `cars back` for one part.
-  cars: () => (rest.length ? rest : Object.keys(garage)).flatMap((part) => {
-    if (!garage[part]) throw Error('No such part: ' + part + '. There are ' + Object.keys(garage).join(', '));
-    return garage[part]();
+  // Every car there is: `cars` for all of it, or `cars back` for one part.
+  cars: () => (rest.length ? rest : Object.keys(views)).flatMap((part) => {
+    if (!views[part]) throw Error('No such part: ' + part + '. There are ' + Object.keys(views).join(', '));
+    return views[part]();
   }),
-  trucks: () => [...[...buses.values()].slice(0, 2).map((bus, i) => [from(0, 3.4, 14, 1.2), [put(bus, 0, 0, 0.5 + i * Math.PI)]]),
-    [from(0, 7, 14, 1), row([16, 17], 9, (i, x) => put(motorwayCars[i], x, 0, 0.9))],
-    [from(0, 6, 30, 1), row([16, 17, 0, 3], 7, (i, x) => put(motorwayCars[i], x, 0, 0.7))]],
+  // The long ones: from the front, from the back, from the side, with their lamps on,
+  // from far away, and as they are on the motorway.
+  trucks: () => {
+    const wide = [from(0, 3.6, 13, 1.1), [70, 270]], two = (angle, more, blinks) => rows(2, wide, 7.4, angle, big, more, blinks);
+    return [...two(0.7), ...two(0.7 + Math.PI), ...rows(2, [from(0, 1.6, 15, 1.3), [70, 270]], 8.4, 0, big),
+      ...two(0.7 + Math.PI, { braking: true }, 0), ...two(0.7 + Math.PI, { ride: { ...ride(), speed: -1 } }),
+      ...[distantCars, motorwayCars].map((list) => [from(0, 7, 38, 0), row(big, 6.4, (p, x) => put(list[p], x, 0, 0.6)), undefined, [100, 220]])];
+  },
+  // Every line with the old and the new, its doors, its lamps, leaning in a bend, far away.
+  buses: () => {
+    const bus = (line, direction, x, angle, more = {}, opening = 0, far = false) => {
+      const a = { ride: ride(), ...more };
+      asBus(a, { x, z: 0, angle, line, direction }, opening);
+      const { assemble } = a;
+      if (far) a.assemble = (ground) => assemble.call(a, ground, false);
+      return a;
+    };
+    const near = [from(0, 3, 12, 1.5), [60, 290]], both = ['north', 'south'], bend = { ride: { ...ride(), speed: 6, curvature: 0.1, pitch: 0.02, roll: 0.05 } };
+    const one = (a, ...more) => [near[0], [a, ...more], undefined, near[1]];
+    return [
+      ...lines.flatMap((line) => [0.6, 0.6 + Math.PI].flatMap((angle) => both.map((to) => one(bus(line, to, 0, angle))))),
+      ...both.flatMap((to) => [one(bus('184', to, 0, 1.2, bend)), one(bus('184', to, 0, 0.5, {}, 1))]),
+      ...both.flatMap((to) => [{ braking: true }, { ride: { ...ride(), speed: -1 } }].map((more) => one(bus('150S', to, 0, -1.9, more)))),
+      ...both.map((to) => {
+        const a = bus('184', to, 0, -1.9);
+        return one(a, put(blinkers(a, 1), 0, 0, a.angle));
+      }),
+      ...[false, true].map((far) => [from(0, 7, 43, 0), row(['184', '164', '150S'], 13, (line, x, i) => bus(line, both[i % 2], x, 0.5, {}, 0, far)), undefined, [100, 240]]),
+    ];
+  },
+  // The services at work: their lights by turns, the cable, and a car on its way up.
+  rescue: () => {
+    const at = (paint, x, z, angle, loaded, act) => {
+      const cast = new Cast(), unit = Object.assign(cast.place(), { x, z, angle, paint, key: 'unit', ride: ride() });
+      asCar(unit, loaded);
+      act(cast, unit);
+      return cast.list.slice(0, cast.size).map((a) => ({ ...a, y: Math.max(0, a.y - 0.105) }));
+    };
+    const units = Object.values(garage).flat(), c = Math.cos(0.4), s = Math.sin(0.4), load = [8, 24, 5];
+    return [
+      ...[0, 0.25].flatMap((seconds) => [units.slice(0, 4), units.slice(4)].map((list) => [from(0, 4, 15, 1.2),
+        row(list, 6, (paint, x) => at(paint, x, 0, 0.7, false, (cast, unit) => beacon(cast, unit, seconds))).flat(), undefined, [90, 260]])),
+      ...garage.tow.flatMap((truck, i) => [-1, 0, 0.3, 0.6, 0.85, 1].map((up) => [from(0, 3.4, 13, 1.2), at(truck, 2.5 * c, 2.5 * s, 0.4, up >= 0, (cast, unit) => {
+        beacon(cast, unit, up + 1);
+        if (up >= 0) return carried(cast, unit, load[i], up);
+        const away = pickup(truck, load[i]) + 2, wreck = Object.assign(cast.place(), { x: unit.x - away * c, z: unit.z - away * s + 0.4, angle: 0.7, paint: load[i], mesh: distantCars[load[i]] });
+        winch(cast, unit, wreck);
+      }), undefined, [70, 260]])),
+    ];
+  },
   people: () => [
     ...[0, 1, 4].map((outfit) => [from(0, 1.7, 6.2, 0.95), row([0, 1, 2, 3, 4, 5, 6, 7], 1.2, (step, x) => put(walker(outfit, step), x))]),
     [from(0, 1.7, 6.2, 0.95), row([8, 9, 10, 12, 20, 27, 30], 1.3, (step, x, i) => put(walker(i + 4, step), x, 0, 0.6))],
@@ -119,7 +168,7 @@ const sheets = {
 };
 if (values.help || !positionals.length) {
   console.log(`npm run street:models -- <${Object.keys(sheets).join('|')}> [options]
-npm run street:models -- cars back brake   some of: ${Object.keys(garage).join(', ')}
+npm run street:models -- cars back brake   some of: ${Object.keys(views).join(', ')}
 npm run street:models -- views 0 7 "[9,1,5.5,-14,-23,3.8]"   the street itself, from
                      cameras of camera/director.ts by number, or [x, z, height, look x, look z, look height]
   --light day        day, night, dawn or dusk

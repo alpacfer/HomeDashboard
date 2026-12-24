@@ -15,6 +15,7 @@ import type { Actor } from './actor';
 import { jump, crate } from './furniture';
 import { pedestrian } from './people';
 import { beacon, carried, winch } from './rescue';
+import { asCar } from './vehicles';
 
 // 0 to 7 walk and 8 stands.
 const crewOf = (outfit: number, vest: number, stripe: number, cap?: number) => Array.from({ length: 9 }, (_, step) => model(m => {
@@ -122,6 +123,8 @@ export function responders(services: Services, seconds: number, actors: Actor[])
     if (!unit) continue;
     if (phase !== 'leave') beacon(cast, unit, seconds);
     if (loaded !== undefined) {
+      // The arms of a crane are with the car, and not on the truck.
+      asCar(unit, true);
       // From where it stood, to the foot of the bed and up on it.
       const car = carried(cast, unit, loaded, up), c = Math.cos(unit.angle), s = Math.sin(unit.angle);
       const rest = Math.max(0, 1 - 2.5 * up);

@@ -4,52 +4,49 @@
 //   look         which body, wheels, bumpers and glass each vehicle has
 //   shape        a body over its axles, and where its metal and its glass are
 //   shell        the sides, the arches, the bonnet, and what is behind an open door
-//   cabin        the roof, the windows and the driver
+//   cabin        the roof and the windows
 //   trim         bumpers, grille, plates, mirrors, stripes, the words on a van
 //   extras       what is on the roof or behind it: rails, a box, a taxi's sign
 //   lamps        the lamps, and those that go on and off
 //   wheels       tyres, and the rims that turn on them
-//   police       the livery and the light bar
+//   livery       what the police and the ambulances wear
+//   beacons      their flashing lights, and those of a recovery truck
 //   beetle       the one with wings
-//   work         the bed of a pickup, and the lorry
+//   bed          the back of a pickup
 //   silhouette   all of them from far away
 //   panel        how a sheet of metal catches the light, and the colours
 //
 // A car is known by its paint number: lib/street/chassis/makes.ts says what each
-// is. The finished meshes are in ./vehicles. The parts import from each other and
-// never from this file.
+// is. Those that are a cab with something behind it come from ./trucks. The finished
+// meshes are in ./vehicles. The parts import from each other and never from this file.
 
-import { AMBULANCE, FREIGHT, makes } from '@/lib/street/chassis';
+import { makes } from '@/lib/street/chassis';
 import { Model, type Point } from '@/lib/street/render';
-import { ambulance, commercial } from './trucks';
 import { dark, metal } from './materials';
+import { bed } from './cars/bed';
 import { beetle, beetleLamps } from './cars/beetle';
-import { cabin, driver } from './cars/cabin';
+import { cabin } from './cars/cabin';
 import { extras } from './cars/extras';
 import { brakeLamps, indicators, reversingLamps } from './cars/lamps';
+import { livery } from './cars/livery';
 import { lookOf } from './cars/look';
 import { between, inset, panel, plastic, shaded } from './cars/panel';
-import { livery } from './cars/police';
 import { shapeOf } from './cars/shape';
 import { shell, type Detail } from './cars/shell';
-import { lorrySilhouette, silhouette } from './cars/silhouette';
+import { silhouette } from './cars/silhouette';
 import { trim } from './cars/trim';
 import { paintedWheel, wheelsOf } from './cars/wheels';
-import { bed, lorry, lorryDriver, lorryLamps } from './cars/work';
+import { doorOf, farTruck, isTruck, lampsOf, truck } from './trucks';
 
 export { lit } from './cars/lamps';
 
-// Those without a body of the kind in ./cars/bodies.
-const boxes = new Set<string>(['lorry', 'freight', 'ambulance', 'tow', 'crane']);
-const special = (paint: number) => boxes.has(makes[paint].style);
 export const rims = (paint: number) => wheelsOf(makes[paint].radius, lookOf(paint).wheels);
 
 // The body of a vehicle. `near` leaves out the wheels, which turn by themselves,
-// and otherwise they are painted on. With `open` the driver's door is missing.
+// and otherwise they are painted on. With `open` the driver's door is missing, or the
+// crane of a recovery truck is at work.
 export function car(m: Model, paint: number, detail: Detail) {
-  if (paint === FREIGHT) return commercial(m, detail.near);
-  if (paint === AMBULANCE) return ambulance(m, detail.near);
-  if (special(paint)) return lorry(m, paint, detail.near);
+  if (isTruck(paint)) return truck(m, paint, detail);
   const shape = shapeOf(paint), { make, look } = shape;
   if (make.style === 'beetle') beetle(m, shape, detail);
   else {
@@ -57,30 +54,22 @@ export function car(m: Model, paint: number, detail: Detail) {
     cabin(m, shape, detail);
     trim(m, shape, detail);
     if (make.style === 'pickup') bed(m, shape, detail.near);
-    if (make.style === 'police') livery(m, shape, detail.near);
+    livery(m, shape, detail.near);
     if (!detail.near) for (const x of shape.wheels) for (const hand of [-1, 1])
       paintedWheel(m, x, hand, shape.half, shape.radius, shape.arch, look);
   }
   extras(m, shape, make.extra, detail.near);
 }
 
-// Somebody at the wheel, seen through the glass.
-export function occupant(m: Model, paint: number) {
-  if (makes[paint].style === 'lorry') lorryDriver(m, paint);
-  else if (!special(paint)) driver(m, shapeOf(paint));
-}
-
 export function far(m: Model, paint: number) {
-  if (paint === AMBULANCE) return ambulance(m, false);
-  if (paint === FREIGHT) return commercial(m, false);
-  if (special(paint)) return lorrySilhouette(m, paint);
+  if (isTruck(paint)) return farTruck(m, paint);
   silhouette(m, shapeOf(paint));
 }
 
 // What lights up over a body: with a foot on the brake, going backwards, or
 // blinking on the sides in the list, -1 being the left.
 export function lamps(m: Model, paint: number, kind: 'brake' | 'reverse' | readonly number[]) {
-  if (special(paint)) return lorryLamps(m, paint, kind);
+  if (isTruck(paint)) return lampsOf(m, paint, kind);
   const shape = shapeOf(paint);
   if (shape.make.style === 'beetle') return beetleLamps(m, shape, kind);
   if (kind === 'brake') brakeLamps(m, shape);
@@ -90,14 +79,14 @@ export function lamps(m: Model, paint: number, kind: 'brake' | 'reverse' | reado
 
 // Where the driver's door hangs: how far ahead, and how far to the left.
 export function hingeOf(paint: number) {
-  if (special(paint)) return { x: 2.7, z: makes[paint].width / 2 - 0.05 };
+  if (isTruck(paint)) return doorOf(paint);
   const { door: [, x], half, make } = shapeOf(paint);
   return { x, z: make.style === 'beetle' ? 0.56 : half };
 }
 
-// The driver's door, hung from its front edge.
+// The driver's door, hung from its front edge. That of a truck never opens.
 export function door(m: Model, paint: number) {
-  if (special(paint)) return;
+  if (isTruck(paint)) return;
   const shape = shapeOf(paint), { door: [from, hinge], colour, look, floor, tuck, sideways, pillar, deckAt, make } = shape;
   const flush = make.style === 'beetle' ? 0 : tuck, out = hingeOf(paint).z;
   const at = (x: number, y: number, z: number): Point => [x - hinge, y, z];

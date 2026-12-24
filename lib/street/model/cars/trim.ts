@@ -44,10 +44,10 @@ function grille(m: Model, shape: Shape) {
 }
 
 function mirrors(m: Model, shape: Shape, near: boolean) {
-  const { cabin, deckAt, pillar, look, cover, door: [, hinge], make } = shape;
+  const { cabin, deckAt, pillar, look, cover, door: [, hinge], body } = shape;
   const x = Math.min(hinge + 0.02, cabin[cabin.length - 1][0] - 0.1), y = deckAt(x) + 0.03;
-  const tall = make.style === 'van' ? 0.28 : look.bumper === 'chrome' ? 0.1 : 0.14;
-  const paint = look.bumper === 'chrome' ? chrome : make.style === 'van' ? plastic : cover;
+  const tall = body.doors ? 0.28 : look.bumper === 'chrome' ? 0.1 : 0.14;
+  const paint = look.bumper === 'chrome' ? chrome : body.doors ? plastic : cover;
   for (const hand of [-1, 1]) {
     const z = hand * (pillar(x, y) + 0.01), out = hand * (shape.half + 0.13);
     const back: Point[] = [[x, y + tall, z], [x, y + tall, out], [x, y + 0.02, out], [x, y, z]];
