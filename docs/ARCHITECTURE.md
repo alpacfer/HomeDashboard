@@ -334,6 +334,7 @@ names the place that was forgotten.
 | A camera view of the street | a line in `viewpoints`, `lib/street/camera/director.ts` | look at it by day, by night and in rain: every layer is kept per shot |
 | A vehicle | its shape in `lib/street/model/trucks.ts` or `lib/street/model/cars.ts` | list it in `lib/street/model/vehicles.ts`, and let `lib/street/agents.ts` or `lib/street/drives.ts` send it out |
 | A building or a shop | a new file in `lib/street/model/`, from the pieces in `building.ts` | its place in `lib/street/plan.ts`, and a call in `lib/street/model/neighbourhood.ts` |
+| A road sign | its face in `faces`, `lib/street/model/signs.ts` | a line in `hung` puts it on a street lamp, one in `signPosts` on a post of its own; `npm run street:models -- signs` shows it near and far |
 | Something a person carries or does | `lib/street/model/people.ts`: a step in `stance`, drawn in `freeArm` | `lib/street/agents.ts` decides who |
 | A way road users react | a field in `lib/street/physics/body.ts`, its first value and its fading in `state.ts` | set it in `notice.ts`; act on it in `react.ts` (people) or in a step of `drive.ts`, where the order of the steps matters |
 | Light on the street | a pass like `sunlight` in `lib/street/render/` | call it in `shine` in `lib/street/render/shot.ts`, over the kept block, and in `lightActors` in `lib/street/render/view.ts`, over the actors alone |

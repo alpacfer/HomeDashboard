@@ -21,11 +21,11 @@ export function fuelStations(east: Model, night: boolean, assets?: Actor[]) {
     for (let j = 0; j < 3; j++) p.box(-width / 3 + j * 2.7, 4.37, -5, 2, 0.75, 2, 0x88868b);
     for (const a of [-8, -5, -2.8, 1.22, 3.54]) pane(p, a, 0.56, 1.91, 2.1, night);
     p.box(-5, 2.84, 0, 10, 0.99, 0.47, brand);
-    p.wall(-3, 3.04, 0.5, 6, 0.58, i ? 0xa33026 : 0x1fff2cb, letters(name), true);
+    p.wall(-3.2, 2.97, 0.5, 6.4, 0.74, i ? 0xa33026 : 0x1fff2cb, letters(name), true);
     p.box(6.6, 0.1, 0.02, 5.1, 3.66, 0.08, 0xa73927);
     p.wall(6.92, 0.1, 0.12, 4.45, 3.12, metal);
     for (let k = 0; k < 4; k++) p.wall(7, 0.5 + k * 0.73, 0.15, 4.25, 0.44, glass, reflection);
-    p.wall(7.5, 3.3, 0.16, 3.27, 0.39, white, letters('BILVASK'), true);
+    p.wall(7.2, 3.2, 0.16, 3.87, 0.5, white, letters('BILVASK'), true);
     const forecourt = p.at(i ? 6 : 0, 0, 10, i ? turn : 0);
     forecourt.box(-canopy / 2, 4.4, -5, canopy, 0.86, 10, brand);
     forecourt.box(-canopy / 2 - 0.02, 4.51, -5.02, canopy + 0.04, 0.29, 10.04, i ? 0xbb3224 : white);

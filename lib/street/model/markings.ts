@@ -36,12 +36,9 @@ export function markings(m: Model, j: Junction) {
   const n = Math.round(span / 0.88);
   for (let i = 0; i < n; i++) {
     const u = ((i + 0.25) * span) / n - reach;
-    if (!north && Math.abs(u) < 1.02) continue;
+    // Not over the refuge, which lies along the deck.
+    if (!north && Math.abs(u + 0.23) < 0.72) continue;
     strip(0, u, -1.1, 0.46, 2.2, white);
-  }
-  if (!north) {
-    strip(0, -0.82, -side * 1.25 - 2.85, 1.64, 5.7, 0xb7af9b, 0.236);
-    for (const s of [-1, 1]) strip(0, s * 0.81 - 0.05, -side * 1.25 - 2.85, 0.1, 5.7, white);
   }
   strip(0, side > 0 ? 0.92 : -reach, -side * 2.05 - 0.14, reach - 0.92, 0.28, white);
   const track = x - side * 6.22;
@@ -52,7 +49,7 @@ export function markings(m: Model, j: Junction) {
     m.floor(track + side * 0.86 - 0.06, 0.24, centre + u, 0.12, 0.43, white);
 }
 
-const cycleStencil = texture(1, (x, y) => {
+export const cycleStencil = texture(1, (x, y) => {
   const u = (x - 64) / 55,
     v = (y - 64) / 55;
   const ring = (x: number, y: number, r: number) => Math.abs(Math.hypot(u - x, v - y) - r) < 0.062;

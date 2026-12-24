@@ -86,7 +86,7 @@ function sideStreet(p: Model, night: boolean) {
   const salon = shops.salon.u;
   pane(p, salon - 3.85, 0.8, 2.86, 2.02, night);
   p.wall(salon - 3.72, 1.31, 0.095, 2.6, 1.24, 0x384551);
-  p.wall(salon - 3.53, 1.77, 0.11, 2.25, 0.48, white, letters('ELLE CAPELLI'), true);
+  p.wall(salon - 3.62, 1.72, 0.11, 2.4, 0.56, white, letters('ELLE CAPELLI'), true);
   p.box(9.6, 0.6, 0.28, 3.42, 0.12, 0.53, metal);
   for (const x of [9.78, 12.67]) p.box(x, 0.14, 0.32, 0.12, 0.5, 0.38, dark);
   for (const x of [0.2, 6.36, 18.07, 25.74]) p.box(x, 0.13, 0.07, 0.1, 7, 0.1, metal);
@@ -246,8 +246,8 @@ function terraces(m: Model, cut: number, night: boolean) {
 function marketFront(shop: Model) {
   shop.wall(0, 0.1, 0.04, 10, 3.3, dark);
   canopy(shop, 0, 10);
-  shop.wall(2.16, 2.81, 0.76, 5.68, 0.7, 0x487735);
-  shop.wall(2.47, 2.92, 0.8, 5.06, 0.48, 0x1fffacb, letters('LULU MARKET'), true);
+  shop.box(1.36, 2.77, 0.62, 7.28, 0.9, 0.14, 0x487735);
+  shop.wall(1.72, 2.89, 0.8, 6.56, 0.66, 0x1fffacb, letters('LULU MARKET'), true);
   const rng = random(33);
   for (const x of [0.12, 1.42, 2.72, 6.1, 7.4, 8.7]) {
     shop.wall(x, 1, 0.08, 1.19, 1.67, white);

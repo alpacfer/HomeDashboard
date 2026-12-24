@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Model } from '../lib/street/render.ts';
+import { letters } from '../lib/street/model/materials.ts';
+import { islands, kinds, sign, signPosts, signsOn } from '../lib/street/model/signs.ts';
+import { junctions, roadPose, streetLights, EAST, SKEW } from '../lib/street/traffic.ts';
+
+const across = (post, at) => {
+  const dx = post.x - at.x, dz = post.z - at.z, c = Math.cos(at.angle), s = Math.sin(at.angle);
+  return [dx * c + dz * s, dz * c - dx * s];
+};
+
+test('every sign has a front to read and a back, and hangs clear of who walks under it', () => {
+  for (const kind of kinds) {
+    const mesh = [];
+    sign(new Model(mesh), kind, 2.72);
+    const heights = mesh.flatMap((face) => face.points ?? []).map((p) => p[1]);
+    assert.ok(mesh.length >= 4, kind);
+    for (const y of heights) assert.ok(y > 1.8, `${kind} reaches down to ${y}`);
+  }
+});
+
+test('the signs meant for a street lamp have found one', () => {
+  assert.equal(signsOn.length, streetLights.length);
+  const hung = signsOn.filter((signs) => signs.length);
+  assert.equal(hung.length, 18, 'a lamp was moved or taken away: see `hung` in model/signs.ts');
+  // One under the other, never through each other.
+  for (const signs of hung) for (let i = 1; i < signs.length; i++) assert.ok(signs[i - 1][1] - signs[i][1] > 0.6);
+});
+
+test('the islands lie between the lanes, with a post at each end', () => {
+  for (const island of islands) {
+    const posts = signPosts.filter((post) => {
+      const [u, v] = across(post, island);
+      return Math.abs(u) < island.length / 2 && Math.abs(v) < island.width / 2;
+    });
+    assert.equal(posts.length, 2);
+    for (const post of posts) assert.ok(Math.abs(across(post, island)[1]) < 1e-6);
+  }
+  // Along the deck, not along the map: the two sides of a refuge have the same
+  // room for a car.
+  for (const j of junctions.filter((j) => !j.north)) {
+    const refuge = islands.find((one) => Math.hypot(one.x - j.walkX, one.z - j.mid) < 2);
+    for (const end of [-1, 1]) {
+      const x = refuge.x + (end * refuge.length / 2) * Math.cos(refuge.angle);
+      const z = refuge.z + (end * refuge.length / 2) * Math.sin(refuge.angle);
+      const s = j.side > 0 ? x / Math.cos(refuge.angle) : x * Math.hypot(1, SKEW);
+      const lane = roadPose(s, 0);
+      assert.ok(Math.hypot(lane.x - x, lane.z - z) < 0.25, `${x},${z} is off the middle of the road`);
+    }
+  }
+  assert.ok(islands.every(({ x }) => x > -20 && x < EAST + 20));
+});
+
+test('words come in fewer pixels when there is no room for them', () => {
+  const { words, pixels } = letters('KØBENHAVN');
+  assert.deepEqual(words.map(({ rows }) => rows), [7, 5, 0]);
+  assert.equal(words[0].pixels, pixels);
+  assert.ok(words[0].columns > words[1].columns);
+  for (const { pixels } of words) assert.ok(pixels.some((texel) => texel) && pixels.some((texel) => !texel));
+});

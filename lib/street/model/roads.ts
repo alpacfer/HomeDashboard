@@ -6,10 +6,11 @@
 import { Model } from '@/lib/street/render';
 import { streets } from '@/lib/street/plan';
 import { CROSS, EAST, SKEW, NORTH, NORTH_BENDS, roadPose, STOPS, junctions } from '@/lib/street/traffic';
-import { PI, white, metal, lamp, asphalt, lawn, paving } from './materials';
+import { PI, turn, white, metal, asphalt, lawn, paving } from './materials';
 import { type Actor, obstacle } from './actor';
 import { markings, cycleTracks } from './markings';
-import { shelter } from './furniture';
+import { shelter, lampPost } from './furniture';
+import { islands } from './signs';
 
 const road = 0x777078;
 
@@ -47,7 +48,7 @@ function serviceRoads(m: Model) {
 }
 
 // Kildegårds Plads, or the northern bridge.
-function bridge(m: Model, north: boolean, assets?: Actor[]) {
+function bridge(m: Model, north: boolean, night: boolean, assets?: Actor[]) {
   const edge = north ? 7.4 : 10.7;
   const segments = north
     ? [[-270, NORTH_BENDS[0]], NORTH_BENDS, [NORTH_BENDS[1], 285]]
@@ -71,13 +72,13 @@ function bridge(m: Model, north: boolean, assets?: Actor[]) {
   const deck = m.at(0, 0, north ? NORTH : 0, north ? 0 : CROSS);
   const slope = north ? 0 : SKEW;
   const scale = north ? 1 : 1 / Math.cos(CROSS);
-  railings(deck, edge, slope, scale, assets);
-  if (north) northIsland(deck);
+  railings(deck, edge, slope, scale, night, assets);
+  if (north) northPockets(deck);
   else turnPockets(deck, scale);
 }
 
 // The railings run between the service roads, clear of the zebras.
-function railings(deck: Model, edge: number, slope: number, scale: number, assets?: Actor[]) {
+function railings(deck: Model, edge: number, slope: number, scale: number, night: boolean, assets?: Actor[]) {
   for (const side of [-1, 1]) {
     const d = side * (edge - 0.17);
     const start = 8 * scale + d * slope;
@@ -87,21 +88,28 @@ function railings(deck: Model, edge: number, slope: number, scale: number, asset
     for (const y of [0.5, 1.15]) deck.box(start, y, d, span, 0.09, 0.13, metal);
     for (let j = 0; j < span; j += 1.38) deck.box(start + j, 0.35, d, 0.085, 0.8, 0.09, metal);
     for (const pos of [start + 1, start + span - 1]) {
-      deck.box(pos, 0.14, d, 0.12, 7, 0.13, metal);
-      deck.box(pos, 7, d - side * 1.7 - 1.7, 0.11, 0.08, 3.4, metal);
-      deck.box(pos - 0.42, 6.91, d - side * 3.1 - 0.21, 0.84, 0.12, 0.42, lamp);
-      deck.light(pos, 6.94, d - side * 3.1);
+      const post = deck.at(pos, 0.14, d, -side * turn);
+      lampPost(post, night);
+      post.light(2.92, 7.56, 0);
     }
   }
 }
 
-// Narrow central island and turn pockets on Kildegårds Plads.
+// The raised islands in the middle of the bridges, with a white edge all round.
+function island(m: Model, { x, z, angle, length, width }: (typeof islands)[number]) {
+  const p = m.at(x, 0, z, angle), u = length / 2, v = width / 2;
+  p.box(-u, 0.17, -v, length, 0.15, width, 0xbfb9a6, paving);
+  for (const s of [-1, 1]) {
+    p.floor(-u, 0.33, s * (v - 0.05) - 0.05, length, 0.1, white);
+    p.floor(s * (u - 0.05) - 0.05, 0.33, -v, 0.1, width, white);
+  }
+}
+
+// The turn pockets on Kildegårds Plads, to either side of its island.
 function turnPockets(deck: Model, scale: number) {
   const mid = (EAST * scale) / 2;
-  deck.box(mid - 13, 0.17, -0.5, 26, 0.15, 1, 0xbfb9a6, paving);
   for (const dir of [-1, 1]) {
     const side = deck.at(mid, 0, 0, dir === 1 ? 0 : PI);
-    side.floor(-12.9, 0.33, 0.39, 25.8, 0.09, white);
     for (const d of [1.84, 5.26]) {
       side.floor(1.3, 0.215, d - 0.09, 3.9, 0.18, white);
       side.face(
@@ -116,8 +124,7 @@ function turnPockets(deck: Model, scale: number) {
   }
 }
 
-function northIsland(deck: Model) {
-  deck.floor(14, 0.184, -0.66, 21, 1.32, 0xcac1ab, paving);
+function northPockets(deck: Model) {
   for (const side of [-1, 1]) {
     const lane = deck.at(24.5, 0, 0, side === 1 ? 0 : PI);
     lane.floor(2, 0.19, 2.22, 5, 0.22, white);
@@ -132,12 +139,12 @@ function northIsland(deck: Model) {
   }
 }
 
-export function roads(m: Model, assets?: Actor[]) {
+export function roads(m: Model, night: boolean, assets?: Actor[]) {
   // The raised road hides both the terrain and the paving underneath.
   for (const x of [0, EAST]) m.floor(x - 5.3, 0.105, -270, 10.6, 540, road, asphalt);
   motorwayCut(m, assets);
   serviceRoads(m);
-  for (const north of [false, true]) bridge(m, north, assets);
+  for (const north of [false, true]) bridge(m, north, night, assets);
   for (const [x, z, u, v] of streets) {
     const length = Math.hypot(u - x, v - z);
     const street = m.at(x, 0, z, Math.atan2(v - z, u - x));
@@ -146,6 +153,7 @@ export function roads(m: Model, assets?: Actor[]) {
   }
   cycleTracks(m);
   for (const j of junctions) markings(m, j);
+  for (const one of islands) island(m, one);
   for (const stop of Object.values(STOPS)) {
     const dx = Math.cos(stop.angle),
       dz = Math.sin(stop.angle);
@@ -157,6 +165,7 @@ export function roads(m: Model, assets?: Actor[]) {
         stop.angle,
       ),
       stop === STOPS.west,
+      night,
       assets,
     );
   }

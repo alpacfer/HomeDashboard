@@ -19,6 +19,7 @@ import { courtFlats, gym, houses, schoolGrounds } from './surroundings';
 import { fuelStations } from './fuel';
 import { streetLamps } from './furniture';
 import { roads } from './roads';
+import { roadSigns } from './signs';
 import { parkedCar } from './vehicles';
 import { pizzeria } from './pizzeria';
 
@@ -142,7 +143,7 @@ function carPark(m: Model, assets?: Actor[]) {
 export function neighbourhood(night: boolean, assets?: Actor[]) {
   const mesh: Mesh = [],
     m = new Model(mesh);
-  roads(m, assets);
+  roads(m, night, assets);
   district(m, night, assets);
   for (const f of [market, ...Object.values(fronts)]) {
     const centre = f.at(f.length / 2, -0.21);
@@ -153,5 +154,6 @@ export function neighbourhood(night: boolean, assets?: Actor[]) {
   carPark(m, assets);
   for (const x of [-36, -27, -17]) tree(m.at(x, 0.1, -82), 8.5, green);
   streetLamps(m, night, assets);
+  roadSigns(m, assets);
   return mesh;
 }

@@ -10,6 +10,7 @@ import { neighbourhood } from '../lib/street/model.ts';
 import { asBicycle, riders } from '../lib/street/model/bicycles.ts';
 import * as furniture from '../lib/street/model/furniture.ts';
 import { walker } from '../lib/street/model/people.ts';
+import { bollard, kinds, roadSigns, sign } from '../lib/street/model/signs.ts';
 import { buses } from '../lib/street/model/trucks.ts';
 import { asCar, motorwayCars } from '../lib/street/model/vehicles.ts';
 import { Street, streetDemo } from '../lib/street/street.ts';
@@ -61,6 +62,28 @@ const sheets = {
     [from(0, 2.2, 7, 2.4), row([0, 1.2, 2.2, Math.PI], 2, (angle, x) => put(furniture.lamps[3], x, 0, angle))],
     [from(0, 3, 26, 2.4), row(furniture.lamps, 4, (mesh, x) => put(mesh, x, 0, 0.3))],
     [from(4, 4.2, 14, 1.4), row([furniture.stump, furniture.deadSignal, furniture.crate, furniture.jump], 2.4, (mesh, x) => put(mesh, x, 0, 0.4))],
+  ],
+  signs: () => {
+    const all = (list, gap, angle) => (m) => row(list, gap, (kind, x) => {
+      const p = m.at(x, 0, 0, Math.PI + angle);
+      p.box(-0.08, 0, -0.08, 0.16, 5, 0.16, 0x676b75);
+      sign(p, kind, 2.4);
+    });
+    const small = kinds.filter((kind) => !['south', 'north', 'street'].includes(kind));
+    return [
+      [from(0, 2.4, 8, 2.4), [], all(small, 1.5, 0.3)], [from(0, 2.4, 8, 2.4), [], all(['south', 'north', 'street'], 3.6, 0.2)],
+      [from(0, 2.4, 24, 2.4), [], all(kinds, 3, 0.3)], [from(0, 2.4, 45, 2.4), [], all(kinds, 5, 0.3)],
+      [from(0, 2, 6, 0.9), row([0.4, 1.6, 3.2, 4.6], 1.6, (angle, x) => put(bollard, x, 0, angle))],
+      [[12, -80, 2, 16, -47, 0], [], (m) => roadSigns(m, [])],
+    ];
+  },
+  furniture: () => [
+    ...[0.35, Math.PI + 0.35].map((angle) => [from(0, 1.9, 9, 1.6), [], (m) => furniture.shelter(m.at(0, 0, 0, angle), false, light === 'night')]),
+    ...[[12, 4.5], [40, 5]].map(([z, look]) => [from(0, 2, z, look), [], (m) => row([0, 1, 2.2, Math.PI], z / 4, (angle, x) => {
+      const p = m.at(x, 0, 0, angle);
+      furniture.lampPost(p, light === 'night');
+      if (light === 'night') p.light(2.92, 7.56, 0);
+    })]),
   ],
 };
 if (values.help || !positionals.length) {

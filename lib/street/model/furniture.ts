@@ -4,58 +4,119 @@
 // is made once here.
 
 import { HALF_WIDTH, RISE, RUN } from '@/lib/street/events';
-import { Model, type Point } from '@/lib/street/render';
+import { Model, type Mesh, type Point } from '@/lib/street/render';
 import { streetLights, signal } from '@/lib/street/traffic';
-import { PI, white, metal, dark, gold } from './materials';
-import { model } from './shapes';
+import { PI, turn, white, metal, dark, gold, letters } from './materials';
+import { model, limb } from './shapes';
 import { type Actor, asset, obstacle } from './actor';
+import { sign, signsOn } from './signs';
 
-export function shelter(m: Model, poleOnly: boolean, assets?: Actor[]) {
+// The flag of a bus stop, and beside it, unless there is no room, a shelter: glass
+// in a dark frame, a bench, and a poster that is lit after dark. The road is on
+// the side of -z.
+export function shelter(m: Model, poleOnly: boolean, night: boolean, assets?: Actor[]) {
   obstacle(assets, m.at(2.94, 0, 0.56), 0.14, 0.14);
   if (!poleOnly) obstacle(assets, m.at(0, 0, 1.58), 4.9, 0.66);
-  m.box(2.88, 0.12, 0.5, 0.12, 3, 0.12, metal);
-  m.box(2.52, 2.59, 0.48, 0.8, 0.69, 0.15, gold);
-  m.box(2.6, 2.69, 0.45, 0.64, 0.21, 0.23, dark);
+  m.box(2.88, 0.12, 0.5, 0.12, 3.3, 0.12, metal);
+  m.wire([2.94, 0.12, 0.56], [2.94, 3.4, 0.56], metal);
+  m.box(2.44, 2.42, 0.49, 1, 0.94, 0.14, gold);
+  for (const angle of [0, PI]) {
+    const flag = m.at(2.94, 0, 0.56, angle);
+    flag.wall(-0.44, 2.88, 0.08, 0.88, 0.38, dark);
+    flag.wall(-0.36, 2.93, 0.1, 0.72, 0.28, gold, letters('BUS'), true);
+    // The timetable, at eye height.
+    flag.wall(-0.2, 1.3, 0.08, 0.4, 0.58, white);
+    flag.wall(-0.14, 1.36, 0.1, 0.28, 0.34, 0x657981);
+  }
   if (poleOnly) return;
-  m.box(-2.4, 0.15, 1.83, 4.8, 2.23, 0.1, 0x657981);
-  for (const x of [-2.45, 0, 2.38]) m.box(x, 0.1, 1.8, 0.09, 2.4, 0.21, dark);
-  m.box(-2.55, 2.42, 0.25, 5.1, 0.18, 1.91, dark);
-  m.box(-1.9, 0.54, 1.27, 3.8, 0.09, 0.51, 0xb78050);
+  for (const x of [-2.36, 0.05]) m.box(x, 0.36, 1.85, 2.31, 1.98, 0.06, 0x7f99a2);
+  for (const x of [-2.45, -0.04, 2.36]) m.box(x, 0.1, 1.8, 0.09, 2.34, 0.18, dark);
+  for (const y of [0.28, 2.34]) m.box(-2.45, y, 1.82, 4.9, 0.08, 0.12, dark);
+  m.box(-2.55, 2.42, 0.25, 5.1, 0.14, 1.91, dark);
+  m.box(-2.58, 2.5, 0.22, 5.16, 0.05, 1.97, 0x8d929a);
+  m.box(-1.9, 0.54, 1.27, 3.4, 0.09, 0.51, 0xb78050);
+  for (const x of [-1.6, 1.1]) m.box(x, 0.1, 1.42, 0.09, 0.44, 0.2, metal);
+  // The poster, across the end that the buses leave by.
+  m.box(-2.5, 0.3, 0.62, 0.12, 1.95, 1.18, dark);
+  for (const [x, angle] of [[-2.37, -turn], [-2.51, turn]]) {
+    const poster = m.at(x, 0, 1.21, angle);
+    poster.wall(-0.5, 0.44, 0, 1, 1.68, night ? 0x1f2e6c4 : 0xe9e0c8);
+    poster.wall(-0.36, 0.62, 0.02, 0.72, 0.72, night ? 0x1d2583c : 0xc4523a);
+    poster.wall(-0.36, 1.5, 0.02, 0.72, 0.36, night ? 0x12f6f9e : 0x2f6f9e);
+  }
+}
+
+// A galvanised pole on a dark foot, a bracket that rises to the head, and the
+// lamp under it. Both have a wire down the middle: from across the street they
+// are thinner than a pixel, and would come and go from one row to the next.
+const pole = 0x676b75;
+export function lampPost(p: Model, night: boolean) {
+  p.box(-0.17, 0, -0.17, 0.34, 0.92, 0.34, dark);
+  p.box(-0.19, 0.92, -0.19, 0.38, 0.07, 0.38, metal);
+  p.box(-0.085, 0.98, -0.085, 0.17, 6.4, 0.17, pole);
+  p.wire([0, 0.5, 0], [0, 7.35, 0], pole);
+  const bend: [number, number][] = [[0, 7.3], [0.55, 7.68], [2.5, 7.76]];
+  for (let i = 0; i < 2; i++) {
+    const [x, y] = bend[i], [u, v] = bend[i + 1];
+    limb(p, x, y, u, v, 0, 0.06, pole);
+    p.wire([x, y, 0], [u, v, 0], pole);
+  }
+  p.box(2.36, 7.66, -0.25, 1.12, 0.17, 0.5, 0x8d929a);
+  p.box(2.44, 7.56, -0.2, 0.96, 0.1, 0.4, night ? 0x1fff2c1 : white);
 }
 
 export function streetLamps(m: Model, night: boolean, assets?: Actor[]) {
-  const shape = (p: Model) => {
-    p.box(-0.08, 0, -0.08, 0.16, 7.8, 0.16, metal);
-    p.box(-0.14, 0.12, -0.14, 0.28, 0.84, 0.28, dark);
-    p.box(0, 7.72, -0.06, 3, 0.1, 0.12, metal);
-    p.box(2.42, 7.62, -0.23, 1, 0.16, 0.46, metal);
-    p.box(2.48, 7.55, -0.19, 0.88, 0.08, 0.38, night ? 0x1fff2c1 : white);
-  };
-  const mesh = model(shape);
-  const fixture = (p: Model) => {
-    if (assets) asset(assets, p, 'pole', 0.28, 0.28, mesh);
-    else shape(p);
+  // One mesh for every post with the same signs, or none.
+  const meshes = new Map<string, Mesh>();
+  for (const [i, { x, z, angle }] of streetLights.entries()) {
+    const signs = signsOn[i], key = signs.join(), p = m.at(x, 0, z, angle);
+    const shape = (p: Model) => {
+      lampPost(p, night);
+      for (const [kind, y] of signs) sign(p, kind, y);
+    };
+    if (assets) {
+      let mesh = meshes.get(key);
+      if (!mesh) meshes.set(key, (mesh = model(shape)));
+      asset(assets, p, 'pole', 0.28, 0.28, mesh);
+    } else shape(p);
     if (night) {
       p.light(2.92, 7.56, 0);
       if (assets) assets[assets.length - 1].bulb = p.mesh.lights!.length - 1;
     }
-  };
-  for (const light of streetLights) fixture(m.at(light.x, 0, light.z, light.angle));
+  }
 }
 
+// A traffic light. The head stands on a black board with a white edge, which is
+// what shows of it from the side and from behind. Lamps are eight-sided under a
+// hood, and those that are off keep a trace of their colour.
+const colours = ['red', 'amber', 'green'] as const;
+const shining = [0x1ff3121, 0x1ffb020, 0x143ff97], unlit = [0x56282d, 0x57452a, 0x24493d];
+const round = (p: Model, y: number, r: number, d: number, colour: number) =>
+  p.face(Array.from({ length: 8 }, (_, i): Point =>
+    [r * Math.cos((i + 0.5) * PI / 4), y + r * Math.sin((i + 0.5) * PI / 4), d]), colour);
 function lights(m: Model, phase: number, across: boolean, off = false) {
   const state = signal(phase, across);
-  m.box(-0.08, 0.1, -0.08, 0.16, 4.32, 0.16, dark);
-  m.box(-0.33, 2.95, -0.16, 0.66, 1.62, 0.35, dark);
-  m.at(0, 0, -0.17, PI).wall(-0.25, 3, 0, 0.5, 1.52, 0x353942);
-  for (const y of [3.15, 4.27]) m.box(-0.11, y, -0.235, 0.22, 0.11, 0.08, metal);
-  m.box(-0.29, 3.01, 0.19, 0.58, 1.49, 0.02, metal);
-  for (const [index, colour] of ['red', 'amber', 'green'].entries()) {
-    const value = !off && state.colour === colour ? [0x1ff3121, 0x1ffb020, 0x143ff97][index] : 0x25212b;
-    m.box(-0.19, 4.03 - index * 0.46, 0.2, 0.38, 0.38, 0.06, value);
+  m.box(-0.15, 0.1, -0.15, 0.3, 0.1, 0.3, metal);
+  m.box(-0.08, 0.1, -0.08, 0.16, 4.4, 0.16, pole);
+  m.wire([0, 0.1, 0], [0, 4.5, 0], pole);
+  // The board, the housing and its three lamps.
+  m.box(-0.41, 2.86, 0.02, 0.82, 1.84, 0.05, white);
+  m.box(-0.36, 2.91, 0.01, 0.72, 1.74, 0.07, dark);
+  m.box(-0.24, 2.97, -0.2, 0.48, 1.62, 0.4, 0x343842);
+  for (const [index, colour] of colours.entries()) {
+    const y = 4.3 - index * 0.52, on = !off && state.colour === colour;
+    round(m, y, 0.2, 0.215, on ? shining[index] : unlit[index]);
+    m.box(-0.2, y + 0.18, 0.2, 0.4, 0.05, 0.2, dark);
   }
-  m.box(-0.25, 1.86, -0.14, 0.5, 0.68, 0.3, dark);
-  m.wall(-0.14, 2, 0.17, 0.28, 0.4, off ? dark : state.walk ? 0x159ff89 : 0x1ff3825);
+  // The one for people on foot, red over green, for both sides of the crossing.
+  m.box(-0.19, 1.86, -0.17, 0.38, 0.74, 0.34, dark);
+  for (const angle of [0, PI]) {
+    const p = m.at(0, 0, 0, angle);
+    round(p, 2.41, 0.14, 0.185, off || state.walk ? unlit[0] : 0x1ff3825);
+    round(p, 2.06, 0.14, 0.185, off || !state.walk ? unlit[2] : 0x159ff89);
+  }
+  // The button to ask for it.
+  m.box(-0.1, 1.02, -0.13, 0.2, 0.27, 0.26, gold);
 }
 
 // A signal with the power gone, and what is left of a post that was hit.
