@@ -25,6 +25,7 @@
     "agents:sync": "node scripts/sync-agent-config.mjs",
     "shot": "node scripts/screenshot.mjs",
     "motion": "node scripts/measure-motion.mjs",
+    "same": "node --import tsx scripts/same-picture.mjs",
     "bench": "node --import tsx scripts/bench-street.mjs",
     "bench:page": "node scripts/bench-page.mjs",
     "strip": "node --import tsx scripts/level-strip.mjs",

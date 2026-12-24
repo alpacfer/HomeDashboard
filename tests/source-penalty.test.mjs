@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { penaltyUntil, readySources } from '../lib/source-penalty.ts';
+import { penaltyUntil, readySources } from '../lib/data/source-penalty.ts';
 
 const sources = [{ name: 'Google' }, { name: 'DMI' }, { name: 'Open-Meteo' }, { name: 'MET Norway' }];
 

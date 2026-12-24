@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StreetDirector, streetCamera } from '../lib/street-camera.ts';
-import { traffic } from '../lib/street-model.ts';
-import { orbit } from '../lib/street-render.ts';
-import { Street } from '../lib/street.ts';
+import { StreetDirector, streetCamera } from '../lib/street/camera.ts';
+import { traffic } from '../lib/street/model.ts';
+import { orbit } from '../lib/street/render.ts';
+import { Street } from '../lib/street/street.ts';
 
 test('live cameras stay locked through movement, missing subjects and nearby impacts', () => {
   const director = new StreetDirector();

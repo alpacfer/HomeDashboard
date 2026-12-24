@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { demoTransitData } from '../lib/transit-demo.ts';
-import { boardIncidents, departureIncidents, LINES, validTransitData } from '../lib/transit.ts';
+import { demoTransitData } from '../lib/data/transit-demo.ts';
+import { boardIncidents, departureIncidents, LINES, validTransitData } from '../lib/data/transit.ts';
 
 const now = Date.parse('2026-09-04T08:00:00Z');
 const data = demoTransitData(now);

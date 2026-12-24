@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseStopTimes, stopTimesQuery, TRANSITOUS_HEADSIGNS, TRANSITOUS_REALTIME_MODE, TRANSITOUS_STOPS } from '../lib/transitous.ts';
-import { LINES } from '../lib/transit.ts';
+import { parseStopTimes, stopTimesQuery, TRANSITOUS_HEADSIGNS, TRANSITOUS_REALTIME_MODE, TRANSITOUS_STOPS } from '../lib/data/transitous.ts';
+import { LINES } from '../lib/data/transit.ts';
 
 // A real https://api.transitous.org/api/v1/stoptimes response for
 // Kildegårds Plads (Lyngbyvej), trimmed to the fields the parser reads.

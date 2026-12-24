@@ -14,7 +14,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mediaShape } from '../lib/daily-facts.ts';
+import { mediaShape } from '../lib/data/daily-facts.ts';
 import { FACTS_PER_DAY, RECENT_YEARS } from './lib/fact-selection.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

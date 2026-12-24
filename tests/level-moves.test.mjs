@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {
   BASE, createLevel, CYCLE_SECONDS, COIN_FADE, GRAB, HANG, HANG_SECONDS, PUFF_SECONDS, ROLL_DROP, ROLL_SECONDS, stepLevel, surfaceAt, THEMES, thingX,
   VAULT_PACE, HABITS, HABIT_SECONDS, habitsFor, GEAR,
-} from '../lib/level-world.ts';
-import { NO_FACTS } from '../lib/level-facts.ts';
-import { thingGrip, thingSize } from '../lib/level-art.ts';
+} from '../lib/level/world.ts';
+import { NO_FACTS } from '../lib/level/facts.ts';
+import { thingGrip, thingSize } from '../lib/level/art.ts';
 import { demo, play } from './helpers/level-world.mjs';
 
 test('she dashes, and a bus roof always has something on it, and no two sections look alike', () => {

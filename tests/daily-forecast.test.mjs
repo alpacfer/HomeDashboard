@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { copenhagenDateKey, describeDay, openMeteoDailyUrl, parseDailyForecast, validDailyForecast, WEEK_DAYS, weekdayLabel } from '../lib/daily-forecast.ts';
+import { copenhagenDateKey, describeDay, openMeteoDailyUrl, parseDailyForecast, validDailyForecast, WEEK_DAYS, weekdayLabel } from '../lib/data/daily-forecast.ts';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/open-meteo-daily.json', import.meta.url), 'utf8'));
 // 2026-09-03 18:00 Copenhagen summer time, the day the fixture was captured.

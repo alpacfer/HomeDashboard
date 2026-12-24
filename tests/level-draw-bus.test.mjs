@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawLevel, LIVERY } from '../lib/level-draw.ts';
+import { drawLevel, LIVERY } from '../lib/level/draw.ts';
 import {
   BASE, BUS_WIDTH, busHeight, busRows, CAMERA_X, createLevel, FOOTER_TOP, GHOST_BUS, GHOST_LOOKS, WISHES, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS,
   stepLevel, WATER_TOP,
-} from '../lib/level-world.ts';
-import { NO_FACTS } from '../lib/level-facts.ts';
-import { createFrame, getPixel } from '../lib/pixel.ts';
-import { PALETTE } from '../lib/tv-art.ts';
-import { DRIVERS } from '../lib/level-art.ts';
+} from '../lib/level/world.ts';
+import { NO_FACTS } from '../lib/level/facts.ts';
+import { createFrame, getPixel } from '../lib/shared/pixel.ts';
+import { PALETTE } from '../lib/shared/tv-art.ts';
+import { DRIVERS } from '../lib/level/art.ts';
 import { demo, hud, key, watch, paletteOnly, plate, changed, passing } from './helpers/level-draw.mjs';
 
 test('late arrivals pass behind the entire boarding staircase', () => {

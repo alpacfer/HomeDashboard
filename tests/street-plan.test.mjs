@@ -14,8 +14,8 @@ import {
   balconyBays,
   windowLeafWidth,
   windowPose,
-} from '../lib/street-plan.ts';
-import { visit, CROSS } from '../lib/street-traffic.ts';
+} from '../lib/street/plan.ts';
+import { visit, CROSS } from '../lib/street/traffic.ts';
 
 test('window doors pivot within the railing and leave space to walk to the fixed pane', () => {
   assert.deepEqual([...new Set(visits.map((v) => v.kind))], ['shop', 'window']);

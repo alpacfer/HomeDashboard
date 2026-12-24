@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createFrame, drawLine, drawSprite, drawText, fillEllipse, fillPolygon, fillRect, FONT_SMALL, FONT_TEXT, getPixel, hexToRgb, insidePolygon,
   setPixel, sprite, textWidth, wrapText,
-} from '../lib/pixel.ts';
+} from '../lib/shared/pixel.ts';
 
 const RED = [255, 0, 0];
 const INK = [0, 0, 0];

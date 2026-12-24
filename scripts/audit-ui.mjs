@@ -68,10 +68,10 @@ const MATRIX = [
 // cannot disagree. A colour off it is an antialiased edge, a smoothed scale or
 // a hex typed straight into a scene.
 async function palette() {
-  const source = await readFile(path.join(ROOT, 'lib/tv-art.ts'), 'utf8');
+  const source = await readFile(path.join(ROOT, 'lib/shared/tv-art.ts'), 'utf8');
   const block = /export const PALETTE = \{([\s\S]*?)\} as const/.exec(source)?.[1] ?? '';
   const colours = [...block.matchAll(/'#([0-9a-f]{6})'/gi)].map(match => match[1].toLowerCase());
-  if (colours.length < 8) throw new Error('could not read the palette from lib/tv-art.ts; its shape has changed under this script');
+  if (colours.length < 8) throw new Error('could not read the palette from lib/shared/tv-art.ts; its shape has changed under this script');
   return colours;
 }
 

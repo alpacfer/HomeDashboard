@@ -16,7 +16,7 @@
 //                          before a watched bus.
 //   --offline              Add ?weather=off: no provider request is made, so
 //                          the capture costs no quota, and the forecast is
-//                          filled from lib/weather-demo.ts so the scene is
+//                          filled from lib/data/weather-demo.ts so the scene is
 //                          still shown in context. Use it for anything that is
 //                          not about the weather (see docs/DEBUGGING.md).
 //   --demo                 Add ?weather=demo: the same placeholder, for a

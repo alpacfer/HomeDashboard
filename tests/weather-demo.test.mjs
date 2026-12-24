@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { demoDailyPayload, demoWeatherHours } from '../lib/weather-demo.ts';
-import { validWeatherHours, describeHour } from '../lib/weather.ts';
-import { buildRibbon, rainHeadline, temperatureTrack, MIN_RIBBON_HOURS } from '../lib/forecast-summary.ts';
-import { parseDailyForecast, validDailyForecast, WEEK_DAYS } from '../lib/daily-forecast.ts';
+import { demoDailyPayload, demoWeatherHours } from '../lib/data/weather-demo.ts';
+import { validWeatherHours, describeHour } from '../lib/data/weather.ts';
+import { buildRibbon, rainHeadline, temperatureTrack, MIN_RIBBON_HOURS } from '../lib/data/forecast-summary.ts';
+import { parseDailyForecast, validDailyForecast, WEEK_DAYS } from '../lib/data/daily-forecast.ts';
 
 const noon = new Date('2026-08-31T10:00:00Z');
 

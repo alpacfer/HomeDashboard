@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { DAILY_FACT_CATEGORIES, DAILY_FACT_COUNT, dailyDateKey, mediaShape, pinnedDateKey, validDailyFacts, yearsAgo } from '../lib/daily-facts.ts';
+import { DAILY_FACT_CATEGORIES, DAILY_FACT_COUNT, dailyDateKey, mediaShape, pinnedDateKey, validDailyFacts, yearsAgo } from '../lib/data/daily-facts.ts';
 import { FACTS_PER_DAY } from '../scripts/lib/fact-selection.mjs';
 
 test('every calendar day stores five sourced, illustrated, modern facts', async () => {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   activeLockout, callWeight, describeLockout, expectedDailySpend, nextUtcMidnight, OPEN_METEO_LIMITS, refusalLockout,
   UNKNOWN_REFUSAL_MS, validLockout,
-} from '../lib/open-meteo-quota.ts';
+} from '../lib/data/open-meteo-quota.ts';
 
 test('a point forecast weighs one call, and every coordinate in a request is one more', () => {
   assert.equal(callWeight({ locations: 1, days: 3, variables: 6 }), 1);

@@ -1,5 +1,5 @@
-import { StreetMeter, perfText, type Device } from '@/lib/street-perf';
-import type { StreetCadence } from '@/lib/street-pace';
+import { StreetMeter, perfText, type Device } from '@/lib/street/perf';
+import type { StreetCadence } from '@/lib/street/pace';
 
 // The ?perf=1 panel of the street page: what the device is and how it copes,
 // written over the picture to be read from the sofa. The page imports this file

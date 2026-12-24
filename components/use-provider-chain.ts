@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { FORECAST_LATITUDE, FORECAST_LONGITUDE } from '@/lib/weather';
-import { retryDelay } from '@/lib/forecast-refresh';
-import { penaltyUntil, readySources } from '@/lib/source-penalty';
-import { describeLockout } from '@/lib/open-meteo-quota';
-import { debugFlags } from '@/lib/debug-flags';
+import { FORECAST_LATITUDE, FORECAST_LONGITUDE } from '@/lib/data/weather';
+import { retryDelay } from '@/lib/data/forecast-refresh';
+import { penaltyUntil, readySources } from '@/lib/data/source-penalty';
+import { describeLockout } from '@/lib/data/open-meteo-quota';
+import { debugFlags } from '@/lib/shared/debug-flags';
 import { openMeteoLockout, recordOpenMeteoRefusal } from './open-meteo-lockout';
 import { onRefreshTriggers } from './refresh-triggers';
 
@@ -25,15 +25,15 @@ import { onRefreshTriggers } from './refresh-triggers';
 //   - Open-Meteo is not asked while its shared quota lockout binds, and a 429
 //     from it is recorded for the other panels (components/open-meteo-lockout.ts);
 //   - a provider that refused is skipped for `penaltyMs`, if given, and a
-//     refusal that named its own limit is honoured (lib/source-penalty.ts);
+//     refusal that named its own limit is honoured (lib/data/source-penalty.ts);
 //   - on total failure, one `[tag] every provider failed: ...` line naming
 //     each provider and its reason, then retry with jittered backoff
-//     (lib/forecast-refresh.ts);
+//     (lib/data/forecast-refresh.ts);
 //   - refresh again when the page becomes visible, the network returns, or a
 //     listed key is pressed (components/refresh-triggers.ts).
 //
 // Nothing runs unless `?weather=` is live: every debug mode makes no request,
-// and the component draws its placeholder instead (lib/debug-flags.ts).
+// and the component draws its placeholder instead (lib/shared/debug-flags.ts).
 
 export type ChainSource = {
   name: string;

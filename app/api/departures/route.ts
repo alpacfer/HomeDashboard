@@ -1,7 +1,7 @@
-import { boardKey, filterDepartures, LINES, preferRejseplanen, rawDepartures, resolveStop, type Departure, type TransitData } from '@/lib/transit';
-import { parseStopTimes, stopTimesQuery, TRANSITOUS_ENDPOINT, TRANSITOUS_STOPS, TRANSITOUS_USER_AGENT } from '@/lib/transitous';
-import { demoTransitData } from '@/lib/transit-demo';
-import { applyTranslations, deeplEndpoint, parseTranslations, translatableTexts, translationRequest } from '@/lib/translation';
+import { boardKey, filterDepartures, LINES, preferRejseplanen, rawDepartures, resolveStop, type Departure, type TransitData } from '@/lib/data/transit';
+import { parseStopTimes, stopTimesQuery, TRANSITOUS_ENDPOINT, TRANSITOUS_STOPS, TRANSITOUS_USER_AGENT } from '@/lib/data/transitous';
+import { demoTransitData } from '@/lib/data/transit-demo';
+import { applyTranslations, deeplEndpoint, parseTranslations, translatableTexts, translationRequest } from '@/lib/data/translation';
 
 const API = 'https://www.rejseplanen.dk/api/';
 // Both providers are tried inside the twelve seconds the browser waits, so a
@@ -61,7 +61,7 @@ async function load(accessId: string): Promise<TransitData> {
 
 // The keyless fallback. One MOTIS `stoptimes` call per stop, each with its own
 // controller and deadline, and an identifying User-Agent because Transitous
-// asks for one. See lib/transitous.ts for why this provider and not another.
+// asks for one. See lib/data/transitous.ts for why this provider and not another.
 async function loadTransitous(): Promise<TransitData> {
   const stopNames = [...new Set(LINES.map(line => line.stopName))];
   const boards: Boards = {};
@@ -151,7 +151,7 @@ export async function GET(request: Request) {
   // Debug: `?transit=<state>` on the page reaches the route as `?demo=<state>`
   // (and as `?demo=1` from an older client). No provider is asked and nothing
   // is cached, so a capture of the marking can never leave a synthetic board
-  // behind. See lib/transit-demo.ts and lib/debug-flags.ts.
+  // behind. See lib/data/transit-demo.ts and lib/shared/debug-flags.ts.
   const demo = new URL(request.url).searchParams.get('demo');
   if (demo) {
     // `down` takes the browser's real failure path rather than inventing a

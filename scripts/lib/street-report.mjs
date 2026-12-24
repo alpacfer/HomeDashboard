@@ -1,6 +1,6 @@
-import { StreetView } from '../../lib/street-render.ts';
-import { neighbourhood } from '../../lib/street-model.ts';
-import { createFrame, drawText, FONT_TEXT } from '../../lib/pixel.ts';
+import { StreetView } from '../../lib/street/render.ts';
+import { neighbourhood } from '../../lib/street/model.ts';
+import { createFrame, drawText, FONT_TEXT } from '../../lib/shared/pixel.ts';
 import { png } from './png.mjs';
 
 // A second pass avoids retaining live meshes or replaying a truncated

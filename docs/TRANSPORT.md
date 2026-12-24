@@ -51,7 +51,7 @@ which one is answering.
 
 Transitous asks for open-source, non-commercial use, an identifying
 `User-Agent`, and contact before heavy use. All three live in
-`lib/transitous.ts`, the only file that talks to them. Three stop requests
+`lib/data/transitous.ts`, the only file that talks to them. Three stop requests
 every two minutes is about 170 MB a day; if the display ever asks for more,
 write to them first.
 
@@ -63,7 +63,7 @@ route prefers it automatically during that window. Never use a
 
 ## Stops and directions
 
-Stops are configured in `lib/transit.ts` and resolved differently per provider.
+Stops are configured in `lib/data/transit.ts` and resolved differently per provider.
 
 Rejseplanen resolves them by exact name through `location.name`, using returned
 main mast identifiers for opposing platforms; ambiguous matches fail closed.
@@ -77,7 +77,7 @@ called at Vangede, so only one of the two is a board worth drawing. That is why
 that sends somebody to the wrong kerb is worse than no board. Each mast is one
 stop request, which is what the arithmetic below counts.
 
-Transitous uses hardcoded stop ids in `lib/transitous.ts`, in the namespace it
+Transitous uses hardcoded stop ids in `lib/data/transitous.ts`, in the namespace it
 gives the Danish feed — a geocode call before every board would double the
 requests for an answer that does not change. The response must name the stop
 that was asked for or the whole board is refused, so a renumbered stop shows
@@ -112,7 +112,7 @@ calling that path tested.
 ## Delays and incidents
 
 Both providers feed the same `Departure` shape, and `departureIncidents` in
-`lib/transit.ts` turns one into the incidents it carries, most severe first:
+`lib/data/transit.ts` turns one into the incidents it carries, most severe first:
 
 | Mark | Condition | Severity |
 | --- | --- | --- |
@@ -136,7 +136,7 @@ shows the next departure per board and Ramona says the rest:
   studio: "Heads up: Diverted via Ring 3."
 
 Alert text is external input: it is collapsed, trimmed and capped at 90
-characters in `lib/transit.ts` before it can reach React state, and at most two
+characters in `lib/data/transit.ts` before it can reach React state, and at most two
 alerts ride with a departure. The Danish realtime feed currently carries no
 alerts at all, so that path is exercised by tests and `?transit=demo` rather
 than by the wall.
@@ -144,7 +144,7 @@ than by the wall.
 ## Translating service messages
 
 Both providers write their disruptions in Danish. DeepL turns them into English
-before they reach the browser: `lib/translation.ts` holds the pure part
+before they reach the browser: `lib/data/translation.ts` holds the pure part
 (choosing what to send, building the request, reading the answer, putting the
 results back) and `app/api/departures/route.ts` makes the call, because `lib/`
 may not reach the network.
@@ -171,7 +171,7 @@ messages are ever sent; nothing personal passes through.
 ## How often a line runs
 
 Each direction heading prints `every N min`, from `serviceHeadway` in
-`lib/transit.ts`. It is the median gap between the next six scheduled
+`lib/data/transit.ts`. It is the median gap between the next six scheduled
 departures **in that one direction**.
 
 It belongs to the direction, not to the stop or the line: a stop is served by
@@ -205,7 +205,7 @@ seconds for Rejseplanen, five for Transitous, each request with its own
 budget and leave nothing for the fallback.
 
 **Live times are requested by name, not inherited.** The fallback's query is
-built once, in `stopTimesQuery` in `lib/transitous.ts`, and it names
+built once, in `stopTimesQuery` in `lib/data/transitous.ts`, and it names
 `realtimeMode=REALTIME` even though that is currently MOTIS's own default. The
 live time of the *next* departure is the most valuable field on the board, and
 a provider default is the wrong place to keep it: `realtimeMode=OFF` returns
@@ -232,7 +232,7 @@ next one visible and cycles through the others. Home TV's ticker shows the first
 keys combine the line and direction (for example `184:north`, `184:south`).
 
 **A board older than five minutes is not shown** (`BOARD_EXPIRED_MS` in
-`lib/transit.ts`): its slot on the ticker becomes a dash, and with no board at
+`lib/data/transit.ts`): its slot on the ticker becomes a dash, and with no board at
 all the ticker reads `BUS TIMES ARE OFF THE AIR`. Five minutes is two missed
 refreshes; past that a countdown may be wrong, and a wrong countdown is worse
 than none. `?transit=stale`, `expired` and `down` reach each state on purpose

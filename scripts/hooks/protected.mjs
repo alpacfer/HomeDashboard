@@ -12,8 +12,8 @@ export const PROTECTED = [
   [/^render\.yaml$/, 'the record of a service created through the Render dashboard, which is the source of truth. Change the dashboard first, then bring this file to match it (docs/DEPLOYMENT.md).'],
 ];
 
-// The other two entries in AGENTS.md's "Do not touch" list -- lib/transit.ts's
-// stop names and lib/transitous.ts's headsigns -- are deliberately not here.
+// The other two entries in AGENTS.md's "Do not touch" list -- lib/data/transit.ts's
+// stop names and lib/data/transitous.ts's headsigns -- are deliberately not here.
 // Both files are mostly ordinary logic, and blocking every edit to them to
 // protect a table of strings would cost more than it saves. check-rules.mjs
 // keeps this list and that section of AGENTS.md in step instead.

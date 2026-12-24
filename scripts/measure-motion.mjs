@@ -22,7 +22,7 @@
 //   --chrome <path>        Chrome binary. Also read from $CHROME_PATH.
 //
 // **Cadence** counts the frames the page puts onto the canvas. Home TV paints
-// eight a second (lib/tv-scenes.ts, FRAME_MS); uneven gaps mean the timer is
+// eight a second (lib/tv/scenes.ts, FRAME_MS); uneven gaps mean the timer is
 // bunching behind a busy page, which is what "not smooth" looks like even when
 // every frame is right.
 //

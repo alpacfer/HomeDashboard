@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEPARTURE_SCENES, DEPARTURE_STAGES, drawDepartureSet, lockWater } from '../lib/level-departure-scenes.ts';
-import { crossingView, drawLevel } from '../lib/level-draw.ts';
-import { NO_FACTS } from '../lib/level-facts.ts';
-import { createFrame } from '../lib/pixel.ts';
-import { PALETTE } from '../lib/tv-art.ts';
-import { createLevel, levelWish, STEP_SECONDS, stepLevel, surfaceAt } from '../lib/level-world.ts';
+import { DEPARTURE_SCENES, DEPARTURE_STAGES, drawDepartureSet, lockWater } from '../lib/level/departure-scenes.ts';
+import { crossingView, drawLevel } from '../lib/level/draw.ts';
+import { NO_FACTS } from '../lib/level/facts.ts';
+import { createFrame } from '../lib/shared/pixel.ts';
+import { PALETTE } from '../lib/shared/tv-art.ts';
+import { createLevel, levelWish, STEP_SECONDS, stepLevel, surfaceAt } from '../lib/level/world.ts';
 
 const hud = { clock: '18:42', date: 'TUE 8 DEC', light: 'dusk' };
 const time = { clock: '18:46', minutes: 4, late: false, cancelled: false };

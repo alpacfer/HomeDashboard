@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COPENHAGEN, copenhagenClock, copenhagenDayKey, copenhagenHour } from '../lib/copenhagen.ts';
+import { COPENHAGEN, copenhagenClock, copenhagenDayKey, copenhagenHour } from '../lib/shared/copenhagen.ts';
 
 // Copenhagen is UTC+2 in summer and UTC+1 in winter, so these fixtures are
 // chosen to land on the far side of midnight from UTC. If any of them ever

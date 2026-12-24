@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { conditionIcon, ICONS, PALETTE, POINT_HAND, RAMONA_HEIGHT, RAMONA_POSES, RAMONA_TALKING, RAMONA_WIDTH } from '../lib/tv-art.ts';
-import { createFrame, drawSprite, getPixel } from '../lib/pixel.ts';
+import { conditionIcon, ICONS, PALETTE, POINT_HAND, RAMONA_HEIGHT, RAMONA_POSES, RAMONA_TALKING, RAMONA_WIDTH } from '../lib/shared/tv-art.ts';
+import { createFrame, drawSprite, getPixel } from '../lib/shared/pixel.ts';
 
 const draw = (art, size = 40) => {
   const frame = createFrame(size, size);

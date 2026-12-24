@@ -10,9 +10,9 @@ hooks and the pixel layer, and nothing else:
 
 | Page | Shows | Code |
 | --- | --- | --- |
-| `/` | **The street: what the TV shows.** Kildegårds Plads in 3D, drawn in software at 320 x 180 under 640 x 360 instruments, 30 frames a second | `lib/street*.ts`, `components/street-dashboard.tsx` |
-| `/level` | A platform game that plays itself | `lib/level-*.ts`, `components/level-game.tsx` |
-| `/tv` | Home TV: Ramona, a small EarthBound-style anchor, 160 x 90, eight frames a second | `lib/tv-*.ts`, `components/home-tv.tsx` |
+| `/` | **The street: what the TV shows.** Kildegårds Plads in 3D, drawn in software at 320 x 180 under 640 x 360 instruments, 30 frames a second | `lib/street/`, `components/street-dashboard.tsx` |
+| `/level` | A platform game that plays itself | `lib/level/`, `components/level-game.tsx` |
+| `/tv` | Home TV: Ramona, a small EarthBound-style anchor, 160 x 90, eight frames a second | `lib/tv/`, `components/home-tv.tsx` |
 
 It is deployed to a **Render free-plan web service** and shown in the **Silk
 browser on a Fire TV Stick (3rd Gen)**, running 24/7 without a reload.
@@ -70,14 +70,14 @@ Several agents work here at once. **One agent, one worktree, one set of files.**
 
   | Area | Files |
   | --- | --- |
-  | Street: movement | `lib/street-physics.ts`, `street-agents.ts`, `street-traffic.ts`, `street-drives.ts`, `street-routing.ts`, `street-services.ts`, `street-events.ts` |
-  | Street: picture | `lib/street-render.ts`, `lib/street-weather.ts` |
-  | Street: page, instruments, pacing | `lib/street.ts`, `lib/street-pace.ts`, `lib/street-perf.ts`, `components/street-dashboard.tsx`, `components/street-perf.ts` |
-  | The level | `lib/level-*.ts`, `components/level-game.tsx` |
-  | Home TV | `lib/tv-*.ts`, `components/home-tv.tsx` |
-  | Data | `components/use-*.ts`, `app/api/`, `lib/transit*.ts`, `lib/weather.ts`, `lib/*-forecast*.ts` |
+  | Street: movement | `lib/street/`: `physics.ts`, `agents.ts`, `traffic.ts`, `drives.ts`, `routing.ts`, `services.ts`, `events.ts` |
+  | Street: picture | `lib/street/render.ts`, `lib/street/weather.ts` |
+  | Street: page, instruments, pacing | `lib/street/street.ts`, `lib/street/pace.ts`, `lib/street/perf.ts`, `components/street-dashboard.tsx`, `components/street-perf.ts` |
+  | The level | `lib/level/`, `components/level-game.tsx` |
+  | Home TV | `lib/tv/`, `components/home-tv.tsx` |
+  | Data | `components/use-*.ts`, `app/api/`, `lib/data/` |
 
-  `lib/street-model.ts`, `lib/pixel.ts`, `lib/tv-art.ts`, `package.json` and this
+  `lib/street/model.ts`, `lib/shared/pixel.ts`, `lib/shared/tv-art.ts`, `package.json` and this
   file are shared. Name one owner before two agents start, and let the others
   report what they need changed in it.
 - **Finish with a commit on your own branch** and say what you ran. Whoever
@@ -129,7 +129,7 @@ Two rules:
   whole quota and left the display on a stale forecast. So: `--offline`
   (`?weather=off`) for every capture that is not about the weather, `--demo`
   or `--dry` when it is, and `npm run probe` once, never in a loop. The
-  arithmetic is in `lib/open-meteo-quota.ts`; a `429` locks Open-Meteo out for
+  arithmetic is in `lib/data/open-meteo-quota.ts`; a `429` locks Open-Meteo out for
   every hook until the limit it names resets. Google's tier is monthly, so a
   spent one stays spent until the first of the month.
 - **Do not screenshot through the browser pane.** Its crop is unsupported, and
@@ -177,7 +177,7 @@ Dependencies point inward: `app/` → `components/` → `lib/`. Nothing points b
 
 `lib/` may not import React, the DOM, `fetch`, or Next.js. This is enforced by
 `eslint.config.mjs`, so lint will tell you before review does. That includes
-the drawing: `lib/tv-scenes.ts` paints into a plain typed array, and only
+the drawing: `lib/tv/scenes.ts` paints into a plain typed array, and only
 `components/home-tv.tsx` touches the canvas.
 
 Cross-directory imports use the `@/` alias (`@/lib/weather`). Relative imports
@@ -192,15 +192,15 @@ it is a pure function and move that part out first.
 
 **Validate every external response at the boundary** before it reaches React
 state, and add a fixture test for the malformed case. `validWeatherHours`
-(`lib/weather.ts`), `validTransitData` (`lib/transit.ts`) and
-`validDailyFacts` (`lib/daily-facts.ts`) are the pattern to copy.
+(`lib/data/weather.ts`), `validTransitData` (`lib/data/transit.ts`) and
+`validDailyFacts` (`lib/data/daily-facts.ts`) are the pattern to copy.
 
 **Use `Europe/Copenhagen` in every formatter.** Never rely on the device's time
 zone. Dates, hours, departures, and daily-fact keys are Copenhagen-local unless
 an API contract explicitly says otherwise.
 
 **Draw with the palette.** Every colour on screen is in `PALETTE` in
-`lib/tv-art.ts`, and `npm run audit` fails any other. Nothing antialiases:
+`lib/shared/tv-art.ts`, and `npm run audit` fails any other. Nothing antialiases:
 shapes, text and sprites land on whole pixels. Layout that is not the canvas
 belongs in `app/globals.css`, not in inline styles.
 
@@ -268,7 +268,7 @@ in the same change.
 - `public/facts/daily/*.json` — 366 dated files and an index, all generated. Change
   `data/daily-fact-overrides.json` and run `npm run facts:generate` instead.
   See [docs/DAILY_FACTS.md](docs/DAILY_FACTS.md).
-- `lib/transit.ts` stop names and `lib/transitous.ts` headsigns — these match
+- `lib/data/transit.ts` stop names and `lib/data/transitous.ts` headsigns — these match
   a live provider's exact strings and fail closed when wrong. The two providers
   do not use the same destination strings; `docs/TRANSPORT.md` has the table.
 - `render.yaml` — must stay in step with the live Render dashboard, which is

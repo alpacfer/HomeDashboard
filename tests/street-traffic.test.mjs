@@ -18,9 +18,9 @@ import {
   trackWidth,
   streetBuses,
   STOPS,
-} from '../lib/street-traffic.ts';
-import { demoTransitData } from '../lib/transit-demo.ts';
-import { BOARD_EXPIRED_MS } from '../lib/transit.ts';
+} from '../lib/street/traffic.ts';
+import { demoTransitData } from '../lib/data/transit-demo.ts';
+import { BOARD_EXPIRED_MS } from '../lib/data/transit.ts';
 
 test('each bridge landing has two service-road crossings and one outer zebra beside the cycle path', () => {
   assert.equal(junctions.length, 4);

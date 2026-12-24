@@ -10,10 +10,10 @@
 //   --headsigns   Also list every headsign each stop is serving today, with
 //                 the ones TRANSITOUS_HEADSIGNS does not know marked. Run it
 //                 after a timetable change: an unknown headsign is a departure
-//                 the fallback is silently dropping (see lib/transitous.ts).
+//                 the fallback is silently dropping (see lib/data/transitous.ts).
 
-import { boardKey, LINES, filterDepartures, resolveStop } from '../lib/transit.ts';
-import { TRANSITOUS_ENDPOINT, TRANSITOUS_HEADSIGNS, TRANSITOUS_STOPS, TRANSITOUS_USER_AGENT, parseStopTimes, stopTimesQuery } from '../lib/transitous.ts';
+import { boardKey, LINES, filterDepartures, resolveStop } from '../lib/data/transit.ts';
+import { TRANSITOUS_ENDPOINT, TRANSITOUS_HEADSIGNS, TRANSITOUS_STOPS, TRANSITOUS_USER_AGENT, parseStopTimes, stopTimesQuery } from '../lib/data/transitous.ts';
 
 const withHeadsigns = process.argv.includes('--headsigns');
 const headers = { 'User-Agent': TRANSITOUS_USER_AGENT, Accept: 'application/json' };

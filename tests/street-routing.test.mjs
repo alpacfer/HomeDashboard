@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { interpolate, route, search } from '../lib/street-routing.ts';
-import { visitors } from '../lib/street-drives.ts';
+import { interpolate, route, search } from '../lib/street/routing.ts';
+import { visitors } from '../lib/street/drives.ts';
 
 test('a bend can hit an obstacle far outside its endpoint rectangle', () => {
   const a = [0, 0, 0, 4, 12], b = [4, 16, 0, 4, -12];

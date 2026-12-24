@@ -171,12 +171,12 @@ frame command. This switch only applies to offline rendering.
 Every flag defaults to normal behaviour when absent or misspelt, so a bad URL
 can never leave the wall display stuck. They combine:
 `/?scene=weather&weather=demo&time=08:46&sky=dawn`. All are parsed in
-`lib/debug-flags.ts`.
+`lib/shared/debug-flags.ts`.
 
 | Flag | Effect |
 | --- | --- |
 | `?scene=studio`, `weather`, `week`, `leave` | Holds Home TV on one scene and stops the running order. LEAVE NOW is otherwise on air only in the few minutes before a watched bus, so pinning is the only way to look at it on purpose. A name from the old dashboard (`map`, `transport`, `fact`) is ignored. |
-| `?weather=off` | The hours and the week make **no request**. Both are filled from `lib/weather-demo.ts` instead, so a capture of something else still shows the forecast in context. Built from the pinned clock, so it lines up with `?time=`. |
+| `?weather=off` | The hours and the week make **no request**. Both are filled from `lib/data/weather-demo.ts` instead, so a capture of something else still shows the forecast in context. Built from the pinned clock, so it lines up with `?time=`. |
 | `?weather=demo` | The same placeholder. Kept as its own word so a capture that is about the weather says so in its URL. |
 | `?weather=dry` | The placeholder with every drop of rain taken out: the sun on the weather map instead of the cloud, and the dry headline. A live forecast will not produce one to order. |
 | `?weather=none` | No request and no placeholder: the monitor shows snow and NO SIGNAL, the weather wall and the week leave the running order, and Ramona says the feed is off the air. That is a state the display has to get right when every provider is down, so it stays reachable. |
@@ -185,8 +185,8 @@ can never leave the wall display stuck. They combine:
 | `?time=HH:MM` | The clock reads that Copenhagen time; seconds still tick. Everything that reads the clock follows: the greeting, the window's light, the forecast's window, LEAVE NOW's quiet hours. The departures are moved by the same offset, so their countdowns stay true at the pinned time. |
 | `?sky=night`, `dawn`, `day`, `dusk` | Pins the light in the studio window, which otherwise follows the sun's real elevation. |
 | `/?perf=1` | The street only: a panel over the picture, refreshed once a second, to be read off the television itself. It shows the frames a second and the rate the page has settled on; the usual and worst script time of a frame over five seconds, split into simulation, drawing and handing the pixels to the browser; and what the device is: Chromium and Silk version, viewport and pixel ratio, cores, WebGL and OffscreenCanvas support, and the graphics chip. The code for it is downloaded only with the flag. See [Measuring the Fire TV](#measuring-the-fire-tv). |
-| `/level?at=NN` | The level only ([LEVEL.md](LEVEL.md)): runs it NN seconds with a fixed seed and holds it there, so one moment of its loop can be photographed and the same URL is the same picture. Parsed by `levelHold` in `lib/level-world.ts`. |
-| `/level?wish=a,b` | The level only: asks its generator for these things by name instead of rolling them, every time they come up (a way onto a bus, a roof moment, a way off, a rider, what a forecast hour is made of; all listed in `WISHES`), so one can be looked at on purpose. Unknown names are ignored. Parsed by `levelWish` in `lib/level-world.ts`; `npm run strip -- --wish` takes the same names. |
+| `/level?at=NN` | The level only ([LEVEL.md](LEVEL.md)): runs it NN seconds with a fixed seed and holds it there, so one moment of its loop can be photographed and the same URL is the same picture. Parsed by `levelHold` in `lib/level/world.ts`. |
+| `/level?wish=a,b` | The level only: asks its generator for these things by name instead of rolling them, every time they come up (a way onto a bus, a roof moment, a way off, a rider, what a forecast hour is made of; all listed in `WISHES`), so one can be looked at on purpose. Unknown names are ignored. Parsed by `levelWish` in `lib/level/world.ts`; `npm run strip -- --wish` takes the same names. |
 | `?source=google`, `dmi`, `open-meteo`, `met` | Puts that provider's credit link in the page while the weather is a placeholder, so each one can be checked without asking anyone for a forecast. **Ignored when the weather is live**, where the credit names whoever actually answered. |
 
 Use `weather=off` for any capture that is not about the weather, and
@@ -246,7 +246,7 @@ banner lines on stdout first. CI saves this output as an artifact.
 | `fill` | The canvas does not cover the whole viewport: a border is left round the picture. |
 | `smoothing` | `image-rendering` is not `pixelated`, so the scale-up blurs every pixel. |
 | `unpainted` | A pixel the scene never drew. A canvas keeps what the last scene left there. |
-| `palette` | A colour that is not in `PALETTE` in `lib/tv-art.ts`: an antialiased edge, a smoothed scale, or a hex typed into a scene. |
+| `palette` | A colour that is not in `PALETTE` in `lib/shared/tv-art.ts`: an antialiased edge, a smoothed scale, or a hex typed into a scene. |
 | `blank` | Fewer than six colours on screen: the scene did not draw. |
 | `label` | The canvas has no spoken summary. |
 | `console` | An error or a warning on the page. A state that provokes one on purpose (`studio-blind`, whose departures route refuses) lists it as expected instead. |
@@ -394,8 +394,8 @@ and comes back after a reload.
 ## Providers and their quotas
 
 Four forecast providers, asked in order until one answers with a payload that
-parses. The order and the reasons are in `lib/forecast-sources.ts` and
-`lib/daily-forecast.ts`, and the limits in [DEPLOYMENT.md](DEPLOYMENT.md).
+parses. The order and the reasons are in `lib/data/forecast-sources.ts` and
+`lib/data/daily-forecast.ts`, and the limits in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 | Provider | Carries | Limit | Failure seen |
 | --- | --- | --- | --- |
@@ -405,7 +405,7 @@ parses. The order and the reasons are in `lib/forecast-sources.ts` and
 | MET Norway Locationforecast | Hours and the week (its own model) | 20 requests / s per application; honour `Expires`; four-decimal coordinates | none yet |
 
 **Open-Meteo counts every coordinate in a request as a call**
-(`lib/open-meteo-quota.ts`), and its quota is per client IP address, shared by
+(`lib/data/open-meteo-quota.ts`), and its quota is per client IP address, shared by
 the Fire TV, the development machines and every screenshot session on the same
 home connection. On 3 September 2026 a day of screenshots against the old
 forecast map — three hundred coordinates a load — spent the whole quota by the
@@ -428,7 +428,7 @@ spend is at most about 120 calls a day. Four things still stop that recurring:
 ## Why is LEAVE NOW never on?
 
 Because no watched bus is in its window. LEAVE NOW joins the running order —
-twelve seconds after the studio and twelve after the week — only when a departure on one of `LEAVE_NOW.boards` in `lib/tv-script.ts` is
+twelve seconds after the studio and twelve after the week — only when a departure on one of `LEAVE_NOW.boards` in `lib/tv/script.ts` is
 between `fromMinutes` and `toMinutes` away, and never between 23:00 and 06:00.
 Out of the box that is the 184 towards Lyngby, three to six minutes before it
 leaves: change the boards to the journeys the household actually makes. If the

@@ -199,7 +199,7 @@ export function categorize(text) {
 // that has actually turned. `thisYear` is a parameter because this module is
 // pure and because the alternative was a hardcoded era that silently aged.
 // How many facts a date file holds. The generator runs as plain Node and
-// cannot import lib/daily-facts.ts, which is where the browser reads the same
+// cannot import lib/data/daily-facts.ts, which is where the browser reads the same
 // number from, so the two are asserted equal in tests/daily-facts.test.mjs
 // rather than shared.
 export const FACTS_PER_DAY = 5;

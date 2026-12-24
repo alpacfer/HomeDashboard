@@ -1,4 +1,4 @@
-// The Google Weather API proxy. See lib/google-weather.ts for what is asked
+// The Google Weather API proxy. See lib/data/google-weather.ts for what is asked
 // and why; this file exists only because the key cannot ship to the browser.
 //
 // Everything about the request is decided here, including where. The caller
@@ -12,8 +12,8 @@
 // the burst of page loads from `npm run audit`, `npm run shot` and a reload,
 // each of which would otherwise spend a call from a monthly tier.
 
-import { googleUpstreamUrl, isGoogleKind, type GoogleKind } from '@/lib/google-weather';
-import { FORECAST_LATITUDE, FORECAST_LONGITUDE } from '@/lib/weather';
+import { googleUpstreamUrl, isGoogleKind, type GoogleKind } from '@/lib/data/google-weather';
+import { FORECAST_LATITUDE, FORECAST_LONGITUDE } from '@/lib/data/weather';
 
 const TIMEOUT_MS = 8000;
 // The hours refresh every 15 minutes and the week every hour, so neither is

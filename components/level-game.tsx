@@ -1,17 +1,19 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { copenhagenClock } from '@/lib/copenhagen';
-import { DAILY_SOURCES, type ForecastDay } from '@/lib/daily-forecast';
-import { debugFlags, pinnedNow } from '@/lib/debug-flags';
-import { SOURCES } from '@/lib/forecast-sources';
-import { drawLevel } from '@/lib/level-draw';
-import { footerText, headerDate, levelFacts, NO_FACTS, type LevelFacts } from '@/lib/level-facts';
-import { createLevel, LEVEL_HEIGHT, LEVEL_WIDTH, levelHold, levelWish, REDUCED_STEP_SECONDS, STEP_SECONDS, stepLevel } from '@/lib/level-world';
-import { createFrame } from '@/lib/pixel';
-import type { RibbonHour } from '@/lib/forecast-summary';
-import type { TransitData } from '@/lib/transit';
-import { forecastView, lightAt, shiftTransit } from '@/lib/tv-script';
+import { copenhagenClock } from '@/lib/shared/copenhagen';
+import { DAILY_SOURCES, type ForecastDay } from '@/lib/data/daily-forecast';
+import { debugFlags, pinnedNow } from '@/lib/shared/debug-flags';
+import { SOURCES } from '@/lib/data/forecast-sources';
+import { drawLevel } from '@/lib/level/draw';
+import { footerText, headerDate, levelFacts, NO_FACTS, type LevelFacts } from '@/lib/level/facts';
+import { createLevel, LEVEL_HEIGHT, LEVEL_WIDTH, levelHold, levelWish, REDUCED_STEP_SECONDS, STEP_SECONDS, stepLevel } from '@/lib/level/world';
+import { createFrame } from '@/lib/shared/pixel';
+import type { RibbonHour } from '@/lib/data/forecast-summary';
+import type { TransitData } from '@/lib/data/transit';
+import { forecastView } from '@/lib/data/forecast-view';
+import { lightAt } from '@/lib/shared/light';
+import { shiftTransit } from '@/lib/data/transit-shift';
 import { useDepartures } from './use-departures';
 import { useForecast } from './use-forecast';
 import { useReducedMotion } from './use-reduced-motion';
@@ -20,7 +22,7 @@ import { useWeek } from './use-week';
 // Today is a level: the whole display as a platform game that plays itself,
 // one 320 x 180 canvas the stylesheet scales by four. React owns the data; an
 // animation frame steps the level thirty times a second and draws it through
-// lib/level-draw.ts, which is pure. Nothing on the canvas re-renders React.
+// lib/level/draw.ts, which is pure. Nothing on the canvas re-renders React.
 
 type OnScreen = { ribbon: RibbonHour[] | null; days: ForecastDay[] | null; transit: TransitData | null; reducedMotion: boolean };
 

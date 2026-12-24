@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { frozenShare, metNorwayUrl, parseLocationForecast, validLocationForecast } from '../lib/met-norway.ts';
-import { SOURCES } from '../lib/forecast-sources.ts';
-import { DAILY_SOURCES, parseMetDaily, WEEK_DAYS } from '../lib/daily-forecast.ts';
-import { describeHour } from '../lib/weather.ts';
-import { buildRibbon } from '../lib/forecast-summary.ts';
+import { frozenShare, metNorwayUrl, parseLocationForecast, validLocationForecast } from '../lib/data/met-norway.ts';
+import { SOURCES } from '../lib/data/forecast-sources.ts';
+import { DAILY_SOURCES, parseMetDaily, WEEK_DAYS } from '../lib/data/daily-forecast.ts';
+import { describeHour } from '../lib/data/weather.ts';
+import { buildRibbon } from '../lib/data/forecast-summary.ts';
 
 // Captured 3 September 2026 at 20:40 Copenhagen time and trimmed to the fields
 // the parsers read: eight hourly entries, then every six-hourly one.

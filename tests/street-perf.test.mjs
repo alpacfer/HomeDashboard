@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StreetMeter, browserName, perfText } from '../lib/street-perf.ts';
+import { StreetMeter, browserName, perfText } from '../lib/street/perf.ts';
 
 const SILK = 'Mozilla/5.0 (Linux; Android 9; AFTSSS Build/PS7633) AppleWebKit/537.36 (KHTML, like Gecko) Silk/112.5.1 like Chrome/112.0.5615.213 Safari/537.36';
 

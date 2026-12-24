@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {
   celsius, GOOGLE_DAYS, GOOGLE_HOURS, googleRoutePath, googleUpstreamUrl, isGoogleKind,
   millimetres, parseGoogleDays, parseGoogleHours,
-} from '../lib/google-weather.ts';
-import { SOURCES } from '../lib/forecast-sources.ts';
-import { DAILY_SOURCES, parseGoogleDaily, WEEK_DAYS } from '../lib/daily-forecast.ts';
+} from '../lib/data/google-weather.ts';
+import { SOURCES } from '../lib/data/forecast-sources.ts';
+import { DAILY_SOURCES, parseGoogleDaily, WEEK_DAYS } from '../lib/data/daily-forecast.ts';
 
 // Google reports every measurement beside the name of its unit, so a fixture
 // states the units too and the parser is expected to check them rather than

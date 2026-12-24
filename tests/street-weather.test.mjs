@@ -13,12 +13,12 @@ import {
   Exposed,
   paintSurfaces,
   MAP_SIZE,
-} from '../lib/street-weather.ts';
-import { forecastView } from '../lib/tv-script.ts';
-import { demoWeatherHours } from '../lib/weather-demo.ts';
-import { debugFlags } from '../lib/debug-flags.ts';
-import { StreetView, Model, texture } from '../lib/street-render.ts';
-import { Street } from '../lib/street.ts';
+} from '../lib/street/weather.ts';
+import { forecastView } from '../lib/data/forecast-view.ts';
+import { demoWeatherHours } from '../lib/data/weather-demo.ts';
+import { debugFlags } from '../lib/shared/debug-flags.ts';
+import { StreetView, Model, texture } from '../lib/street/render.ts';
+import { Street } from '../lib/street/street.ts';
 
 const now = new Date('2026-12-19T13:12:00Z');
 const forecast = (kind) => forecastView(demoWeatherHours(now, kind), now);

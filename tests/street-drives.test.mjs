@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { visitors, parkingBay, errand, shopsAfterFuel } from '../lib/street-drives.ts';
-import { stations, overlaps } from '../lib/street-plan.ts';
-import { CROSS, roadPose, cyclist, SIGNAL_OFFSET } from '../lib/street-traffic.ts';
+import { visitors, parkingBay, errand, shopsAfterFuel } from '../lib/street/drives.ts';
+import { stations, overlaps } from '../lib/street/plan.ts';
+import { CROSS, roadPose, cyclist, SIGNAL_OFFSET } from '../lib/street/traffic.ts';
 
 function car(name, t, n = 0) {
   return visitors(t + n * 60).find((v) => v.minute === n && v.destination === name);

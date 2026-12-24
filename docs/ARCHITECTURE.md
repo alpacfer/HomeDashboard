@@ -11,8 +11,8 @@ It is deployed to a Render free-plan web service and viewed in the Silk browser 
 | `/` | `app/page.tsx` | Mounts `KeepAwake` and `StreetDashboard` for the street views of Kildegårds Plads. |
 | `/level` | `app/level/page.tsx` | Mounts `KeepAwake` and `LevelGame` for the platform game. See [LEVEL.md](LEVEL.md). |
 | `/tv` | `app/tv/page.tsx` | Mounts `KeepAwake` and `HomeTv`: the display it replaced, kept whole. The debugging tools open this page by default. |
-| `/tv?scene=leave` | `lib/debug-flags.ts`, `components/home-tv.tsx` | Debug mode. Pins Home TV to `studio`, `weather`, `week` or `leave` and stops the running order. Unrecognised values are ignored. |
-| `/?weather=off` | `lib/debug-flags.ts` | Debug mode. No weather or week request is made, so a capture spends no provider quota. See [DEBUGGING.md](DEBUGGING.md) for every flag. |
+| `/tv?scene=leave` | `lib/shared/debug-flags.ts`, `components/home-tv.tsx` | Debug mode. Pins Home TV to `studio`, `weather`, `week` or `leave` and stops the running order. Unrecognised values are ignored. |
+| `/?weather=off` | `lib/shared/debug-flags.ts` | Debug mode. No weather or week request is made, so a capture spends no provider quota. See [DEBUGGING.md](DEBUGGING.md) for every flag. |
 | `/api/departures` | `app/api/departures/route.ts` | Server-side departure lookup: Rejseplanen when an access ID is set, Transitous otherwise or on failure, then normalization, filtering, and a two-minute public-result cache. |
 | `/api/weather?kind=hours` or `days` | `app/api/weather/route.ts` | The Google Weather proxy, which exists because the key cannot ship to the browser. Asks about one fixed place, caches each kind for less than the asking hook's refresh, and remembers a failure for a minute so a burst of page loads does not spend the monthly tier. |
 | `npm run facts:generate` | `scripts/generate-daily-facts.mjs` | Deliberate rebuild of the 366 daily-fact files. Not shown on screen at present; see [DAILY_FACTS.md](DAILY_FACTS.md). |
@@ -22,9 +22,9 @@ The three displays share the data hooks. On the main page,
 `components/street-dashboard.tsx` paints two canvases. The street is the
 renderer's own 320 × 180 buffer, handed over every frame and scaled by CSS.
 The clock, weather, bus board and their shading are a clear 640 × 360 layer
-over it, repainted only when `lib/street.ts` finds that they say something new.
+over it, repainted only when `lib/street/street.ts` finds that they say something new.
 `Street.paint` serves the page and `Street.draw` gives the tools both in one
-picture. `lib/street-pace.ts` runs the animation on the browser's frame
+picture. `lib/street/pace.ts` runs the animation on the browser's frame
 timestamps, easing it towards the wall clock and cutting when that was set or
 the device slept. It aims for 30 frames per second, always a whole number of
 screen refreshes apart, and steps down to 20 or 15 when frames arrive late.
@@ -32,21 +32,21 @@ The simulation uses elapsed time at every cadence. It skips hidden frames.
 Reduced motion holds
 the camera and traffic still while the information pages continue to update.
 
-`lib/street.ts` draws Copenhagen time, current weather and the next hour of
-departures. `lib/street-plan.ts` defines the street layout and building
+`lib/street/street.ts` draws Copenhagen time, current weather and the next hour of
+departures. `lib/street/plan.ts` defines the street layout and building
 frontages. It checks oriented building plots against road corridors when
 filling distant streets. Shop doors and walking paths share positions along
-each wall. `lib/street-traffic.ts` supplies common paths for zebra markings
+each wall. `lib/street/traffic.ts` supplies common paths for zebra markings
 and walkers, cycle tracks and riders. It also times signals and expected
 bus departures. Cars use the resulting bus positions to judge clearance.
-`lib/street-platform.ts` uses each bus's actual time alongside the kerb
+`lib/street/platform.ts` uses each bus's actual time alongside the kerb
 to coordinate the queue, sliding doors and passengers.
-`lib/street-agents.ts` samples individual journeys from the
+`lib/street/agents.ts` samples individual journeys from the
 session seed and signal cycle. Drivers vary braking, following distance and
 gap acceptance. Riders and walkers choose turns and adjust their position
 around others. Sampling directly avoids replaying missed frames after sleep.
 
-`lib/street-physics.ts` treats the sampled journeys as intended positions.
+`lib/street/physics.ts` treats the sampled journeys as intended positions.
 It keeps the actual pose, velocity, wheel travel and impact response for
 each active trip. It reuses state records and collision buffers, dropping
 expired trips. Walls and posts that nothing has hit cost next to nothing:
@@ -62,7 +62,7 @@ share coordinates with the route search. Parked cars can move under impact.
 The solver drops departed trips on each frame and resets after sleep.
 Motorway traffic stays outside this simulation.
 
-`lib/street-events.ts` samples four independent conditions at 5 Hz from the
+`lib/street/events.ts` samples four independent conditions at 5 Hz from the
 session seed. Through traffic reacts to speed surges and main junction
 outages. The ramp uses the same dimensions for the model and physics.
 Cars carry their entry velocity into flight, with gravity and landing
@@ -72,23 +72,23 @@ and signal posts for 48 seconds. Broken street lamps leave the active
 light list, and a damaged main signal also trips its junction circuit.
 A sleeping tab skips missed events and clears transient damage.
 
-`lib/street-routing.ts` searches candidate positions and speeds through
+`lib/street/routing.ts` searches candidate positions and speeds through
 driveways and forecourts. It rejects obstructed manoeuvres and scores
-steering effort and clearance. `lib/street-drives.ts` stores up to nine
+steering effort and clearance. `lib/street/drives.ts` stores up to nine
 trip profiles, measured in metres with signed travel in reverse. It plans
 the next minute's three trips a few steps per frame, and finishes a plan at
 once only when the clock jumps. Both ways give the same trip.
-`lib/street-chassis.ts` follows the rear axle, steers the front wheels
+`lib/street/chassis.ts` follows the rear axle, steers the front wheels
 and samples suspension travel. Nearby tyres follow the road mesh. Riders
 lean into turns and pedal according to distance. Motorway vehicles use
 a single rigid mesh and skip ground queries. The driver walks relative to
 the parked car. The stop clock also controls the car door, hose, shop
 entrance and apartment door. The driver must return before departure.
-`lib/street-pizza.ts` coordinates the sliding entrance, customers,
+`lib/street/pizza.ts` coordinates the sliding entrance, customers,
 takeaway boxes and bicycle rack. Each visit uses the same clock for the
 walk into the shop, time indoors and return to the car, house, table or bike.
 Walking poses and accessories are cached by outfit and gait phase.
-`lib/street-services.ts` dispatches at most one police car, ambulance and
+`lib/street/services.ts` dispatches at most one police car, ambulance and
 flatbed from observed speeds and impacts. Each unit rechecks progress on its
 road at 5 Hz. The ordinary solver handles motion between decisions. A hard
 crash can immobilise a through car. A flatbed waits for medics and winches
@@ -107,14 +107,14 @@ repair. Departing service vehicles get 150 seconds. Workers carry dropped
 crates to the roadside and the ramp retracts. A worker blocked for a minute
 can request a lift for the crate. Lifts are spaced at least 30 seconds apart.
 
-`lib/street-camera.ts` selects a fixed view every 36–61 seconds. The
+`lib/street/camera.ts` selects a fixed view every 36–61 seconds. The
 director weighs nearby activity, avoids recent angles and can frame a
 ramp, bus or incident at a cut. The camera transform stays constant
 throughout each shot so the background cache can be reused. The earlier
 moving views are available in diagnostic captures only.
-`lib/street-model.ts` builds the block and reusable
+`lib/street/model.ts` builds the block and reusable
 meshes for vehicles, people, bicycles and moving door panels.
-`lib/street-render.ts` clips, projects and depth-tests textured triangles
+`lib/street/render.ts` clips, projects and depth-tests textured triangles
 in software and bakes a shadow map or a night lighting map when the block
 changes. Bounding spheres let the camera skip consecutive groups of static
 faces outside the view without changing draw order or physics. Box sides
@@ -133,7 +133,7 @@ travelling shots use sections of a 192-second orbit. The lit surfaces use
 RGB555, the instruments use the TV palette, and CSS scales each layer by a
 whole factor at 1280 × 720.
 
-`lib/street-weather.ts` reads the condition and wind from the current
+`lib/street/weather.ts` reads the condition and wind from the current
 forecast hour. It keeps two coverage values for the session, so standing
 water can dry and snow can melt between updates. The renderer projects
 two reusable 512 × 512 maps onto world coordinates. Each map is generated
@@ -167,47 +167,47 @@ app/tv/page.tsx (Home TV)
 └── HomeTv                         components/home-tv.tsx   one canvas, one 8 fps timer, the data
     ├── useForecast                components/use-forecast.ts   the hours: storage, demo modes
     │   └── useProviderChain       components/use-provider-chain.ts  the fetch loop the hours and
-    │       ├── readySources,      lib/source-penalty.ts       the week share: one controller per
+    │       ├── readySources,      lib/data/source-penalty.ts       the week share: one controller per
     │       │   penaltyUntil                                    request, backoff, penalties, lockout
-    │       ├── retryDelay         lib/forecast-refresh.ts
-    │       └── SOURCES,           lib/forecast-sources.ts     Google, then DMI, then Open-Meteo,
+    │       ├── retryDelay         lib/data/forecast-refresh.ts
+    │       └── SOURCES,           lib/data/forecast-sources.ts     Google, then DMI, then Open-Meteo,
     │           parseForecast                                  then MET Norway; payload validation
     ├── useWeek                    components/use-week.ts       the seven days, same loop
-    │   └── DAILY_SOURCES          lib/daily-forecast.ts
+    │   └── DAILY_SOURCES          lib/data/daily-forecast.ts
     ├── useDepartures              components/use-departures.ts  /api/departures every two minutes
-    │   └── validTransitData       lib/transit.ts
+    │   └── validTransitData       lib/data/transit.ts
     ├── useReducedMotion           components/use-reduced-motion.ts
-    ├── forecastView, onAir,       lib/tv-script.ts      what is on air, what Ramona says, the
+    ├── forecastView, onAir,       lib/tv/script.ts      what is on air, what Ramona says, the
     │   messages, bubblePage,                            ticker, LEAVE NOW, the window's light
     │   tickerText, leaveNow, lightAt
-    │   └── buildRibbon,           lib/forecast-summary.ts  rolling window, headline wording
+    │   └── buildRibbon,           lib/data/forecast-summary.ts  rolling window, headline wording
     │       rainHeadline
-    └── drawTv                     lib/tv-scenes.ts      the four scenes, into a 160 x 90 frame
-        ├── PALETTE, RAMONA_POSES, lib/tv-art.ts         the colours, the anchor, the icons
+    └── drawTv                     lib/tv/scenes.ts      the four scenes, into a 160 x 90 frame
+        ├── PALETTE, RAMONA_POSES, lib/shared/tv-art.ts         the colours, the anchor, the icons
         │   ICONS, conditionIcon
-        └── drawText, drawSprite,  lib/pixel.ts          framebuffer, shapes, bitmap fonts,
+        └── drawText, drawSprite,  lib/shared/pixel.ts          framebuffer, shapes, bitmap fonts,
             fillRect, wrapText                           ASCII sprites
 ```
 
-`app/globals.css` only places the canvas: scaled by exactly eight to fill the screen, with `image-rendering: pixelated`. Everything visible is drawn by `lib/tv-scenes.ts`, so there is no layout in CSS to keep in step with anything. See [HOME_TV.md](HOME_TV.md).
+`app/globals.css` only places the canvas: scaled by exactly eight to fill the screen, with `image-rendering: pixelated`. Everything visible is drawn by `lib/tv/scenes.ts`, so there is no layout in CSS to keep in step with anything. See [HOME_TV.md](HOME_TV.md).
 
 ## Data flow
 
 ### The picture
 
-React holds the data and nothing else. `HomeTv` keeps the latest forecast, week and departures in a ref, and one `setInterval` reads it eight times a second, asks `lib/tv-script.ts` what is on air and what Ramona is saying, has `lib/tv-scenes.ts` draw that into a framebuffer, and copies the framebuffer to the canvas with `putImageData`. A hidden page draws nothing. The only React renders are the data arriving and a fifteen-second clock that rebuilds the hourly forecast window and the screen reader's summary; the canvas never causes one.
+React holds the data and nothing else. `HomeTv` keeps the latest forecast, week and departures in a ref, and one `setInterval` reads it eight times a second, asks `lib/tv/script.ts` what is on air and what Ramona is saying, has `lib/tv/scenes.ts` draw that into a framebuffer, and copies the framebuffer to the canvas with `putImageData`. A hidden page draws nothing. The only React renders are the data arriving and a fifteen-second clock that rebuilds the hourly forecast window and the screen reader's summary; the canvas never causes one.
 
 Everything is a function of the time: the running order (`onAir()`), the bubble's page and how much of it is typed, the blink, the ticker's scroll. So the same moment always draws the same frame, every scene can be drawn in a test, and `?time=` pins the whole picture. Formatters use `Europe/Copenhagen`, so the clock, the greeting and the window's light do not depend on the device's time zone.
 
 ### Weather
 
-`useForecast` fetches the forecast every 15 minutes, on reconnect/visibility resume, or when the remote's Enter or `R` is pressed. `lib/forecast-sources.ts` owns the providers and is asked in preference order: **Google first, DMI Open Data second, Open-Meteo third, MET Norway fourth**. The last three are keyless and CORS-open and are fetched straight from the browser; Google is the one that needs a route.
+`useForecast` fetches the forecast every 15 minutes, on reconnect/visibility resume, or when the remote's Enter or `R` is pressed. `lib/data/forecast-sources.ts` owns the providers and is asked in preference order: **Google first, DMI Open Data second, Open-Meteo third, MET Norway fourth**. The last three are keyless and CORS-open and are fetched straight from the browser; Google is the one that needs a route.
 
 **Google is WeatherNext 3**, the model Google DeepMind published on 3 September 2026 and began serving through the Maps Platform Weather API the same day. It is a 5 km global model initialised hourly, and it leads on the precipitation skill Google claims for it rather than on resolution: the Harmonie run behind it is a 2 km national model, which on a Danish location is the sharper of the two. That is why the three providers below it are unchanged.
 
 It is the only provider here that cannot be fetched from the browser. `weather.googleapis.com` does answer cross-origin, but the key would have to travel with the request, and `scripts/check-rules.mjs` refuses `NEXT_PUBLIC_*KEY*` because a key inlined into the bundle is a key any viewer can spend. So `app/api/weather/route.ts` holds `GOOGLE_WEATHER_API_KEY` and the browser asks it, exactly as `/api/departures` holds `REJSEPLANEN_ACCESS_ID`; the display keeps that route awake every two minutes anyway, so this costs no extra wake-up. The route decides the location as well as the key — it ignores anything a caller says about where — so the endpoint cannot be turned into an open proxy onto a metered key.
 
-The request is shaped by the free tier. `hours` caps `pageSize` at 24 and each page is a billable call, so asking for the 72 hours the other providers hand back in one response would cost three calls a refresh. The display only draws `RIBBON_HOURS` of them (18), so one 24-hour page is asked for and the display spends about 2,920 calls a month on the hours and 730 on the week, against 10,000 free. The week asks for the `days` maximum of 10 rather than the 8 it draws, because **a Google day is not a calendar day**: a `ForecastDay` runs 07:00 to 07:00 local, so between Copenhagen midnight and 07:00 the first day returned still carries yesterday's date and `parseGoogleDaily()` drops two days rather than one. At 8 days that left six, one short of a week, and the week fell through to Open-Meteo for seven hours every night while still spending a Google call an hour to discover it. Ten days cost the same single call. The 07:00 boundary also means a Google day and an Open-Meteo day are not quite the same day; the two are never mixed in one row, and the highs and lows land within a degree of the other providers. `lib/google-weather.ts` documents the arithmetic and the units: every measurement arrives beside the name of its unit and is checked rather than trusted, so a response that switched to Fahrenheit is refused instead of drawn as a mild afternoon. The route caches each forecast for less than the refresh interval of the hook that asks, which costs the display no freshness and absorbs the burst of page loads from `npm run audit` and `npm run shot`.
+The request is shaped by the free tier. `hours` caps `pageSize` at 24 and each page is a billable call, so asking for the 72 hours the other providers hand back in one response would cost three calls a refresh. The display only draws `RIBBON_HOURS` of them (18), so one 24-hour page is asked for and the display spends about 2,920 calls a month on the hours and 730 on the week, against 10,000 free. The week asks for the `days` maximum of 10 rather than the 8 it draws, because **a Google day is not a calendar day**: a `ForecastDay` runs 07:00 to 07:00 local, so between Copenhagen midnight and 07:00 the first day returned still carries yesterday's date and `parseGoogleDaily()` drops two days rather than one. At 8 days that left six, one short of a week, and the week fell through to Open-Meteo for seven hours every night while still spending a Google call an hour to discover it. Ten days cost the same single call. The 07:00 boundary also means a Google day and an Open-Meteo day are not quite the same day; the two are never mixed in one row, and the highs and lows land within a degree of the other providers. `lib/data/google-weather.ts` documents the arithmetic and the units: every measurement arrives beside the name of its unit and is checked rather than trusted, so a response that switched to Fahrenheit is refused instead of drawn as a mild afternoon. The route caches each forecast for less than the refresh interval of the hook that asks, which costs the display no freshness and absorbs the burst of page loads from `npm run audit` and `npm run shot`.
 
 Behind Google there are still three, because there must always be a fallback and one of them must not share a failure mode with the others — and because Google is the only metered provider here, the keyless chain has to be able to carry the display on its own. DMI's forecast EDR enforces a fair-use limit of 500 requests per 5 seconds shared across every caller and answers `429` when busy; during their supercomputer maintenance it answered `429` to everything for hours and the display had no forecast at all. Open-Meteo's `dmi_seamless` is the same DMI Harmonie run, checked field by field against a direct DMI capture (cloud 0.82/0.99 against 82/99, visibility 5969/5870 against 5960/5880, temperatures identical), so the fallback costs directness and nothing else. A provider that fails is skipped for an hour, so a long outage does not spend a request every refresh. See [DEPLOYMENT.md](DEPLOYMENT.md) for the limits.
 
@@ -218,25 +218,25 @@ Every parser returns the identical `WeatherHour`, so which provider answered nev
 - **Its precipitation fields are accumulated since the model run started**, in kg/m² (= mm), despite metadata declaring them a rate in kg m⁻² s⁻¹. `parseCoverage()` differences consecutive steps, clamps the float dips flat stretches produce, and assigns each difference to the hour that *starts* at the earlier step. Reading them as a rate puts four-digit millimetre values on screen; assigning a difference to the later step shifts every rain hour one hour late. Open-Meteo reports hourly totals already summed, so `parseForecast()` differences nothing.
 - **`precipitation-type` cannot be used to decide whether an hour is wet**, because DMI leaves it null in hours carrying several millimetres of rain. Amount alone decides. `probability-of-lightning` is not used either, having read 8 to 75 percent across a rain-free overcast day.
 
-`lib/weather.ts` holds the shared model and the derivation. Being deterministic model output, neither provider is asked for a weather code or a probability: `describeHour()` derives the icon, the label and the intensity band from one hour's own cloud fraction, precipitation amounts and visibility. That is the fix for the original fault, where the icon came from DMI's `weather_code` and the percentage from Open-Meteo's own ensemble. Those are different forecasts — `precipitation_probability` is byte-identical across `dmi_seamless`, `best_match`, `ecmwf_ifs025` and `knmi_seamless` because DMI publishes no probability at all — so a slot reading `100%` beside an overcast icon was the data disagreeing with itself, not a rendering fault. A test asserts the property directly, and another asserts that neither request URL contains `probability` or `weather_code`.
+`lib/data/weather.ts` holds the shared model and the derivation. Being deterministic model output, neither provider is asked for a weather code or a probability: `describeHour()` derives the icon, the label and the intensity band from one hour's own cloud fraction, precipitation amounts and visibility. That is the fix for the original fault, where the icon came from DMI's `weather_code` and the percentage from Open-Meteo's own ensemble. Those are different forecasts — `precipitation_probability` is byte-identical across `dmi_seamless`, `best_match`, `ecmwf_ifs025` and `knmi_seamless` because DMI publishes no probability at all — so a slot reading `100%` beside an overcast icon was the data disagreeing with itself, not a rendering fault. A test asserts the property directly, and another asserts that neither request URL contains `probability` or `weather_code`.
 
-**Wind is optional, and missing means unknown, never calm.** `WeatherHour` and the ribbon's `RibbonHour` carry `windSpeed` and `windGust` in m/s and `windFrom` in degrees (the direction the wind blows from) whenever the provider gave them. All four providers do: DMI as `wind-speed-10m`, `gust-wind-speed-10m` and `wind-dir-10m`; Open-Meteo as its three `wind_*_10m` variables, asked with `wind_speed_unit=ms`, which brings the hourly request to nine variables and keeps it at one call; MET Norway from its instant details; Google in km/h, divided by 3.6. Wind is never required: a missing or broken series leaves the field out and the hour stands, and hours stored by a build from before wind still validate. `windFields()` in `lib/weather.ts` is the one place a reading is accepted or dropped.
+**Wind is optional, and missing means unknown, never calm.** `WeatherHour` and the ribbon's `RibbonHour` carry `windSpeed` and `windGust` in m/s and `windFrom` in degrees (the direction the wind blows from) whenever the provider gave them. All four providers do: DMI as `wind-speed-10m`, `gust-wind-speed-10m` and `wind-dir-10m`; Open-Meteo as its three `wind_*_10m` variables, asked with `wind_speed_unit=ms`, which brings the hourly request to nine variables and keeps it at one call; MET Norway from its instant details; Google in km/h, divided by 3.6. Wind is never required: a missing or broken series leaves the field out and the hour stands, and hours stored by a build from before wind still validate. `windFields()` in `lib/data/weather.ts` is the one place a reading is accepted or dropped.
 
 Neither provider carries a day/night flag, so `isDaylight()` computes solar elevation rather than spending a request on it, verified within six minutes of almanac sunrise and sunset at both solstices.
 
-`lib/forecast-summary.ts` turns those hours into a one-line headline and a fixed 18-hour window, which `forecastView()` in `lib/tv-script.ts` cuts into the six cells of the weather wall and the words Ramona says. The window is rolling rather than a clock window, and there is no today/tomorrow switch. The previous 06:00–18:00 window shrank from seven rows to one over the course of a day, hid everything after 18:00, and needed an eight-second timer to flip between a `Today` and a `Tomorrow` panel. A fixed count of hours from now has no end hour to argue about and no day to switch, and `buildRibbon()` returns nothing at all rather than rendering a short or gapped window as though it were complete.
+`lib/data/forecast-summary.ts` turns those hours into a one-line headline and a fixed 18-hour window, which `forecastView()` in `lib/tv/script.ts` cuts into the six cells of the weather wall and the words Ramona says. The window is rolling rather than a clock window, and there is no today/tomorrow switch. The previous 06:00–18:00 window shrank from seven rows to one over the course of a day, hid everything after 18:00, and needed an eight-second timer to flip between a `Today` and a `Tomorrow` panel. A fixed count of hours from now has no end hour to argue about and no day to switch, and `buildRibbon()` returns nothing at all rather than rendering a short or gapped window as though it were complete.
 
 The display separates two conditions. **Old** is about the data: a forecast older than 45 minutes, or a refresh that failed on every provider, puts a blinking dot on the studio monitor while the last good forecast stays up. **Missing** is about having nothing: no stored forecast and no answer since the page loaded, and the monitor shows snow and NO SIGNAL. The forecast is never removed. When every provider fails the hook logs one `[weather]` line naming each provider and its reason, which is what `npm run shot -- --console` and the Silk remote console show.
 
 ### The week ahead
 
-`useWeek` is a separate forecast from the hours: the seven days after today, drawn as the week scene, each as a weekday, an icon and a high and low. It is deliberately not built from the hourly data, because the DMI Harmonie run the ribbon uses reaches only about two and a half days ahead. `lib/daily-forecast.ts` asks Google's `days` endpoint once an hour, with Open-Meteo's daily aggregates of its default model blend behind it and MET Norway behind that (`DAILY_SOURCES`, in preference order, the same pattern as the hours). Google reports a day split into a daytime and a nighttime half, so `parseGoogleDaily()` adds the two halves' precipitation and averages their cloud cover, and drops a day missing either rather than drawing it at half its rain; ten days are asked for in one call (`GOOGLE_DAYS`, the cap `days` puts on `pageSize`): Google's day runs 07:00 to 07:00 Copenhagen, so between midnight and 07:00 the first day returned is still yesterday and two days are dropped rather than one — eight would leave six, one short of a week, and the strip fell through to Open-Meteo for seven hours every night. `parseMetDaily()` aggregates MET's six-hourly windows into days, summing non-overlapping precipitation windows and taking each day's extremes from every window and sample that starts in it, and drops a day with fewer than four six-hourly samples. The same MET URL serves the hours, so the two hooks share one cached response. Each parser validates the payload, drops today (the hours cover it), and derives each day's condition from its own cloud cover and precipitation totals with day-sized thresholds (`DAY_WET_MM`, `DAY_HEAVY_MM`). No weather code or probability is requested, for the same reason as the hourly data. A day with any field missing is dropped, and a week with fewer than seven days is not shown: a week with a hole in it reads as a mistake. "Today" is decided in Copenhagen time, so the first day falls off at Copenhagen midnight regardless of the device zone.
+`useWeek` is a separate forecast from the hours: the seven days after today, drawn as the week scene, each as a weekday, an icon and a high and low. It is deliberately not built from the hourly data, because the DMI Harmonie run the ribbon uses reaches only about two and a half days ahead. `lib/data/daily-forecast.ts` asks Google's `days` endpoint once an hour, with Open-Meteo's daily aggregates of its default model blend behind it and MET Norway behind that (`DAILY_SOURCES`, in preference order, the same pattern as the hours). Google reports a day split into a daytime and a nighttime half, so `parseGoogleDaily()` adds the two halves' precipitation and averages their cloud cover, and drops a day missing either rather than drawing it at half its rain; ten days are asked for in one call (`GOOGLE_DAYS`, the cap `days` puts on `pageSize`): Google's day runs 07:00 to 07:00 Copenhagen, so between midnight and 07:00 the first day returned is still yesterday and two days are dropped rather than one — eight would leave six, one short of a week, and the strip fell through to Open-Meteo for seven hours every night. `parseMetDaily()` aggregates MET's six-hourly windows into days, summing non-overlapping precipitation windows and taking each day's extremes from every window and sample that starts in it, and drops a day with fewer than four six-hourly samples. The same MET URL serves the hours, so the two hooks share one cached response. Each parser validates the payload, drops today (the hours cover it), and derives each day's condition from its own cloud cover and precipitation totals with day-sized thresholds (`DAY_WET_MM`, `DAY_HEAVY_MM`). No weather code or probability is requested, for the same reason as the hourly data. A day with any field missing is dropped, and a week with fewer than seven days is not shown: a week with a hole in it reads as a mistake. "Today" is decided in Copenhagen time, so the first day falls off at Copenhagen midnight regardless of the device zone.
 
 The hours and the week are two forecasts and are never mixed. The hours answer "what do the next hours do", the week answers "what does the weekend look like".
 
 ### The running order
 
-`onAir()` in `lib/tv-script.ts` is pure timing logic read off the clock: the studio for 30 seconds, the weather wall for 20 and the week for 15, a scene with nothing to show leaving the cycle rather than appearing empty. Because it is a function of the time it needs no state and resumes where it was after a reload. While a watched bus is in its window (`leaveNow()`), LEAVE NOW joins the cycle twice for twelve seconds rather than taking it over, and `?scene=` overrides everything, which is how a scene is reached when verifying a change: pin it rather than waiting for the cycle, locally or on the deployed site.
+`onAir()` in `lib/tv/script.ts` is pure timing logic read off the clock: the studio for 30 seconds, the weather wall for 20 and the week for 15, a scene with nothing to show leaving the cycle rather than appearing empty. Because it is a function of the time it needs no state and resumes where it was after a reload. While a watched bus is in its window (`leaveNow()`), LEAVE NOW joins the cycle twice for twelve seconds rather than taking it over, and `?scene=` overrides everything, which is how a scene is reached when verifying a change: pin it rather than waiting for the cycle, locally or on the deployed site.
 
 ### Transport
 
@@ -246,7 +246,7 @@ The hours and the week are two forecasts and are never mixed. The hours answer "
 
 ### Daily facts
 
-Not on screen. The daily-fact pipeline — `data/daily-fact-overrides.json`, the generator, the 366 files under `public/facts/daily/` and `lib/daily-facts.ts` — is kept intact so the facts can return as a segment. See [DAILY_FACTS.md](DAILY_FACTS.md).
+Not on screen. The daily-fact pipeline — `data/daily-fact-overrides.json`, the generator, the 366 files under `public/facts/daily/` and `lib/data/daily-facts.ts` — is kept intact so the facts can return as a segment. See [DAILY_FACTS.md](DAILY_FACTS.md).
 
 ### What was removed
 
@@ -256,26 +256,26 @@ Home TV replaced a dashboard of DOM panels in October 2026: a painted clock with
 
 | If you need to change… | Start here | Also check |
 | --- | --- | --- |
-| Anything Home TV draws | `lib/tv-scenes.ts` | `tests/tv-scenes.test.mjs`, `npm run audit`, [HOME_TV.md](HOME_TV.md) |
-| What is on air, what Ramona says, LEAVE NOW | `lib/tv-script.ts` | `tests/tv-script.test.mjs` |
-| Anything the level at `/level` shows, generates or draws | `lib/level-facts.ts`, `lib/level-world.ts`, `lib/level-art.ts`, `lib/level-draw.ts`, `lib/level-obstacles.ts`, `lib/level-events.ts` | their tests in `tests/`, `npm run motion`, [LEVEL.md](LEVEL.md) |
-| The palette, Ramona, the icons | `lib/tv-art.ts` | `tests/tv-art.test.mjs` |
-| Fonts, shapes, sprites, text wrapping | `lib/pixel.ts` | `tests/pixel.test.mjs` |
+| Anything Home TV draws | `lib/tv/scenes.ts` | `tests/tv-scenes.test.mjs`, `npm run audit`, [HOME_TV.md](HOME_TV.md) |
+| What is on air, what Ramona says, LEAVE NOW | `lib/tv/script.ts` | `tests/tv-script.test.mjs` |
+| Anything the level at `/level` shows, generates or draws | `lib/level/facts.ts`, `lib/level/world.ts`, `lib/level/art.ts`, `lib/level/draw.ts`, `lib/level/obstacles.ts`, `lib/level/events.ts` | their tests in `tests/`, `npm run motion`, [LEVEL.md](LEVEL.md) |
+| The palette, Ramona, the icons | `lib/shared/tv-art.ts` | `tests/tv-art.test.mjs` |
+| Fonts, shapes, sprites, text wrapping | `lib/shared/pixel.ts` | `tests/pixel.test.mjs` |
 | The frame rate, the scale, the canvas | `components/home-tv.tsx`, `app/globals.css` | `npm run motion`, `npm run audit`, `DEPLOYMENT.md` |
-| Forecast providers, payload parsing, or fallback order | `lib/forecast-sources.ts` | `tests/forecast-sources.test.mjs`, `DEPLOYMENT.md` |
-| Condition or rain classification, intensity bands | `lib/weather.ts` | `tests/weather.test.mjs` |
-| Forecast window or headline wording | `lib/forecast-summary.ts` | `tests/forecast-summary.test.mjs` |
-| Weather fetching, retry backoff, provider penalties | `components/use-provider-chain.ts`, `lib/source-penalty.ts`, `lib/forecast-refresh.ts` | `components/use-forecast.ts`, `components/use-week.ts`, `DEPLOYMENT.md` |
+| Forecast providers, payload parsing, or fallback order | `lib/data/forecast-sources.ts` | `tests/forecast-sources.test.mjs`, `DEPLOYMENT.md` |
+| Condition or rain classification, intensity bands | `lib/data/weather.ts` | `tests/weather.test.mjs` |
+| Forecast window or headline wording | `lib/data/forecast-summary.ts` | `tests/forecast-summary.test.mjs` |
+| Weather fetching, retry backoff, provider penalties | `components/use-provider-chain.ts`, `lib/data/source-penalty.ts`, `lib/data/forecast-refresh.ts` | `components/use-forecast.ts`, `components/use-week.ts`, `DEPLOYMENT.md` |
 | Refresh on visibility, network or the remote's keys | `components/refresh-triggers.ts` | every fetching hook |
-| The week ahead: its provider, thresholds, or day condition | `lib/daily-forecast.ts` | `components/use-week.ts`, `tests/daily-forecast.test.mjs`, `DEPLOYMENT.md` |
-| A debug flag | `lib/debug-flags.ts` | `tests/debug-flags.test.mjs`, `scripts/lib/browser.mjs`, `DEBUGGING.md` |
-| What is kept in device storage between reloads | `lib/stored-shapes.ts` (the shapes and their validators), `components/device-storage.ts` (the read and write) | `tests/stored-shapes.test.mjs` |
+| The week ahead: its provider, thresholds, or day condition | `lib/data/daily-forecast.ts` | `components/use-week.ts`, `tests/daily-forecast.test.mjs`, `DEPLOYMENT.md` |
+| A debug flag | `lib/shared/debug-flags.ts` | `tests/debug-flags.test.mjs`, `scripts/lib/browser.mjs`, `DEBUGGING.md` |
+| What is kept in device storage between reloads | `lib/data/stored-shapes.ts` (the shapes and their validators), `components/device-storage.ts` (the read and write) | `tests/stored-shapes.test.mjs` |
 | Screenshot, audit, motion or probe tooling | `scripts/screenshot.mjs`, `scripts/audit-ui.mjs`, `scripts/measure-motion.mjs`, `scripts/probe-forecast.mjs` | `DEBUGGING.md`, `.claude/commands/`, `.github/workflows/ci.yml` |
 | A rule every change must follow | `scripts/check-rules.mjs`, `eslint.config.mjs`, `scripts/hooks/` | AGENTS.md, `DEBUGGING.md` |
-| Transit stops, destinations, or normalization | `lib/transit.ts` | `app/api/departures/route.ts`, `TRANSPORT.md`, transit tests |
-| Fallback stop ids, headsigns, or response parsing | `lib/transitous.ts` | `app/api/departures/route.ts`, `TRANSPORT.md`, `tests/transitous.test.mjs` |
+| Transit stops, destinations, or normalization | `lib/data/transit.ts` | `app/api/departures/route.ts`, `TRANSPORT.md`, transit tests |
+| Fallback stop ids, headsigns, or response parsing | `lib/data/transitous.ts` | `app/api/departures/route.ts`, `TRANSPORT.md`, `tests/transitous.test.mjs` |
 | Transit credentials, caching, or provider requests | `app/api/departures/route.ts` | `.env.example`, `TRANSPORT.md` |
-| Translating provider service messages | `lib/translation.ts` | `app/api/departures/route.ts`, `.env.example`, `TRANSPORT.md` |
+| Translating provider service messages | `lib/data/translation.ts` | `app/api/departures/route.ts`, `.env.example`, `TRANSPORT.md` |
 | Daily fact content (not on screen) | `data/daily-fact-overrides.json` | `scripts/generate-daily-facts.mjs`, `docs/DAILY_FACTS.md` |
 | Which anniversaries are worth showing | `scripts/lib/fact-selection.mjs` | `tests/fact-selection.test.mjs`, `docs/DAILY_FACTS.md` |
 | Metadata or the favicon | `app/layout.tsx`, `public/` | production build |
@@ -299,5 +299,5 @@ The external weather and transit services are not required for unit tests. Provi
 - User-facing dates, hours, departures, and daily-fact keys are Copenhagen-local unless a source URL or API contract explicitly says otherwise.
 - Use `Europe/Copenhagen` in every new formatter; never rely on the browser's default time zone.
 - Keep provider/API types at the boundary and expose narrow normalized types to components.
-- Use a colour from `PALETTE` in `lib/tv-art.ts` before adding a new one; the audit fails any colour that is not in it.
+- Use a colour from `PALETTE` in `lib/shared/tv-art.ts` before adding a new one; the audit fails any colour that is not in it.
 - Keep secrets in server-only environment variables. Anything prefixed `NEXT_PUBLIC_` is eligible for the browser bundle and must not contain credentials.

@@ -1,0 +1,323 @@
+import { BOARD_EXPIRED_MS, boardKey, type TransitData } from '@/lib/data/transit';
+
+// Coordinates in metres, +z down Lyngbyvej towards Copenhagen, +x across
+// the motorway. The bridge meets the two service roads at different z.
+export const EAST = 49;
+export const SKEW = 0.61;
+export const WEST = 0.34;
+export const NORTH = -93;
+export const NORTH_BENDS = [-40, 125] as const;
+export const CROSS = Math.atan(SKEW);
+export const SIGNAL_OFFSET = 53;
+// Signed chainage is measured from the west service road, along each deck.
+// Cars, pedestrians, markings and platforms use the same bend locations.
+export function roadPose(distance: number, lane: number, north = false): Pose {
+  const [west, east] = NORTH_BENDS;
+  const corner = north ? Math.max(west, Math.min(east, distance)) : 0;
+  const angle = north ? (distance < west ? 0.41 : distance > east ? -0.72 : 0) : distance < 0 ? WEST : CROSS;
+  const along = distance - corner;
+  // Lane offsets jump sideways at a sharp joint. Round the vehicle path
+  // with a quadratic curve tangent to both straight sections of the road.
+  const bend = north ? (distance < 0 ? west : east) : 0;
+  const radius = north ? 9 : 6;
+  if (lane !== 0 && Math.abs(distance - bend) < radius) {
+    const from = north ? (bend === west ? 0.41 : 0) : WEST;
+    const to = north ? (bend === west ? 0 : -0.72) : CROSS;
+    const t = (distance - bend + radius) / (2 * radius);
+    const a = (1 - t) ** 2 * radius,
+      b = t ** 2 * radius;
+    const heading = Math.atan2(
+      (1 - t) * Math.sin(from) + t * Math.sin(to),
+      (1 - t) * Math.cos(from) + t * Math.cos(to),
+    );
+    return {
+      x: bend - a * Math.cos(from) + b * Math.cos(to) - lane * Math.sin(heading),
+      z: (north ? NORTH : 0) - a * Math.sin(from) + b * Math.sin(to) + lane * Math.cos(heading),
+      angle: heading,
+    };
+  }
+  return {
+    x: corner + along * Math.cos(angle) - lane * Math.sin(angle),
+    z: (north ? NORTH : 0) + along * Math.sin(angle) + lane * Math.cos(angle),
+    angle,
+  };
+}
+const westBay = roadPose(-26, -5.7);
+export const STOPS = {
+  south: { x: -3.55, z: 88, angle: Math.PI / 2 },
+  north: { x: EAST + 3.55, z: -12, angle: -Math.PI / 2 },
+  west: { x: westBay.x, z: westBay.z, angle: Math.PI + WEST },
+};
+export type Direction = keyof typeof STOPS;
+export type Pose = { x: number; z: number; angle: number };
+export type Bus = Pose & {
+  line: string;
+  direction: Direction;
+  due: number;
+  realtime: boolean;
+  dwell?: number;
+  departure?: number;
+  travel?: number;
+};
+const cycle = (t: number) => t - Math.floor(t / 60) * 60;
+export function signal(t: number, across: boolean) {
+  const phase = cycle(t - (across ? 30 : 0));
+  return { colour: phase < 21 ? 'green' : phase < 24 ? 'amber' : 'red', walk: phase >= 1 && phase < 9 };
+}
+
+// Each car has its own arrival at the back of the queue, reaction time and
+// stop position. The last car clears the far bridge signal on the same green.
+export function queue(t: number, across: boolean, rank: number) {
+  const phase = cycle(t - (across ? 30 : 0) - rank * 1.6 + 28) - 28;
+  const stop = -(across ? 12 : 17) - rank * 6;
+  const remaining = Math.max(0, -phase - 10 + rank * 1.35);
+  const moving = Math.max(0, phase);
+  const travel = (s: number) => (s < 3 ? s * s * 1.65 : (s - 1.5) * 9.9);
+  return stop + travel(moving) - travel(remaining);
+}
+
+export function crossing(t: number, across: boolean, rank: number) {
+  const start = 1.2 + rank * 1.17;
+  const phase = cycle(t - (across ? 30 : 0) - start + 30) - 30;
+  const wait = 5 + rank * 1.7;
+  const curb = (across ? 6.4 : 9.5) + rank * 0.8;
+  const moving = phase < -wait || phase > 0;
+  return { distance: -curb + (Math.min(0, phase + wait) + Math.max(0, phase)) * 1.65, moving };
+}
+
+// Map geometry at each end of the two bridges. The blue strip follows
+// Lyngbyvej. The zebra beside it is on the outside of the junction only.
+export const junctions = [false, true].flatMap((north) =>
+  [1, -1].map((side) => {
+    const x = side === 1 ? 0 : EAST,
+      z = north ? NORTH : x * SKEW;
+    const slope = north ? 0 : x === 0 ? Math.tan(WEST) : SKEW;
+    const walkX = x - side * 8.15;
+    const reach = north ? 5.3 : side === 1 ? 7.1 : 8.55;
+    const mid = z - side * 8.15 * slope;
+    const serviceOffset = north ? 8.75 : side === 1 ? 12.4 : 13.6;
+    return { north, x, z, side, walkX, mid, reach, slope, serviceOffset };
+  }),
+);
+export type Junction = (typeof junctions)[number];
+export const streetLights = [1, -1].flatMap((side) => {
+  const x = side === 1 ? 0 : EAST;
+  const lights: Pose[] = [];
+  for (const z of [-182, -147, -114, -79, -49, -26, 18, 40, 65, 112, 143, 177]) {
+    if (Math.abs(z - x * SKEW) < 14 || Math.abs(z - (side === 1 ? STOPS.south.z : STOPS.north.z)) < 18) continue;
+    lights.push({ x: x - side * 7.42, z, angle: side === 1 ? 0 : Math.PI });
+  }
+  for (const distance of [-160, -122, -86, -53, -23, 89, 125, 154, 189]) {
+    const p = roadPose(distance, side * (distance < 0 ? 9.13 : 9.66));
+    lights.push({ ...p, angle: p.angle - (side * Math.PI) / 2 });
+  }
+  return lights;
+});
+
+// The route search, collision solver and signal meshes use the same bases.
+export const signals = junctions.flatMap((j) =>
+  [-1, 1].flatMap((sign) => {
+    const { x, z, side, slope, north, serviceOffset } = j;
+    const dx = sign * (sign === -side ? 7.53 : 5.72);
+    return [
+      { j, deck: false, x: x + dx, z: z + dx * slope - side * (serviceOffset + 2.35), angle: side === 1 ? Math.PI : 0 },
+      {
+        j,
+        deck: true,
+        x: j.walkX - side * 1.72,
+        z: j.mid + sign * (north ? 6.35 : 11.49) - side * 1.72 * slope,
+        angle: (side * Math.PI) / 2,
+      },
+    ];
+  }),
+);
+export function zebra(j: Junction, arm: number, along: number, across = 0) {
+  if (!arm) return { x: j.walkX + across, z: j.mid + along };
+  return { x: j.x + along, z: j.z + arm * j.serviceOffset + along * j.slope + across };
+}
+
+export const trackWidth = 1.84;
+export function cycleLane(z: number, side: number) {
+  // The two +Way stops sit on boarding islands. Ride behind the shelters.
+  const stop = side > 0 ? STOPS.south : STOPS.north;
+  const ramp = Math.max(0, Math.min(1, (18 - Math.abs(z - stop.z)) / 10));
+  return (side === 1 ? 0 : EAST) - side * (6.22 + 2.55 * ramp * ramp * (3 - 2 * ramp));
+}
+export function bridgeLane(distance: number, side: number) {
+  // A narrower approach west of the market, past the 164 stop.
+  const lane = 8.24 - 0.72 * Math.min(1, Math.max(0, (-distance - 7) / 14));
+  return roadPose(distance, side * lane);
+}
+
+// Stagger riders through both sets of green lights. All motion is derived
+// from the display clock, including braking, waiting and the crank phase.
+export function cyclist(t: number, side: number, across: boolean, rank: number) {
+  const speed = across ? 5.65 : side > 0 ? 5 : 4.05;
+  const release = (across ? 30 : side > 0 ? 3.5 : 7) + rank * 2.15;
+  // Each rider needs two signal cycles to leave the view, particularly
+  // northbound. Paired cohorts repeat the same route a minute apart.
+  const phase = t - release - 120 * Math.floor((t - release + 53) / 120);
+  const wait = rank === 0 ? 5 : rank === 1 ? 3 : 0;
+  const stop = -(across ? 15 : 18) - (rank === 1 ? 2.45 : 0);
+  const roll = (s: number) => (s < 1.6 ? (s * s) / 3.2 : s - 0.8);
+  const distance = stop + speed * (wait === 0 ? phase : roll(Math.max(0, phase)) - roll(Math.max(0, -phase - wait)));
+  const moving = wait === 0 || phase > 0 || phase < -wait;
+  const x = side === 1 ? 0 : EAST;
+  const z = x * SKEW + side * distance;
+  const pose = across
+    ? bridgeLane(x / Math.cos(CROSS) + side * distance, side)
+    : {
+        x: cycleLane(z, side),
+        z,
+        angle: Math.atan2(1, cycleLane(z + 0.5, side) - cycleLane(z - 0.5, side)),
+      };
+  return {
+    ...pose,
+    angle: pose.angle + (side < 0 ? Math.PI : 0),
+    moving,
+    step: Math.floor((distance + 200) * 1.8) & 7,
+  };
+}
+
+// Expected at the platform is the departure instant. The feed has no GPS.
+// Allow at least twelve seconds at the kerb, then accelerate away. The route can drop
+// a just-departed trip on refresh, so keep only those already driving away.
+export function streetBuses(data: TransitData | null, now: number, previous: Bus[] = [], seconds?: number): Bus[] {
+  if (data?.status !== 'ready' || now - data.generatedAt > BOARD_EXPIRED_MS) return [];
+  const buses: Bus[] = [];
+  const seen = new Set<string>();
+  const calls: Pick<Bus, 'line' | 'direction' | 'due' | 'realtime'>[] = [];
+  const place = (line: string, direction: Direction, due: number, realtime: boolean, cancelled: boolean) => {
+    const age = (now - due) / 1000;
+    if (age < -114 || age > (seconds === undefined ? 19 : 46)) return;
+    const key = line + direction + due;
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (cancelled) return;
+    calls.push({ line, direction, due, realtime });
+  };
+  for (const direction of ['north', 'south', 'west'] as const) {
+    for (const line of direction === 'west' ? ['164'] : ['184', '150S']) {
+      for (const d of data.boards[boardKey(line, direction)] ?? [])
+        place(line, direction, d.expected, d.realtime, d.cancelled);
+    }
+  }
+  for (const bus of previous) if (bus.due < now) place(bus.line, bus.direction, bus.due, bus.realtime, false);
+  // The board stays authoritative. Only the animation waits for the
+  // previous vehicle to clear the berth and for passengers to transfer.
+  const lastDeparture: Partial<Record<Direction, number>> = {};
+  for (const { line, direction, due, realtime } of calls.sort((a, b) => a.due - b.due)) {
+    const stop = STOPS[direction];
+    // Work back from the posted time. If a red would make that impossible,
+    // use the previous green and spend the extra time at the platform. A
+    // westbound bus needs enough green to cross both ends of the bridge.
+    const across = direction === 'west';
+    const distance = across
+      ? EAST / Math.cos(CROSS) + 26 + 12
+      : 15 + Math.abs(stop.z - (direction === 'south' ? 0 : EAST * SKEW));
+    const entry =
+      seconds === undefined
+        ? 0
+        : cycle(seconds + SIGNAL_OFFSET - (now - due) / 1000 - 14 - distance / 8 - (across ? 30 : 0));
+    // Reserve the first part of the green for the long vehicle, before
+    // kerb-lane drivers reach the right turn and block the approach.
+    const plannedDwell = 12 + Math.max(0, entry - (across ? 7 : 2));
+    const arrival = due - plannedDwell * 1000;
+    const berth = Math.max(arrival, (lastDeparture[direction] ?? -Infinity) + 6000);
+    const departure = Math.max(due, berth + 12000);
+    lastDeparture[direction] = departure;
+    const age = (now - departure) / 1000;
+    const dwell = (departure - berth) / 1000;
+    const s = Math.max(0, age, (arrival - now) / 1000);
+    if (age < 0 && s > 27) continue;
+    let travel = (s < 4 ? s * s : 8 * (s - 2)) * (age < 0 ? -1 : 1);
+    // The northbound bus also meets the second bridge after its stop.
+    // Brake to the line and leave on the next green if the tail would
+    // still occupy the zebra when cross traffic starts.
+    if (direction === 'north' && age >= 4 && seconds !== undefined) {
+      const limit = stop.z - NORTH - 14;
+      const arrival = 2 + limit / 8;
+      const phase = cycle(seconds + SIGNAL_OFFSET - age + arrival - 29);
+      if (phase < 12 || phase > 54) {
+        const wait = Math.max(2, cycle(12 - phase));
+        const before = Math.max(0, arrival + 2 - age);
+        const after = Math.max(0, age - arrival - wait);
+        const ramp = (t: number) => (t < 4 ? t * t : 8 * (t - 2));
+        travel = limit - ramp(before) + ramp(after);
+      }
+    }
+    if (travel > 140) continue;
+    if (berth > arrival && now < berth) {
+      const f = Math.min(1, (berth - now) / 6000);
+      travel = Math.min(travel, -13 * f * f * (3 - 2 * f));
+    }
+    const west = roadPose(-26 - travel, -5.7);
+    buses.push({
+      line,
+      direction,
+      due,
+      realtime,
+      departure,
+      dwell,
+      travel: travel || 0,
+      angle: across ? west.angle + Math.PI : stop.angle,
+      x: across ? west.x : stop.x + Math.cos(stop.angle) * travel,
+      z: across ? west.z : stop.z + Math.sin(stop.angle) * travel,
+    });
+  }
+  // When two lines bunch up at the same mast, queue the later one behind
+  // the first instead of drawing two buses in exactly the same space.
+  buses.sort((a, b) => a.due - b.due);
+  for (let i = 1; i < buses.length; i++) {
+    const b = buses[i],
+      dx = Math.cos(b.angle),
+      dz = Math.sin(b.angle);
+    for (let j = i - 1; j >= 0; j--) {
+      const a = buses[j];
+      if (a.direction !== b.direction) continue;
+      const gap = (a.x - b.x) * dx + (a.z - b.z) * dz;
+      if (gap < 13) {
+        b.travel = (a.travel ?? 0) - 13;
+        b.x = a.x - 13 * dx;
+        b.z = a.z - 13 * dz;
+      }
+      break;
+    }
+  }
+  return buses;
+}
+
+// The northern lights release a short wave between the two through queues.
+// Opposite ends have different windows because Lyngbyvej is one-way on each side.
+export function northSignal(t: number, east: boolean, across: boolean) {
+  const phase = cycle(t - (east ? 29 : 28));
+  if (across) return phase < (east ? 9.8 : 11) ? 'green' : phase < (east ? 11 : 11.7) ? 'amber' : 'red';
+  return phase >= 12 && phase < 58 ? 'green' : phase >= 58 && phase < 59 ? 'amber' : 'red';
+}
+export function bridgeCar(t: number, side: number, rank: number) {
+  const westbound = side < 0;
+  const distance = queue(t + (westbound ? 1 : 2), true, rank);
+  const position = roadPose((westbound ? EAST : 0) + side * distance, side * 1.72, true);
+  return { ...position, angle: position.angle + (westbound ? Math.PI : 0) };
+}
+
+// A door's local +z points out of the building. A visit starts behind the
+// glass, crosses the threshold, pauses outside and returns through the door.
+// Side trips use the pavement after clearing the shop display.
+export function visit(seconds: number, reach: number, along: number, pause: number, inside: number, speed: number) {
+  const duration = (reach + 0.65 + Math.abs(along)) / speed;
+  const period = duration * 2 + pause + inside;
+  const t = seconds % period;
+  const returnStart = duration + pause;
+  const elapsed = t < duration ? t : t < returnStart ? duration : Math.max(0, returnStart + duration - t);
+  const walk = elapsed * speed - 0.65;
+  const moving = t < duration || (t >= returnStart && t < returnStart + duration);
+  const heading = walk > reach ? (along < 0 ? Math.PI : 0) : Math.PI / 2;
+  return {
+    x: Math.sign(along) * Math.max(0, walk - reach),
+    z: Math.min(walk, reach),
+    moving,
+    angle: moving ? heading + (t >= returnStart ? Math.PI : 0) : Math.PI / 2 + 0.35 * Math.sin(t),
+    opening: Math.min(1, Math.max(0, 1.6 - Math.abs(walk - 0.18) * 2.5)),
+  };
+}

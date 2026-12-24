@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Inspector } from '../scripts/lib/street-inspector.mjs';
-import { Street } from '../lib/street.ts';
+import { Street } from '../lib/street/street.ts';
 
 function body(key, kind, x, z = 0, angle = 0) {
   return { key, kind, x, z, angle, length: 0.44, width: 0.5 };

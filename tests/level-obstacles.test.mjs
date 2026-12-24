@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawLevel, ROOFS } from '../lib/level-draw.ts';
-import { FRONT_KINDS, MATERIALS, OBSTACLE_KINDS, PAINT, TREES } from '../lib/level-obstacles.ts';
-import { BASE, createLevel, FEATURES, LEVEL_HEIGHT, LEVEL_WIDTH, PAINTS, ROOF_TINTS, STEP_SECONDS, stepLevel, TINTS, TREE_LOOKS } from '../lib/level-world.ts';
-import { NO_FACTS } from '../lib/level-facts.ts';
-import { createFrame } from '../lib/pixel.ts';
-import { PALETTE } from '../lib/tv-art.ts';
+import { drawLevel, ROOFS } from '../lib/level/draw.ts';
+import { FRONT_KINDS, MATERIALS, OBSTACLE_KINDS, PAINT, TREES } from '../lib/level/obstacles.ts';
+import { BASE, createLevel, FEATURES, LEVEL_HEIGHT, LEVEL_WIDTH, PAINTS, ROOF_TINTS, STEP_SECONDS, stepLevel, TINTS, TREE_LOOKS } from '../lib/level/world.ts';
+import { NO_FACTS } from '../lib/level/facts.ts';
+import { createFrame } from '../lib/shared/pixel.ts';
+import { PALETTE } from '../lib/shared/tv-art.ts';
 
 const palette = new Set(Object.values(PALETTE).map(colour => colour.join(',')));
 const NEWER = ['shaft', 'swings', 'minecart', 'pipe', 'swim', 'boulder', 'wrecking', 'seesaw', 'barrels', 'grind', 'vents', 'drawbridge', 'loop', 'shrink', 'huge', 'portals',

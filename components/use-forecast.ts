@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { reviveWeatherHours, type WeatherHour } from '@/lib/weather';
-import { SOURCES, type SourceName } from '@/lib/forecast-sources';
-import { debugFlags, pinnedNow } from '@/lib/debug-flags';
-import { demoWeatherHours } from '@/lib/weather-demo';
-import { validStoredForecast, type StoredForecast } from '@/lib/stored-shapes';
+import { reviveWeatherHours, type WeatherHour } from '@/lib/data/weather';
+import { SOURCES, type SourceName } from '@/lib/data/forecast-sources';
+import { debugFlags, pinnedNow } from '@/lib/shared/debug-flags';
+import { demoWeatherHours } from '@/lib/data/weather-demo';
+import { validStoredForecast, type StoredForecast } from '@/lib/data/stored-shapes';
 import { readStored, writeStored } from './device-storage';
 import { useProviderChain } from './use-provider-chain';
 

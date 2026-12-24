@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawTv, FRAME_MS, TV_HEIGHT, TV_WIDTH } from '../lib/tv-scenes.ts';
-import { bubblePage, forecastView, messages, tickerItems, tickerText } from '../lib/tv-script.ts';
-import { PALETTE } from '../lib/tv-art.ts';
-import { createFrame, getPixel } from '../lib/pixel.ts';
-import { demoDailyPayload, demoWeatherHours } from '../lib/weather-demo.ts';
-import { parseDailyForecast } from '../lib/daily-forecast.ts';
-import { pinnedNow } from '../lib/debug-flags.ts';
+import { drawTv, FRAME_MS, TV_HEIGHT, TV_WIDTH } from '../lib/tv/scenes.ts';
+import { bubblePage, messages, tickerItems, tickerText } from '../lib/tv/script.ts';
+import { forecastView } from '../lib/data/forecast-view.ts';
+import { PALETTE } from '../lib/shared/tv-art.ts';
+import { createFrame, getPixel } from '../lib/shared/pixel.ts';
+import { demoDailyPayload, demoWeatherHours } from '../lib/data/weather-demo.ts';
+import { parseDailyForecast } from '../lib/data/daily-forecast.ts';
+import { pinnedNow } from '../lib/shared/debug-flags.ts';
 
 // Ten seconds into a minute, so two frames a moment apart share a clock.
 const AT = pinnedNow({ hour: 18, minute: 42 }, new Date(Date.UTC(2026, 9, 4, 12)));

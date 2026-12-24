@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Street, busHour, streetDemo, streetSummary } from '../lib/street.ts';
-import { neighbourhood, traffic } from '../lib/street-model.ts';
-import { Model, StreetView, orbit, texture, solid } from '../lib/street-render.ts';
-import { demoTransitData } from '../lib/transit-demo.ts';
-import { PALETTE } from '../lib/tv-art.ts';
-import { forecastView } from '../lib/tv-script.ts';
-import { demoWeatherHours } from '../lib/weather-demo.ts';
+import { Street, busHour, streetDemo, streetSummary } from '../lib/street/street.ts';
+import { neighbourhood, traffic } from '../lib/street/model.ts';
+import { Model, StreetView, orbit, texture, solid } from '../lib/street/render.ts';
+import { demoTransitData } from '../lib/data/transit-demo.ts';
+import { PALETTE } from '../lib/shared/tv-art.ts';
+import { forecastView } from '../lib/data/forecast-view.ts';
+import { demoWeatherHours } from '../lib/data/weather-demo.ts';
 
 const now = Date.parse('2026-07-12T12:15:00Z');
 const state = { time: now, now, weather: null, transit: streetDemo(demoTransitData(now)), light: 'day', seconds: 0 };

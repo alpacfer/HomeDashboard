@@ -4,13 +4,13 @@ Draw for the fox on the main dashboard (`/`), not for a standalone sprite sheet.
 
 ## Start with a silhouette
 
-1. Pick two references from [the level art](../lib/level-art.ts): the fox for scale and an existing prop for detail density. For an interactive structure, also look at [the wardrobe stations](../lib/level-wardrobe.ts).
+1. Pick two references from [the level art](../lib/level/art.ts): the fox for scale and an existing prop for detail density. For an interactive structure, also look at [the wardrobe stations](../lib/level/wardrobe.ts).
 2. Draw a flat silhouette first. Give it one identifying feature that survives without lettering or colour: the telephone booth's crown, the armoire's cornice, or the washer's circular drum. Leave room for the fox where she enters.
 3. Put the feet, plinth or wheels on the ground line. Keep that anchor fixed across all animation frames. Use a mostly one-pixel outer contour in `ink` (#1b1630); save interior ink for deep openings or gaps between parts. A black grid around every panel flattens the object.
 
 ## Turn the shape into a material
 
-Use named colours from [the shared palette](../lib/tv-art.ts). For recolourable sprites, follow `RAMPS` in [level-art.ts](../lib/level-art.ts): `a` = shade, `b` = base, `c` = light. Keep the main face one broad colour. Light the top and left edge, show a narrower darker right face and place the deepest shade beneath overhangs or inside recesses.
+Use named colours from [the shared palette](../lib/shared/tv-art.ts). For recolourable sprites, follow `RAMPS` in [lib/level/art.ts](../lib/level/art.ts): `a` = shade, `b` = base, `c` = light. Keep the main face one broad colour. Light the top and left edge, show a narrower darker right face and place the deepest shade beneath overhangs or inside recesses.
 
 | Surface | A useful ramp | Where to spend detail |
 | --- | --- | --- |
@@ -23,9 +23,9 @@ Texture belongs in connected clusters. If single bright pixels compete with the 
 
 ## Put it in the renderer
 
-- **Small fixed sprite:** use the ASCII rows and legend pattern in `lib/level-art.ts`. A dot is transparent. The sprite helper can add the outer outline; don't draw a second one by hand.
-- **Large or moving structure:** draw in local whole-pixel coordinates relative to the anchor, as in `lib/level-wardrobe.ts`. The [pixel helpers](../lib/pixel.ts) draw directly into the framebuffer. Rectangle bounds are half-open: `fillRect(frame, x, y, x + 3, y + 1, colour)` draws a three-pixel highlight.
-- **Animation:** change only the pieces that move. For a wardrobe, keep the casing still, swing or close the door, hide the outfit swap, then reveal the new silhouette. Check [the scene renderer](../lib/level-draw.ts) for what belongs behind or in front of the fox. Keep random choices out of the paint step so textures don't flicker between frames.
+- **Small fixed sprite:** use the ASCII rows and legend pattern in `lib/level/art.ts`. A dot is transparent. The sprite helper can add the outer outline; don't draw a second one by hand.
+- **Large or moving structure:** draw in local whole-pixel coordinates relative to the anchor, as in `lib/level/wardrobe.ts`. The [pixel helpers](../lib/shared/pixel.ts) draw directly into the framebuffer. Rectangle bounds are half-open: `fillRect(frame, x, y, x + 3, y + 1, colour)` draws a three-pixel highlight.
+- **Animation:** change only the pieces that move. For a wardrobe, keep the casing still, swing or close the door, hide the outfit swap, then reveal the new silhouette. Check [the scene renderer](../lib/level/draw.ts) for what belongs behind or in front of the fox. Keep random choices out of the paint step so textures don't flicker between frames.
 
 ## Review it in context
 

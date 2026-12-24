@@ -6,9 +6,9 @@
 // through device storage so a reload within the same day does not ask again
 // either. Storage may be disabled on the TV browser, so the last refusal is
 // also kept in memory; the two are reconciled by taking whichever lasts
-// longer. See lib/open-meteo-quota.ts for what a refusal means.
+// longer. See lib/data/open-meteo-quota.ts for what a refusal means.
 
-import { activeLockout, refusalLockout, validLockout, type Lockout } from '@/lib/open-meteo-quota';
+import { activeLockout, refusalLockout, validLockout, type Lockout } from '@/lib/data/open-meteo-quota';
 import { readStored, writeStored } from './device-storage';
 
 const STORAGE_KEY = 'home-dashboard:open-meteo-lockout:v1';

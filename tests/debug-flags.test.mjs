@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { debugFlags, pinnedNow } from '../lib/debug-flags.ts';
+import { debugFlags, pinnedNow } from '../lib/shared/debug-flags.ts';
 
 test('weather is live unless the URL says off, so a typo cannot silence the display', () => {
   assert.equal(debugFlags('').weather, 'live');

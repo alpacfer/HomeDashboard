@@ -1,5 +1,5 @@
 /* Home TV is one canvas. Everything on screen is drawn into it at 160 x 90
-   (lib/tv-scenes.ts); this sheet only places it and keeps its pixels square.
+   (lib/tv/scenes.ts); this sheet only places it and keeps its pixels square.
 
    The canvas fills the screen at exactly eight times: 1280 x 720 on the Fire
    TV. A whole factor keeps every pixel the same size. A television that crops
@@ -14,7 +14,7 @@ html,body { margin:0; height:100%; background:var(--ground); overflow:hidden; }
 .tv-screen,.street-instruments { display:block; width:100vw; height:100vh; image-rendering:crisp-edges; image-rendering:pixelated; }
 /* The street page is two canvases. The street is 320 × 180, repainted every
    frame. The clock, the weather and the bus board are 640 × 360 on a clear
-   layer over it, repainted only when they change (lib/street.ts). */
+   layer over it, repainted only when they change (lib/street/street.ts). */
 .street-instruments { position:absolute; left:0; top:0; }
 /* ?perf=1, clear of the clock and the board, in letters to read from the sofa. */
 .street-perf { position:absolute; left:24px; top:20px; margin:0; padding:12px 18px; background:#000c; color:#fff; font:bold 24px/1.35 monospace; white-space:pre-wrap; max-width:860px; }

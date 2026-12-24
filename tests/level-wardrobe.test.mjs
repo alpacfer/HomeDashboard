@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawClosingDoors, drawWardrobeStation, WARDROBE_STATIONS } from '../lib/level-wardrobe.ts';
-import { createFrame } from '../lib/pixel.ts';
-import { PALETTE } from '../lib/tv-art.ts';
+import { drawClosingDoors, drawWardrobeStation, WARDROBE_STATIONS } from '../lib/level/wardrobe.ts';
+import { createFrame } from '../lib/shared/pixel.ts';
+import { PALETTE } from '../lib/shared/tv-art.ts';
 
 test('five station silhouettes, doors, and flashes stay in the dashboard palette', () => {
   const palette = new Set(Object.values(PALETTE).map(colour => colour.join(',')));

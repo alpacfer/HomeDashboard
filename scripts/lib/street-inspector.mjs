@@ -1,8 +1,8 @@
 // Independent post-solver checks. No solver contact flags or camera culling.
-import { entrances, fronts, visits } from '../../lib/street-plan.ts';
-import { pizzaDoor, pizzaHome, pizzaRack } from '../../lib/street-pizza.ts';
-import { ENTRY, EXIT } from '../../lib/street-platform.ts';
-import { CROSS, NORTH } from '../../lib/street-traffic.ts';
+import { entrances, fronts, visits } from '../../lib/street/plan.ts';
+import { pizzaDoor, pizzaHome, pizzaRack } from '../../lib/street/pizza.ts';
+import { ENTRY, EXIT } from '../../lib/street/platform.ts';
+import { CROSS, NORTH } from '../../lib/street/traffic.ts';
 
 const doors = [...visits.filter(v => !v.bay), pizzaDoor, pizzaHome, pizzaRack,
   ...entrances.parking.map(u => fronts.parking.at(u))];

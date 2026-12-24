@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bodyElevation, bodyEquatorial, moonPhase, peakElevation, skyArc } from '../lib/sky-arc.ts';
-import { FORECAST_LATITUDE, FORECAST_LONGITUDE, solarElevation } from '../lib/weather.ts';
+import { bodyElevation, bodyEquatorial, moonPhase, peakElevation, skyArc } from '../lib/shared/sky-arc.ts';
+import { FORECAST_LATITUDE, FORECAST_LONGITUDE, solarElevation } from '../lib/data/weather.ts';
 
 const LAT = FORECAST_LATITUDE;
 const LON = FORECAST_LONGITUDE;
@@ -24,7 +24,7 @@ function solarNoon(year, month, day) {
 const MIDSUMMER_NOON = solarNoon(2026, 5, 21);
 const MIDWINTER_NOON = solarNoon(2026, 11, 21);
 
-test('the sun formulae are the same ones lib/weather.ts publishes', () => {
+test('the sun formulae are the same ones lib/data/weather.ts publishes', () => {
   for (const hour of [0, 6, 11, 17, 23]) {
     const at = Date.UTC(2026, 3, 12, hour, 0, 0);
     assert.equal(bodyElevation('sun', at, LAT, LON), solarElevation(at),
@@ -236,7 +236,7 @@ test('the lit side faces the sun, whatever the hour has done to the picture', ()
   //
   // So the sun's own place in the sky is worked out independently, from its
   // altitude and azimuth, and the two are required to agree. Nothing in
-  // lib/sky-arc.ts is reused for it except the elevations, which is what makes
+  // lib/shared/sky-arc.ts is reused for it except the elevations, which is what makes
   // this a check and not a restatement.
   const R = Math.PI / 180;
   for (const at of [

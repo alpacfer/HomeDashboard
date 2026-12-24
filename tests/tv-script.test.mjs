@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  BUBBLE_WIDTH, bubblePage, CHAR_MS, forecastView, hourCells, LEAVE_NOW, leaveNow, lightAt, messages, onAir, PAGE_MS, pages,
-  SCENE_MS, shiftTransit, spokenSummary, tickerItems, tickerText, transitOnAir,
-} from '../lib/tv-script.ts';
-import { demoWeatherHours } from '../lib/weather-demo.ts';
-import { pinnedNow } from '../lib/debug-flags.ts';
-import { FONT_TEXT, textWidth } from '../lib/pixel.ts';
+import { BUBBLE_WIDTH, bubblePage, CHAR_MS, hourCells, LEAVE_NOW, leaveNow, messages, onAir, PAGE_MS, pages, SCENE_MS, spokenSummary, tickerItems, tickerText, transitOnAir } from '../lib/tv/script.ts';
+import { forecastView } from '../lib/data/forecast-view.ts';
+import { lightAt } from '../lib/shared/light.ts';
+import { shiftTransit } from '../lib/data/transit-shift.ts';
+import { demoWeatherHours } from '../lib/data/weather-demo.ts';
+import { pinnedNow } from '../lib/shared/debug-flags.ts';
+import { FONT_TEXT, textWidth } from '../lib/shared/pixel.ts';
 
 // 18:42 Copenhagen on an ordinary evening: the evening greeting, after dusk.
 const AT = pinnedNow({ hour: 18, minute: 42 }, new Date(Date.UTC(2026, 9, 4, 12)));

@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeHour, reviveWeatherHours, validWeatherHours } from '../lib/weather.ts';
+import { describeHour, reviveWeatherHours, validWeatherHours } from '../lib/data/weather.ts';
 import {
   restorableWeek, validStoredForecast, validStoredWeek, WEEK_RESTORE_MS,
-} from '../lib/stored-shapes.ts';
+} from '../lib/data/stored-shapes.ts';
 
 // Device storage is an input like a provider: an older build may have left a
 // different shape behind, and a reload must fetch afresh rather than crash.

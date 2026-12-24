@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CAMERA_X, CYCLE_SECONDS, weekSink, WEEK_SINK, LEVEL_WIDTH } from '../lib/level-world.ts';
+import { CAMERA_X, CYCLE_SECONDS, weekSink, WEEK_SINK, LEVEL_WIDTH } from '../lib/level/world.ts';
 import { demo, watch, paletteOnly } from './helpers/level-draw.mjs';
 
 test('every way across the week is drawn from the palette, its columns rising out of the water', () => {

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StreetEvents, RISE } from '../lib/street-events.ts';
-import { StreetPhysics } from '../lib/street-physics.ts';
-import { traffic } from '../lib/street-model.ts';
+import { StreetEvents, RISE } from '../lib/street/events.ts';
+import { StreetPhysics } from '../lib/street/physics.ts';
+import { traffic } from '../lib/street/model.ts';
 
 function car(z, speed = 10, x = 0) {
   return { kind: 'car', key: 'stream:1', angle: Math.PI / 2, x, z, width: 1.86, length: 4.24,

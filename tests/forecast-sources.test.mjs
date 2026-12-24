@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dmiUrl, OPEN_METEO_FIELDS, openMeteoUrl, parseCoverage, parseForecast, SOURCES, validCoverage, validForecast } from '../lib/forecast-sources.ts';
-import { callWeight } from '../lib/open-meteo-quota.ts';
+import { dmiUrl, OPEN_METEO_FIELDS, openMeteoUrl, parseCoverage, parseForecast, SOURCES, validCoverage, validForecast } from '../lib/data/forecast-sources.ts';
+import { callWeight } from '../lib/data/open-meteo-quota.ts';
 
 // DMI returns accumulated precipitation, so a fixture states totals since the
 // model run started and the parser is expected to difference them.

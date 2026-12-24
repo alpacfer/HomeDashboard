@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StreetCadence, StreetClock } from '../lib/street-pace.ts';
+import { StreetCadence, StreetClock } from '../lib/street/pace.ts';
 
 const noise = (seed) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
 

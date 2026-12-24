@@ -3,7 +3,7 @@
 > **Not on screen.** Since Home TV replaced the dashboard in October 2026
 > ([HOME_TV.md](HOME_TV.md)), no scene shows the daily facts. The pipeline
 > below — the overrides, the generator, the 366 dated files and
-> `lib/daily-facts.ts` with its test — is kept intact so the facts can come
+> `lib/data/daily-facts.ts` with its test — is kept intact so the facts can come
 > back as a segment, or be removed in one deliberate change. Where this page
 > describes the panel that showed them, it describes code that has been
 > removed and lives in the repository's history.
@@ -82,7 +82,7 @@ rather than editing a number by hand: each of these had drifted a full
 regeneration out of date, in the one document nobody re-derives.
 
 The count lives twice, because nothing can share it: `DAILY_FACT_COUNT` in
-[lib/daily-facts.ts](../lib/daily-facts.ts) is what the browser validates
+[lib/data/daily-facts.ts](../lib/data/daily-facts.ts) is what the browser validates
 against, `FACTS_PER_DAY` in
 [scripts/lib/fact-selection.mjs](../scripts/lib/fact-selection.mjs) is what the
 generator writes, and `lib/` may not be imported by a plain-Node script.
@@ -312,7 +312,7 @@ included. So the generator stores the transcode's own `width` and `height`, the
 panel sets them on the figure as `--media-ar`, and the clip is drawn whole.
 
 The row is a two-column grid, so the column widths change with it.
-`mediaShape` in [lib/daily-facts.ts](../lib/daily-facts.ts) sorts a clip into
+`mediaShape` in [lib/data/daily-facts.ts](../lib/data/daily-facts.ts) sorts a clip into
 three bands and is tested:
 
 | Shape | Ratio | Columns (copy / picture) | What it is |
