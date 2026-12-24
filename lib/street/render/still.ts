@@ -6,8 +6,8 @@
 // actor is opaque. So the sky may drift and rain or snow may settle below them
 // and the layer still holds. It is made again when
 //   the block is drawn again    another camera, another block, another light
-//   one of them does not stand  moved, gone, another mesh, another order, or a
-//   there as it did             part of the same vehicle that began to move
+//   one of them does not stand  moved, gone, another mesh, another order, or
+//   there as it did             something of the same vehicle that began to move
 //   others have come to rest    a second after the last time, all of them at once
 // and only its colours are worked out again when the lamps or halos change.
 //
@@ -50,7 +50,7 @@ export class StillLayer {
   private last = -Infinity;
   private now = roll(256);
   private before = roll(256);
-  private readonly heads = new Int32Array(BUCKETS);
+  private readonly heads = new Int32Array(BUCKETS).fill(-1);
   private next = new Int32Array(256);
   // Their pixels, one after another: where, as drawn, and as lit.
   private count = 0;
@@ -62,6 +62,7 @@ export class StillLayer {
   forget() {
     this.size = 0;
     this.now.count = 0;
+    this.heads.fill(-1);
     this.since = -Infinity;
   }
 
@@ -83,7 +84,6 @@ export class StillLayer {
     const before = this.now, now = (this.now = this.room(this.before, count));
     this.before = before;
     now.count = count;
-    this.index(before);
     let held = 0, order = -1, whole = true;
     for (let i = 0; i < count; i++) {
       const j = this.find(before, cast, i), known = j >= 0;
@@ -101,8 +101,12 @@ export class StillLayer {
       order = j;
       held++;
     }
+    this.index(now);
     // The parts of one vehicle go together. They meet and cross each other, and
-    // there the order in which they are drawn shows.
+    // there the order in which they are drawn shows. So does anything else in
+    // the same place: the hazard lights of a car are flush with its bodywork,
+    // and while they flash the car is not at rest.
+    for (let i = 0; i < count; i++) if (seconds - now.since[i] < REST) this.disturb(now, i);
     let waiting = 0;
     for (let i = 0, end = 0; i < count; i = end) {
       let latest = -Infinity, members = 0;
@@ -111,7 +115,7 @@ export class StillLayer {
         members += now.member[end];
       }
       const rested = seconds - latest >= REST;
-      if (members && members < end - i) whole = false;
+      if (members && (!rested || members < end - i)) whole = false;
       if (rested && !members) waiting += end - i;
       for (let k = i; k < end; k++) rests[k] = rested ? 1 : 0;
     }
@@ -164,10 +168,14 @@ export class StillLayer {
   }
 
   private room(old: Roll, count: number) {
-    if (this.next.length < count) this.next = new Int32Array(count * 2);
+    if (this.next.length < count) {
+      const { next } = this;
+      (this.next = new Int32Array(count * 2)).set(next);
+    }
     return old.since.length < count ? roll(count * 2) : old;
   }
 
+  // Lists of what stands in the same place, for this frame and the next.
   private index({ count, poses }: Roll) {
     const { heads, next } = this;
     heads.fill(-1);
@@ -177,6 +185,13 @@ export class StillLayer {
       next[j] = heads[b];
       heads[b] = j;
     }
+  }
+
+  // Whatever shares the place of one that is not at rest has not rested longer.
+  private disturb({ poses, since }: Roll, index: number) {
+    const { next } = this, i = index * POSE;
+    for (let j = this.heads[bucket(poses[i], poses[i + 2])]; j >= 0; j = next[j])
+      if (since[j] < since[index] && poses[j * POSE] === poses[i] && poses[j * POSE + 2] === poses[i + 2]) since[j] = since[index];
   }
 
   // The same part in the last frame, or -1.
