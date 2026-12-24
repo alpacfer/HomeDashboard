@@ -40,7 +40,7 @@ export type Drawing = { name: string; frames: readonly (readonly string[])[] };
 export const SKINS: Record<ThingClass, readonly Drawing[]> = { critter: CRITTERS, low: LOW, tall: TALL, snowman: SNOWMEN, flyer: FLYERS };
 
 // What a jump has to clear, outline included. The generator's arcs are sized
-// for these (lib/level/world.ts), and the test holds every drawing to them.
+// for these (world/pieces.ts), and the test holds every drawing to them.
 export const THING_LIMITS: Record<ThingClass, { width: number; height: number }> = {
   critter: { width: 17, height: 12 },
   low: { width: 16, height: 15 },
