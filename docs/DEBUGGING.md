@@ -103,9 +103,12 @@ with each session. Direct frames sample seconds since the start, including
 the signal phase and visiting cars. Use `--then --street-frame` and a new
 `--out` for each additional view.
 
-Use `/?quality=full` to compare the original 640 × 360 world with the
-default 320 × 180 street. Both keep the same 640 × 360 instruments. Direct
-captures also accept `--url "/?quality=full"`.
+The street starts at 640 × 360. When frames come late it goes over to
+320 × 180, in a second or two and without a pause, and tries the larger
+picture again later, at a camera cut. The instruments are 640 × 360 either way.
+Use `/?quality=half` to look at the smaller street on purpose, and
+`/?quality=full` to hold the larger one on a slow device. Direct captures are
+at the larger size and also accept `--url "/?quality=half"`.
 
 The page is two canvases: `.tv-screen` is the street, painted every frame, and
 `.street-instruments` over it is the clock, the weather and the bus board,
@@ -116,8 +119,12 @@ every few seconds and never one a frame. Direct frames hold both in one picture.
 ### Measuring the Fire TV
 
 Open `/?perf=1` in Silk on the stick, wait half a minute for the rate to
-settle, and read the panel. Add `&weather=demo&condition=heavy-rain&sky=night`
-for the dearest street. Three readings say where to look.
+settle, and read the panel. Nothing is judged in the first ten seconds, when the
+page runs cold. Add `&weather=demo&condition=heavy-rain&sky=night`
+for the dearest street. The second line is the size of the street by now:
+`320 x 180` means the stick could not hold 30 frames a second at the larger one.
+With `&quality=full` it stays large, and the panel shows by how much it misses.
+Three more readings say where to look.
 
 - Frames below the rate aimed for, with the usual work well under a frame (33
   ms at 30): the time goes outside the script, in compositing or the driver.
@@ -184,7 +191,8 @@ can never leave the wall display stuck. They combine:
 | `?transit=stale`, `expired`, `down` | `stale` dates the synthetic answer four minutes back, still inside the five-minute expiry, so its times still show; `expired` dates it seven, so the ticker shows dashes rather than times that may be wrong; `down` makes the route answer 503, so the browser takes its real failure path and the ticker says the bus times are off the air. |
 | `?time=HH:MM` | The clock reads that Copenhagen time; seconds still tick. Everything that reads the clock follows: the greeting, the window's light, the forecast's window, LEAVE NOW's quiet hours. The departures are moved by the same offset, so their countdowns stay true at the pinned time. |
 | `?sky=night`, `dawn`, `day`, `dusk` | Pins the light in the studio window, which otherwise follows the sun's real elevation. |
-| `/?perf=1` | The street only: a panel over the picture, refreshed once a second, to be read off the television itself. It shows the frames a second and the rate the page has settled on; the usual and worst script time of a frame over five seconds, split into simulation, drawing and handing the pixels to the browser; and what the device is: Chromium and Silk version, viewport and pixel ratio, cores, WebGL and OffscreenCanvas support, and the graphics chip. The code for it is downloaded only with the flag. See [Measuring the Fire TV](#measuring-the-fire-tv). |
+| `/?quality=full`, `half` | The street only: holds it at 640 × 360 or at 320 × 180. A device that cannot keep up then loses frames only. Without the flag it starts at the first and falls back to the second by itself. |
+| `/?perf=1` | The street only: a panel over the picture, refreshed once a second, to be read off the television itself. It shows the frames a second, the rate the page has settled on and the size of the street; the usual and worst script time of a frame over five seconds, split into simulation, drawing and handing the pixels to the browser; and what the device is: Chromium and Silk version, viewport and pixel ratio, cores, WebGL and OffscreenCanvas support, and the graphics chip. The code for it is downloaded only with the flag. See [Measuring the Fire TV](#measuring-the-fire-tv). |
 | `/level?at=NN` | The level only ([LEVEL.md](LEVEL.md)): runs it NN seconds with a fixed seed and holds it there, so one moment of its loop can be photographed and the same URL is the same picture. Parsed by `levelHold` in `lib/level/world.ts`. |
 | `/level?wish=a,b` | The level only: asks its generator for these things by name instead of rolling them, every time they come up (a way onto a bus, a roof moment, a way off, a rider, what a forecast hour is made of; all listed in `WISHES`), so one can be looked at on purpose. Unknown names are ignored. Parsed by `levelWish` in `lib/level/world.ts`; `npm run strip -- --wish` takes the same names. |
 | `?source=google`, `dmi`, `open-meteo`, `met` | Puts that provider's credit link in the page while the weather is a placeholder, so each one can be checked without asking anyone for a forecast. **Ignored when the weather is live**, where the credit names whoever actually answered. |

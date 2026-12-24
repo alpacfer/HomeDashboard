@@ -1,5 +1,6 @@
-// The street's software renderer: 320 x 180, or 640 x 360 with ?quality=full,
-// into a plain typed array. This is the way in, and the parts are in ./render/:
+// The street's software renderer: 640 x 360, or 320 x 180 on a device that falls
+// behind, into a plain typed array. This is the way in, and the parts are in
+// ./render/:
 //
 //   mesh.ts      faces, textures, and the `Model` that builds them
 //   lens.ts      the size of the picture and the camera; the travelling orbit

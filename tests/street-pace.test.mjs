@@ -6,16 +6,24 @@ const noise = (seed) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>
 
 // A browser with one busy thread. The next callback comes at the next refresh,
 // or at once with the stamp of the last one if the thread was still working.
-// `other` is what each painted frame costs outside the script.
-function play(pace, { seconds, work, other = 3, hertz = 60, from = 0, random = noise(7) }) {
-  const refresh = 1000 / hertz, stamps = [], rates = [];
+// `other` is what each painted frame costs outside the script. The street goes
+// over to the small picture in half a second, and to the full one at a cut, of
+// which there is one every `cut` seconds.
+function play(pace, { seconds, work, other = 3, hertz = 60, from = 0, random = noise(7), cut = 0, sharp = pace.full }) {
+  const refresh = 1000 / hertz, stamps = [], rates = [], sizes = [];
+  let asked = from, scene = 0;
   let stamp = Math.ceil(from / refresh) * refresh, free = stamp;
   while (stamp < from + seconds * 1000) {
     const began = Math.max(stamp, free) + random();
     free = began;
     if (pace.due(stamp, false)) {
-      const cost = typeof work === 'function' ? work(stamp, random) : work;
-      pace.record(cost);
+      const turn = cut ? Math.floor(stamp / 1000 / cut) : 0;
+      if (pace.full === sharp) asked = stamp;
+      else if (!cut || (pace.full ? turn > scene : stamp - asked > 500)) sharp = pace.full;
+      scene = turn;
+      if (sizes.at(-1)?.sharp !== sharp) sizes.push({ stamp, sharp });
+      const cost = typeof work === 'function' ? work(stamp, random, sharp) : work;
+      pace.record(cost, sharp);
       free = began + cost + other;
       stamps.push(stamp);
       // The measured refresh wanders in the last decimals.
@@ -24,7 +32,7 @@ function play(pace, { seconds, work, other = 3, hertz = 60, from = 0, random = n
     stamp = Math.max(stamp + refresh, Math.floor(free / refresh) * refresh);
   }
   const gaps = stamps.slice(1).map((s, i) => Math.round((s - stamps[i]) / refresh));
-  return { gaps, rates, changes: rates.length - 1, end: stamp };
+  return { gaps, rates, sizes, sharp, changes: rates.length - 1, end: stamp };
 }
 const settled = (gaps, share = 0.5) => new Set(gaps.slice(Math.floor(gaps.length * share)));
 
@@ -67,6 +75,53 @@ test('a slow start costs seconds, not minutes, of the full rate', () => {
   const pace = new StreetCadence();
   play(pace, { seconds: 30, work: (stamp) => Math.max(18, 70 - stamp / 200) });
   assert.equal(Math.round(pace.rate), 30);
+  // Nor any of the full picture, which would only come back at the next cut.
+  const cold = play(new StreetCadence(), { seconds: 60, work: (stamp) => Math.max(18, 200 - stamp / 40), cut: 45 });
+  assert.deepEqual(cold.sizes.map(({ sharp }) => sharp), [true]);
+  assert.deepEqual(cold.rates, [30]);
+});
+
+test('a device that cannot draw the full picture keeps its 30 frames a second and gives up the size', () => {
+  // Heavy rain at night: twice the pixels each way is twice the work.
+  const work = (_, random, sharp) => (sharp ? 31 : 16) + 2 * random();
+  const { gaps, rates, sizes } = play(new StreetCadence(), { seconds: 3600, work, cut: 45 });
+  assert.deepEqual(rates, [30]);
+  assert.ok(sizes[1].stamp > 10_000 && sizes[1].stamp < 14_000 && !sizes[1].sharp, 'small after ' + sizes[1].stamp + ' ms');
+  // It looks in on the full one now and then, never for long and ever more rarely.
+  const tries = sizes.filter(({ sharp }) => sharp).length;
+  assert.ok(tries > 2 && tries < 14, tries + ' tries in an hour');
+  assert.ok(gaps.filter((gap) => gap !== 2).length < gaps.length / 100);
+});
+
+test('the full picture comes back at a cut once the rain has stopped, and stays', () => {
+  const pace = new StreetCadence();
+  const wet = play(pace, { seconds: 300, work: (_, random, sharp) => (sharp ? 31 : 16) + 2 * random(), cut: 45 });
+  assert.equal(wet.sharp, false);
+  const dry = play(pace, { seconds: 900, work: 12, from: wet.end, cut: 45, sharp: false });
+  assert.deepEqual(dry.rates, [30]);
+  assert.deepEqual(dry.sizes.map(({ sharp }) => sharp), [false, true]);
+  assert.ok(dry.sizes[1].stamp % 45_000 < 50, 'not at a cut');
+});
+
+test('a device that turns slow while it waits for a cut does not wait to be helped', () => {
+  const pace = new StreetCadence();
+  const start = play(pace, { seconds: 30, work: (_, random, sharp) => (sharp ? 31 : 14) + 2 * random(), cut: 1000 });
+  assert.ok(pace.full && !start.sharp, 'should be waiting for a cut');
+  const slow = play(pace, { seconds: 8, work: 40, from: start.end, cut: 1000, sharp: false });
+  assert.equal(Math.round(pace.rate), 20);
+  assert.equal(slow.sharp, false);
+  // Nor is that held against the full picture.
+  const after = play(pace, { seconds: 45, work: 12, from: slow.end, cut: 5, sharp: false });
+  assert.ok(after.sharp);
+});
+
+test('a picture held at one size gives way in its rate alone', () => {
+  for (const quality of ['full', 'half']) {
+    const pace = new StreetCadence(quality);
+    const { rates, sizes } = play(pace, { seconds: 120, work: 40, cut: 45 });
+    assert.deepEqual(rates, [30, 20]);
+    assert.deepEqual(sizes.map(({ sharp }) => sharp), [quality === 'full']);
+  }
 });
 
 test('a frame after a late one keeps its full distance', () => {

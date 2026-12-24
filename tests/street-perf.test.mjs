@@ -30,8 +30,8 @@ test('the panel has every figure and stays narrow enough to read from the sofa',
   for (let i = 0; i < 60; i++) meter.add(i * 50, 0, 104.44, 212.26, 219.31);
   const text = perfText(meter.read(), { rate: 20, hertz: 59.94 }, {
     agent: SILK, width: 1280, height: 720, ratio: 1, cores: 4, webgl: true, webgl2: false, offscreen: true, gpu: 'PowerVR Rogue GE8300',
-  });
-  for (const part of ['20.0 frames a second, aiming for 20 on a 60 Hz screen', '219.3 ms usual', 'simulation 104.4, drawing 107.8, handing over 7.1',
+  }, { width: 640, height: 360 });
+  for (const part of ['20.0 frames a second, aiming for 20 on a 60 Hz screen', 'street 640 x 360', '219.3 ms usual', 'simulation 104.4, drawing 107.8, handing over 7.1',
     'Chromium 112', '1280 x 720 at 1x, 4 cores', 'WebGL yes, WebGL 2 no, OffscreenCanvas yes', 'PowerVR Rogue GE8300']) assert.ok(text.includes(part), part);
   // 860 px of 24 px monospace.
   assert.ok(text.split('\n').every((line) => line.length <= 59), text);

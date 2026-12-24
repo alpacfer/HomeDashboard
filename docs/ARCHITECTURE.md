@@ -20,14 +20,18 @@ It is deployed to a Render free-plan web service and viewed in the Silk browser 
 
 The three displays share the data hooks. On the main page,
 `components/street-dashboard.tsx` paints two canvases. The street is the
-renderer's own 320 × 180 buffer, handed over every frame and scaled by CSS.
+renderer's own buffer, 640 × 360 or 320 × 180, handed over every frame and
+scaled by CSS.
 The clock, weather, bus board and their shading are a clear 640 × 360 layer
 over it, repainted only when `lib/street/street.ts` finds that they say something new.
 `Street.paint` serves the page and `Street.draw` gives the tools both in one
 picture. `lib/street/pace.ts` runs the animation on the browser's frame
 timestamps, easing it towards the wall clock and cutting when that was set or
 the device slept. It aims for 30 frames per second, always a whole number of
-screen refreshes apart, and steps down to 20 or 15 when frames arrive late.
+screen refreshes apart. When frames arrive late it steps down, first to the
+smaller street and then to 20 or 15. `StreetView` makes the smaller one beside
+the picture on screen, as it does the next camera shot, so going over to it
+costs no pause. The larger one comes back at a camera cut.
 The simulation uses elapsed time at every cadence. It skips hidden frames.
 Reduced motion holds
 the camera and traffic still while the information pages continue to update.

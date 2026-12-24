@@ -74,6 +74,12 @@ test('the measuring panel is off unless the URL asks for exactly it', () => {
   for (const search of ['', '?perf', '?perf=0', '?perf=true', '?scene=perf']) assert.equal(debugFlags(search).perf, false, search);
 });
 
+test('the street is held at a size only by the two names it has', () => {
+  assert.equal(debugFlags('?quality=full').quality, 'full');
+  assert.equal(debugFlags('?quality=half').quality, 'half');
+  for (const search of ['', '?quality', '?quality=FULL', '?quality=low', '?quality=constructor']) assert.equal(debugFlags(search).quality, null, search);
+});
+
 test('a pinned time shifts now by whole hours and minutes and keeps the seconds', () => {
   // 19:14:47 UTC is 21:14:47 in Copenhagen on this date.
 const now = new Date(Date.UTC(2026, 8, 3, 19, 14, 47));

@@ -20,6 +20,9 @@
 //                      `npm run shot`. Default / with the demo data, clear, day.
 //   --chrome <path>    Chrome binary.
 //
+// The street falls back to half its size when it cannot keep up, so `picture`
+// says how wide it was. --url "/?quality=full" holds it at the larger one.
+//
 // Exits 1 if nothing was painted.
 
 import { findChrome, launchChrome, pageUrl, printHelp, takeBrowserFlag, takeUrlFlag, waitForServer } from './lib/browser.mjs';
@@ -49,7 +52,7 @@ const WATCH = `
     painted = false;
     const began = performance.now();
     callback(stamp);
-    if (painted) window.bench.frames.push([began, performance.now() - began]);
+    if (painted) window.bench.frames.push([began, performance.now() - began, document.querySelector('.tv-screen')?.width]);
   });`;
 const wait = seconds => new Promise(resolve => setTimeout(resolve, seconds * 1000));
 const at = (values, share) => values.toSorted((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * share))] ?? 0;
@@ -82,6 +85,8 @@ try {
   if (frames.length < 2) { console.log('  nothing was painted'); process.exitCode = 1; }
   else {
     console.log('  frames a second    ' + (frames.length / options.seconds).toFixed(1));
+    const sizes = Map.groupBy(frames, frame => frame[2]);
+    console.log('  picture            ' + [...sizes].map(([width, some]) => width + ' wide in ' + Math.round(100 * some.length / frames.length) + '%').join(', '));
     console.log('  work in a frame    ' + spread(frames.map(frame => frame[1])));
     console.log('  between frames     ' + spread(frames.slice(1).map((frame, i) => frame[0] - frames[i][0])));
     console.log('  first frame        ' + (first ?? 0).toFixed(0) + ' ms');

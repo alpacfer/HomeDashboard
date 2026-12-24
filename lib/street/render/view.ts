@@ -30,11 +30,14 @@ export class StreetView implements Stage {
   readonly frame: Frame = createFrame(WIDTH, HEIGHT);
   // Off, a 320 x 180 world is left as drawn, packed at the start of the buffer.
   doubled = true;
-  readonly lens: Lens;
-  readonly raster: Raster;
+  // The size to go over to: 1 for 640 x 360, 2 for 320 x 180. What is on screen
+  // has the size of its shot, and `lens`, `raster` and `still` go with that.
+  wanted: 1 | 2;
+  lens!: Lens;
+  raster!: Raster;
   private readonly shades: Shades;
   private readonly cast = new Cast();
-  private readonly still = new StillLayer();
+  private still!: StillLayer;
   private readonly weather = new GroundWeather();
   private readonly rounds = new Rounds();
   private readonly scene: Scene;
@@ -47,24 +50,38 @@ export class StreetView implements Stage {
   private busy = false;
 
   constructor(zoom: 1 | 2 = 1) {
-    const lens = (this.lens = new Lens(zoom)), air = atmosphere('partly', 'day');
+    const air = atmosphere('partly', 'day');
     this.shades = new Shades(air);
-    this.raster = new Raster(lens, new Uint32Array(this.frame.data.buffer), this.shades);
+    this.wanted = zoom;
+    this.resize(zoom);
     this.shot = new Shot(zoom, this.shades);
     this.scene = {
-      mesh: [], bounds: [], light: 'day', air, climate: new GroundWeather().update(null, 0), sky: new Sky(lens),
+      mesh: [], bounds: [], light: 'day', air, climate: new GroundWeather().update(null, 0), sky: new Sky(),
       lamps: new Lamps(), maps: new SurfaceMaps(), shadows: new HeightMap([]), shelter: new HeightMap([], true),
     };
+  }
+
+  // A picture of another size. The shots have theirs already, and what is known of
+  // the block, its shadows and its weather is the same at any size.
+  private resize(zoom: 1 | 2) {
+    this.lens = new Lens(zoom);
+    this.raster = new Raster(this.lens, new Uint32Array(this.frame.data.buffer), this.shades);
+    this.still = new StillLayer();
   }
 
   // Make the shot from `camera` ready beside the one on screen, a part of it on
   // each call, and say whether it is time to cut to it. Until then go on drawing
   // the old one. At once when there is no picture to go on from: at the start, and
   // for a device that slept or a tool that skips ahead.
+  //
+  // Another size is another shot. A smaller one is for a device that is falling
+  // behind, so it is made for the camera on screen too. A larger one waits for the
+  // next cut, where nobody sees it change.
   ready(camera: Camera, seconds: number) {
-    const { shot, scene } = this;
-    if (!shot.camera || shot.from(camera) || !this.live(seconds)) return true;
-    const next = (this.next ??= new Shot(this.lens.zoom, this.shades));
+    const { shot, scene, wanted } = this;
+    if (!shot.camera || (shot.from(camera) && shot.zoom >= wanted) || !this.live(seconds)) return true;
+    if (this.next?.zoom !== wanted) this.next = new Shot(wanted, this.shades);
+    const { next } = this;
     if (!next.from(camera)) next.begin(camera, scene.air);
     if (next.done) return true;
     next.advance(scene, this.origin(camera, seconds));
@@ -80,9 +97,7 @@ export class StreetView implements Stage {
     forecast: ForecastView | null = null,
     seconds = 0,
   ) {
-    const { lens, raster, scene, cast, still, rounds } = this, { zoom } = lens;
-    const live = this.live(seconds);
-    lens.aim(camera);
+    const { scene, cast, rounds, wanted } = this, live = this.live(seconds);
     const climate = (scene.climate = this.weather.update(forecast, seconds));
     if (light !== scene.light || climate.kind !== scene.air.kind) this.recolour(light);
     if (this.block !== mesh) this.rebuild(mesh);
@@ -91,14 +106,22 @@ export class StreetView implements Stage {
       this.next?.relight();
     }
 
-    const cut = !this.shot.from(camera);
+    const { next } = this, made = next?.zoom === wanted && next.from(camera);
+    // `busy` is the frame that made the last part of it, which has done enough.
+    const cut = !this.shot.from(camera) || (made && next.done && !this.busy && this.shot.zoom < wanted);
     if (cut) {
-      if (this.next?.from(camera)) [this.shot, this.next] = [this.next, this.shot];
-      else this.shot.begin(camera, scene.air);
-      still.forget();
-      rounds.again(lens.height);
+      if (made) [this.shot, this.next] = [next, this.shot];
+      else {
+        if (this.shot.zoom !== wanted) this.shot = new Shot(wanted, this.shades);
+        this.shot.begin(camera, scene.air);
+      }
+      if (this.lens.zoom !== wanted) this.resize(wanted);
+      this.still.forget();
+      rounds.again(this.lens.height);
     }
-    const { shot } = this, origin = this.origin(camera, seconds), wet = settled(climate);
+    const { shot, lens, raster, still } = this;
+    lens.aim(camera);
+    const origin = this.origin(camera, seconds), wet = settled(climate);
     raster.hazeStart = shot.bare.hazeStart;
     const relit = shot.finish(scene, origin);
     if (relit) still.stale = true;
@@ -126,7 +149,7 @@ export class StreetView implements Stage {
     this.lightActors(raster);
     if (still.size) still.lay(pixels, materials, this.lightActors);
     if (climate.rain || climate.snow) precipitation(buffer, scene.maps);
-    if (zoom === 2 && this.doubled) this.doublePixels();
+    if (lens.zoom === 2 && this.doubled) this.doublePixels();
 
     this.seconds = seconds;
     if (live && !cut && !this.busy) this.spare();

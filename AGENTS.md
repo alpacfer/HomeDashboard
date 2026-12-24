@@ -10,7 +10,7 @@ hooks and the pixel layer, and nothing else:
 
 | Page | Shows | Code |
 | --- | --- | --- |
-| `/` | **The street: what the TV shows.** Kildegårds Plads in 3D, drawn in software at 320 x 180 under 640 x 360 instruments, 30 frames a second | `lib/street/`, `components/street-dashboard.tsx` |
+| `/` | **The street: what the TV shows.** Kildegårds Plads in 3D, drawn in software at 640 x 360, 30 frames a second, and at 320 x 180 while the device cannot keep that up | `lib/street/`, `components/street-dashboard.tsx` |
 | `/level` | A platform game that plays itself | `lib/level/`, `components/level-game.tsx` |
 | `/tv` | Home TV: Ramona, a small EarthBound-style anchor, 160 x 90, eight frames a second | `lib/tv/`, `components/home-tv.tsx` |
 
