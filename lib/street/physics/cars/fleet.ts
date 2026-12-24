@@ -8,7 +8,8 @@ import type { Cast } from '../cast';
 import type { ObjectState } from '../body';
 import { chance, type Driver } from './driver';
 import { Buses } from './buses';
-import { Journeys, pose, settle } from './journeys';
+import { Journeys, pose, rejoin, settle } from './journeys';
+import { send, type Service } from './duty';
 import { curvature } from './motion';
 import { Crowd } from './sight';
 import { Visits } from './visits';
@@ -19,7 +20,8 @@ const names: Record<string, string[]> = {
   south: ['driver1', 'car1'], north: ['driver-1', 'car-1'], east: ['windscreen1', 'bridge1'], west: ['windscreen-1', 'bridge-1'],
 };
 
-const PATIENCE = 3;
+// A clock that jumps by more seconds than this has the street filled afresh.
+export const PATIENCE = 3;
 
 export class Fleet {
   readonly drivers: Driver[] = [];
@@ -58,7 +60,8 @@ export class Fleet {
     let n = 0;
     for (let i = 0; i < drivers.length; i++) {
       const d = drivers[i];
-      if (!d.gone && (d.away || (d.legs && d.leg < d.legs.length - 1) || d.at < (d.way.count - 4) * d.way.step)) drivers[n++] = d;
+      if (!d.gone && (d.broken || (d.legs && d.leg < d.legs.length - 1) || d.at < (d.way.count - 4) * d.way.step)) drivers[n++] = d;
+      else d.gone = true;
     }
     drivers.length = n;
     const d = this.journeys.arrive(t, seed, n, this.free);
@@ -76,6 +79,10 @@ export class Fleet {
   visitors(seconds: number, seed: number, out: Visitor[]) {
     this.visits.run(seconds, seed, this.cold, this.free, this.drivers);
     this.visits.report(seconds, out);
+  }
+  // Send for somebody, to a place where the road runs along `c` and `s`.
+  send(role: Service, x: number, z: number, c: number, s: number, luck: number) {
+    return send(role, x, z, c, s, luck, this.drivers, this.free);
   }
   driverOf(trip: Bus) {
     const { running } = this.buses;
@@ -99,7 +106,7 @@ export class Fleet {
   place(cast: Cast) {
     for (let i = 0; i < this.drivers.length; i++) {
       const d = this.drivers[i];
-      if (d.away || d.apart) continue;
+      if (d.apart) continue;
       const a = cast.place();
       a.ride = cast.ride();
       a.key = d.key;
@@ -122,11 +129,18 @@ export class Fleet {
   }
 }
 
-// What there is to see of a driver's car: its wheels, lights and springs.
-export function show(d: Driver, a: Pick<Actor, 'ride' | 'style' | 'braking' | 'signal'>) {
-  const { ride } = a;
-  a.braking = d.brakes;
+// What there is to see of a driver's car: its wheels, lights and springs, and what the
+// others have to know about it.
+export function show(d: Driver, a: Partial<Actor>) {
+  const { ride } = a, { duty } = d;
+  a.braking = d.brakes && !d.broken;
   a.signal = d.signal;
+  a.disabled = d.broken || undefined;
+  if (duty) {
+    a.service = duty.busy ? duty.role : undefined;
+    a.urgent = duty.urgent || undefined;
+    a.pursuit = duty.pursuit;
+  }
   if (!ride) return;
   ride.speed = d.speed;
   ride.distance = d.rolled;
@@ -148,13 +162,27 @@ export function bind(d: Driver, o: ObjectState) {
   if (!d.next) d.next = chance(d) * 0.2;
 }
 
-// Back in the seat after a breakdown, wherever the car stands now. Returns whether that
-// is on a road.
+// Nothing goes any more, and it stands where it stands.
+export function breakDown(d: Driver, hit = true) {
+  d.broken = true;
+  d.woes++;
+  d.fails = Infinity;
+  d.back = d.lets = 0;
+  // If there is still some way on it, over to the kerb.
+  d.nudge = hit ? 0 : 0.7;
+  d.wants = 0;
+  d.waits = false;
+}
+// Back in the seat after a breakdown, wherever the car stands now: on along their own
+// way if they are still on it, and else along the road that is there. Returns whether
+// there is one.
 export function comeBack(d: Driver) {
   const o = d.state;
-  if (!o || !settle(d, o.x, o.z, o.c, o.s)) return false;
+  if (!o) return false;
+  if (!rejoin(d, d.way) && !settle(d, o.x, o.z, o.c, o.s, -0.3)) return false;
   bind(d, o);
-  d.away = false;
+  d.broken = false;
+  d.cable = undefined;
   d.dazed = d.stuck = d.stood = d.back = d.next = 0;
   d.changed = -Infinity;
   return true;

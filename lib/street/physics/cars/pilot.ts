@@ -5,12 +5,13 @@
 import type { StreetEvents } from '@/lib/street/events';
 import { now, type ObjectState } from '../body';
 import { between, chance, nextGate, type Driver } from './driver';
+import { flees } from './duty';
 import { giveUp } from './journeys';
-import { ROOM, choose, forGood, indicate } from './lanes';
+import { ROOM, choose, indicate } from './lanes';
 import { move, towards } from './motion';
-import { look, type Crowd } from './sight';
+import { forGood, look, type Crowd } from './sight';
 import { nextLeg } from './visits';
-import { LEANS } from './ways';
+import { LANE, LEANS } from './ways';
 
 // How hard somebody wants to pull, or brake, behind another who is `gap` metres ahead
 // and does `speed`: with nobody there, up to the pace they like. After Treiber's
@@ -46,10 +47,18 @@ function pace(d: Driver, events: StreetEvents) {
   const i = Math.min(way.count - 1, Math.max(0, Math.round((d.at + Math.abs(d.speed) * 0.3) / way.step)));
   const road = way.pace[i], bend = Math.sqrt((d.corner * grip) / LEANS), eager = d.eager * (0.55 + 0.45 * Math.sqrt(grip));
   const straight = Math.max(0, Math.min(1, (road - 8) / 3.5));
+  if (d.speed > 14 && d.speed > 1.25 * road) d.sinned = now.time;
   let v = road * (bend + (eager - bend) * straight);
-  if (d.chased > 0 && d.nerve > 0.8) v = straight ? 21 : v * 1.25;
+  if (d.duty?.urgent) v = d.lane % LANE ? Math.min(11, v) : v * (1 + 0.45 * straight);
+  else if (flees(d)) v = straight ? 21 : v * 1.25;
+  // Not with the police about.
+  else if (d.watched > 0) v = Math.min(v, road);
   else if (events.surge && d.nerve > 0.45) v *= 1 + 0.55 * d.nerve * straight;
-  if (d.siren > 0 || d.chased > 0) v *= d.nerve > 0.8 && d.chased ? 1 : 0.5;
+  if (d.siren > 0) v *= 0.55;
+  // Those who had to have it mended on the spot do not trust it.
+  if (d.woes) v *= 0.8;
+  // Close past somebody who stands there.
+  if (d.by) v = Math.min(v, Math.abs(d.by) > 1 ? 3 : 5.5);
   // Eyes on the telephone: they slow down without knowing it.
   if (d.dreams > 0) v *= 0.93;
   return Math.max(0.6, v);
@@ -80,12 +89,24 @@ function light(d: Driver, events: StreetEvents) {
   }
   const { open } = gate.way, was = d.green;
   d.green = open;
+  // With the lights on, or with those behind: at a red one a look, and across.
+  if (d.duty?.urgent || flees(d)) {
+    if (open || (left < 6.5 && !d.busy && v < (d.duty ? 6.5 : 12))) {
+      d.going = left < 6.5;
+      return Infinity;
+    }
+    return line;
+  }
+  // Somebody else is about to do just that.
+  if (d.heeds > 0 && left > 0 && (v * v) / (2 * Math.max(0.1, left)) < 4) return line;
   if (!open) {
     if (v > 1 && left > 0) {
       const need = (v * v) / (2 * Math.max(0.1, left));
       // It has just changed: brake or go. With a red one all along, only if there is
       // nothing else left to do.
-      if (need > (was ? 2.3 + 2.8 * d.nerve : 7)) {
+      if (need > (was ? 2.3 + (d.watched > 0 ? 0.8 : 2.8) * d.nerve : 7)) {
+        // Well after it has changed there is no excuse.
+        if (need < 3.4 + 0.8 * d.nerve || !was) d.sinned = now.time;
         d.going = true;
         return Infinity;
       }
@@ -106,7 +127,7 @@ function setOff(d: Driver, wish: number) {
     return wish;
   }
   // A foot's breadth is not worth the trouble.
-  const worth = d.ahead.gap - d.gap > 0.5 + 0.9 * (1 - d.nerve) || d.ahead.speed > 0.7;
+  const worth = d.ahead.gap - d.gap > (d.siren > 0 ? -0.3 : 0.5) + 0.9 * (1 - d.nerve) || d.ahead.speed > 0.7;
   if (wish < 0.25 || !worth) {
     d.wake = -1;
     return Math.min(wish, -0.6);
@@ -141,7 +162,9 @@ function unstick(d: Driver) {
   // Whoever is boxed in asks for room, and those behind make it if they can.
   const asked = !!his?.pleads && d.ahead.gap < 3;
   // In a ring the one with the least nerve gives way.
-  const wants = d.ringed ? d.stuck > 1 + 5 * d.nerve : blocked && d.ahead.gap < ROOM && d.stuck > 2 + 4 * (1 - d.nerve) && forGood(d.ahead.who);
+  // Against something that they had not seen.
+  const pushes = !blocked && !d.waits && d.pull > 0.4 && d.stuck > 1.6;
+  const wants = pushes || (d.ringed ? d.stuck > 1 + 5 * d.nerve : blocked && d.ahead.gap < ROOM && d.stuck > 2 + 4 * (1 - d.nerve) && forGood(d.ahead.who));
   if ((!wants && !asked) || d.back > 0) {
     if (d.back <= 0) d.pleads = false;
     return;
@@ -149,7 +172,7 @@ function unstick(d: Driver) {
   const room = d.behind.gap - 0.9;
   d.pleads = room < 1.2;
   if (room <= 0.7) return;
-  d.back = Math.min(room, asked ? 2.6 : d.ringed ? 3.4 : ROOM + 0.5 - d.ahead.gap);
+  d.back = Math.min(room, asked ? 2.6 : pushes || d.ringed ? 3.4 : ROOM + 0.5 - d.ahead.gap);
   if (d.ringed) d.lets = d.back / 1.2 + 2.5 + 3 * d.polite;
 }
 
@@ -174,6 +197,10 @@ export function drive(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEve
     d.dazed = Math.max(d.dazed, Math.min(9, 0.9 + blow * between(d, 0.7, 1.6)));
     d.back = 0;
   }
+  if (d.broken) {
+    idle(o, d);
+    return;
+  }
   const v = d.speed;
   for (const n of [d.ahead, d.merging, d.leftAhead, d.rightAhead, d.facing, d.oncoming]) n.gap += (n.speed - v) * dt;
   for (const n of [d.behind, d.leftBehind, d.rightBehind]) n.gap += (v - n.speed) * dt;
@@ -182,6 +209,8 @@ export function drive(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEve
   d.stalled = Math.max(0, d.stalled - dt);
   d.siren = Math.max(0, d.siren - dt);
   d.chased = Math.max(0, d.chased - dt);
+  d.watched = Math.max(0, d.watched - dt);
+  d.heeds = Math.max(0, d.heeds - dt);
   d.dreams = Math.max(0, d.dreams - dt);
   d.lets = Math.max(0, d.lets - dt);
   d.stood = Math.abs(v) < 0.2 ? d.stood + dt : 0;
@@ -202,6 +231,17 @@ export function drive(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEve
   move(o, d);
 }
 
+// A car that does not go. It rolls out, and then it is held by the brake, or it hangs
+// on the rope of a recovery truck.
+function idle(o: ObjectState, d: Driver) {
+  const v = Math.abs(d.speed);
+  d.stood = v < 0.2 ? d.stood + now.dt : 0;
+  d.wish = d.cable ? (0.75 - d.speed) * 2.5 : d.woes % 2 && v > 1 ? -Math.sign(d.speed) * 2.2 : -4 * (Math.sign(d.speed) || 1);
+  d.signal = 0;
+  o.waits = false;
+  move(o, d);
+}
+
 function decide(d: Driver, events: StreetEvents) {
   const v = Math.abs(d.speed);
   if (d.dazed > 0) {
@@ -213,7 +253,9 @@ function decide(d: Driver, events: StreetEvents) {
   d.pace = pace(d, events);
   // Nobody wants to stand right behind a bus.
   const coach = d.ahead.who?.kind === 'bus' ? 1.6 : 0;
-  let wish = follow(d, Math.max(0.3, d.ahead.gap - coach), d.ahead.speed);
+  // Closer up than they like, to get out of somebody's way.
+  const closer = d.siren > 0 ? Math.min(1, 0.55 * d.gap) : 0;
+  let wish = follow(d, Math.max(0.3, d.ahead.gap - coach + closer), d.ahead.speed);
   // Let somebody in: easy on the pedal, but no more than that.
   if (d.merging.gap < 25 && d.polite > 0.3 && d.stood < 8) wish = Math.min(wish, Math.max(-1.2, follow(d, d.merging.gap + 1, d.merging.speed)));
   // Head on: both stop, and whoever is on the wrong side goes back in.
@@ -250,12 +292,20 @@ function decide(d: Driver, events: StreetEvents) {
   d.waits = reason || (d.ahead.gap < 7 && !!who && !forGood(who) && (his ? his.waits || his.speed > 0.5 : who.waits || Math.abs(who.vx) + Math.abs(who.vz) > 0.5));
   hoot(d);
   unstick(d);
-  if (d.siren > 0 || (d.chased > 0 && d.nerve <= 0.8)) {
-    // Over to the right, and nearly to a stop.
-    d.nudge = 0.55;
-    if (d.chased > 0) wish = Math.min(wish, stop(d, Math.max(3, v * 1.8), wish));
-  } else d.nudge = 0;
+  aside(d);
+  // Over to the kerb, and to a stop.
+  if (d.chased > 0 && !flees(d)) wish = Math.min(wish, stop(d, Math.max(3, v * 1.8), wish));
   return setOff(d, wish);
+}
+
+// To the edge of the lane for a siren: those in the inner lane to the left and all the
+// others to the right, and so there is a way through between them.
+function aside(d: Driver) {
+  d.nudge = d.by;
+  if (d.by || d.duty?.urgent || (!d.siren && (!d.chased || flees(d)))) return;
+  const { way } = d, i = Math.max(0, Math.min(way.count - 1, Math.round((d.at + d.nose) / way.step)));
+  const most = Math.max(0.3, Math.min(0.75, 1.68 - d.make.width / 2));
+  d.nudge = way.right[i] > d.lane + 1 && !d.chased ? -most : most;
 }
 
 // How far it is to where the lane they are in comes to an end.

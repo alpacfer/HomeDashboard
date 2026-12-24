@@ -1,8 +1,9 @@
 // Somebody at the wheel: what kind of driver they are, what they have seen, what they
 // are up to, and what their car is doing. Everything about one car that lasts from
 // frame to frame is on this record, and nothing that another car could look up.
-import type { Make } from '@/lib/street/chassis';
+import { garage, type Make } from '@/lib/street/chassis';
 import type { ObjectState } from '../body';
+import type { Duty, Service } from './duty';
 import type { Gate, Way } from './ways';
 
 export type Temper = 'cautious' | 'steady' | 'impatient' | 'reckless';
@@ -21,6 +22,10 @@ export const between = (d: Driver, a: number, b: number) => a + ((b - a) * (chan
 // bumper, and how fast they go along it. No room at all is less than 0.
 export type Neighbour = { gap: number; speed: number; who: ObjectState | undefined };
 const nobody = (): Neighbour => ({ gap: Infinity, speed: 0, who: undefined });
+
+// The vehicles that somebody can send for, by their paint.
+const roles = new Map<number, Service>();
+for (const role in garage) for (const paint of garage[role as Service]) roles.set(paint, role as Service);
 
 export type Driver = ReturnType<typeof createDriver>;
 export function createDriver(key: string, make: Make, way: Way, seed: number, pace: number) {
@@ -59,6 +64,9 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
     // The end of the queue on the far side of the junction, and how much of the room
     // before it is spoken for.
     beyond: Infinity, taken: 0,
+    // How far to the side they get by whoever stands in the way, without leaving the lane.
+    // And what that was at the last look.
+    by: 0, on: 0,
     // Whether somebody crosses the junction where the lights are out.
     busy: false,
     // For whom they stop at `halt`, if it is for somebody, and whether that one waits for
@@ -74,8 +82,12 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
     // Seconds that they sit there after a blow, or with a stalled engine, or before
     // the foot goes down once the road is free.
     dazed: 0, stalled: 0, wake: -1,
-    // A siren behind, and the police after this very car.
-    siren: 0, chased: 0,
+    // A siren near, one that is about to cross, the police after this very car, and the
+    // police anywhere near.
+    siren: 0, heeds: 0, chased: 0, watched: 0,
+    // When they last did what the police would like to have seen, and what sort of duty
+    // they have themselves.
+    sinned: -Infinity, duty: undefined as Duty | undefined,
     // --- The car. Forwards and to the right of its nose, metres and seconds. ---
     speed: pace, slip: 0, turn: 0, wheel: 0,
     // What the pedals ask for and what the car does about it.
@@ -83,8 +95,11 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
     pitch: 0, dive: 0, roll: 0, sway: 0, rolled: 0,
     // The velocity it was given in the last frame, to see what a blow has changed.
     vx: 0, vz: 0, spun: 0,
-    // Whether they stand beside it, waiting for a mechanic, or have gone home by taxi.
-    away: false, gone: false,
+    // Whether it will not go any more, how often it has been like that, and where on the
+    // way the engine is going to give up, if it is. `gone` when it has left the street.
+    broken: false, woes: 0, fails: Infinity, gone: false,
+    // Where the rope of a recovery truck pulls it, while one does.
+    cable: undefined as { x: number; z: number } | undefined,
     // Whether somebody else puts the car into the picture: a bus, or one with its driver
     // on foot beside it.
     apart: false,
@@ -94,6 +109,8 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
     call: undefined as Call | undefined, legs: undefined as readonly Way[] | undefined, leg: 0,
   };
   character(d);
+  const role = roles.get(make.paint);
+  if (role) d.duty = { role, urgent: false, pursuit: undefined, busy: false };
   return d;
 }
 // A place on the way where the back axle is to stand for `stay` seconds, and not leave

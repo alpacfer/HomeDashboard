@@ -135,7 +135,7 @@ export class StreetPhysics {
     near.arrange(this.states, this.frame);
     near.sweep(dt);
     watch(time, movers);
-    this.fleet.crowd.gather(movers);
+    this.fleet.crowd.gather(movers, this.fixed);
     for (let i = 0; i < movers.length; i++) react(movers[i], events, this.fleet.crowd);
     const steps = Math.max(1, Math.ceil(dt * 40)),
       h = dt / steps;

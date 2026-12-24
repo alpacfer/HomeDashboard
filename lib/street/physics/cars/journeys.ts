@@ -8,10 +8,10 @@ import { LANE, found, locate, read, here, type Way } from './ways';
 
 const entries = Object.keys(choices) as Entry[];
 // Cars a minute by each way in, when it is neither busy nor quiet.
-const flow: Record<Entry, number> = { south: 6.4, north: 6.4, east: 4.6, west: 4.6, farEast: 2, farWest: 2 };
+const flow: Record<Entry, number> = { south: 5, north: 5, east: 3.6, west: 3.6, farEast: 1.5, farWest: 1.5 };
 const anyCar = lottery();
 // More than this many at once is more than the television can draw.
-const MOST = 62;
+const MOST = 54;
 
 // A number of its own for each question, from 0 to 1.
 export class Luck {
@@ -47,14 +47,14 @@ export function onto(d: Driver, way: Way, at: number, lane: number) {
 
 // The road that a place is on, going the way that somebody there faces: how far along
 // it is and how far aside are left in `found`.
-export function roadAt(x: number, z: number, c: number, s: number) {
+export function roadAt(x: number, z: number, c: number, s: number, level = 0.75) {
   let best: Entry | undefined, least = 7;
   for (const entry of entries) {
     const way = choices[entry][0].way();
     // From somewhere near: the ways are nearly straight, so this lands on the spot.
     const p = locate(way, x, z, way.count / 2), i = Math.round(p.at);
     const away = Math.hypot(x - way.x[i], z - way.z[i]);
-    if (Math.abs(away - Math.abs(p.off)) > 2 || way.c[i] * c + way.s[i] * s < 0.75) continue;
+    if (Math.abs(away - Math.abs(p.off)) > 2 || way.c[i] * c + way.s[i] * s < level) continue;
     // The kerb lane belongs to the road as much as the inner one.
     const off = Math.abs(p.off - way.right[i] / 2) - way.right[i] / 2;
     if (off < least) {
@@ -72,13 +72,29 @@ const laneAt = (way: Way, at: number, off: number) => (off > LANE / 2 && way.rig
 
 // Put somebody on the road that they are on, straight ahead from here. Returns whether
 // there is one.
-export function settle(d: Driver, x: number, z: number, c: number, s: number) {
-  const { rear } = d.make, entry = roadAt(x - rear * c, z - rear * s, c, s);
+export function settle(d: Driver, x: number, z: number, c: number, s: number, level?: number) {
+  const { rear } = d.make, entry = roadAt(x - rear * c, z - rear * s, c, s, level);
   if (!entry) return false;
   const way = choices[entry][0].way(), { at, off } = found;
   // The hands go on from where they are now, unless that is on another lane.
   const aim = off + d.aim - d.off;
   onto(d, way, at, laneAt(way, at, off));
+  d.off = off;
+  d.aim = Math.abs(aim - off) < 1.5 ? aim : off;
+  return true;
+}
+// Put somebody on this way, if the car stands on it about where they are now, or where
+// they would be if both ways began together. Returns whether it does.
+export function rejoin(d: Driver, way: Way, level = 0.3) {
+  const o = d.state;
+  if (!o) return false;
+  const { rear } = d.make, x = o.x - rear * o.c, z = o.z - rear * o.s;
+  const { at, off } = locate(way, x, z, d.at), i = Math.max(0, Math.min(way.count - 1, Math.round(at / way.step)));
+  if (off < -way.left[i] - 3 || off > way.right[i] + 3 || Math.abs(Math.hypot(x - way.x[i], z - way.z[i]) - Math.abs(off)) > 2) return false;
+  if (way.c[i] * o.c + way.s[i] * o.s < level) return false;
+  const lane = off < -LANE / 2 && way.left[i] > 1 ? -LANE : off > LANE / 2 && way.right[i] > 1 ? LANE : 0;
+  const aim = off + d.aim - d.off;
+  onto(d, way, at, lane);
   d.off = off;
   d.aim = Math.abs(aim - off) < 1.5 ? aim : off;
   return true;
@@ -156,6 +172,9 @@ export class Journeys {
       onto(d, way, 0.5, lane);
       d.off = d.aim = lane + d.bias;
       d.speed = Math.min(way.pace[0] * d.eager, Math.sqrt(2.4 * (space - 8)) + 2);
+      // Now and then an engine gives up on the way, and an old one more often.
+      const old = d.make.style === 'classic' || d.make.style === 'beetle';
+      if (luck.next() < (old ? 0.05 : 0.01)) d.fails = 40 + luck.next() * (way.count * way.step - 80);
       return d;
     }
     return undefined;

@@ -46,11 +46,24 @@ function pedals(d: Driver, dt: number) {
   d.pull += clamp(ask - d.pull, jerk * dt);
 }
 
+// The bend that brings somebody at a walking pace to where they want to be on their way,
+// `dir` being 1 forwards and -1 backwards.
+export function veer(d: Driver, angle: number, dir: number) {
+  const { way, make } = d, reach = 2.4, askew = wrap(angle - Math.atan2(read(way, d.at).s, here.c));
+  const want = d.off - d.lane - d.nudge - d.bias, most = Math.tan(LOCK) / (make.rear + make.front);
+  return clamp(here.bend - clamp(want / (reach * reach), 0.55 / reach) - (dir * 1.9 * askew) / reach, most);
+}
 // Turn the wheel towards the way, as far as arms and rack allow. On the back axle a
 // place to the side and a heading are all there is to put right: `reach` is the length
 // of road in which that is done.
 function steer(d: Driver, x: number, z: number, angle: number, dt: number) {
-  const { way, make } = d, speed = Math.abs(d.speed), base = make.rear + make.front;
+  const { way, make, cable } = d, speed = Math.abs(d.speed), base = make.rear + make.front;
+  if (cable) {
+    // Nobody steers. The front wheels follow the rope.
+    const bow = make.length / 2 + make.rear, ahead = Math.atan2(cable.z - z - bow * Math.sin(angle), cable.x - x - bow * Math.cos(angle));
+    d.wheel += clamp(clamp(wrap(ahead - angle), LOCK) - d.wheel, HANDS * dt);
+    return;
+  }
   const { bend } = read(way, d.at + way.gear * speed * 0.12);
   // Where the back axle is along the way, which a blow or a tight bend has changed.
   read(way, d.at);
@@ -147,7 +160,7 @@ export function move(o: ObjectState, d: Driver) {
   d.brakes = ask < -0.25 || (Math.abs(d.speed) < 0.15 && ask <= 0);
 }
 // Which way the driver wants to go: 1 is where the nose points.
-export const towards = (d: Driver) => (d.back > 0 ? -d.way.gear : d.way.gear);
+export const towards = (d: Driver) => (d.cable ? 1 : d.back > 0 ? -d.way.gear : d.way.gear);
 
 // How sharply it turns, for the front wheels as they are drawn: as far as they are
 // turned, whether it moves or not.

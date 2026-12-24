@@ -1,6 +1,6 @@
 // The road users and things of the simulation, and the record it keeps of each.
 import type { Pose } from '@/lib/street/traffic';
-import type { Service } from '@/lib/street/services';
+import type { Service } from './cars/duty';
 import type { Ride } from '@/lib/street/chassis';
 import type { Driver } from './cars/driver';
 

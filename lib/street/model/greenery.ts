@@ -19,9 +19,12 @@ export function hedgeRows(m: Model, assets?: Actor[]) {
     }
 }
 
-export function plantTrees(m: Model) {
-  for (const [i, [x, z, crown, height]] of trees.entries())
+// A trunk stops a car. Those far off nobody drives into.
+export function plantTrees(m: Model, assets?: Actor[]) {
+  for (const [i, [x, z, crown, height]] of trees.entries()) {
     tree(m.at(x, 0.06, z), height, [green, olive, moss][i % 3], crown);
+    if (Math.hypot(x - 18, z) < 140) obstacle(assets, m.at(x, 0.06, z), 0.5, 0.5);
+  }
 }
 
 // Low shrubs behind a kerb of cobbles.

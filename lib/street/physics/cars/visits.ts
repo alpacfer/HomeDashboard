@@ -121,7 +121,7 @@ export class Visits {
     let n = 0;
     for (let i = 0; i < this.live.length; i++) {
       const { driver: d, destination, minute, arrives, leaves } = this.live[i], { state, call } = d;
-      if (d.away || d.gone) continue;
+      if (d.gone) continue;
       const v = (out[n++] ??= {
         x: 0, z: 0, angle: 0, ride: { speed: 0, distance: 0, curvature: 0, pitch: 0, roll: 0 }, paint: 0, destination, minute, key: '', owner: '', late: 0,
       });

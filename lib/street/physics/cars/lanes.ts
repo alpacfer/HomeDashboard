@@ -2,9 +2,11 @@
 // had from the lane beside than from this one, and when those who are in it already
 // do not have to stand on their brakes for it. A turn ahead, a bus at its stop and a
 // car that has broken down all come out of that same sum. So does a mistake.
-import { now, type ObjectState } from '../body';
+import { now } from '../body';
 import { chance, nextGate, type Driver, type Neighbour } from './driver';
+import { corridor } from './duty';
 import { follow } from './pilot';
+import { forGood } from './sight';
 import { LANE } from './ways';
 
 // Whether there is a lane so far to the right of the way at this point of it.
@@ -19,15 +21,6 @@ function lasts(d: Driver, lane: number) {
   return FAR;
 }
 
-// Whether whoever stands there is going to stay. A queue moves on by itself.
-export function forGood(who: ObjectState | undefined) {
-  if (!who || Math.abs(who.vx) + Math.abs(who.vz) > 0.4) return false;
-  if (who.disabled || who.kind === 'parked' || who.kind === 'crate') return true;
-  const his = who.driver;
-  if (!his) return who.kind === 'car' && !who.waits;
-  return his.dazed > 0 || his.stalled > 0 || his.stuck > 7 || (!!his.call && his.call.since < Infinity);
-}
-
 // What somebody who comes up behind in the other lane would have to do about it.
 function bothers(d: Driver, behind: Neighbour) {
   if (behind.gap > 60) return 0;
@@ -39,6 +32,10 @@ export function choose(d: Driver) {
   const { time } = now, speed = Math.abs(d.speed);
   d.think = time + 0.45 + 0.4 * chance(d);
   if (d.back > 0 || d.dazed > 0 || d.way.gear < 0) return;
+  if (d.duty?.urgent && corridor(d)) {
+    indicate(d);
+    return;
+  }
   const front = d.at + d.nose, gate = nextGate(d), moving = Math.abs(d.off - d.lane - d.bias) > 1.1;
   // Somebody is there after all. Back, if there is time.
   if (moving && d.lane !== d.from) {
