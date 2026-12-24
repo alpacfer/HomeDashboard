@@ -8,6 +8,7 @@
 //   ground.ts   water and snow on the block, and the lamps in the wet road
 //   rounds.ts   which rows of that ground to paint again in a frame
 //   falling.ts  rain and snow in the air
+//   volume.ts   where every drop starts, and which of them can be in view
 //   colour.ts   the arithmetic the passes over the pixels share
 //
 // The order they are painted in, and what is kept between frames, is decided in

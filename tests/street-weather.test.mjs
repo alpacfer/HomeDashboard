@@ -16,6 +16,7 @@ import {
   Rounds,
   MAP_SIZE,
 } from '../lib/street/weather.ts';
+import { Columns, FURTHEST, NEAREST, swarm, wrap } from '../lib/street/weather/volume.ts';
 import { forecastView } from '../lib/data/forecast-view.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
 import { debugFlags } from '../lib/shared/debug-flags.ts';
@@ -336,6 +337,35 @@ test('precipitation animates on the open street and freezes with reduced motion'
     assert.ok(first.some((v, i) => v !== later[i]));
     assert.ok(later.every((v, i) => (i % 4 === 3 ? v === 255 : v % 8 === 0)));
   }
+});
+test('a drop or a flake is only turned down by its column of air when it is out of view', () => {
+  const columns = new Columns(), width = 320, height = 180, focal = 193;
+  let inView = 0, turnedDown = 0, all = 0;
+  for (let n = 0; n < 240; n++) {
+    const flakes = n % 2 === 0, sway = flakes ? 0.34 : 0, { count, x, y, z, speed, column } = swarm(flakes, 1500);
+    // Level, looking down from a roof, up from the motorway, and straight down.
+    const angle = n * 2.4, pitch = [0.1, 0.5, -0.25, 1.5][n % 4], cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const camera = { x: (n * 37) % 90, z: -(n * 53) % 70, height: [2, 30, -4, 40][n % 4], c: Math.cos(angle), s: Math.sin(angle) };
+    const seconds = n < 200 ? n * 7.3 : n * 40000, slideX = seconds * 3.1, slideZ = seconds * -1.7;
+    const centreX = camera.x - 9 * camera.s * cp, centreZ = camera.z - 9 * camera.c * cp, centreY = camera.height - 9 * sp;
+    columns.look({ camera, cp, sp, width, height, focal }, centreX, centreZ, slideX, slideZ, sway);
+    for (let i = 0; i < count; i++) {
+      const up = centreY + wrap(y[i] - speed[i] * seconds - centreY), dy = up - camera.height;
+      const dx = centreX + wrap(x[i] + slideX - centreX + sway * Math.sin(seconds * 1.6 + i)) - camera.x;
+      const dz = centreZ + wrap(z[i] + slideZ - centreZ) - camera.z;
+      const f = -camera.s * dx - camera.c * dz, d = cp * f - sp * dy;
+      const seen = d >= NEAREST && d <= FURTHEST && Math.abs(camera.c * dx - camera.s * dz) * focal < (d * width) / 2 &&
+        Math.abs(sp * f + cp * dy) * focal < (d * height) / 2;
+      const kept = up >= columns.low[column[i]] && up <= columns.high[column[i]];
+      assert.ok(kept || !seen, `number ${i} of view ${n} is in view`);
+      if (n % 4 === 3) continue;
+      all++;
+      if (seen) inView++;
+      if (!kept) turnedDown++;
+    }
+  }
+  assert.ok(inView > all * 0.08, inView / all + ' in view');
+  assert.ok(turnedDown > all * 0.7, turnedDown / all + ' turned down');
 });
 test('snow and rain settle on every junction, but not under a roof or the bridge', () => {
   const block = neighbourhood(false), view = new StreetView(), world = new Model([]);
