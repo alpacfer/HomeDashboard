@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { Services } from '../lib/street/services.ts';
 import { StreetPhysics } from '../lib/street/physics.ts';
 import { interact, responders } from '../lib/street/model.ts';
+import { ashore } from '../lib/street/services/routes.ts';
+import { CROSS, EAST, NORTH } from '../lib/street/traffic.ts';
 
 function driver(speed, key = 'stream:1') {
   return { kind: 'car', key, x: 0, z: 0, angle: Math.PI / 2, paint: 4, length: 4.24, width: 1.86,
@@ -290,10 +292,13 @@ test('an ambulance does not wait for ever for a medic who cannot get back to it'
     const t = i / 5;
     fleet.prepare(t);
     // Beside the patient from the start, and the medic behind a row of cars.
-    if (call.phase === 'respond') Object.assign(call.unit, { x: call.point.x, z: call.point.z - 7 }).ride.speed = 0;
+    if (call.phase === 'respond') {
+      Object.assign(call.unit, { x: call.point.x, z: call.point.z - 7 });
+      call.unit.ride.speed = 0;
+    }
     if (call.medic) Object.assign(call.medic, { x: call.point.x + 12, z: call.point.z });
     fleet.update(t, [driver(0), call.unit]);
-    if (call.returning) returning ||= t;
+    if (call.returning && !returning) returning = t;
     if (call.phase === 'leave') left = t;
   }
   assert.ok(returning > 50 && returning < 60, 'returning at ' + returning);
@@ -370,4 +375,51 @@ test('a flatbed follows the car it was sent for when that is hit again, and goes
     else assert.notEqual(job.car, first);
     assert.equal(truck.wreck, job?.car);
   }
+});
+
+test('a car whose way ends behind a parked one is not taken for a queue for ever', () => {
+  const fleet = new Services();
+  const front = { ...driver(0, 'pizza-parked'), z: 5.6 }, stuck = driver(0);
+  fleet.prepare(0);
+  fleet.update(0, [front, stuck]);
+  fleet.prepare(0.1);
+  fleet.reconcile([]);
+  const { car } = fleet.incidents.get(stuck.key);
+  let freed;
+  for (let i = 1; i < 5 * 240 && !freed; i++) {
+    const t = i / 5;
+    fleet.prepare(t);
+    car.z = 0;
+    fleet.update(t, [front, car]);
+    if (fleet.pickups.has(car.key) || fleet.calls.get('tow')?.wreck === car) freed = t;
+  }
+  assert.ok(freed > 14, 'freed at ' + freed);
+});
+
+test('a mechanic never steps out over the motorway', () => {
+  const off = ashore({ x: 24, z: 24 * Math.tan(CROSS) + 16, angle: 1 });
+  assert.ok(Math.abs(off.z - off.x * Math.tan(CROSS)) * Math.cos(CROSS) < 8.9);
+  assert.ok(Math.abs(ashore({ x: 24, z: NORTH - 12, angle: 0 }).z - NORTH) < 6.6);
+  assert.deepEqual(ashore({ x: EAST + 9, z: 3, angle: 0 }), { x: EAST + 9, z: 3, angle: 0 });
+});
+
+test('a truck that rocks back and forth in a jam is lifted out in the end', () => {
+  const fleet = new Services();
+  let t = 0.25;
+  fleet.prepare(0);
+  fleet.update(0, [{ ...driver(0), impactSpeed: 14 }]);
+  fleet.prepare(t);
+  fleet.update(t, []);
+  const call = fleet.calls.get('tow'), { x, z } = call.unit;
+  call.phase = 'leave';
+  const since = t;
+  for (let i = 0; !fleet.pickups.size && t < since + 240; i++) {
+    // Half a metre forwards, and half a metre back.
+    const sway = 0.5 * Math.sin(i / 3);
+    Object.assign(call.unit, { x: x + Math.cos(call.unit.angle) * sway, z: z + Math.sin(call.unit.angle) * sway });
+    call.unit.ride.speed = 1.5 * Math.cos(i / 3);
+    fleet.prepare((t += 0.2));
+    fleet.update(t, [call.unit]);
+  }
+  assert.ok(fleet.pickups.has(call.key), 'still there after ' + (t - since) + ' s');
 });

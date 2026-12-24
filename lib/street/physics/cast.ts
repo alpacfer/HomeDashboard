@@ -27,13 +27,14 @@ export function createActor(): Actor {
     assemble: undefined, pitch: undefined, roll: undefined, spin: undefined, pivot: undefined,
     id: undefined, key: undefined, kind: undefined, length: 0, width: 0,
     paint: undefined, style: undefined, ride: undefined, passLane: undefined,
-    ownerOf: undefined, parentKey: undefined, idle: undefined,
+    ownerOf: undefined, parentKey: undefined,
     step: undefined, child: undefined, braking: undefined, turning: undefined, action: undefined,
     open: undefined, rider: undefined, cargo: undefined, parts: undefined,
     reaction: undefined, intent: undefined, shock: undefined, impactSpeed: undefined,
     lift: undefined, incline: undefined, broken: undefined, bulb: undefined, circuit: undefined,
     service: undefined, urgent: undefined, pursuit: undefined, cruise: undefined,
-    laneError: undefined, pushed: undefined, disabled: undefined, cable: undefined, kept: undefined,
+    laneError: undefined, pushed: undefined, disabled: undefined, queued: undefined, cable: undefined,
+    led: undefined, planned: undefined, walked: undefined, look: undefined, kept: undefined,
   } satisfies Record<keyof Actor, unknown>;
 }
 
@@ -44,13 +45,14 @@ export function blank(a: Partial<Actor>) {
   a.id = a.key = a.kind = undefined;
   a.length = a.width = 0;
   a.paint = a.style = a.ride = a.passLane = undefined;
-  a.ownerOf = a.parentKey = a.idle = undefined;
+  a.ownerOf = a.parentKey = undefined;
   a.step = a.child = a.braking = a.turning = a.action = undefined;
   a.open = a.rider = a.cargo = undefined;
   a.reaction = a.intent = a.shock = a.impactSpeed = undefined;
   a.lift = a.incline = a.broken = a.bulb = a.circuit = undefined;
   a.service = a.urgent = a.pursuit = a.cruise = undefined;
-  a.laneError = a.pushed = a.disabled = a.cable = a.kept = undefined;
+  a.laneError = a.pushed = a.disabled = a.queued = a.cable = undefined;
+  a.led = a.planned = a.walked = a.look = a.kept = undefined;
 }
 
 export function createRide(): Ride {

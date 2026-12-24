@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Model } from '../lib/street/render.ts';
 import { letters } from '../lib/street/model/materials.ts';
-import { islands, kinds, sign, signPosts, signsOn } from '../lib/street/model/signs.ts';
-import { junctions, roadPose, streetLights, EAST, SKEW } from '../lib/street/traffic.ts';
+import { kinds, sign, signPosts, signsOn } from '../lib/street/model/signs.ts';
+import { hazards, turnSignals } from '../lib/street/model/vehicles.ts';
+import { interact, traffic } from '../lib/street/model.ts';
+import { StreetPhysics } from '../lib/street/physics.ts';
+import { islands, junctions, roadPose, streetLights, zebra, EAST, SKEW } from '../lib/street/traffic.ts';
 
 const across = (post, at) => {
   const dx = post.x - at.x, dz = post.z - at.z, c = Math.cos(at.angle), s = Math.sin(at.angle);
@@ -28,13 +31,13 @@ test('the signs meant for a street lamp have found one', () => {
   for (const signs of hung) for (let i = 1; i < signs.length; i++) assert.ok(signs[i - 1][1] - signs[i][1] > 0.6);
 });
 
-test('the islands lie between the lanes, with a post at each end', () => {
+test('the islands lie between the lanes, with a post at each end where nobody walks', () => {
   for (const island of islands) {
     const posts = signPosts.filter((post) => {
       const [u, v] = across(post, island);
       return Math.abs(u) < island.length / 2 && Math.abs(v) < island.width / 2;
     });
-    assert.equal(posts.length, 2);
+    assert.equal(posts.length, island.length < 10 ? 1 : 2);
     for (const post of posts) assert.ok(Math.abs(across(post, island)[1]) < 1e-6);
   }
   // Along the deck, not along the map: the two sides of a refuge have the same
@@ -50,6 +53,10 @@ test('the islands lie between the lanes, with a post at each end', () => {
     }
   }
   assert.ok(islands.every(({ x }) => x > -20 && x < EAST + 20));
+  for (const j of junctions) for (const post of signPosts) for (let along = -10; along <= 10; along += 0.5) {
+    const p = zebra(j, 0, along);
+    assert.ok(Math.hypot(p.x - post.x, p.z - post.z) > 2, 'a post on a zebra');
+  }
 });
 
 test('words come in fewer pixels when there is no room for them', () => {
@@ -58,4 +65,32 @@ test('words come in fewer pixels when there is no room for them', () => {
   assert.equal(words[0].pixels, pixels);
   assert.ok(words[0].columns > words[1].columns);
   for (const { pixels } of words) assert.ok(pixels.some((texel) => texel) && pixels.some((texel) => !texel));
+});
+
+test('a car says that it is going to turn, and shows when it brakes', () => {
+  const physics = new StreetPhysics();
+  let turning = 0, slowing = 0, wrong = 0, frames = 0;
+  for (let i = 0; i < 30 * 200; i++) {
+    const t = i / 30, actors = traffic(t, [], false, 3, t * 1000, physics);
+    interact(physics, t, actors, []);
+    for (const a of actors) {
+      if (a.mesh === turnSignals[0] || a.mesh === turnSignals[1]) {
+        const car = actors.find((b) => b.kind === 'car' && b.x === a.x && b.z === a.z);
+        assert.ok(car.turning && Math.abs(Math.sin(car.angle)) > 0.8, car.key);
+        assert.equal(car.length < 4, a.mesh === turnSignals[1]);
+        turning++;
+      }
+      if (a.kind !== 'car' || a.disabled || !a.ride) continue;
+      const o = physics.states.get(a.key);
+      frames++;
+      if (a.braking) slowing++;
+      // Pulling away with the lights on would be the wrong way round.
+      if (a.braking && Math.abs(a.ride.speed) > 0.5 && o.thrust * a.ride.speed > 0) wrong++;
+    }
+  }
+  assert.ok(turning > 60, `${turning} frames with a turn signal`);
+  assert.ok(slowing > frames * 0.02 && slowing < frames * 0.8, `${slowing} of ${frames} braking`);
+  assert.equal(wrong, 0);
+  // Only the two on the right, a side of the car that has no driver.
+  assert.equal(turnSignals[0].length * 2, hazards[0].length);
 });

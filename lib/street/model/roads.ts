@@ -5,12 +5,11 @@
 
 import { Model } from '@/lib/street/render';
 import { streets } from '@/lib/street/plan';
-import { CROSS, EAST, SKEW, NORTH, NORTH_BENDS, roadPose, STOPS, junctions } from '@/lib/street/traffic';
+import { CROSS, EAST, SKEW, NORTH, NORTH_BENDS, islands, roadPose, STOPS, junctions } from '@/lib/street/traffic';
 import { PI, turn, white, metal, asphalt, lawn, paving } from './materials';
 import { type Actor, obstacle } from './actor';
 import { markings, cycleTracks } from './markings';
 import { shelter, lampPost } from './furniture';
-import { islands } from './signs';
 
 const road = 0x777078;
 

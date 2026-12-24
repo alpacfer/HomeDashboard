@@ -3,6 +3,7 @@
 import { originX, originZ, type StreetEvents } from '@/lib/street/events';
 import { chassis } from '@/lib/street/chassis';
 import { clamp, now, wrap, type ObjectState } from './body';
+import { lineAhead } from './junctions';
 
 // What this one is about to do. One object for everybody, filled in afresh for
 // each: numbers handed from one function to the next would all be allocated.
@@ -30,7 +31,18 @@ export const plan = {
   direction: 1,
   // Which way to swerve, and how hard. To the right is more than 0.
   dodge: 0,
+  // How far it is to the line where it has to wait.
+  line: Infinity,
 };
+
+// What a driver asks of the car, in metres a second and second: pulling away,
+// slowing down for what was to be expected, and the brakes full on.
+const pulls: Record<string, number> = { cautious: 2.5, steady: 3, impatient: 3.8, reckless: 5.2 };
+const EASES = 4.6, STOPS = 8.6, RECKLESS = 6.4;
+const RIDER_PULLS = 2, RIDER_EASES = 3.4, RIDER_STOPS = 7;
+// How hard it may lean on its tyres in a bend, in the same units, and the tightest
+// bend there is, one part in so many metres.
+const LEANS = 5, SWERVES = 7.5, TIGHT = 0.21, LOCK = 0.3;
 
 // Everything below reads and changes the plan, of which `react` wrote the start.
 export function drive(o: ObjectState, events: StreetEvents) {
@@ -49,8 +61,10 @@ export function drive(o: ObjectState, events: StreetEvents) {
   keepPace(o);
   if (o.stream) improvise(o, events);
   giveWay(o);
+  queueUp(o);
   lookForWayOut(o);
   if (o.recovery) goRound(o);
+  if (plan.target > 0 && plan.line < Infinity) plan.target = Math.min(plan.target, Math.sqrt(7 * plan.line));
   if (a.pushed) rollBack(o);
   roll(o);
 }
@@ -75,12 +89,12 @@ function keepPace(o: ObjectState) {
     target =
       direction *
       Math.max(0, direction * (demand + correction * ahead)) *
-      (1 - o.risk * (o.canPass ? 0.55 : 1));
+      (1 - o.heed * (o.canPass ? 0.55 : 1));
     if (bike && o.motorThreat && !demand) target = 2;
   }
   if (bike && o.yielding && !dodge && !o.alarm) target = Math.min(1.4, Math.max(0, current));
   if (bike) target = Math.max(0, target);
-  if (target > 0 && !o.risk && !o.alarm) {
+  if (target > 0 && !o.heed && !o.alarm) {
     // After pulling out, the old queue position is behind the leader.
     // Keep rolling at free speed instead of being pulled back into it.
     if ((o.lane || o.passed) && demand > 0) target = Math.max(target, demand);
@@ -97,7 +111,7 @@ function improvise(o: ObjectState, events: StreetEvents) {
   const side = o.x < 24.5 ? 1 : -1;
   const dx = originX(side) - o.x, dz = originZ(side) - o.z;
   const reach = dx * c + dz * s;
-  const open = !o.risk && !o.alarm && !o.yielding;
+  const open = !o.heed && !o.alarm && !o.yielding;
   const dark = events.dark(side) && reach > -10 && reach < 38 && Math.abs(dx * s - dz * c) < 9;
   if (open && dark && demand < 3 && Math.abs(o.routeTurn) < 0.01) {
     o.independent = true;
@@ -123,8 +137,9 @@ function giveWay(o: ObjectState) {
   const a = o.body, bike = o.kind === 'bike';
   let { target } = plan;
   if (a.cruise !== undefined) {
-    target = o.alarm || o.yielding ? 0 : a.cruise * Math.max(0, 1 - o.risk * 1.7);
-  } else if (o.evade > 0 && !bike && !o.alarm && !o.risk) {
+    target = o.alarm || o.yielding ? 0 : o.heed && !o.risk ? Math.min(a.cruise, Math.max(0, plan.current)) :
+      a.cruise * Math.max(0, 1 - o.heed * 1.7);
+  } else if (o.evade > 0 && !bike && !o.alarm && !o.heed) {
     if (o.reckless && o.fear < 0.4) {
       target = Math.max(20, target);
       o.independent = true;
@@ -145,20 +160,37 @@ function giveWay(o: ObjectState) {
   plan.target = target;
 }
 
+// Whoever waits for a light, or behind somebody who does, is not stuck. Only a
+// queue counts, all one way: those who stand nose to nose have to do something.
+function queueUp(o: ObjectState) {
+  plan.line = o.urgent || o.evade > 0 || o.body.pushed ? Infinity : lineAhead(o);
+  const { front } = o;
+  o.waits = plan.line < 7 || (!!front?.waits && front.c * o.c + front.s * o.s > 0.6);
+}
+
 // An actual blockage, not a red light, must persist before backing.
 // Re-check the rear on every step, then steer around the original
 // obstacle until the rear axle has cleared it.
 function lookForWayOut(o: ObjectState) {
   const { s, demand, current } = plan;
   const a = o.body, bike = o.kind === 'bike';
-  const wantsOut = !a.pushed && ((a.cruise ?? demand) > 0.6 || (o.shock > 0.008 && demand >= 0));
+  // Whoever is stuck in front asks for room, and the queue behind makes it.
+  const room = bike ? 0.85 : 1.8;
+  const asked = !a.pushed && !o.recovery && !!o.front?.pleads && Math.abs(current) < 0.9;
+  o.pleads = asked && o.rearGap <= room;
+  if (asked && o.rearGap > room) {
+    o.recovery = { reverse: true, side: 0, x: o.x, z: o.z, remaining: bike ? 1.6 : 3.5, reach: 1 };
+    return;
+  }
+  const wantsOut = !a.pushed && !o.waits && ((a.cruise ?? demand) > 0.6 || plan.ahead > 3 || (o.shock > 0.008 && demand >= 0));
   if (!o.recovery && wantsOut && o.frontGap < (bike ? 1.45 : 3.1) && Math.abs(current) < 0.9) {
     o.trapped += now.dt;
     if (o.frontGap < 0.6) plan.target = 0;
     const patience = !bike && (a.cruise !== undefined || o.stream) ? 3 + 2 * (1 - o.nerve) : 1.1;
-    const displaced = Math.abs(a.laneError ?? 0) > 1.2;
+    // Look at the whole of it: a way out to one side, or room behind.
+    const displaced = Math.abs(a.laneError ?? (plan.ahead < 8 ? plan.aside : 0)) > 1.2;
     if (!o.alarm && o.trapped > (o.shock > 0.005 ? 0.22 : patience) &&
-        (o.exitLeft || o.exitRight || displaced)) {
+        (o.exitLeft || o.exitRight || displaced || o.facing || (bike && o.trapped > 3))) {
       // On the two service roads, use the other traffic lane before
       // considering a wider dodge. Never deliberately steer into the
       // cycle track or through the central barrier.
@@ -176,11 +208,16 @@ function lookForWayOut(o: ObjectState) {
       // straight out of the conflict and aim for its own lane first.
       const preferred = o.passLane ? Math.sign(o.passLane) : o.bias;
       const side = !o.exitLeft ? 1 : !o.exitRight ? -1 : preferred;
+      // Nose to nose, one of the two backs up, the more patient first. On the wide
+      // bridge there is a lane to the right as well.
+      const back = displaced || (bike ? !o.exitLeft && !o.exitRight : o.facing && o.trapped > patience + 4 * o.nerve);
       if (o.facing && !displaced) {
-        o.exitLeft = o.exitRight = false;
+        o.exitLeft = false;
+        if (Math.abs(s) > 0.75 || o.z < -60) o.exitRight = false;
       }
-      if (displaced && o.rearGap > 1.8) {
-        o.recovery = { reverse: true, side: 0, x: o.x, z: o.z, remaining: 4.5 - o.frontGap, reach: 8 };
+      o.pleads = back && o.rearGap <= room && o.frontGap < 1.5;
+      if (back && o.rearGap > room) {
+        o.recovery = { reverse: true, side: 0, x: o.x, z: o.z, remaining: (bike ? 2 : 4.5) - o.frontGap, reach: bike ? 1 : 8 };
       } else if ((o.exitLeft || o.exitRight) && (o.rearGap > (bike ? 0.85 : 1.55) || o.frontGap > (bike ? 1.2 : 2.2))) {
         o.recovery = { reverse: o.frontGap < (bike ? 1.2 : 3.3) && o.rearGap > (bike ? 0.85 : 1.55), side, x: o.x, z: o.z,
           remaining: (bike ? 2 : 3.8) - o.frontGap, reach: (bike ? 5 : 11) + a.length };
@@ -217,9 +254,10 @@ function goRound(o: ObjectState) {
         a.intent = 'bypass';
         const target = o.risk > 0.58 || o.motorThreat || o.yielding ? 0 : Math.min(4.5, o.maxSpeed);
         plan.target = target;
-        if (target < 0.2 && Math.abs(current) < 0.3) {
+        // Against a post it is no use to go on pushing either. Then try again.
+        if (Math.abs(current) < 0.3) {
           o.trapped += dt;
-          if (o.trapped > 1) o.recovery = undefined;
+          if (o.trapped > (target < 0.2 ? 1 : 1.5)) o.recovery = undefined;
         } else o.trapped = 0;
       }
     }
@@ -235,13 +273,29 @@ function rollBack(o: ObjectState) {
   o.body.intent = 'reverse';
 }
 
+// How hard to pull or brake, eased from one frame to the next except in danger.
+function pedal(o: ObjectState) {
+  const { grip, dt } = now, { current, target } = plan, bike = o.kind === 'bike';
+  const wish = (target - current) / 0.16;
+  const slower = Math.abs(target) < Math.abs(current) || target * current < 0;
+  // The brakes are for a danger close by, a crash, or a bumper that is nearer
+  // than the ordinary way of slowing down allows for.
+  const danger = slower && (o.alarm > 0 || o.risk > 0.55 || current - o.maxSpeed > 1.6);
+  const most = !slower ? (bike ? RIDER_PULLS : pulls[o.body.style!] ?? 3)
+    : o.reckless ? RECKLESS : danger ? (bike ? RIDER_STOPS : STOPS) : bike ? RIDER_EASES : EASES;
+  const wanted = clamp(wish, most * grip);
+  o.thrust = danger ? wanted : o.thrust + clamp(wanted - o.thrust, 24 * dt);
+  // Do not run past the speed that was wanted, least of all through a standstill.
+  if (!dt || o.thrust * dt * (target - current) > (target - current) ** 2) return dt ? (target - current) / dt : 0;
+  return o.thrust;
+}
+
 // Roll the rear axle along the arc.
 function roll(o: ObjectState) {
-  const { dt, grip } = now;
-  const { c, s, aside, current, target, direction, dodge } = plan;
+  const { dt } = now;
+  const { c, s, aside, current, direction, dodge } = plan;
   const a = o.body, bike = o.kind === 'bike';
-  const limit = bike ? 9 : o.reckless ? 6.4 : 13;
-  const speed = current + clamp(target - current, limit * grip * dt);
+  const speed = current + pedal(o) * dt;
   const travel = speed * dt;
   const giveRoom = o.siren > 0 && !o.right && !o.lane ? (bike ? 0.2 : 0.42) : 0;
   // A live journey's goal is refreshed at the bumper every frame.
@@ -252,20 +306,23 @@ function roll(o: ObjectState) {
   // Wait for the rear bumper to clear before turning back into lane.
   const hold = bike ? (!o.recovery && dodge) || o.yielding : offset > 0 ? o.right : o.left;
   const lateral = (hold ? 0 : offset) + o.clearance * 0.85;
+  const swerve = dodge * Math.min(0.65, o.risk * 1.6);
   let steer = a.pushed ? 0 : o.recovery?.reverse ? -0.18 * o.recovery.side : clamp(
-    lateral / Math.max(bike ? 1.4 : 2.7, Math.abs(speed) * 0.46) + dodge * Math.min(0.65, o.risk * 1.6),
-    bike ? 0.65 : 0.52,
+    lateral / Math.max(bike ? 1.4 : 3, Math.abs(speed) * (bike ? 0.46 : 0.7)) + swerve,
+    bike ? 0.65 : swerve || o.recovery ? 0.52 : 0.36,
   );
   if (bike) {
     o.handlebar += clamp(steer - o.handlebar, dt * 2.4);
     steer = o.handlebar;
   }
   // Follow the bend immediately, but ease corrections in so two
-  // neighbours cannot overcorrect against each other on alternate frames.
+  // neighbours cannot overcorrect against each other on alternate frames. A car
+  // that is fast steers little, and one that parks as far as the wheels go.
+  const bend = bike ? 0.58 : o.recovery || a.pushed ? 0.22 : Math.min(TIGHT, (swerve ? SWERVES : LEANS) / Math.max(1, speed * speed));
   const turn =
     clamp(
       o.routeTurn + now.answer * wrap(o.goal.angle - o.routeTurn - o.angle + direction * steer),
-      Math.min((o.reckless && dodge ? 0.35 : 1.45) * dt, Math.abs(travel) * (bike ? 0.58 : 0.32)),
+      Math.min((o.reckless && dodge ? 0.35 : 1.45) * dt, Math.max(Math.abs(travel) * bend, bike ? 0 : Math.min(Math.abs(o.routeTurn), Math.abs(travel) * LOCK))),
     ) +
     o.yaw * dt;
   const rear = bike ? 0.54 : chassis(a.paint ?? 0).rear;

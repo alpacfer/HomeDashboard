@@ -1,9 +1,10 @@
-// What everyone does about what they noticed. People on foot, loose cargo and
-// whatever is parked move from here; drivers and riders go on to ./drive.
+// What everyone does about what they noticed. Loose cargo and whatever is parked
+// move from here; people on foot go on to ./walk, drivers and riders to ./drive.
 import type { StreetEvents } from '@/lib/street/events';
 import { norm } from '@/lib/street/traffic';
-import { clamp, now, wrap, type ObjectState } from './body';
+import { now, type ObjectState } from './body';
 import { drive, plan } from './drive';
+import { walk } from './walk';
 
 // Loose cargo keeps its displacement. Sleep after rolling to a stop.
 function slide(o: ObjectState) {
@@ -44,10 +45,7 @@ function decide(o: ObjectState) {
 export function react(o: ObjectState, events: StreetEvents) {
   if (!o.massInv) return;
   const { dt, grip } = now;
-  const a = o.body,
-    kind = o.kind,
-    person = kind === 'walker',
-    bike = kind === 'bike';
+  const a = o.body, kind = o.kind, bike = kind === 'bike';
   if (kind === 'crate') {
     slide(o);
     return;
@@ -56,9 +54,13 @@ export function react(o: ObjectState, events: StreetEvents) {
   const parked = kind === 'parked' || o.disabled;
   if (parked && !a.cable && !o.vx && !o.vz && !o.yaw) return;
   if (!parked) decide(o);
+  if (kind === 'walker') {
+    walk(o);
+    return;
+  }
   const errorX = o.goal.x - o.dx * dt - o.x,
     errorZ = o.goal.z - o.dz * dt - o.z;
-  const correction = Math.min(1.7, (person ? 1.1 : bike ? 2 : 3) / Math.max(0.01, norm(errorX, errorZ)));
+  const correction = Math.min(1.7, (bike ? 2 : 3) / Math.max(0.01, norm(errorX, errorZ)));
   let x = parked ? 0 : o.dx + errorX * correction,
     z = parked ? 0 : o.dz + errorZ * correction;
   if (a.cable) {
@@ -68,14 +70,17 @@ export function react(o: ObjectState, events: StreetEvents) {
     x = dx * pull;
     z = dz * pull;
   }
-  const pace = norm(x, z);
+  // A danger holds for a moment after it is gone. Otherwise whoever brakes for one
+  // pulls away in the next frame, because braking was enough. Until then they roll
+  // on as fast as they go.
+  o.heed = Math.max(o.risk, o.heed - 1.3 * dt);
   if (o.alarm > 0) {
-    x = 0;
-    z = 0;
+    x = z = o.heed = 0;
     a.reaction = 'impact';
-  } else if (o.risk > 0) {
-    if ((person || bike) && o.motorThreat) o.yielding = 0.8;
-    const brake = Math.min(1, o.risk * 1.7);
+  } else if (o.heed > 0) {
+    if (o.risk && bike && o.motorThreat) o.yielding = 0.8;
+    const pace = norm(x, z);
+    const brake = o.risk ? Math.min(1, o.heed * 1.7) : 1 - Math.min(1, norm(o.vx, o.vz) / Math.max(0.01, pace));
     x *= 1 - brake;
     z *= 1 - brake;
     a.reaction = 'brake';
@@ -83,41 +88,18 @@ export function react(o: ObjectState, events: StreetEvents) {
     // Do not steer into an occupied escape lane. A post can be
     // passed on either side if the first choice is blocked.
     const freeOther = !(o.left && o.right);
-    if (blocked && freeOther && !person && o.canPass) {
+    if (blocked && freeOther && o.canPass) {
       o.avoidX *= -1;
       o.avoidZ *= -1;
     }
-    if (
-      (!blocked || (freeOther && o.canPass)) &&
-      (o.avoidX || o.avoidZ) &&
-      (person || bike || o.canPass || (o.risk > 0.6 && pace > 4))
-    ) {
-      if (person) {
-        x += brake * 2.45 * o.avoidX;
-        z += brake * 2.45 * o.avoidZ;
-      }
-      a.reaction = 'dodge';
-    }
+    if ((!blocked || (freeOther && o.canPass)) && (o.avoidX || o.avoidZ) &&
+        (bike || o.canPass || (o.risk > 0.6 && pace > 4))) a.reaction = 'dodge';
   } else if (o.yielding > 0) {
     a.reaction = 'brake';
     x = 0;
     z = 0;
-  } else if (person && o.watch > 0 && o.gaze !== undefined) {
-    a.intent = o.social > 3 ? 'chat' : 'observe';
-    a.reaction = 'watch';
-    x *= 0.35;
-    z *= 0.35;
-  } else if (person && o.sidestep > 0 && pace > 0.1) {
-    a.intent = 'sidestep';
-    x -= o.s * o.sidestep;
-    z += o.c * o.sidestep;
-  } else if (person && o.delay + o.fear > 0.48) {
-    a.intent = 'hurry';
-    const hurry = 1 + Math.min(0.55, o.delay * 0.12 + o.fear * 0.6);
-    x *= hurry;
-    z *= hurry;
   }
-  if (!parked && (kind === 'car' || bike)) {
+  if (!parked) {
     plan.x = x;
     plan.z = z;
     plan.errorX = errorX;
@@ -126,15 +108,12 @@ export function react(o: ObjectState, events: StreetEvents) {
     drive(o, events);
     return;
   }
-  // Traction bounds the change in velocity. Late braking can overshoot
-  // even a perfectly safe route. Parked wheels dissipate an impulse.
+  // Parked wheels dissipate an impulse.
   const change = norm(x - o.vx, z - o.vz);
-  const limit = parked ? 3.5 : 13;
-  const fraction = Math.min(1, (limit * (person ? 1 : grip) * dt) / Math.max(0.001, change));
+  const fraction = Math.min(1, (3.5 * grip * dt) / Math.max(0.001, change));
   o.vx += (x - o.vx) * fraction;
   o.vz += (z - o.vz) * fraction;
-  const heading = person && o.gaze !== undefined ? o.gaze : parked ? o.angle : o.goal.angle;
-  o.angle += clamp(wrap(heading - o.angle), 5 * dt) + o.yaw * dt;
+  o.angle += o.yaw * dt;
   o.yaw *= now.settle;
   o.c = Math.cos(o.angle);
   o.s = Math.sin(o.angle);

@@ -1,7 +1,7 @@
 // People on foot: those who cross at the lights, and those who go in and out of
 // a shop.
 import { Cast } from '@/lib/street/physics';
-import { visit, zebra, type Junction, type Visit } from '@/lib/street/traffic';
+import { cycleLane, visit, zebra, type Junction, type Visit } from '@/lib/street/traffic';
 import { random, roll, smooth } from './temper';
 
 function walkerPlan(key: number, i: number) {
@@ -22,17 +22,26 @@ export function clearTime(key: number, side: number) {
   return Math.max(a.start + (reach + 3) / a.speed, b.start + (reach + 3) / b.speed);
 }
 
+// How far off somebody comes from, and goes on to, along the pavement. On the
+// market's side they walk past all the shops, where the camera in the doorway
+// loses them. That takes longer than one round of the lights, so two waves are on
+// their way at a time.
+const FAR = 24, SHOPS = 38;
+const WAVE = 60, LEAD = 40, GONE = 54;
+
 // The two who cross one arm of a junction on one green light, and whoever goes
 // along with one of them. Drawn by lot once, when the light is still far off.
+// Across a side arm it is sometimes one, and sometimes nobody.
 function party(key: number, side: number, arm: number) {
   const walker = (i: number) => ({
     ...walkerPlan(key, i), key: 'cross:' + key + ':' + i, name: arm ? undefined : 'walker' + side + ':' + i,
   });
   const walkers = [walker(0), walker(1)];
+  const comes = walkers.map((_, i) => !arm || random(key + 983 + i) < 0.55);
   const pair = !arm && random(key + 978) < 0.36 ? Number(random(key + 979) > 0.5) : -1;
   const child = random(key + 981) < 0.56;
   const paint = pair < 0 ? 0 : (walkers[pair].paint + 3 + Math.floor(random(key + 980) * 7)) % 12;
-  return { key, walkers, pair, friend: { key: 'friend:' + key, child, paint } };
+  return { key, walkers, comes, pair, friend: { key: 'friend:' + key, child, paint } };
 }
 const parties: ReturnType<typeof party>[] = [];
 
@@ -40,31 +49,54 @@ const parties: ReturnType<typeof party>[] = [];
 // in ./stream.
 const walk = { side: 1, slope: 0, arm: 0, dir: 1, curb: 0, offset: 0, sway: 0, room: 0, bend: false };
 const here = { x: 0, z: 0 };
+// The pavement on the far side of the cycle track, clear of the lamp posts and the
+// house fronts, and round the price board of the petrol station.
+function pavement(side: number, z: number, keep: number) {
+  const track = cycleLane(z, side);
+  const x = track - side * Math.max(1.66, Math.min(2.45, 1.93 - side * keep));
+  return side < 0 ? Math.min(x, 56.72 + 0.5 * Math.max(0, Math.abs(z - 15.9) - 1.3)) : x;
+}
 function step(j: Junction, s: number) {
-  const { arm, dir } = walk;
+  const { arm, dir } = walk, end = Math.sign(s);
   // Split around oncoming walkers, then choose the continuation
   // along the shopfront or the pavement parallel to the cycle path.
-  const offset = dir * (walk.offset + walk.room * 0.28 + 0.09 * Math.sin(s * 0.54 + walk.sway));
+  const keep = walk.offset + walk.room * 0.28 + 0.09 * Math.sin(s * 0.54 + walk.sway);
   const radius = arm ? 0.85 : 1.65;
   const beyond = Math.abs(s) - walk.curb;
   const out = walk.bend ? roll(beyond + radius, 2 * radius) : 0;
-  const along = dir * (s - Math.sign(s) * out);
-  zebra(j, arm, along, offset + (arm || -j.side) * out, here);
-  if (!arm) here.z -= j.side * out * j.slope;
+  const along = dir * (s - end * out);
+  zebra(j, arm, along, dir * keep + (arm || -j.side) * out, here);
+  if (arm) {
+    // On the bridge side there is a parapet, on the other a cycle track.
+    const outer = dir * end === -j.side, way = arm * end;
+    const line = outer ? pavement(j.side, here.z, way * keep) : j.x + j.side * 6.85 + way * keep * 0.6;
+    here.x += (line - here.x) * smooth(beyond / 3);
+  } else if (walk.bend) {
+    // Along the road over the bridge, between the riders and the lamp posts to the
+    // east, and behind the posts to the west.
+    const on = smooth(beyond / 6);
+    here.x -= dir * keep * on;
+    here.z += dir * end * (j.side < 0 ? 0.25 : 1.35) * on - j.side * out * j.slope;
+  } else here.x += pavement(j.side, here.z, dir * keep) - (j.walkX + dir * keep);
   return here;
 }
 
 // Places those who cross one arm of a junction in `cast`: the two walkers, those
-// the camera looks for first, and then the companion.
+// the camera looks for first, then the companion, and then whoever is still on
+// their way from the light before.
 export function walkersAt(t: number, seed: number, j: Junction, arm: number, cast = new Cast()) {
   const clock = t - (arm ? 30 : 0);
-  const wave = Math.floor((clock + 26) / 60);
-  const phase = clock - wave * 60;
+  const wave = Math.floor((clock + LEAD) / WAVE), phase = clock - wave * WAVE;
+  crowd(seed, j, arm, wave, phase, cast);
+  if (phase + WAVE < GONE) crowd(seed, j, arm, wave - 1, phase + WAVE, cast);
+  return cast.list;
+}
+function crowd(seed: number, j: Junction, arm: number, wave: number, phase: number, cast: Cast) {
   const key = seed + wave * 7919 + j.side * 331 + arm * 127;
-  const slot = (j.side > 0 ? 3 : 0) + arm + 1;
+  const slot = ((j.side > 0 ? 3 : 0) + arm + 1) * 2 + (wave & 1);
   let group = parties[slot];
   if (group?.key !== key) group = parties[slot] = party(key, j.side, arm);
-  const { walkers, pair, friend } = group;
+  const { walkers, comes, pair, friend } = group;
   const curb = arm ? 7.18 : j.reach + 1.93;
   const [first, second] = walkers;
   const left = -curb + first.speed * (roll(phase - first.start, 0.65) - roll(first.start - first.wait - phase, 0.65));
@@ -75,12 +107,14 @@ export function walkersAt(t: number, seed: number, j: Junction, arm: number, cas
   for (let n = 0; n < (pair < 0 ? 2 : 3); n++) {
     const i = n < 2 ? n : pair, plan = walkers[i];
     const d = i ? right : left;
-    if (Math.abs(d) - curb > (arm ? 2.1 : 12)) continue;
     const dir = (walk.dir = i ? 1 : -1);
+    const bend = !!arm || plan.turn;
+    const shops = j.side > 0 && (arm ? arm < 0 : !bend) && dir * d < 0;
+    if (!comes[i] || Math.abs(d) - curb > (shops ? SHOPS : FAR)) continue;
     const giveWay = (walk.room = smooth((4 - Math.abs(d + (i ? left : right))) / 3));
     walk.offset = plan.offset;
     walk.sway = plan.wait;
-    walk.bend = !!arm || plan.turn;
+    walk.bend = bend;
     const waiting = phase <= plan.start && phase >= plan.start - plan.wait;
     const a = cast.place();
     if (n === 2) {
@@ -98,7 +132,7 @@ export function walkersAt(t: number, seed: number, j: Junction, arm: number, cas
       a.key = friend.key;
       a.child = child;
       a.paint = friend.paint;
-      a.step = waiting ? 8 : Math.floor((d - lag + curb) * (child ? 6.75 : 5.05) + 3) & 7;
+      a.step = waiting ? 8 : 0;
       continue;
     }
     const { x, z } = step(j, d);
@@ -108,15 +142,11 @@ export function walkersAt(t: number, seed: number, j: Junction, arm: number, cas
     a.z = z;
     a.angle = Math.atan2(ahead.z - z, ahead.x - x) + glance;
     a.key = plan.key;
-    a.id = plan.name;
+    a.id = phase < 30 ? plan.name : undefined;
     a.paint = plan.paint;
-    a.step = waiting
-      ? plan.paint !== 4 && plan.paint % 3 === 1 && phase < plan.start - 0.8
-        ? 9
-        : 8
-      : Math.floor((d + curb) * (4.45 + plan.offset * 1.8)) & 7;
+    a.step = !waiting ? Math.floor((d + curb) * (4.45 + plan.offset * 1.8)) & 7
+      : plan.paint !== 4 && plan.paint % 3 === 1 && phase < plan.start - 0.8 ? 9 : 8;
   }
-  return cast.list;
 }
 
 // A different errand each time the door opens. Any saved walking time

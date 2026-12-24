@@ -10,7 +10,7 @@
 // it somewhere.
 
 import { Model, solid, type Mesh, type Point } from '@/lib/street/render';
-import { CROSS, EAST, NORTH, junctions, roadPose, streetLights } from '@/lib/street/traffic';
+import { EAST, islands, roadPose, streetLights } from '@/lib/street/traffic';
 import { PI, turn, white, dark, metal, gold, letters } from './materials';
 import { model } from './shapes';
 import { type Actor, asset } from './actor';
@@ -168,25 +168,17 @@ const post = (kind: Sign) => model((m) => {
 });
 const yieldPost = post('yield'), parkingPost = post('parking');
 
-// The raised islands that split the lanes of the bridges, each along its deck.
-const half = EAST / Math.cos(CROSS) / 2, middle = roadPose(half, 0);
-export const islands = [
-  ...junctions.filter((j) => !j.north).map(({ side, walkX, mid, slope }) => ({
-    x: walkX - side * 1.25, z: mid - side * 1.25 * slope, angle: Math.atan(slope), length: 5.7, width: 1.2,
-  })),
-  { x: middle.x, z: middle.z, angle: CROSS, length: 26, width: 1 },
-  { x: 24.5, z: NORTH, angle: 0, length: 21, width: 1.32 },
-];
-
 // Every post that carries nothing but signs: where, which way who reads it comes
 // from, and what.
 export type SignPost = { x: number; y: number; z: number; angle: number; mesh: Mesh };
 export const signPosts: SignPost[] = [
-  // At both ends of an island, towards those who drive up to it.
-  ...islands.flatMap(({ x, z, angle, length }) => [-1, 1].map((end) => {
+  // At both ends of an island, towards those who drive up to it. The short ones are
+  // refuges: people cross at the end by the junction, so there is none there.
+  ...islands.flatMap(({ x, z, angle, length, at }) => [-1, 1].map((end) => {
     const d = end * (length / 2 - 0.45);
-    return { x: x + d * Math.cos(angle), y: 0.32, z: z + d * Math.sin(angle), angle: angle + end * turn, mesh: bollard };
-  })),
+    return { x: x + d * Math.cos(angle), y: 0.32, z: z + d * Math.sin(angle), angle: angle + end * turn, mesh: bollard,
+      inward: length < 10 && end * (at < EAST / 2 ? 1 : -1) > 0 };
+  })).filter(({ inward }) => !inward),
   // Out of the car park behind the corner block, and into it.
   { x: -9.7, y: 0.1, z: -66.5, angle: -turn, mesh: yieldPost },
   { x: -9.7, y: 0.1, z: -77.6, angle: 0, mesh: parkingPost },

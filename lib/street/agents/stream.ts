@@ -6,13 +6,15 @@
 import { drivePose, pedalStep } from '@/lib/street/chassis';
 import { Cast, type StreetPhysics } from '@/lib/street/physics';
 import {
-  CROSS, EAST, SKEW, SIGNAL_OFFSET, WEST, bridgeLane, cycleLane, roadPose, type Bus, type Pose,
+  CROSS, EAST, SKEW, SIGNAL_OFFSET, WEST, bridgeLane, cycleLane, keepRight, roadPose, type Bus, type Pose,
 } from '@/lib/street/traffic';
 import { follow, random, roll, smooth, temperament } from './temper';
 import { clearTime } from './walkers';
 
 const span = EAST / Math.cos(CROSS);
 const halfPi = Math.PI / 2;
+// The middle of a lane on the bridges, from the line between the two directions.
+const LANE = 1.75;
 const cosWest = Math.cos(WEST), sinWest = Math.sin(WEST);
 const cosCross = Math.cos(CROSS), sinCross = Math.sin(CROSS);
 
@@ -41,7 +43,7 @@ function middle() {
   if (across) {
     const s = (side > 0 ? 0 : north ? EAST : span) + side * d;
     if (bike) bridgeLane(s, side, here);
-    else roadPose(s, side * 1.75, north, here);
+    else roadPose(s, side * LANE, north, here);
     return;
   }
   const x = side > 0 ? 0 : EAST;
@@ -60,13 +62,15 @@ function aside() {
 }
 
 // Right turns leave the one-way service road on the outside of the
-// junction. Join the outgoing lane tangentially, including the skew.
+// junction. Join the outgoing lane tangentially, including the skew. The refuge of
+// the zebra is there: a car swings wide of it, and eases into the lane behind it.
+const WIDE = 1.15;
 function right() {
   const { side, bike, bias, reach, d } = trip;
   const x = side > 0 ? 0 : EAST;
   const start = bike ? 6.22 : 3.55;
   const c = side > 0 ? cosWest : cosCross, s = side > 0 ? sinWest : sinCross;
-  const end = (bike ? (side > 0 ? 7.52 : 8.24) : 1.76) + bias;
+  const end = (bike ? (side > 0 ? 7.52 : 8.24) : 1.76 + WIDE) + bias;
   const corner = -(end + start * s) / c;
 
   const a = corner - reach;
@@ -79,8 +83,9 @@ function right() {
   const u = Math.min(1, (d - a) / (2 * reach));
   const tail = Math.max(0, d - a - 2 * reach);
   const out = b - reach + reach * u * u + tail;
-  here.x = x - side * (out * c - end * s);
-  here.z = x * SKEW - side * (out * s + end * c) - side * reach * (1 - u) ** 2;
+  const lane = bike ? end : end - WIDE * smooth((out - 14) / 14);
+  here.x = x - side * (out * c - lane * s);
+  here.z = x * SKEW - side * (out * s + lane * c) - side * reach * (1 - u) ** 2;
   return here;
 }
 
@@ -114,6 +119,12 @@ function path(s: number) {
   trip.offset = trip.bias + trip.drift * Math.sin(s / trip.stride + trip.phase);
   middle();
   if (!bike && !trip.north && trip.obstacles.length) steerClear();
+  // Whatever else moves a car about in its lane, it stays clear of the islands,
+  // and inside the line on its other side.
+  if (across && !bike) {
+    const lane = Math.max(1, Math.min(2.55, LANE + side * trip.offset));
+    trip.offset = side * (keepRight((side > 0 ? 0 : trip.north ? EAST : span) + side * s, lane, trip.north) - LANE);
+  }
   // Riders move out to the left when catching a slower bicycle.
   if (trip.behind) trip.offset += (across ? -side : side) * 0.23 * smooth((7 - (trip.leader - s)) / 4);
   return aside();
@@ -160,11 +171,11 @@ function draw(
   };
 }
 type Wave = { seed: number; wave: number; trips: ReturnType<typeof draw>[] };
-// Three waves of each of the sixteen streams. The seed and the number of the
+// Five waves of each of the sixteen streams. The seed and the number of the
 // wave say everything about it, so it does not matter whose street asks.
 const waves: Wave[] = [];
 function waveOf(seed: number, wave: number, side: number, across: boolean, bike: boolean, north: boolean) {
-  const slot = 3 * (Number(side > 0) + 2 * Number(across) + 4 * Number(bike) + 8 * Number(north)) + (((wave % 3) + 3) % 3);
+  const slot = 5 * (Number(side > 0) + 2 * Number(across) + 4 * Number(bike) + 8 * Number(north)) + (((wave % 5) + 5) % 5);
   const last = waves[slot];
   if (last?.wave === wave && last.seed === seed) return last.trips;
   const key = seed + wave * 7919 + side * 331 + Number(across) * 107 + Number(bike) * 307 + Number(north) * 151;
@@ -206,15 +217,21 @@ export function stream(
 ) {
   const green = north ? (side > 0 ? 28 : 29) : across ? 30 : 0;
   const cycle = Math.floor((t - green + 30) / 60);
-  // Both adjacent waves can be visible on a long approach.
-  for (let wave = cycle - 1; wave <= cycle + 1; wave++) {
-    const phase = t - green - wave * 60;
-    if (phase < -68 || phase > 75 || (!bike && (phase < -38 || phase > 46))) continue;
+  // Both adjacent waves can be visible on a long approach, and somebody who was
+  // held up is later still. The services look after a car, but nobody after a rider.
+  for (let wave = cycle - (planner ? (bike ? 3 : 2) : 1); wave <= cycle + 1; wave++) {
+    const due = t - green - wave * 60;
+    if (due < (bike ? -68 : -38)) continue;
     const trips = waveOf(seed, wave, side, across, bike, north);
-    let front = Infinity;
+    let front = Infinity, lateness = 0, before = 0;
     for (let i = 0; i < trips.length; i++) {
       const one = trips[i];
       const { speed, reaction, ramp, rolling, pace, style } = one;
+      const late = planner ? planner.late(one.key) : 0, phase = due - late;
+      if (phase > (bike ? 75 : 46)) {
+        front = Infinity;
+        continue;
+      }
       const launch = one.release + reaction;
       const early = bike && !across && side > 0 ? 2.4 : 9;
       const free = rolling
@@ -224,11 +241,16 @@ export function stream(
             (roll(phase - launch, ramp) -
               roll(-phase - early + i * 1.45 + reaction, ramp));
       const previous = front;
+      // Somebody in front who is later than this one counts as if they were not. That
+      // they really are held up shows on the road, where they may have been passed.
+      front += Math.max(0, lateness - late) * before;
       const d = (front = follow(free, front, one.gap, bike ? 1.9 : style.buffer));
+      lateness = late;
+      before = speed;
       if (Math.abs(d) > 245) continue;
       let turning = one.turns;
       if (planner && bike && !across && i === 0 && phase >= -1) {
-        turning = planner.chooseExit(t - SIGNAL_OFFSET, one.key, turning, one.straight, one.bend);
+        turning = planner.chooseExit(t - SIGNAL_OFFSET, one.key, turning, one.straight, one.bend, d > -10);
       }
       trip.side = side;
       trip.across = across;
@@ -256,7 +278,7 @@ export function stream(
       drivePose(one.paint, path, d, now, gained / 0.3, bike, a);
       a.key = one.key;
       a.passLane = turning ? undefined : bike ? (across ? -0.63 : -0.66) :
-        !across && (d > 14 || d < -35) ? -3.52 : undefined;
+        !across && (d > 14 || d < -60) ? -3.52 : undefined;
       a.turning = turning;
       a.id = wave === cycle ? one.name : undefined;
       a.style = bike ? undefined : style.name;
@@ -320,13 +342,14 @@ export function branch(
   t: number, seed: number, side: number, buses: readonly Bus[] = [], planner?: StreetPhysics, cast = new Cast(),
 ) {
   const wave = Math.floor((t + 20) / 60);
-  const phase = t - wave * 60;
   const slot = Number(side > 0);
   let one = branches[slot];
   if (one?.wave !== wave || one.seed !== seed) one = branches[slot] = drawBranch(seed, wave, side);
   if (!one.comes) return null;
+  const phase = t - wave * 60 - (planner ? planner.late(one.key) : 0);
+  if (phase > 60) return null;
   const turning = planner && phase >= 4
-    ? planner.chooseExit(t - SIGNAL_OFFSET, one.key, one.turns, one.straight, one.bend)
+    ? planner.chooseExit(t - SIGNAL_OFFSET, one.key, one.turns, one.straight, one.bend, phase > 14)
     : one.turns;
   const { pace, style } = one;
   const release = turning ? Math.max(one.start, one.rider - 1, one.clear) : one.start;

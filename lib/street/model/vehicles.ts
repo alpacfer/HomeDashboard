@@ -75,10 +75,11 @@ export function doorPanel(a: Actor, p: Pose, paint: number, opening: number) {
   a.y = 0.08;
 }
 
-// All four indicators, for a long car and a compact one.
-export const hazards = [false, true].map((compact) =>
+// The indicators at both ends, for a long car and a compact one: all four of them,
+// and those on the right, where a car turns off.
+const indicators = (sides: number[]) => [false, true].map((compact) =>
   model((m) => {
-    for (const side of [-1, 1])
+    for (const side of sides)
       for (const end of [-1, 1])
         m.box(
           (end > 0 ? (compact ? 1.87 : 2.13) : compact ? -1.66 : -2) - 0.07,
@@ -91,6 +92,7 @@ export const hazards = [false, true].map((compact) =>
         );
   }),
 );
+export const hazards = indicators([-1, 1]), turnSignals = indicators([1]);
 
 // A car standing in a bay. With a list of assets it can be pushed.
 export function parkedCar(assets: Actor[] | undefined, m: Model, paint: number) {
@@ -168,8 +170,11 @@ const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, groun
     longitudinal += axle > 0 ? sprung : -sprung;
     lateral += side * sprung;
   }
+  // What its driver really does shows at the back, not what the journey had planned.
+  const driven = this.mesh === cars[paint] || this.mesh === brakingCars[paint];
+  const body = driven ? (this.braking ? brakingCars : cars)[paint] : this.mesh;
   for (let i = 0; i < 2; i++) {
-    const part = parts.add(i ? (this.reaction && !this.open ? brakingCars[paint] : this.mesh) : underbody);
+    const part = parts.add(i ? body : underbody);
     part.x = x;
     part.z = z;
     part.y = (i ? sum / 4 : lowest) + lift;
