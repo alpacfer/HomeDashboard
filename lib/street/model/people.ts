@@ -274,6 +274,7 @@ function dress(outfit: number, step: number, child: boolean) {
 export function asWalker(a: Actor, outfit: number, step: number, child = false) {
   a.mesh = walker(outfit, step, child);
   a.idle = walker(outfit, 8, child);
+  a.step = step;
   a.kind = 'walker';
   a.length = 0.44;
   a.width = child ? 0.36 : 0.51;

@@ -1,0 +1,116 @@
+// The street's models, each on flat ground, as the page draws them. See
+// docs/DEBUGGING.md. A frame of the street shows a sign for a second and from one
+// side; this shows it near and far, turned, by day and by night, as one PNG.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { parseArgs } from 'node:util';
+import { Model, StreetView } from '../lib/street/render.ts';
+import { viewpoints } from '../lib/street/camera/director.ts';
+import { neighbourhood } from '../lib/street/model.ts';
+import { asBicycle, riders } from '../lib/street/model/bicycles.ts';
+import * as furniture from '../lib/street/model/furniture.ts';
+import { walker } from '../lib/street/model/people.ts';
+import { buses } from '../lib/street/model/trucks.ts';
+import { asCar, motorwayCars } from '../lib/street/model/vehicles.ts';
+import { Street, streetDemo } from '../lib/street/street.ts';
+import { demoTransitData } from '../lib/data/transit-demo.ts';
+import { demoWeatherHours } from '../lib/data/weather-demo.ts';
+import { forecastView } from '../lib/data/forecast-view.ts';
+import { createFrame } from '../lib/shared/pixel.ts';
+import { png } from './lib/png.mjs';
+
+const { values, positionals } = parseArgs({ allowPositionals: true, options: {
+  light: { type: 'string', default: 'day' }, weather: { type: 'string', default: 'clear' }, seconds: { type: 'string', default: '40' },
+  seed: { type: 'string', default: '0' }, columns: { type: 'string', default: '2' }, full: { type: 'boolean' },
+  out: { type: 'string' }, help: { type: 'boolean' },
+} });
+const quarter = Math.PI / 2;
+const put = (mesh, x, z = 0, angle = 0) => ({ mesh, x, y: 0, z, angle });
+const ride = () => ({ speed: 0, distance: 0, curvature: 0, pitch: 0, roll: 0 });
+const wheeled = (paint, x, angle, more) => {
+  const a = { paint, x, y: 0, z: 0, angle, ride: ride(), ...more };
+  asCar(a);
+  return a;
+};
+const cyclist = (rider, step, x, angle) => {
+  const a = { x, y: 0, z: 0, angle, step, ride: { ...ride(), speed: 5, distance: step / 3 } };
+  asBicycle(a, riders[rider][step], rider);
+  return a;
+};
+const row = (list, gap, make) => list.map((item, i) => make(item, (i - (list.length - 1) / 2) * gap, i));
+const from = (x, height, z, look) => [x, z, height, 0, 0, look];
+// What a sheet holds: a camera, the actors, and what is drawn into the block.
+const sheets = {
+  cars: () => [
+    ...[[0, 1, 2, 3], [4, 5, 6, 7], [14, 15, 10, 12]].map((paints) => [from(0, 3, 9.5, 0.6), row(paints, 4.4, (p, x) => wheeled(p, x, 0.6))]),
+    [from(0, 3, 9.5, 0.6), row([0, 1, 4, 14], 4.4, (p, x) => wheeled(p, x, 0.6 + Math.PI, { braking: true, turning: true }))],
+    [from(0, 1.4, 7, 0.8), [wheeled(1, -2.4, quarter + 0.2), wheeled(4, 2.4, 0.2 - quarter)]],
+    [from(0, 5, 26, 0.6), row([0, 1, 2, 3, 4, 5, 6, 7], 4.6, (p, x) => wheeled(p, x, 0.6))],
+  ],
+  trucks: () => [...[...buses.values()].slice(0, 2).map((bus, i) => [from(0, 3.4, 14, 1.2), [put(bus, 0, 0, 0.5 + i * Math.PI)]]),
+    [from(0, 7, 14, 1), row([16, 17], 9, (i, x) => put(motorwayCars[i], x, 0, 0.9))],
+    [from(0, 6, 30, 1), row([16, 17, 0, 3], 7, (i, x) => put(motorwayCars[i], x, 0, 0.7))]],
+  people: () => [
+    ...[0, 1, 4].map((outfit) => [from(0, 1.7, 6.2, 0.95), row([0, 1, 2, 3, 4, 5, 6, 7], 1.2, (step, x) => put(walker(outfit, step), x))]),
+    [from(0, 1.7, 6.2, 0.95), row([8, 9, 10, 12, 20, 27, 30], 1.3, (step, x, i) => put(walker(i + 4, step), x, 0, 0.6))],
+    [from(0, 3, 12, 0.95), row([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 1.25, (o, x, i) => put(walker(o, i % 8, i % 5 === 4), x, 0, i % 2 ? 0.4 : -2.6))],
+  ],
+  bicycles: () => [0.3, 1.9].map((angle) => [from(0, 1.7, 5.5, 0.9), row([0, 1, 2, 3], 2.2, (r, x) => cyclist(r, r * 2, x, angle))]),
+  signals: () => [
+    [from(0, 2.2, 7, 2.4), row(furniture.lamps, 2, (mesh, x) => put(mesh, x, 0, 0.3))],
+    [from(0, 2.2, 7, 2.4), row([0, 1.2, 2.2, Math.PI], 2, (angle, x) => put(furniture.lamps[3], x, 0, angle))],
+    [from(0, 3, 26, 2.4), row(furniture.lamps, 4, (mesh, x) => put(mesh, x, 0, 0.3))],
+    [from(4, 4.2, 14, 1.4), row([furniture.stump, furniture.deadSignal, furniture.crate, furniture.jump], 2.4, (mesh, x) => put(mesh, x, 0, 0.4))],
+  ],
+};
+if (values.help || !positionals.length) {
+  console.log(`npm run street:models -- <${Object.keys(sheets).join('|')}> [options]
+npm run street:models -- views 0 7 "[9,1,5.5,-14,-23,3.8]"   the street itself, from
+                     cameras of camera/director.ts by number, or [x, z, height, look x, look z, look height]
+  --light day        day, night, dawn or dusk
+  --weather clear    a condition
+  --seconds 40       for views: how long the street has run
+  --seed 0
+  --columns 2
+  --full             640 x 360, not the 320 x 180 of the page
+  --out file.png     defaults to screenshots/street-models.png
+No network or server.`);
+  process.exit(0);
+}
+const [name, ...rest] = positionals, { light } = values, zoom = values.full ? 1 : 2, columns = Number(values.columns);
+const epoch = Date.parse('2026-12-19T14:30:25Z'), instant = new Date(epoch);
+const weather = forecastView(demoWeatherHours(instant, values.weather), instant);
+const aim = ([x, z, height, tx, tz, ty]) => {
+  const angle = Math.atan2(x - tx, z - tz);
+  return { x, z, height, angle, c: Math.cos(angle), s: Math.sin(angle), pitch: Math.atan2(height - ty, Math.hypot(tx - x, tz - z)) };
+};
+
+// Every picture of the sheet: a camera, a block and its actors.
+function street() {
+  const run = new Street(Number(values.seed)), transit = streetDemo(demoTransitData(epoch));
+  let world;
+  for (let i = 0; i <= Number(values.seconds) * 30; i++)
+    world = run.advance({ seconds: i / 30, now: epoch + i * 1000 / 30, time: epoch + i * 1000 / 30, weather, transit, light });
+  const block = neighbourhood(light === 'night', []);
+  return rest.map((at) => [at.startsWith('[') ? JSON.parse(at) : viewpoints[Number(at)], world.actors, block, world.seconds]);
+}
+function flat() {
+  if (!sheets[name]) throw Error('No such sheet: ' + name);
+  return sheets[name]().map(([camera, actors, draw]) => {
+    const block = [];
+    new Model(block).floor(-60, 0, -60, 120, 120, 0x777078);
+    draw?.(new Model(block));
+    return [camera, actors, block, 1];
+  });
+}
+const pictures = name === 'views' ? street() : flat(), W = 640, H = 360;
+const sheet = createFrame(W * columns, H * Math.ceil(pictures.length / columns)), target = new Uint32Array(sheet.data.buffer);
+pictures.forEach(([camera, actors, block, seconds], k) => {
+  const frame = new StreetView(zoom).draw(aim(camera), light, block, actors, weather, seconds);
+  const pixels = new Uint32Array(frame.data.buffer), corner = Math.floor(k / columns) * H * W * columns + (k % columns) * W;
+  for (let y = 0; y < H; y++) target.set(pixels.subarray(y * W, y * W + W), corner + y * W * columns);
+});
+const out = values.out ?? 'screenshots/street-models.png';
+mkdirSync(dirname(out), { recursive: true });
+writeFileSync(out, png(sheet));
+console.log(out);

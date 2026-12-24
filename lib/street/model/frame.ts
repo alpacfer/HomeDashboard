@@ -385,7 +385,10 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
     if (a.broken) a.mesh = stump;
     if (a.lift) a.y += a.lift;
     if (i >= moving.length && a.mesh.length) cast.add(a);
-    if (a.idle && a.reaction && a.reaction !== 'dodge') a.mesh = a.idle;
+    if (a.idle && a.reaction && a.reaction !== 'dodge') {
+      a.mesh = a.idle;
+      a.step = 8;
+    }
     if (hazard && (a.kind === 'car' || a.kind === 'parked') && (a.disabled || (a.shock ?? 0) > 0.025)) {
       const lights = cast.place();
       lights.mesh = hazards[Number(a.length < 4)];

@@ -9,7 +9,7 @@ import { hash, aim, impactCamera, platformCamera, type Framing } from './framing
 // All live cameras are locked off. The timed movement library below is
 // used only by the diagnostic frame tool. The six coordinates are the
 // eye and focus, in x, z, height order. Keep the action above the board.
-const viewpoints: [number, number, number, number, number, number, Framing['overlay']?][] = [
+export const viewpoints: [number, number, number, number, number, number, Framing['overlay']?][] = [
   [-10, -23, 10.6, 3, 1, 0.1, 'cam2'], // market security camera
   [-7.52, -17, 0.74, 2, 2, 1.15], // kerb
   [-7.3, -36, 11.6, 4, -15, 0.3], // apartment balcony

@@ -1,0 +1,169 @@
+// How the street moves, by the numbers. See docs/DEBUGGING.md.
+//
+// street:scan finds what is in the wrong place. This finds what is in the right
+// place and gets there wrongly: feet that slide, a car that stops dead, somebody
+// who trembles. It plays the simulation in Node and looks at each road user from
+// one frame to the next, after the physics.
+import { fork } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { parseArgs } from 'node:util';
+import { Street, streetDemo } from '../lib/street/street.ts';
+import { junctions, zebra } from '../lib/street/traffic.ts';
+import { demoTransitData } from '../lib/data/transit-demo.ts';
+import { demoWeatherHours } from '../lib/data/weather-demo.ts';
+import { forecastView } from '../lib/data/forecast-view.ts';
+
+const { values } = parseArgs({ options: {
+  seeds: { type: 'string', default: '0,8,177' }, seconds: { type: 'string', default: '300' },
+  weather: { type: 'string', default: 'clear' }, examples: { type: 'string', default: '4' },
+  census: { type: 'boolean' }, time: { type: 'string', default: '15:30' }, save: { type: 'string' }, compare: { type: 'string' }, help: { type: 'boolean' },
+} });
+if (values.help) {
+  console.log(`npm run street:motion -- [options]
+  --seeds 0,8,177    comma-separated integer seeds
+  --seconds 300      duration per seed, from time zero, at 30 frames a second
+  --weather clear    a condition, as in ?condition=
+  --examples 4       how many cases of each fault to name: seed@second key (x,z)
+  --census           only count the cars, every ten minutes: with --seconds 7200 it
+                     tells whether the street slowly fills up. It stays near 40.
+  --time 15:30       when the run begins, in Copenhagen
+  --save before.json     keep the counts
+  --compare before.json  print the counts beside those kept
+Counts are frames, or cases where the name says so. No network or server.`);
+  process.exit(0);
+}
+const HZ = 30, seconds = Number(values.seconds), room = Number(values.examples);
+const seeds = values.seeds.split(',').map(Number);
+if (!seeds.every(Number.isSafeInteger) || !(seconds > 0)) throw Error('Invalid seeds or seconds. See --help.');
+
+if (!/^\d\d:\d\d$/.test(values.time)) throw Error('--time is HH:MM.');
+const epoch = Date.parse(`2026-12-19T${values.time}:25+01:00`);
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const counts = {}, examples = {}, samples = {};
+const fault = (name, where) => {
+  counts[name] = (counts[name] ?? 0) + 1;
+  const list = (examples[name] ??= []);
+  // One line for each road user, not one for each frame of the same case.
+  if (list.length < room && !list.some((e) => e.split(' ')[1] === where.split(' ')[1])) list.push(where);
+};
+// How often each value was seen, to a hundredth.
+const sample = (name, value) => {
+  const bins = (samples[name] ??= {}), bin = Math.round(value * 100);
+  bins[bin] = (bins[bin] ?? 0) + 1;
+};
+const walking = (step) => step < 8 || (step >= 11 && step <= 26);
+
+function look(a, p, seconds, seed) {
+  const dx = a.x - p.x, dz = a.z - p.z, v = Math.hypot(dx, dz) * HZ, turn = wrap(a.angle - p.angle) * HZ;
+  const q = { x: a.x, z: a.z, angle: a.angle, step: a.step, kind: a.kind, since: p.since, v, turn,
+    still: v < 0.05 ? p.still + 1 / HZ : 0, flips: p.flips, flipped: p.flipped, push: p.push };
+  if (seconds - p.since <= 0.2) return q;
+  const at = `${seed}@${seconds.toFixed(2)} ${a.key} (${a.x.toFixed(1)},${a.z.toFixed(1)})`;
+  const kind = a.service ? 'service ' + a.kind : a.kind, change = (v - p.v) * HZ;
+  const c = Math.cos(a.angle), s = Math.sin(a.angle), side = Math.abs(dz * c - dx * s) * HZ, ahead = (dx * c + dz * s) * HZ;
+  const hit = (a.shock ?? 0) > 0.01 || a.lift;
+  sample(kind + ' change of speed, m/s2', Math.abs(change));
+  sample(kind + ' turn, rad/s', Math.abs(turn));
+  // Speeding up and slowing down by turns, several times a second.
+  const push = Math.abs(change) > 2 ? Math.sign(change) : 0;
+  if (push && push !== q.push) {
+    if (seconds - q.flipped < 0.4) q.flips++;
+    else q.flips = 0;
+    q.flipped = seconds;
+    q.push = push;
+    if (q.flips >= 4) fault(kind + ' trembles', at);
+  }
+  if (Math.abs(turn - p.turn) > 3 && turn * p.turn < 0 && Math.abs(turn) > 1.5) fault(kind + ' shakes its heading', at);
+  if (hit) return q;
+  if (a.kind === 'walker') {
+    if (Math.abs(change) > 12) fault('walker speed jumps (> 12 m/s2)', at + ` ${p.v.toFixed(2)} -> ${v.toFixed(2)}`);
+    if (a.step !== undefined) {
+      if (walking(a.step) && v < 0.15 && q.still > 0.3) fault('walker marches on the spot', at);
+      if (!walking(a.step) && v > 0.45) fault('walker glides while standing', at + ' at ' + v.toFixed(2));
+    }
+    if (v > 0.5 && ahead < 0) fault('walker walks backwards', at);
+    else if (v > 0.5 && side > 0.7 * v) fault('walker slides sideways', at);
+    return q;
+  }
+  if (!['car', 'bus', 'bike'].includes(a.kind)) return q;
+  if (Math.abs(change) > 9) fault(kind + ' speed jumps (> 9 m/s2)', at + ` ${p.v.toFixed(2)} -> ${v.toFixed(2)} ${a.reaction ?? ''}`);
+  if (Math.abs(turn) > 2.2) fault(kind + ' spins (> 2.2 rad/s)', at + ' ' + turn.toFixed(1));
+  if (v > 0.8 && side > 0.3 * v) fault(kind + ' slips sideways', at + ` ${side.toFixed(2)} of ${v.toFixed(2)}`);
+  if (a.kind !== 'bus' && !a.disabled && q.still > 45 && p.still <= 45) fault(kind + ' stands for 45 s (cases)', at);
+  if (a.kind === 'car' && q.still > 5 && p.still <= 5) for (const j of junctions) for (const arm of [-1, 1])
+    if (Math.abs(a.x - j.x) < 6 && Math.abs(zebra(j, arm, a.x - j.x, 0).z - a.z) < 2.4) fault(kind + ' stops on a zebra (cases)', at);
+  return q;
+}
+
+function play(seed) {
+  const street = new Street(seed), weather = forecastView(demoWeatherHours(new Date(epoch), values.weather), new Date(epoch));
+  const cars = [];
+  let transit, slot = -1, last = new Map();
+  for (let i = 0; i < seconds * HZ; i++) {
+    const t = i / HZ, now = epoch + t * 1000;
+    if (slot !== Math.floor(t / 120)) transit = streetDemo(demoTransitData(epoch + (slot = Math.floor(t / 120)) * 120000));
+    const { actors } = street.advance({ seconds: t, now, time: now, weather, transit, light: 'day' }), next = new Map();
+    if (values.census) {
+      if (i % (600 * HZ) === 0 || i === seconds * HZ - 1) cars.push(actors.filter((a) => a.kind === 'car').length);
+      continue;
+    }
+    for (const a of actors) {
+      if (!a.key || !['walker', 'car', 'bus', 'bike'].includes(a.kind)) continue;
+      const p = last.get(a.key);
+      next.set(a.key, p ? look(a, p, t, seed) :
+        { x: a.x, z: a.z, angle: a.angle, step: a.step, kind: a.kind, since: t, v: 0, turn: 0, still: 0, flips: 0, flipped: -9, push: 0 });
+    }
+    last = next;
+  }
+  return { counts, examples, samples, cars };
+}
+
+// Each seed is a street of its own, so they are played side by side, a process
+// each, on no more than half of the machine.
+if (process.send) {
+  process.send(play(seeds[0]), () => process.exit(0));
+  await new Promise(() => {});
+}
+const one = (seed) => new Promise((resolve, reject) => {
+  const child = fork(process.argv[1], [...process.argv.slice(2), '--seeds', String(seed)]);
+  let result;
+  child.on('message', (m) => (result = m));
+  child.on('exit', (code) => (result ? resolve(result) : reject(Error(`seed ${seed} stopped with ${code}`))));
+});
+const queue = [...seeds.entries()], results = [];
+await Promise.all(Array.from({ length: Math.max(1, availableParallelism() >> 1) }, async () => {
+  for (let next = queue.shift(); next; next = queue.shift()) results[next[0]] = await one(next[1]);
+}));
+if (values.census) {
+  results.forEach(({ cars }, i) => console.log(`seed ${seeds[i]} from ${values.time}, cars every ten minutes: ${cars.join(' ')}`));
+  process.exit(0);
+}
+for (const r of results) {
+  for (const [name, n] of Object.entries(r.counts)) counts[name] = (counts[name] ?? 0) + n;
+  for (const [name, bins] of Object.entries(r.samples)) {
+    const all = (samples[name] ??= {});
+    for (const [bin, n] of Object.entries(bins)) all[bin] = (all[bin] ?? 0) + n;
+  }
+}
+for (let i = 0; i < room; i++) for (const r of results) for (const [name, list] of Object.entries(r.examples)) {
+  const all = (examples[name] ??= []);
+  if (list[i] && all.length < room) all.push(list[i]);
+}
+
+function at(bins, q) {
+  const list = Object.entries(bins).map(([bin, n]) => [bin / 100, n]).sort((a, b) => a[0] - b[0]);
+  let left = q * list.reduce((sum, [, n]) => sum + n, 0);
+  for (const [value, n] of list) if ((left -= n) <= 0) return value.toFixed(2);
+  return list.at(-1)[0].toFixed(2);
+}
+for (const [name, list] of Object.entries(samples).sort()) {
+  console.log(name.padEnd(36), 'median', at(list, 0.5).padStart(6), ' 99 %', at(list, 0.99).padStart(6), ' 99.9 %', at(list, 0.999).padStart(6), ' most', at(list, 1).padStart(7));
+}
+const before = values.compare ? JSON.parse(readFileSync(values.compare, 'utf8')) : undefined;
+console.log();
+for (const name of [...new Set([...Object.keys(before ?? {}), ...Object.keys(counts)])].sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0))) {
+  console.log(String(counts[name] ?? 0).padStart(7), before ? ('was ' + (before[name] ?? 0)).padEnd(12) : '', name);
+  for (const e of examples[name] ?? []) console.log('                  ' + e);
+}
+if (values.save) writeFileSync(values.save, JSON.stringify(counts, null, 2) + '\n');
