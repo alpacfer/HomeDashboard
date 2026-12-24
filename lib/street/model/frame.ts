@@ -323,7 +323,9 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
   for (let i = 0; i < actors.length; i++) {
     const part = actors[i];
     if (!part.parentKey) continue;
-    const car = bodyOf(bodies, part.parentKey)!;
+    const car = bodyOf(bodies, part.parentKey);
+    // Whose part it is must be in the frame too. If not, that is no reason to stop the picture.
+    if (!car) continue;
     const a = (attachments[attached++] ??= { part, car, x: 0, z: 0, angle: 0 });
     a.part = part;
     a.car = car;

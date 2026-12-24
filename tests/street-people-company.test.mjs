@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { LIFT, People, places } from '../lib/street/people.ts';
 import { spillAt } from '../lib/street/people/fetch.ts';
 import { links, nodes } from '../lib/street/people/paths.ts';
+import { struck } from '../lib/street/people/company.ts';
 import { DO, outdoors } from '../lib/street/people/person.ts';
 import { legOf } from '../lib/street/people/way.ts';
 import { POSE } from '../lib/street/who.ts';
@@ -132,4 +133,30 @@ test('with everybody carrying their shopping, somebody goes after a while and ke
   assert.ok(went - since > 14, 'gone for after ' + (went - since));
   assert.ok(!loose.size && !worker.task, 'never picked up');
   assert.equal(worker.load, POSE.bag);
+});
+
+test('a crate that somebody drops lies there until the next one has picked it up', () => {
+  const people = new People(0), { loose } = people.scene, kerb = spillAt(0);
+  let first, next, when;
+  for (const t of play(people, 0, 200)) {
+    if (t > 30 && !loose.size && !first) loose.set('cargo:1', { load: { key: 'cargo:1', x: kerb.x + 5, z: kerb.z, angle: 0 }, since: t });
+    const thing = loose.get('cargo:1');
+    if (!first && thing?.carried !== undefined) {
+      first = thing.worker;
+      Object.assign(first.body, { reaction: 'impact', shock: 1 });
+      struck(first, people.scene);
+      assert.ok(first.state === DO.hurt && !first.task && thing.worker === undefined && thing.carried === undefined);
+      Object.assign(first.body, { reaction: undefined, shock: 0 });
+    } else if (first && thing?.worker) {
+      next = thing.worker;
+      // Not carried by somebody who is still on the way there, or indoors.
+      if (thing.carried === undefined) assert.ok(next.load !== POSE.box);
+      else {
+        when = t;
+        assert.ok(outdoors(next) && off(next, thing.load) < 1.5);
+        break;
+      }
+    }
+  }
+  assert.ok(first && next && next !== first && when, 'and the next one does pick it up');
 });

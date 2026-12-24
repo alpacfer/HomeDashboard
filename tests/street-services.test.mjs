@@ -7,7 +7,8 @@ import { Scene, patientOf } from '../lib/street/people.ts';
 import { DO } from '../lib/street/people/person.ts';
 import { struck } from '../lib/street/people/company.ts';
 import { legOf } from '../lib/street/people/way.ts';
-import { populationOf } from '../lib/street/model.ts';
+import { interact, populationOf, responders } from '../lib/street/model.ts';
+import { StreetPhysics } from '../lib/street/physics.ts';
 import { diagnosis } from '../lib/street/services/breakdowns.ts';
 import { leave, respond } from '../lib/street/services/calls.ts';
 import { seated } from '../lib/street/services/crew.ts';
@@ -256,6 +257,17 @@ test('what lies in the road is there for whoever is about to fetch, until the cl
   assert.equal(scene.loose.get(load.key).load, load);
   services.prepare(9000, scene);
   assert.ok(!scene.loose.size && !services.calls.size && !services.jobs.size);
+});
+
+test('something in the hands of somebody who is not there does not stop the picture', () => {
+  const physics = new StreetPhysics(), services = new Services(), load = { key: 'cargo:1:0', x: 0, z: 40, angle: 0 };
+  services.prepare(1, new Scene(0));
+  services.cleanup.set(load.key, { load, since: 1, worker: { body: { key: 'person:indoors', x: 3, z: 4, angle: 0 } }, carried: 1 });
+  const actors = [...physics.stage().close()];
+  assert.doesNotThrow(() => {
+    responders(services, 2, actors);
+    interact(physics, 2, actors, []);
+  });
 });
 
 test('a hard blow needs a truck and a light one does not, and an old engine may go either way', () => {
