@@ -55,7 +55,7 @@ export const BOAT_WIDTH = 30;
 export const SNOWBALL_KICK = 8;
 // The clouds of a grey hour: where each starts along it and how far above it.
 const CLOUDS = [[50, 12], [72, 22], [94, 12]] as const;
-export const CLOUD_WIDTH = 16;
+const CLOUD_WIDTH = 16;
 
 const isWet = (hour: HourFact) => WET_KINDS.includes(hour.kind);
 const isFrozen = (hour: HourFact) => hour.temperature <= 0 && !isWet(hour) && hour.kind !== 'snow';

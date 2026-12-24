@@ -21,7 +21,7 @@ export type ThingsProp =
 const TIPTOE_PACE = 0.8;
 // The colour of a sign for no line in particular: past the three the boards have.
 export const LIVERY_NONE = 4;
-export const WRECK_LENGTH = 70;
+const WRECK_LENGTH = 70;
 export const WRECK_BALL = 9;
 
 export const THINGS = {

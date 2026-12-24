@@ -54,7 +54,7 @@ export function across(x0: number, leave: number, reach: number, x1: number, y0:
 // How far before a thing she is flat out over it and how far past it she
 // still is, from its edges: the room her body takes, her chest first and her
 // tucked feet last.
-export const VAULT_BEHIND = 8, VAULT_AHEAD = 5;
+const VAULT_BEHIND = 8, VAULT_AHEAD = 5;
 // A vault keeps her speed and adds to it: it is quicker than the run up to it.
 export const VAULT_PACE = 1.3;
 // Where across the top her paws let go, and how far the push lifts her after.
@@ -85,7 +85,7 @@ export function clear(l: Level, over: Thing, x0: number, x1: number, h: number, 
 export const HANG = 11;
 export const GRAB = 5;
 export const HANG_SECONDS = 0.1;
-export const CLIMB_PACE = 0.31;
+const CLIMB_PACE = 0.31;
 // The least a ledge rises above her for it to be climbed, not jumped onto.
 export const CLIMB_RISE = 16;
 // Up a ledge whose face is at `wall`, from a take-off at `from`: the leap, the
@@ -132,7 +132,7 @@ export function thing(l: Level, x: number, y: number, cls: ThingClass, extra: Pa
   };
 }
 // How far ahead of where it is met a thing that comes at her starts from.
-export const FLYER_REACH = 220;
+const FLYER_REACH = 220;
 // A flyer at head height, met at `x` over ground at `top`: it comes in from
 // high up or straight along, fast or hovering.
 export function flyer(l: Level, x: number, top: number) {

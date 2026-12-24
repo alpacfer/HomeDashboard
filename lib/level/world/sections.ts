@@ -23,7 +23,7 @@ export type SectionProp =
 // a forest, a city, a harbour, mountains. The bag's obstacles stand on the
 // ground that goes with it.
 export const THEMES = 5;
-export const THEME_TURF: readonly GroundSkin[] = ['grass', 'autumn', 'cobble', 'sand', 'grass'];
+const THEME_TURF: readonly GroundSkin[] = ['grass', 'autumn', 'cobble', 'sand', 'grass'];
 // How far ahead of her the level is always laid down, and how far behind her
 // the backdrop of a stretch is remembered: the far layers of a backdrop go by
 // slowly, and still show one long after its ground has gone.

@@ -28,7 +28,7 @@ type Back = { x0: number; top: number; steps: number; awnings: number };
 type WayOn = { often: number; road: (steps: number, awnings: number) => number; lay: (l: Level, bus: Back) => number };
 
 // How long she is in the saucer, and how high under it she is let go.
-export const SAUCER_SECONDS = 1.6;
+const SAUCER_SECONDS = 1.6;
 const SAUCER_DROP = 46;
 export const BEAM_CARRY = 30, BEAM_TRAVEL = 54;
 // Where along the bus the zip wire's mast stands.
@@ -107,7 +107,7 @@ type WayOff = { often: number; road: number; lay: (l: Level, bus: Front) => numb
 
 export const RAMP_LENGTH = 66, RAMP_RUNOUT = 14;
 const TRUCK_TARP = 30;
-export const MIRROR_HOLD = 5;
+const MIRROR_HOLD = 5;
 
 // Off the front of a bus at `front`, once it has stopped: a leap and a roll,
 // down the windscreen on her back, onto a lorry's tarp coming the other way

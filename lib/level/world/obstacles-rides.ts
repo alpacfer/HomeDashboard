@@ -28,12 +28,12 @@ export const CART_FLOOR = 12;
 export const CART_WIDTH_MINE = 24;
 // A loop's radius at its least and most, and the pace that takes her round one
 // in as long as it would at a run and a half.
-export const LOOP_LEAST = 20, LOOP_MOST = 28;
+const LOOP_LEAST = 20, LOOP_MOST = 28;
 const loopPace = (r: number) => 12 / (2 * Math.PI * r / 1.5);
 // How high a pipe can lift off the ground, and how long a bend from one height
 // to another is: a little longer than the rise, so no bend is much steeper than 45 degrees.
 const PIPE_LIFTS = [0, 10, 18, 26, 34];
-export const pipeBend = (from: number, to: number) => 12 + Math.abs(to - from);
+const pipeBend = (from: number, to: number) => 12 + Math.abs(to - from);
 // How high a pipe's underside is off the ground `u` along it: level along each
 // run, and an S-bend from one run to the next, starting where its bend says.
 export function pipeLift(prop: { bends: readonly number[] }, u: number) {

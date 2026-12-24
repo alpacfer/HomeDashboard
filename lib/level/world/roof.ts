@@ -24,11 +24,11 @@ export type RoofProp =
 
 // The original blacked-out tunnel is no longer rolled: it is a debug wish.
 export const MOMENTS = ['land', 'fly', 'beam', 'none', 'bridge', 'bump', 'light', 'luggage', 'drone', 'wash'] as const;
-export type Moment = typeof MOMENTS[number];
+type Moment = typeof MOMENTS[number];
 export const RIDERS = ['critter', 'low', 'hatch'] as const;
 // Where along a bus's roof a sliding thing starts from, and how long a red light is.
 export const RACK = 200;
-export const RED_LIGHT = 1.6;
+const RED_LIGHT = 1.6;
 // The passenger's hatch, along the bus from its back.
 export const HATCH_AT = 158;
 // Where a bus's wheels are along it, for what they drive over.

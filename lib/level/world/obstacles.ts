@@ -10,11 +10,11 @@
 //   obstacles-magic.ts    doors, mushrooms, the wardrobe, the egg
 //   obstacles-places.ts   what belongs to one backdrop only
 
-import { THINGS } from './obstacles-things';
 import { MAGIC, petNest } from './obstacles-magic';
 import { PLACES } from './obstacles-places';
 import { RIDES } from './obstacles-rides';
 import { TERRAIN } from './obstacles-terrain';
+import { THINGS } from './obstacles-things';
 import { THROWS } from './obstacles-throws';
 import type { Feature } from './types';
 

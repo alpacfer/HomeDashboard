@@ -27,7 +27,7 @@ export const rushHour = (clock: number | null) => clock !== null && ((clock >= 7
 // The rare things that happen in a loop: see rollEvent.
 export const EVENTS = ['raccoon', 'cub', 'conga', 'giant', 'golden', 'meteors'] as const;
 export type EventKind = typeof EVENTS[number];
-export const EVENT_SECONDS: Record<EventKind, number> = { raccoon: 24, cub: 40, conga: 24, giant: 24, golden: 60, meteors: 30 };
+const EVENT_SECONDS: Record<EventKind, number> = { raccoon: 24, cub: 40, conga: 24, giant: 24, golden: 60, meteors: 30 };
 // The rare things: a rival raccoon in a red scarf racing her, a fox cub
 // following her, a conga line of creatures, a giant walking past behind the
 // hills, a golden minute, and on a night, a meteor shower. About one loop in
@@ -73,7 +73,7 @@ export function trailY(l: Level, frames: number) {
 // A ghost bus also says which bus it was, each part for its own place on the
 // sign, and which of the ways a bus can be taken from the world it went by.
 export type Visitor = { kind: number; at: number; y: number; text: string; line: string; destination: string; clock: string; livery: number; look: number };
-export const VISITORS = 7;
+const VISITORS = 7;
 export const GHOST_LOOKS = 5;
 export const GHOST_BUS = VISITORS;
 // On their days: the nisse's sleigh all December, a witch at Halloween.

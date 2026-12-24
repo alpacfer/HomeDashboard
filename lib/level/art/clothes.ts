@@ -21,7 +21,7 @@ export type Piece = { art: Sprite; dx: number; dy: number; hat: boolean };
 // A coat is her body's fur and cream drawn over in its colours: `main` for
 // the fur, `light` for her front, `shade` and `trim` for the pattern. The
 // pattern is laid on her body's grid, so it travels with her.
-export type CoatPattern = 'plain' | 'gloss' | 'puffer' | 'stripes' | 'check' | 'buttons' | 'toggles' | 'hivis' | 'zip';
+type CoatPattern = 'plain' | 'gloss' | 'puffer' | 'stripes' | 'check' | 'buttons' | 'toggles' | 'hivis' | 'zip';
 export type Coat = { main: Rgb; light: Rgb; shade: Rgb; trim: Rgb; pattern: CoatPattern };
 export type Look = { pieces: readonly Piece[]; coat: Coat | null; breath: boolean; drips: boolean; beam: boolean };
 const coat = (pattern: CoatPattern, main: Rgb, light: Rgb, shade: Rgb, trim: Rgb = P.ink): Coat => ({ main, light, shade, trim, pattern });

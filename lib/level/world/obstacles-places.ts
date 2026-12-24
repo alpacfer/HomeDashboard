@@ -27,7 +27,7 @@ export type PlaceProp =
 // A felled tree is in leaf, turned or in blossom.
 export const TREE_LOOKS = 3;
 // What a neon sign can say, a letter a box: three to five letters.
-export const NEON_WORDS = [
+const NEON_WORDS = [
   'BUS', 'EAT', 'JOY', 'POP', 'ZAP', 'FOX', 'YUM', 'HOT', 'SKY', 'WOW', 'INN', 'BAR', 'HEY', 'YES', 'RUN', 'HOP', 'FUN', 'TEA',
   'OPEN', 'JUMP', 'COOL', 'NEON', 'CAFE', 'TAXI', 'STAR', 'MOON', 'CAKE', 'TACO', 'ZOOM', 'TOYS', 'BIKE', 'SOUP', 'MILK', 'LOVE', 'SWIM', 'HUGS',
   'HOTEL', 'PIZZA', 'DISCO', 'RADIO', 'LUCKY', 'RAMEN', 'SUSHI', 'KIOSK', 'METRO', 'HELLO', 'BOOKS', 'DONUT', 'GAMES', 'PARTY', 'BAKER', 'CANDY',

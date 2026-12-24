@@ -17,7 +17,7 @@ export type TerrainProp =
   | { kind: 'drawbridge'; x: number; w: number; paint: number; tint: number };
 
 // How deep she swims.
-export const SWIM_DEPTH = WATER_TOP + 4;
+const SWIM_DEPTH = WATER_TOP + 4;
 
 export const TERRAIN = {
   // ---------- up onto it ----------

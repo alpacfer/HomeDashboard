@@ -21,7 +21,7 @@ export const COIN_FADE = 0.5;
 export const PUFF_SECONDS = 0.35;
 // A jump that begins this soon after a landing is the next of a run of them,
 // and is turned as a somersault.
-export const CHAIN_SECONDS = 0.3;
+const CHAIN_SECONDS = 0.3;
 // A landing from this far up, or out of a barrel, is rolled out of: once over
 // along the ground in this long, when there is this much ground to do it on.
 export const ROLL_DROP = 34;
@@ -79,7 +79,7 @@ export function stepLevel(l: Level, dt: number, facts: LevelFacts) {
   l.y = footing(l);
   if (!l.jump && l.y >= NOTHING) l.faults += 1;
   l.airborne = l.jump !== null;
-  strike(l);
+  takePose(l);
   ease(l, dt);
   for (const piece of l.coins) {
     if (!piece.taken && Math.abs(piece.x - l.x) < 7 && Math.abs(piece.y - (l.y - 12)) < 14) { piece.taken = true; piece.takenAt = l.time; }
@@ -187,7 +187,7 @@ function footing(l: Level) {
 
 // The pose is the zone she is in now, not the one she stepped from, or the
 // step that lands her on a bus would show her running on it for a frame.
-function strike(l: Level) {
+function takePose(l: Level) {
   let zone: Zone | null = null;
   for (const candidate of l.zones) if (l.x >= candidate.x0 && l.x < candidate.x1) zone = candidate;
   const rolling = !l.jump && l.landing === 'roll' && l.time - l.landedAt < ROLL_SECONDS;

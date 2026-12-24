@@ -4,7 +4,7 @@
 
 import type { Level } from './state';
 
-export function random(l: Level) {
+function random(l: Level) {
   l.seed = (Math.imul(l.seed, 1664525) + 1013904223) >>> 0;
   return l.seed / 4294967296;
 }
