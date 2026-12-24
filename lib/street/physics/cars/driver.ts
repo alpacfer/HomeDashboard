@@ -47,7 +47,7 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
     // --- Where they are going. ---
     // The back axle, along the way and to its right; the lane they want to be in and
     // where in it the wheel is aimed now, both to the right of the way.
-    at: 0, off: 0, lane: 0, from: 0, aim: 0, nudge: 0,
+    at: 0, off: 0, lane: 0, from: 0, aim: 0, nudge: 0, askew: 0,
     // From the back axle to the nose and to the tail.
     nose: make.rear + make.length / 2, tail: make.length / 2 - make.rear,
     // The gate in front, and whether they have decided to drive through it.

@@ -86,15 +86,14 @@ export function choose(d: Driver) {
   // both lanes, unless they have to.
   if (speed < 6 && a.gap + 2.5 * a.speed < (must ? 4 : 8) * (1.2 - 0.4 * d.nerve)) return;
   // Out from behind somebody who stands close there is no way without backing first.
-  if (speed < 1.5 && d.ahead.gap < ROOM && stands) return;
-  if (speed < 0.6 && d.ahead.gap < ROOM && !stands) return;
+  if (speed < (stands ? 1.5 : 0.6) && d.ahead.gap < room(d)) return;
   d.from = d.lane;
   d.lane = borrowed ? 0 : d.lane + way * LANE;
   d.wants = 0;
   d.changed = time;
 }
-// How much room it takes to steer round somebody from a standstill.
-export const ROOM = 4.4;
+// How much room it takes to steer round whoever stands ahead, from a standstill.
+export const room = ({ make, ahead }: Driver) => 3 + 1.2 * Math.max(0, (ahead.who?.width ?? 0) - 1.8) + Math.max(0, make.rear + make.front - 2.9);
 
 // Want to go over to this side, and say so.
 function settle(d: Driver, way: number) {
@@ -105,7 +104,7 @@ function settle(d: Driver, way: number) {
 // Round something that stands there, by the lane of those who come the other way.
 function overtakes(d: Driver) {
   const { way } = d, long = (d.ahead.who?.length ?? 4) + 16, step = 6;
-  if (d.ahead.gap > 24 || d.ahead.gap < ROOM) return false;
+  if (d.ahead.gap > 24 || d.ahead.gap < room(d)) return false;
   const borrow = -LANE + 0.05;
   for (let ahead = 0; ahead < d.ahead.gap + long; ahead += step) {
     const i = Math.min(way.count - 1, Math.round((d.at + d.nose + ahead) / way.step));

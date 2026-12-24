@@ -69,11 +69,13 @@ function nearer(n: Neighbour, gap: number, who: ObjectState) {
   n.who = who;
 }
 
-// How far to the side the car will be `ahead` metres on, on its way into its lane.
+// How far to the side the car will be `ahead` metres on, on its way into its lane. The
+// wheel leads and the car follows, the later the faster it goes.
 function sideways(d: Driver, ahead: number) {
-  const goal = d.lane + d.nudge + d.bias - d.off, speed = Math.abs(d.speed);
-  const slant = Math.min(0.42, 1.45 / Math.max(3.4, speed));
-  return d.off + Math.sign(goal) * Math.min(Math.abs(goal), slant * Math.max(0, ahead - 2.5));
+  const goal = d.lane + d.nudge + d.bias - d.off, speed = Math.abs(d.speed), to = Math.sign(goal);
+  const slant = 0.78 * Math.min(0.8, 1.45 / Math.max(0.1, speed)), late = 2.6 + 0.98 * speed;
+  const begun = Math.max(0, Math.min(1, (to * d.askew) / slant));
+  return d.off + to * Math.min(Math.abs(goal), slant * Math.max(0, ahead - late * (1 - begun)));
 }
 
 export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEvents) {
@@ -125,7 +127,7 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
     }
   }
   // Whoever is off the beaten track looks out for what stands there.
-  if (d.by || d.back > 0 || Math.abs(d.off - d.lane) > 1.2 || (d.stuck > 1 && d.ahead.gap > 5)) feel(d, o, crowd.solid);
+  if (d.by || d.back > 0 || Math.abs(d.off - d.lane) > 1.2 || Math.abs(d.nudge) > 0.3 || (d.stuck > 1 && d.ahead.gap > 5)) feel(d, o, crowd.solid);
   if (events.ramp && d.nerve < 0.5 && dir > 0) ramp(d, front, events.ramp);
   d.ringed = d.stood > 2 && ring(d);
 }
@@ -143,8 +145,10 @@ function place(d: Driver, b: ObjectState, at: number, off: number, front: number
   seen.back = rear - at - seen.half;
   seen.along = b.vx * c + b.vz * s;
   seen.across = (b.vz * c - b.vx * s) * way.gear;
-  seen.mine = sideways(d, at - d.at);
-  seen.clear = Math.abs(off - seen.mine) - seen.wide - wide;
+  // From where the bow gets to them until the tail is past.
+  const from = sideways(d, Math.max(0, seen.gap + front - d.at)), to = sideways(d, Math.max(0, seen.gap + 2 * seen.half + front - rear));
+  seen.mine = from;
+  seen.clear = ((off - from) * (off - to) <= 0 ? 0 : Math.min(Math.abs(off - from), Math.abs(off - to))) - seen.wide - wide;
 }
 
 // Somebody who drives along the same road, or stands on it.

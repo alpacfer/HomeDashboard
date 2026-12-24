@@ -25,7 +25,8 @@ function engine(d: Driver, grip: number) {
   return Math.min(0.46 * G * grip, (720 * power) / (mass * Math.max(3.5, Math.abs(d.speed))));
 }
 
-// The pedals: what the foot does takes time, in the leg, the pipes and the engine.
+// The pedals: what the foot does takes time, in the leg, the pipes and the engine. Above
+// nothing it is the engine, below it the brakes, and those only ever hold a car back.
 const GEARS = [4.6, 8.8, 13.6];
 function pedals(d: Driver, dt: number) {
   const { grip } = now, hold = RUBBER * G * grip;
@@ -40,7 +41,8 @@ function pedals(d: Driver, dt: number) {
     ask = Math.min(ask, engine(d, grip));
   }
   d.shift = Math.max(0, d.shift - dt);
-  ask = Math.max(-hold, ask);
+  // Nobody stands on the pedal in a car that has stopped.
+  ask = Math.max(d.speed ? -hold : -2.5, ask);
   // The brakes come on faster than the engine picks up, and faster still in a fright.
   const jerk = ask > d.pull ? (d.pull < 0 ? 14 : 5.5) : ask < -5 ? 55 : ask < 0 ? 13 : 9;
   d.pull += clamp(ask - d.pull, jerk * dt);
@@ -51,7 +53,7 @@ function pedals(d: Driver, dt: number) {
 export function veer(d: Driver, angle: number, dir: number) {
   const { way, make } = d, reach = 2.4, askew = wrap(angle - Math.atan2(read(way, d.at).s, here.c));
   const want = d.off - d.lane - d.nudge - d.bias, most = Math.tan(LOCK) / (make.rear + make.front);
-  return clamp(here.bend - clamp(want / (reach * reach), 0.55 / reach) - (dir * 1.9 * askew) / reach, most);
+  return clamp(here.bend - clamp(want / (reach * reach), 1.2 / reach) - (dir * 1.9 * askew) / reach, most);
 }
 // Turn the wheel towards the way, as far as arms and rack allow. On the back axle a
 // place to the side and a heading are all there is to put right: `reach` is the length
@@ -72,9 +74,12 @@ function steer(d: Driver, x: number, z: number, angle: number, dt: number) {
   const off = (z - here.z) * here.c - (x - here.x) * here.s;
   const askew = wrap(angle - Math.atan2(here.s, here.c));
   d.off = off;
+  d.askew = askew;
   const reach = Math.max(2.2, Math.min(11, 1.5 + 0.74 * speed));
   const want = off - d.aim;
-  const curve = bend / (1 - clamp(bend * d.aim, 0.6)) - clamp(want / (reach * reach), 0.55 / reach) - (towards(d) * 1.9 * askew) / reach;
+  // The slower it goes, the sharper somebody dares to pull out.
+  const sharp = (0.55 + 0.75 * Math.max(0, 1 - speed / 5)) / reach;
+  const curve = bend / (1 - clamp(bend * d.aim, 0.6)) - clamp(want / (reach * reach), sharp) - (towards(d) * 1.9 * askew) / reach;
   const wheel = clamp(Math.atan(base * curve), LOCK);
   // Nobody grinds the tyres round while the car stands.
   if (speed < 0.05 && !d.back) return;
@@ -85,7 +90,7 @@ function steer(d: Driver, x: number, z: number, angle: number, dt: number) {
 // little to and fro in it, as people drive.
 function drift(d: Driver, dt: number) {
   const speed = Math.abs(d.speed), goal = d.lane + d.nudge + d.bias + 0.1 * Math.sin(d.rolled / 17 + d.nerve * 9);
-  const slant = speed < 3.5 ? 0.42 : Math.min(0.42, 1.45 / speed);
+  const slant = Math.min(1.8, (speed < 4 ? 1.6 : 1.45) / speed);
   d.aim += clamp(goal - d.aim, slant * speed * dt);
 }
 
@@ -119,14 +124,12 @@ export function move(o: ObjectState, d: Driver) {
     drift(d, h);
     steer(d, x, z, angle, h);
     // What the brakes and the engine take of the grip is not there for the side.
-    let along = d.pull - 0.12 * Math.sign(d.speed) - 0.0007 * d.speed * Math.abs(d.speed);
+    const rolls = Math.sign(d.speed);
+    let along = (d.pull > 0 ? d.pull * towards(d) : d.pull * rolls) - 0.12 * rolls - 0.0007 * d.speed * Math.abs(d.speed);
     const side = Math.sqrt(Math.max(4, hold * hold - along * along));
     const before = d.speed;
-    // The brakes stop a car, and do not send it back.
-    const braking = d.pull * d.speed < 0 || (Math.abs(d.speed) < 0.4 && Math.abs(d.wish) < 0.01);
     d.speed += along * h;
-    if (braking && d.speed * before <= 0) d.speed = 0;
-    if (!before && d.pull * towards(d) <= 0) d.speed = 0;
+    if (d.pull <= 0 && d.speed * before <= 0) d.speed = 0;
     // The front wheels turn the car as far as they hold, and it runs wide after that.
     let round = (d.speed * Math.tan(d.wheel)) / base;
     if (Math.abs(round * d.speed) > side * 0.95) round = (Math.sign(round) * side * 0.95) / Math.abs(d.speed);
@@ -155,9 +158,8 @@ export function move(o: ObjectState, d: Driver) {
   o.vx = d.vx = (x + rear * o.c - o.x) / dt;
   o.vz = d.vz = (z + rear * o.s - o.z) / dt;
   o.yaw = d.spun = d.turn;
-  o.thrust = d.pull;
-  const ask = d.wish * towards(d);
-  d.brakes = ask < -0.25 || (Math.abs(d.speed) < 0.15 && ask <= 0);
+  o.thrust = d.pull * towards(d);
+  d.brakes = d.wish < -0.25 || (Math.abs(d.speed) < 0.15 && d.wish <= 0);
 }
 // Which way the driver wants to go: 1 is where the nose points.
 export const towards = (d: Driver) => (d.cable ? 1 : d.back > 0 ? -d.way.gear : d.way.gear);

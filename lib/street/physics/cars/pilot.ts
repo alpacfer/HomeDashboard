@@ -7,7 +7,7 @@ import { now, type ObjectState } from '../body';
 import { between, chance, nextGate, type Driver } from './driver';
 import { flees } from './duty';
 import { giveUp } from './journeys';
-import { ROOM, choose, indicate } from './lanes';
+import { choose, indicate, room } from './lanes';
 import { move, towards } from './motion';
 import { forGood, look, type Crowd } from './sight';
 import { nextLeg } from './visits';
@@ -164,15 +164,15 @@ function unstick(d: Driver) {
   // In a ring the one with the least nerve gives way.
   // Against something that they had not seen.
   const pushes = !blocked && !d.waits && d.pull > 0.4 && d.stuck > 1.6;
-  const wants = pushes || (d.ringed ? d.stuck > 1 + 5 * d.nerve : blocked && d.ahead.gap < ROOM && d.stuck > 2 + 4 * (1 - d.nerve) && forGood(d.ahead.who));
+  const wants = pushes || (d.ringed ? d.stuck > 1 + 5 * d.nerve : blocked && d.ahead.gap < room(d) && d.stuck > 2 + 4 * (1 - d.nerve) && forGood(d.ahead.who));
   if ((!wants && !asked) || d.back > 0) {
     if (d.back <= 0) d.pleads = false;
     return;
   }
-  const room = d.behind.gap - 0.9;
-  d.pleads = room < 1.2;
-  if (room <= 0.7) return;
-  d.back = Math.min(room, asked ? 2.6 : pushes || d.ringed ? 3.4 : ROOM + 0.5 - d.ahead.gap);
+  const free = d.behind.gap - 0.9;
+  d.pleads = free < 1.2;
+  if (free <= 0.7) return;
+  d.back = Math.min(free, asked ? 2.6 : pushes || d.ringed ? 3.4 : room(d) + 0.5 - d.ahead.gap);
   if (d.ringed) d.lets = d.back / 1.2 + 2.5 + 3 * d.polite;
 }
 
@@ -223,10 +223,9 @@ export function drive(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEve
   }
   if (time >= d.think) choose(d);
   indicate(d);
-  // The brakes work against whichever way it rolls, and so does the engine if that is
-  // the wrong one.
-  const wish = decide(d, events), dir = towards(d);
-  d.wish = wish > 0 ? dir * (v * dir < -0.1 ? 4 : wish) : wish * (Math.sign(d.speed) || dir);
+  // Whoever rolls the wrong way brakes first.
+  const wish = decide(d, events);
+  d.wish = wish > 0 && v * towards(d) < -0.1 ? -4 : wish;
   o.waits = d.waits;
   move(o, d);
 }
@@ -236,7 +235,7 @@ export function drive(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEve
 function idle(o: ObjectState, d: Driver) {
   const v = Math.abs(d.speed);
   d.stood = v < 0.2 ? d.stood + now.dt : 0;
-  d.wish = d.cable ? (0.75 - d.speed) * 2.5 : d.woes % 2 && v > 1 ? -Math.sign(d.speed) * 2.2 : -4 * (Math.sign(d.speed) || 1);
+  d.wish = d.cable ? (0.75 - d.speed) * 2.5 : d.woes % 2 && v > 1 ? -2.2 : -4;
   d.signal = 0;
   o.waits = false;
   move(o, d);
@@ -252,7 +251,7 @@ function decide(d: Driver, events: StreetEvents) {
   if (d.lets > 0) return v > 0.05 ? -2 : -1;
   d.pace = pace(d, events);
   // Nobody wants to stand right behind a bus.
-  const coach = d.ahead.who?.kind === 'bus' ? 1.6 : 0;
+  const coach = d.ahead.who?.kind === 'bus' ? 2 : 0;
   // Closer up than they like, to get out of somebody's way.
   const closer = d.siren > 0 ? Math.min(1, 0.55 * d.gap) : 0;
   let wish = follow(d, Math.max(0.3, d.ahead.gap - coach + closer), d.ahead.speed);
@@ -266,7 +265,7 @@ function decide(d: Driver, events: StreetEvents) {
   else d.slowing = false;
   // The lane ends here for somebody who has to turn, and nobody lets them in. After a
   // while they give it up, and drive on to wherever this lane leads.
-  const { way } = d, ends = laneEnds(d);
+  const ends = laneEnds(d);
   if (ends < 60) {
     wish = stop(d, ends - 1, wish);
     if (ends < 8 && (d.stood > 4 + 8 * (1 - d.nerve) || v > 6)) giveUp(d);
@@ -305,7 +304,8 @@ function aside(d: Driver) {
   if (d.by || d.duty?.urgent || (!d.siren && (!d.chased || flees(d)))) return;
   const { way } = d, i = Math.max(0, Math.min(way.count - 1, Math.round((d.at + d.nose) / way.step)));
   const most = Math.max(0.3, Math.min(0.75, 1.68 - d.make.width / 2));
-  d.nudge = way.right[i] > d.lane + 1 && !d.chased ? -most : most;
+  // On the left there may be the posts of a traffic island.
+  d.nudge = way.right[i] > d.lane + 1 && !d.chased ? -Math.min(0.45, most) : most;
 }
 
 // How far it is to where the lane they are in comes to an end.
