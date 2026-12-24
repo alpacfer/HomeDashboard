@@ -141,6 +141,35 @@ test('one round leaves the ground as painting it at once does, each frame doing 
   }
 });
 
+test('two shots found and painted a few rows at a time, in turn, keep out of each other', () => {
+  const climate = { wet: 0.5, cover: 0.4, rain: 0.4, seconds: 8 };
+  const here = streetAt(climate), next = streetAt(climate, 'day');
+  next.camera = { x: -20, z: 14, c: -0.6, s: 0.8, height: 5 };
+  const whole = [here, next].map((b) => {
+    const copy = { ...b, pixels: b.lit.slice() };
+    paintGround(copy, new Exposed(b.width, b.height));
+    return copy.pixels;
+  });
+  assert.notDeepEqual(...whole);
+  const shots = [here, next].map((b) => ({ b, exposed: new Exposed(b.width, b.height), row: 0 }));
+  // Bare until its first shot, as when the climate has something new to look up.
+  shots[1].exposed.find({ ...next, climate: { ...climate, wet: 0 } }, maps, 25);
+  for (let turn = 0; shots.some(({ b, row }) => row < b.height); turn++) {
+    const shot = shots[turn % 2], { b, exposed, row } = shot, to = Math.min(b.height, row + 7 + (turn % 3));
+    // Found ahead of the paint, level with it, or left for the paint to do.
+    if (turn % 5) exposed.find(b, maps, Math.min(b.height, to + 4 * (turn % 3)));
+    paintGround(b, exposed, { from: row, to, step: 1 });
+    shot.row = to;
+  }
+  assert.deepEqual([here.pixels, next.pixels], whole);
+  // The same place seen from somewhere else.
+  shots[0].exposed.forget();
+  here.camera = next.camera;
+  here.sky = next.sky;
+  paintGround(here, shots[0].exposed);
+  assert.deepEqual(here.pixels, whole[1]);
+});
+
 test('the ground is painted whole after a cut, a leap or a pause, and not at all when still', () => {
   const b = streetAt({ wet: 0, cover: 0, rain: 0, seconds: 1 });
   const exposed = new Exposed(b.width, b.height), rounds = new Rounds();
