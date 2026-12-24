@@ -114,7 +114,16 @@ lane or from the other end of a two-way road. A lift is a last resort after
 two minutes without progress, or three minutes of unsuccessful roadside
 repair. Departing service vehicles get 150 seconds. Workers carry dropped
 crates to the roadside and the ramp retracts. A worker blocked for a minute
-can request a lift for the crate. Lifts are spaced at least 30 seconds apart.
+can request a lift for the crate. Lifts are 30 seconds apart, and closer
+together, down to six, when more than two cars wait for one. Units on their way
+out go first.
+
+Nothing may wait for ever. The display runs for days, and whatever blocks a
+junction for good fills the whole street behind it. So whoever stands in the
+road has an end to it: a medic who cannot get back to the ambulance is collected
+after 85 seconds, and a flatbed whose car is gone drives on. After a change to
+how anybody drives, queues or is rescued, play a few hours from several seeds
+and count the cars: it should stay near 40.
 
 `lib/street/camera.ts` selects a fixed view every 36–61 seconds. The
 director weighs nearby activity, avoids recent angles and can frame a
