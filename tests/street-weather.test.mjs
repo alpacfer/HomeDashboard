@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   GroundWeather,
   SurfaceMaps,
@@ -221,6 +222,20 @@ test('lazy weather maps preserve the seeded terrain and reuse both buffers', () 
   assert.deepEqual(cells.map(i => snow[i]), [49, 131, 117, 124, 95, 55]);
   assert.equal(terrain.puddles, puddles);
   assert.equal(terrain.snow, snow);
+});
+
+test('the maps come out the same however few rows are made at a time', () => {
+  const print = (map) => createHash('sha256').update(map).digest('hex').slice(0, 10);
+  const known = ['5463b70263', '0c8f484e79'];
+  const ready = new SurfaceMaps(), begun = new SurfaceMaps();
+  // Both maps are 512 rows, and once they are whole nothing is left to do.
+  for (let i = 0; i < 350; i++) ready.prepare(3);
+  for (let i = 0; i < 90; i++) begun.prepare(7);
+  for (const maps of [new SurfaceMaps(), ready, begun]) assert.deepEqual([print(maps.puddles), print(maps.snow)], known);
+  const { snow } = ready;
+  ready.prepare(512);
+  assert.equal(ready.snow, snow);
+  assert.equal(print(snow), known[1]);
 });
 
 test('demo conditions use the forecast classifier, only the present hour controls the weather', () => {

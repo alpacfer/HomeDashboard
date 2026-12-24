@@ -1,51 +1,11 @@
 // Where water gathers and where snow drifts.
 import { EAST, NORTH, SKEW, WEST } from '@/lib/street/traffic';
-import { clamp, mix } from './colour';
+import { clamp } from './colour';
 import { PAVEMENT, ROAD } from './surface';
+import { Terrain } from './terrain';
 
-// Two seamless scalar maps, sampled at 8 cells/metre in world x,z. Coarse
-// basins set the outline, smaller undulations break up the water line.
-// Using independent seeds avoids snow simply following the same hollows.
-function field(seed: number) {
-  const values = new Float32Array(512 * 512);
-  for (const [grid, weight] of [
-    [16, 0.44],
-    [32, 0.31],
-    [64, 0.15],
-    [128, 0.07],
-    [256, 0.03],
-  ]) {
-    const samples = new Float32Array(grid * grid);
-    for (let i = 0; i < samples.length; i++) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      samples[i] = seed / 4294967296;
-    }
-    const step = 512 / grid;
-    // Both axes repeat the same smooth interpolation within each grid cell.
-    const weights = Float64Array.from({ length: step }, (_, i) => {
-      const t = i / step;
-      return t * t * (3 - 2 * t);
-    });
-    for (let y = 0; y < 512; y++) {
-      const row = Math.floor(y / step) * grid,
-        next = (row + grid) % samples.length;
-      const fy = weights[y % step];
-      let index = y * 512;
-      for (let a = 0; a < grid; a++) {
-        const b = (a + 1) % grid;
-        const top = samples[row + a], bottom = samples[next + a];
-        const right = samples[row + b], below = samples[next + b];
-        for (let i = 0; i < step; i++, index++) {
-          const fx = weights[i];
-          values[index] += weight * mix(mix(top, right, fx), mix(bottom, below, fx), fy);
-        }
-      }
-    }
-  }
-  const field = new Uint8Array(values.length);
-  for (let i = 0; i < values.length; i++) field[i] = values[i] * 255;
-  return field;
-}
+// Two seamless scalar maps, sampled at 8 cells/metre in world x,z. Using
+// independent seeds avoids snow simply following the same hollows.
 export function mapCell(x: number, z: number) {
   return ((Math.floor(z * 8) & 511) << 9) | (Math.floor(x * 8) & 511);
 }
@@ -77,15 +37,21 @@ export function snowLevel(amount: number, drift: number, grain: number, share: n
 }
 
 export class SurfaceMaps {
-  private snowMap?: Uint8Array;
-  private waterMap?: Uint8Array;
+  private readonly drifts = new Terrain(207);
+  private readonly basins = new Terrain(673);
   private readonly waterLevels = new Float64Array(512);
   private lastWet = -1;
   get snow() {
-    return this.snowMap ??= field(207);
+    return this.drifts.whole;
   }
   get puddles() {
-    return this.waterMap ??= field(673);
+    return this.basins.whole;
+  }
+  // Up to so many rows of what is still to be made. Call it from dry frames, a
+  // few rows in each, and the first shower or snowfall finds both maps ready.
+  prepare(rows: number) {
+    const made = this.basins.grow(rows);
+    if (made < rows) this.drifts.grow(rows - made);
   }
   snowAt(cell: number, amount: number, surface: number, x: number, z: number, y: number) {
     const drift = fractions[this.snow[cell]], grain = fractions[grainOf(cell)];
