@@ -75,24 +75,19 @@ export function doorPanel(a: Actor, p: Pose, paint: number, opening: number) {
   a.y = 0.08;
 }
 
-// The indicators at both ends, for a long car and a compact one: all four of them,
-// and those on the right, where a car turns off.
-const indicators = (sides: number[]) => [false, true].map((compact) =>
-  model((m) => {
-    for (const side of sides)
-      for (const end of [-1, 1])
-        m.box(
-          (end > 0 ? (compact ? 1.87 : 2.13) : compact ? -1.66 : -2) - 0.07,
-          0.57,
-          side * 0.76 - 0.075,
-          0.14,
-          0.13,
-          0.15,
-          0x1ffac27,
-        );
-  }),
-);
-export const hazards = indicators([-1, 1]), turnSignals = indicators([1]);
+// The indicators of each car, round the corner beside its lamps, so that they show
+// from the side as well: all four, and those on the right, where a car turns off.
+const indicators = (sides: number[]) => paints.map((_, i) => model((m) => {
+  const { nose, tail, belt } = bodyShape(i);
+  for (const side of sides) for (const x of [nose - 0.17, tail - 0.045])
+    m.box(x, belt - 0.265, side * 0.85 - 0.065, 0.215, 0.18, 0.13, 0x1ffac27);
+}));
+const allFour = indicators([-1, 1]), onTheRight = indicators([1]);
+const anyLong = lengths.findIndex((l) => l > 4), anyCompact = lengths.findIndex((l) => l < 4);
+// What blinks on this vehicle. One without a paint of its own is told by its length.
+export const blinkers = ({ paint, length }: Actor, warns: boolean) =>
+  (warns ? allFour : onTheRight)[paint !== undefined && paint < paints.length ? paint : length! < 4 ? anyCompact : anyLong];
+export const turnSignals: readonly Mesh[] = onTheRight;
 
 // A car standing in a bay. With a list of assets it can be pushed.
 export function parkedCar(assets: Actor[] | undefined, m: Model, paint: number) {

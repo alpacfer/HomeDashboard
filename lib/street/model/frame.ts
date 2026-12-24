@@ -22,7 +22,7 @@ import { deadSignal, lamps, lightMesh, stump, jump, crate } from './furniture';
 import { asWalker, inStep } from './people';
 import { riders, asBicycle } from './bicycles';
 import { buses, busLeaf } from './trucks';
-import { motorwayCars, doorPanel, hazards, turnSignals, asCar } from './vehicles';
+import { motorwayCars, doorPanel, blinkers, asCar } from './vehicles';
 import { pizzaTraffic } from './pizzeria';
 
 type Events = StreetPhysics['events'];
@@ -387,7 +387,7 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
     const warns = a.disabled || (a.shock ?? 0) > 0.025;
     if (warns || (a.turning && turnsOff(a))) {
       const lights = cast.place();
-      lights.mesh = (warns ? hazards : turnSignals)[Number(a.length < 4)];
+      lights.mesh = blinkers(a, warns);
       lights.x = a.x;
       lights.z = a.z;
       lights.y = a.y;

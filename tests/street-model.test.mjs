@@ -3,7 +3,7 @@ import test from 'node:test';
 import { Model } from '../lib/street/render.ts';
 import { letters } from '../lib/street/model/materials.ts';
 import { kinds, sign, signPosts, signsOn } from '../lib/street/model/signs.ts';
-import { hazards, turnSignals } from '../lib/street/model/vehicles.ts';
+import { blinkers, turnSignals } from '../lib/street/model/vehicles.ts';
 import { interact, traffic } from '../lib/street/model.ts';
 import { StreetPhysics } from '../lib/street/physics.ts';
 import { islands, junctions, roadPose, streetLights, zebra, EAST, SKEW } from '../lib/street/traffic.ts';
@@ -74,10 +74,10 @@ test('a car says that it is going to turn, and shows when it brakes', () => {
     const t = i / 30, actors = traffic(t, [], false, 3, t * 1000, physics);
     interact(physics, t, actors, []);
     for (const a of actors) {
-      if (a.mesh === turnSignals[0] || a.mesh === turnSignals[1]) {
+      if (turnSignals.includes(a.mesh)) {
         const car = actors.find((b) => b.kind === 'car' && b.x === a.x && b.z === a.z);
         assert.ok(car.turning && Math.abs(Math.sin(car.angle)) > 0.8, car.key);
-        assert.equal(car.length < 4, a.mesh === turnSignals[1]);
+        assert.equal(a.mesh, turnSignals[car.paint]);
         turning++;
       }
       if (a.kind !== 'car' || a.disabled || !a.ride) continue;
@@ -92,5 +92,7 @@ test('a car says that it is going to turn, and shows when it brakes', () => {
   assert.ok(slowing > frames * 0.02 && slowing < frames * 0.8, `${slowing} of ${frames} braking`);
   assert.equal(wrong, 0);
   // Only the two on the right, a side of the car that has no driver.
-  assert.equal(turnSignals[0].length * 2, hazards[0].length);
+  const all = blinkers({ paint: 0, length: 4.24 }, true);
+  assert.equal(turnSignals[0].length * 2, all.length);
+  for (const face of turnSignals[0]) for (const [, , z] of face.points) assert.ok(z > 0.7);
 });
