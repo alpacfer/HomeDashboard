@@ -43,11 +43,14 @@ export class Lamps {
   }
 }
 
-// Light what stands in a pool. Given a raster, only the actors in it.
-export function lampPools(lens: Lens, pixels: Uint32Array, depth: Float32Array, pools: Uint8Array, only?: Raster) {
+// Light what stands in a pool. Given a raster, only the actors in it. No row
+// needs another, here or in the halos, so they can be done some at a time.
+export function lampPools(
+  lens: Lens, pixels: Uint32Array, depth: Float32Array, pools: Uint8Array, only?: Raster, from = 0, to = lens.height,
+) {
   const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
   const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor;
-  for (let row = 0; row < HEIGHT; row++) {
+  for (let row = from; row < to; row++) {
     const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
       forward = cp - sp * vy,
       up = -sp - cp * vy;
@@ -109,11 +112,13 @@ export function glowsChanged(glows: Glow[], depth: Float32Array) {
 }
 
 // A small warm halo only where the actual bulb is visible.
-export function lampGlows(lens: Lens, pixels: Uint32Array, depth: Float32Array, glows: Glow[], only?: Raster) {
-  const { width: WIDTH, height: HEIGHT } = lens, materials = only?.materials, actor = only?.actor;
+export function lampGlows(
+  lens: Lens, pixels: Uint32Array, depth: Float32Array, glows: Glow[], only?: Raster, from = 0, to = lens.height,
+) {
+  const { width: WIDTH } = lens, materials = only?.materials, actor = only?.actor;
   for (const { u, v, d, radius, shown } of glows) {
     if (!shown) continue;
-    for (let row = Math.max(0, Math.floor(v - radius)); row < Math.min(HEIGHT, v + radius); row++)
+    for (let row = Math.max(from, Math.floor(v - radius)); row < Math.min(to, v + radius); row++)
       for (let col = Math.max(0, Math.floor(u - radius)); col < Math.min(WIDTH, u + radius); col++) {
         const i = row * WIDTH + col;
         if (materials && materials[i] !== actor) continue;

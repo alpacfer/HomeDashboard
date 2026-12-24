@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Model, StreetView, solid, texture } from '../lib/street/render.ts';
+import { Model, StreetView, orbit, solid, texture } from '../lib/street/render.ts';
+import { blockBounds, drawBlock, GROUP, Tiles } from '../lib/street/render/block.ts';
+import { findGlows, lampGlows, lampPools } from '../lib/street/render/lamps.ts';
+import { Lens } from '../lib/street/render/lens.ts';
 import { facesOf, packOf } from '../lib/street/render/pack.ts';
-import { MIDDLES, OWN } from '../lib/street/render/raster.ts';
+import { MIDDLES, OWN, Raster } from '../lib/street/render/raster.ts';
+import { heightMap, sunlight } from '../lib/street/render/shadows.ts';
+import { Sky } from '../lib/street/render/sky.ts';
 import { forecastView } from '../lib/data/forecast-view.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
 
@@ -251,4 +256,52 @@ test('a mesh is packed into groups that share corners, each face once and in ord
     [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], [[0, 0, 0], [1, 0, 0], [1, 1, 0.01], [0, 1, 0]], [[0, 0, 0], [1, 0, 0], [0.2, 0.2, 0], [0, 1, 0]],
   ].map((points) => facesOf(shape((m) => m.face(points, 0x777777))).flat[0]);
   assert.deepEqual([flat, bent, dented], [1, 0, 0]);
+});
+
+test('the next shot can be drawn a little at a time beside the one on screen', () => {
+  const street = shape((m) => {
+    m.floor(-60, 0.1, -60, 120, 120, 0x777078);
+    for (let i = 0; i < 60; i++) m.at(Math.sin(i * 7) * 30, 0.1, Math.cos(i * 3) * 30, i).box(0, 0, 0, 2 + (i % 5), 1 + (i % 9), 3, 0x553311 * (1 + (i % 3)));
+    for (let i = 0; i < 9; i++) m.light(Math.sin(i * 2) * 14, 5, Math.cos(i * 2) * 14);
+  });
+  assert.ok(street.length > GROUP * 10 && street.length % GROUP);
+  const bounds = blockBounds(street), shadows = heightMap(street), sky = new Sky(new Lens(2));
+  // Cut a range into pieces of every length there is up to `most`.
+  const pieces = (length, most, draw) => {
+    for (let from = 0, i = 1; from < length; i++) {
+      const to = Math.min(length, from + 1 + ((i * 5) % most));
+      draw(from, to);
+      from = to;
+    }
+  };
+  for (const [i, light] of ['day', 'dusk', 'night', 'night', 'day', 'night'].entries()) {
+    const on = new StreetView(2), next = new StreetView(2), forecast = i === 3 ? weather('fog') : null;
+    const now = orbit(i * 8 + 3), then = orbit(i * 31 + 9), actors = [place(van, 0, -3), place(person, 2, 2)];
+    on.draw(now, light, street, actors, forecast);
+    // What the view makes of that shot by itself.
+    next.draw(then, light, street, [], forecast);
+    const lens = new Lens(2), raster = new Raster(lens, new Uint32Array(lens.width * lens.height).fill(7), on.shades);
+    lens.aim(then);
+    raster.hazeStart = next.raster.hazeStart;
+    const { pixels, depth, materials } = raster, { height } = lens, { sun } = on.air;
+    pieces(Math.ceil(street.length / GROUP), 4, (from, to) => {
+      drawBlock(raster, street, bounds, from * GROUP, Math.min(street.length, to * GROUP));
+      // The shot on screen goes on in between.
+      on.draw(now, light, street, actors, forecast);
+    });
+    assert.deepEqual([depth, materials], [next.bareDepth, next.bareMaterials]);
+    const drawn = depth.findIndex((inv, at) => inv && pixels[at] !== next.bare[at]);
+    assert.equal(drawn, -1);
+    const tiles = new Tiles(lens);
+    pieces(height, 23, (from, to) => tiles.read(depth, from, to));
+    assert.deepEqual(tiles.farthest, next.tiles.farthest);
+    sky.forget();
+    pieces(height, 31, (from, to) => sky.paint(pixels, depth, on.air, light, next.origin, from, to, lens));
+    if (light === 'night') {
+      pieces(height, 17, (from, to) => lampPools(lens, pixels, depth, on.lamps.pools, undefined, from, to));
+      const glows = findGlows(lens, depth, on.lamps.active, i === 3);
+      pieces(height, 11, (from, to) => lampGlows(lens, pixels, depth, glows, undefined, from, to));
+    } else pieces(height, 17, (from, to) => sunlight(lens, pixels, depth, shadows, sun, undefined, from, to));
+    assert.equal(pixels.findIndex((colour, at) => colour !== next.lit[at]), -1, light + ' ' + i);
+  }
 });

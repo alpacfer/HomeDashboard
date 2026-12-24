@@ -97,13 +97,15 @@ function raise(map: Float32Array, a: Vertex, b: Vertex, c: Vertex, holes?: Uint8
   }
 }
 
-// Darken what the block keeps the sun from. Given a raster, only the actors in it.
+// Darken what the block keeps the sun from. Given a raster, only the actors in
+// it. No row needs another, so they can be done some at a time.
 export function sunlight(
   lens: Lens, pixels: Uint32Array, depth: Float32Array, shadows: Float32Array, sun: number, only?: Raster,
+  from = 0, to = lens.height,
 ) {
   const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
   const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor;
-  for (let row = 0; row < HEIGHT; row++) {
+  for (let row = from; row < to; row++) {
     const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
       forward = cp - sp * vy,
       up = -sp - cp * vy;

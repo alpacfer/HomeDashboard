@@ -67,13 +67,17 @@ export class Sky {
   }
 
   // Wherever `depth` holds nothing: a gradient and stars at night, a strip of the
-  // drifting panorama by day, and the sun or the moon.
-  paint(pixels: Uint32Array, depth: Float32Array, air: Air, light: Light, origin: number) {
-    const { width: WIDTH, height: HEIGHT, focal: FOCAL, zoom, camera } = this.lens, { column } = this;
+  // drifting panorama by day, and the sun or the moon. All rows or some of them,
+  // and as seen from this view's camera or from another of the same size.
+  paint(
+    pixels: Uint32Array, depth: Float32Array, air: Air, light: Light, origin: number,
+    from = 0, to = this.lens.height, lens = this.lens,
+  ) {
+    const { width: WIDTH, height: HEIGHT, focal: FOCAL, zoom, camera } = lens, { column } = this;
     const { top, horizon, sun } = air;
     const skyline = HEIGHT / 2 - FOCAL * Math.tan(camera.pitch);
     if (light === 'night') {
-      for (let y = 0; y < HEIGHT; y++) {
+      for (let y = from; y < to; y++) {
         const a = clamp(((skyline - y) * zoom) / 157);
         const colour = streetColour(mix(horizon[0], top[0], a), mix(horizon[1], top[1], a), mix(horizon[2], top[2], a));
         for (let i = y * WIDTH; i < (y + 1) * WIDTH; i++) if (!depth[i]) pixels[i] = colour;
@@ -83,13 +87,13 @@ export class Sky {
         if (Math.cos(angle) < 0.62) continue;
         const x = Math.round(WIDTH / 2 + FOCAL * Math.tan(angle)),
           y = Math.round(skyline - (14 + ((i * 83) % 140)) / zoom);
-        if (x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT && !depth[y * WIDTH + x])
+        if (x >= 0 && x < WIDTH && y >= from && y < to && !depth[y * WIDTH + x])
           pixels[y * WIDTH + x] = streetColour(162, 177, 203);
       }
     } else {
       const strip = (this.strip ??= skyStrip(air));
       const last = Math.max(0, Math.min(HEIGHT, Math.round(skyline)));
-      for (let row = 0; row < HEIGHT; row++) {
+      for (let row = from; row < to; row++) {
         const base = Math.min(SKY_HEIGHT - 1, (Math.round(skyline) - row) * zoom) * SKY_WIDTH;
         for (let col = 0, i = row * WIDTH; col < WIDTH; col++, i++)
           if (!depth[i]) pixels[i] = strip[row < last ? base + ((origin - column[col]) & (SKY_WIDTH - 1)) : 0];
@@ -99,7 +103,7 @@ export class Sky {
     const sunY = skyline - (light === 'day' ? 98 : 47) / zoom;
     const glow = 96 / zoom;
     if (sun <= 0 || Math.cos(camera.angle - 1.61) <= 0) return;
-    for (let y = Math.max(0, Math.floor(sunY - glow)); y < Math.min(HEIGHT, sunY + glow); y++) {
+    for (let y = Math.max(from, Math.floor(sunY - glow)); y < Math.min(to, sunY + glow); y++) {
       for (let i = Math.max(0, Math.floor(sunX - glow)); i < Math.min(WIDTH, sunX + glow); i++) {
         if (depth[y * WIDTH + i]) continue;
         const xx = ((i - sunX) * zoom) ** 2, yy = ((y - sunY) * zoom) ** 2;
