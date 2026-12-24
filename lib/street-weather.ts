@@ -1,12 +1,19 @@
 import type { ForecastView, Light } from './tv-script';
 import type { ConditionKind } from './weather';
-import { streetColour } from './tv-art';
 import type { orbit, Point } from './street-render';
 import { EAST, NORTH, SKEW, WEST } from './street-traffic';
 
 type Camera = ReturnType<typeof orbit>;
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+// streetColour in two parts. An opaque colour is above 2^31 when unsigned, and
+// JavaScript then allocates it wherever it crosses a call that is not inlined,
+// which was a megabyte a frame. Signed, it is a small integer.
+function blend(a: number, b: number, k: number) {
+  const n = (a + (b - a) * k + 4) | 0;
+  return n < 0 ? 0 : n > 255 ? 248 : n & 248;
+}
+const opaque = (r: number, g: number, b: number) => 0xff000000 | (b << 16) | (g << 8) | r;
 
 // Amount of direct sunlight, distance where haze starts, metres to full
 // haze, sky opacity. Only the current hour drives this, never the headline
@@ -200,6 +207,18 @@ function tracks(x: number, z: number, y: number, drift: number) {
   return clamp((0.33 + drift * 0.13 - Math.abs(lane - 0.76 + drift * 0.29)) * 4.7);
 }
 
+// How readily each material whitens, how far a cell is from the average, and
+// the share of its snow that passing wheels leave.
+const reach = [0.54, 0.54, 0.78, 1.07, 1.07, 0.54];
+const fractions = Float64Array.from({ length: 256 }, (_, i) => i / 255 - 0.5);
+const grainOf = (cell: number) => Math.imul(cell, 0x9e3779b1) >>> 24;
+const kept = (surface: number, x: number, z: number, y: number, drift: number, grain: number) =>
+  surface === ROAD ? 1 - (0.75 + grain * 0.17) * tracks(x, z, y, drift + grain * 0.22) : 1;
+function snowLevel(amount: number, drift: number, grain: number, share: number) {
+  const level = amount + drift - 0.12 + grain * 0.115;
+  return level <= 0 ? 0 : clamp(level * 1.95) * share;
+}
+
 export class SurfaceMaps {
   private snowMap?: Uint8Array;
   private waterMap?: Uint8Array;
@@ -212,13 +231,8 @@ export class SurfaceMaps {
     return this.waterMap ??= field(673);
   }
   snowAt(cell: number, amount: number, surface: number, x: number, z: number, y: number) {
-    const quiet = surface === ROOF || surface === GRASS;
-    const drift = this.snow[cell] / 255 - 0.5;
-    const grain = (Math.imul(cell, 0x9e3779b1) >>> 24) / 255 - 0.5;
-    const level = amount * (quiet ? 1.07 : surface === PAVEMENT ? 0.78 : 0.54) + drift - 0.12 + grain * 0.115;
-    if (level <= 0) return 0;
-    const cleared = surface === ROAD ? tracks(x, z, y, drift + grain * 0.22) : 0;
-    return clamp(level * 1.95) * (1 - (0.75 + grain * 0.17) * cleared) * clamp(amount * 4);
+    const drift = fractions[this.snow[cell]], grain = fractions[grainOf(cell)];
+    return snowLevel(amount * reach[surface], drift, grain, kept(surface, x, z, y, drift, grain)) * clamp(amount * 4);
   }
   waterAt(cell: number, wet: number, surface: number) {
     if (surface !== ROAD && surface !== PAVEMENT) return 0;
@@ -228,7 +242,7 @@ export class SurfaceMaps {
   }
   // Only 256 puddle samples exist for each of the two wet materials.
   prepareWater(wet: number) {
-    if (!wet || wet === this.lastWet) return;
+    if (!wet || wet === this.lastWet) return this.waterLevels;
     const strength = clamp(wet * 3.5);
     for (let i = 0; i < 256; i++) {
       const level = i / 255 + wet * 0.265;
@@ -236,6 +250,7 @@ export class SurfaceMaps {
       this.waterLevels[i + 256] = clamp((level - 0.837) * 18) * strength;
     }
     this.lastWet = wet;
+    return this.waterLevels;
   }
 }
 
@@ -263,89 +278,148 @@ function overhead(map: Float32Array, x: number, z: number) {
   return u < 0 || u >= MAP_SIZE || v < 0 || v >= MAP_SIZE ? -10 : map[(v | 0) * MAP_SIZE + (u | 0)];
 }
 function tint(p: number, r: number, g: number, b: number, k: number) {
-  return streetColour(mix(p & 255, r, k), mix((p >> 8) & 255, g, k), mix((p >> 16) & 255, b, k));
+  return opaque(blend(p & 255, r, k), blend((p >> 8) & 255, g, k), blend((p >> 16) & 255, b, k));
+}
+
+// The open ground in one view of the block: which pixels rain or snow reaches
+// and what the maps say there. Water dries and snow settles a little in every
+// frame, but where they lie only changes with the camera.
+export class Exposed {
+  private view = 0;
+  readonly rows: Uint32Array;
+  readonly at: Uint32Array;
+  readonly cells: Uint32Array;
+  readonly visibility: Float64Array;
+  readonly share: Float64Array;
+  readonly drift: Uint8Array;
+  readonly puddle: Uint8Array;
+
+  constructor(width: number, height: number) {
+    const size = width * height;
+    this.rows = new Uint32Array(height + 1);
+    this.at = new Uint32Array(size);
+    this.cells = new Uint32Array(size);
+    this.visibility = new Float64Array(size);
+    this.share = new Float64Array(size);
+    this.drift = new Uint8Array(size);
+    this.puddle = new Uint8Array(size);
+  }
+
+  forget() {
+    this.view = 0;
+  }
+
+  find(b: WeatherBuffer, maps: SurfaceMaps) {
+    const { depth, material, width, height, focal, cp, sp, camera, climate, sky, shelter } = b;
+    const { x, z, c, s } = camera;
+    const { wet, cover } = climate;
+    // Read only the maps this weather needs, since each is made on first use.
+    const view = (wet ? 1 : 0) | (cover ? 2 : 0);
+    if (view === this.view) return this;
+    this.view = view;
+    const snow = cover ? maps.snow : undefined, puddles = wet ? maps.puddles : undefined;
+    // The first two materials receive rain. Snow also settles on the rest.
+    const lastSurface = cover ? FOLIAGE : PAVEMENT;
+    const minDepth = Math.max(0.006, 1 / (sky.start + 31 / sky.hazeRate + 0.001));
+    let n = 0;
+    for (let row = 0; row < height; row++) {
+      const vy = (row + 0.5 - height / 2) / focal,
+        forward = cp - sp * vy,
+        up = -sp - cp * vy;
+      this.rows[row] = n;
+      // Adjacent pixels of horizontal surfaces share depth within a row.
+      // Reuse only exact matches, leaving sloped roofs fully perspective correct.
+      let previous = -1, d = 0, y = 0, visibility = 0;
+      for (let col = 0, i = row * width; col < width; col++, i++) {
+        const surface = material[i];
+        if (!surface || surface > lastSurface || depth[i] < minDepth) continue;
+        if (previous !== depth[i]) {
+          previous = depth[i];
+          d = 1 / previous;
+          y = camera.height + d * up;
+          visibility = 1 - clamp(((d - sky.start) * sky.hazeRate) / 31);
+        }
+        if (!visibility) continue;
+        const side = b.sideRay ? b.sideRay[col] : (col + 0.5 - width / 2) / focal;
+        const wx = x + d * (side * c - forward * s),
+          wz = z - d * (side * s + forward * c);
+        if (surface !== FOLIAGE && overhead(shelter, wx, wz) > y + 0.42) continue;
+        const cell = mapCell(wx, wz);
+        this.at[n] = i;
+        this.cells[n] = cell;
+        this.visibility[n] = visibility;
+        if (puddles) this.puddle[n] = puddles[cell];
+        if (snow) {
+          const drift = (this.drift[n] = snow[cell]);
+          this.share[n] = kept(surface, wx, wz, y, fractions[drift], fractions[grainOf(cell)]);
+        }
+        n++;
+      }
+    }
+    this.rows[height] = n;
+    return this;
+  }
 }
 
 // Water takes the sky colour at grazing angles. Keep lamp streaks and
 // rain ripples without tracing reflected rays through the depth buffer.
-export function paintSurfaces(b: WeatherBuffer, maps: SurfaceMaps) {
-  const { depth, material, pixels, width, height, focal, cp, sp, camera, climate, sky, shelter } = b;
+export function paintSurfaces(
+  buffer: WeatherBuffer, maps: SurfaceMaps, exposed = new Exposed(buffer.width, buffer.height),
+) {
+  const { material, pixels, height, focal, cp, sp, climate, sky } = buffer;
   const { wet, cover, seconds, rain } = climate;
-  const { x, z, c, s } = camera;
+  const { rows, at, cells, visibility, share, drift, puddle } = exposed.find(buffer, maps);
   const night = sky.night;
   const pulse = Math.floor(seconds * 9);
-  maps.prepareWater(wet);
-  const [r, g, blue] = sky.horizon;
+  const levels = maps.prepareWater(wet);
+  const [skyR, skyG, skyB] = sky.horizon;
   const wetR = night ? 13 : 24, wetG = night ? 20 : 38, wetB = night ? 40 : 61;
-  // The first two materials receive rain. Snow also settles on the rest.
-  const lastSurface = cover ? FOLIAGE : PAVEMENT;
-  const minDepth = Math.max(0.006, 1 / (sky.start + 31 / sky.hazeRate + 0.001));
+  const frostR = night ? 122 : 224, frostG = night ? 151 : 237, frostB = night ? 192 : 248;
+  const snowR = night ? 47 : 177, snowG = night ? 72 : 192, snowB = night ? 112 : 211;
+  const amount = reach.map((k) => cover * k), strength = clamp(cover * 4);
   for (let row = 0; row < height; row++) {
     const vy = (row + 0.5 - height / 2) / focal,
-      forward = cp - sp * vy,
-      up = -sp - cp * vy;
-    // Adjacent pixels of horizontal surfaces share depth within a row.
-    // Reuse only exact matches, leaving sloped roofs fully perspective correct.
-    let previous = -1, d = 0, y = 0, visibility = 0;
-    for (let col = 0, i = row * width; col < width; col++, i++) {
-      const surface = material[i];
-      if (!surface || surface > lastSurface || depth[i] < minDepth) continue;
-      if (previous !== depth[i]) {
-        previous = depth[i];
-        d = 1 / previous;
-        y = camera.height + d * up;
-        visibility = 1 - clamp(((d - sky.start) * sky.hazeRate) / 31);
-      }
-      if (!visibility) continue;
-      const side = b.sideRay ? b.sideRay[col] : (col + 0.5 - width / 2) / focal;
-      const wx = x + d * (side * c - forward * s),
-        wz = z - d * (side * s + forward * c);
-      const p = pixels[i],
-        cell = mapCell(wx, wz);
+      up = -sp - cp * vy,
+      grazing = 0.59 + 0.32 * up;
+    for (let n = rows[row]; n < rows[row + 1]; n++) {
+      const i = at[n], surface = material[i], seen = visibility[n];
+      const p = pixels[i], bright = p & 255;
+      // Three channels all the way down: a packed colour would have to be
+      // taken apart again for each coat.
+      let r = bright, g = (p >> 8) & 255, b = (p >> 16) & 255;
       if (surface === FOLIAGE) {
-        if (cover) {
-          const dust = clamp((((p >> 8) & 255) * (night ? 2.3 : 1) - 85) / 38 + maps.snow[cell] / 255 - 0.45);
-          pixels[i] = night
-            ? tint(p, 122, 151, 192, dust * cover * visibility)
-            : tint(p, 224, 237, 248, dust * cover * visibility);
-        }
+        const dust = clamp((g * (night ? 2.3 : 1) - 85) / 38 + drift[n] / 255 - 0.45) * cover * seen;
+        pixels[i] = opaque(blend(r, frostR, dust), blend(g, frostG, dust), blend(b, frostB, dust));
         continue;
       }
-      if (overhead(shelter, wx, wz) > y + 0.42) continue;
-      let colour = p;
-      if (wet && (surface === ROAD || surface === PAVEMENT)) {
-        const water = maps.waterAt(cell, wet, surface);
-        const sheen = wet * visibility;
-        colour = tint(p, wetR, wetG, wetB, sheen * 0.56);
+      if (wet && surface <= PAVEMENT) {
+        const sheen = wet * seen * 0.56;
+        r = blend(r, wetR, sheen);
+        g = blend(g, wetG, sheen);
+        b = blend(b, wetB, sheen);
+        const water = levels[puddle[n] + (surface === ROAD ? 0 : 256)];
         if (water > 0 && up < 0) {
-          const noise = Math.imul(cell ^ pulse, 2654435761) >>> 24;
-
-          const alpha = water * visibility * (0.59 + 0.32 * up);
+          const noise = Math.imul(cells[n] ^ pulse, 2654435761) >>> 24;
+          const alpha = water * seen * grazing;
           const ripple = noise < rain * 9 ? 44 : 0;
-          const glint = night ? Math.max(0, (p & 255) - 47) * 1.8 : 0;
-          colour = tint(
-            colour,
-            r + glint + ripple,
-            g + glint * 0.65 + ripple + 6,
-            blue + glint * 0.26 + ripple + 12,
-            alpha,
-          );
+          const glint = night ? Math.max(0, bright - 47) * 1.8 : 0;
+          r = blend(r, skyR + glint + ripple, alpha);
+          g = blend(g, skyG + glint * 0.65 + ripple + 6, alpha);
+          b = blend(b, skyB + glint * 0.26 + ripple + 12, alpha);
         }
       }
       if (cover) {
-        const snow = maps.snowAt(cell, cover, surface, wx, wz, y) * visibility;
-        if (!snow) {
-          pixels[i] = colour;
-          continue;
+        const snow = snowLevel(amount[surface], fractions[drift[n]], fractions[grainOf(cells[n])], share[n]) * strength * seen;
+        if (snow) {
+          const shade = surface === ROOF ? Math.min(1, bright / 140) : 0.7;
+          const light = night ? Math.max(0, bright - 36) : 0;
+          const l = drift[n] * 0.09 + shade * 29;
+          r = blend(r, snowR + l + light * 1.6, snow);
+          g = blend(g, snowG + l + light, snow);
+          b = blend(b, snowB + l + light * 0.45, snow);
         }
-        const shade = surface === ROOF ? Math.min(1, (p & 255) / 140) : 0.7;
-        const light = night ? Math.max(0, (p & 255) - 36) : 0;
-        const l = maps.snow[cell] * 0.09 + shade * 29;
-        colour = night
-          ? tint(colour, 47 + l + light * 1.6, 72 + l + light, 112 + l + light * 0.45, snow)
-          : tint(colour, 177 + l, 192 + l, 211 + l, snow);
       }
-      pixels[i] = colour;
+      pixels[i] = opaque(r, g, b);
     }
   }
 }
@@ -407,7 +481,8 @@ export function precipitation(b: WeatherBuffer, maps: SurfaceMaps) {
   const { x, z, c, s } = camera;
   const centreX = x - 9 * s * cp,
     centreZ = z - 9 * c * cp,
-    centreY = camera.height - 9 * sp;
+    centreY = camera.height - 9 * sp,
+    halfWidth = width / (2 * focal);
   for (let mode = 0; mode < 2; mode++) {
     const flake = mode === 1,
       amount = flake ? snow : rain;
@@ -420,10 +495,21 @@ export function precipitation(b: WeatherBuffer, maps: SurfaceMaps) {
       const speed = (flake ? 1.15 : 6.8) * (0.78 + (seed & 255) / 570);
       const y = centreY + wrap(((Math.imul(seed, 0x51d7348d) >>> 0) / 4294967296) * 36 - speed * seconds - centreY);
       if (y < -7.1) continue;
-      const u =
-        centreX +
-        wrap((seed / 4294967296) * 36 + seconds * vx - centreX + (flake ? 0.34 * Math.sin(seconds * 1.6 + i) : 0));
       const v = centreZ + wrap(((Math.imul(seed, 0x85ebca6b) >>> 0) / 4294967296) * 36 + seconds * vz - centreZ);
+      const across = (seed / 4294967296) * 36 + seconds * vx - centreX;
+      if (flake) {
+        // The sway costs more than all the rest and most flakes are out of
+        // view. Turn those down first, allowing for the most it could add.
+        const still = wrap(across);
+        if (Math.abs(still) < 17.6) {
+          const dx = centreX + still - x,
+            dz = v - z,
+            f = -s * dx - c * dz,
+            d = cp * f - sp * (y - camera.height);
+          if (d < 1.25 || d > 23.35 || Math.abs(c * dx - s * dz) > (d + 0.35) * halfWidth + 0.35) continue;
+        }
+      }
+      const u = centreX + wrap(across + (flake ? 0.34 * Math.sin(seconds * 1.6 + i) : 0));
       const dx = u - x,
         dz = v - z,
         dy = y - camera.height;

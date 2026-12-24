@@ -119,9 +119,9 @@ in software and bakes a shadow map or a night lighting map when the block
 changes. Bounding spheres let the camera skip consecutive groups of static
 faces outside the view without changing draw order or physics. Box sides
 facing away from the camera can be culled above their base. For a stationary
-camera a single colour, material and depth layer caches the block. The sky,
-actors, lighting and weather still update. A cut, new block, new light or
-different atmosphere invalidates the layer. Solid faces
+camera the block, its light and sky, and its wet or snowy surface are kept as
+layers, each until something it depends on changes. Only the actors, the pixels
+they cover and falling rain or snow are drawn every frame. Solid faces
 skip texture sampling, and constant-depth spans share fog calculations.
 For the offline tools the default 320 × 180 scene expands in place before
 painting the 640 × 360 camera overlays and instruments. The 3D pass uses quieter road textures,

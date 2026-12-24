@@ -3,6 +3,7 @@
 import { createFrame, type Frame } from './pixel';
 import {
   atmosphere,
+  Exposed,
   lampReflections,
   GroundWeather,
   MAP_SIZE,
@@ -15,6 +16,7 @@ import {
   ROAD,
   PAVEMENT,
   type Air,
+  type WeatherBuffer,
 } from './street-weather';
 import { streetColour } from './tv-art';
 import type { ForecastView, Light } from './tv-script';
@@ -200,6 +202,7 @@ export function orbit(seconds: number) {
   return { x, z, height, c: Math.cos(angle), s: Math.sin(angle), angle, pitch: sample(4) };
 }
 
+type Camera = ReturnType<typeof orbit>;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
@@ -299,6 +302,7 @@ function heightMap(mesh: Mesh, vertical = false) {
   const scale = vertical ? SHELTER_SCALE : SCALE;
   const map = new Float32Array(MAP * MAP).fill(-10);
   const projected: Vertex[] = Array.from({ length: 4 }, () => [0, 0, 0, 0, 0]);
+  const cutouts = new Map<Uint8Array, boolean>();
   for (const { points, texture } of mesh) {
     if (points.length < 3 || points.every((p) => p[1] < (vertical ? 0.1 : 0.3))) continue;
     for (let i = 0; i < points.length; i++) {
@@ -309,38 +313,74 @@ function heightMap(mesh: Mesh, vertical = false) {
       q[3] = p[3];
       q[4] = p[4];
     }
-    for (let i = 2; i < points.length; i++) {
-      const a = projected[0],
-        b = projected[i - 1],
-        c = projected[i];
-      const bx = b[0] - a[0],
-        bz = b[1] - a[1],
-        cx = c[0] - a[0],
-        cz = c[1] - a[1],
-        det = bx * cz - bz * cx;
-      if (Math.abs(det) < 0.01) continue;
-      const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))),
-        x1 = Math.min(MAP, Math.max(a[0], b[0], c[0]));
-      const z0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))),
-        z1 = Math.min(MAP, Math.max(a[1], b[1], c[1]));
-      for (let z = z0; z < z1; z++)
-        for (let x = x0; x < x1; x++) {
-          const dx = x + 0.5 - a[0],
-            dz = z + 0.5 - a[1];
-          const s = (dx * cz - dz * cx) / det,
-            t = (dz * bx - dx * bz) / det;
-          if (s < 0 || t < 0 || s + t > 1) continue;
-          const j = z * MAP + x;
-          if (texture !== solid) {
-            const u = a[3] + s * (b[3] - a[3]) + t * (c[3] - a[3]);
-            const v = a[4] + s * (b[4] - a[4]) + t * (c[4] - a[4]);
-            if (!texture.pixels[(u & 127) + ((v & 127) << 7)]) continue;
-          }
-          map[j] = Math.max(map[j], a[2] + s * (b[2] - a[2]) + t * (c[2] - a[2]));
-        }
-    }
+    const { pixels } = texture;
+    let cutout = cutouts.get(pixels);
+    if (cutout === undefined) cutouts.set(pixels, (cutout = pixels.includes(0)));
+    for (let i = 2; i < points.length; i++)
+      raise(map, projected[0], projected[i - 1], projected[i], cutout ? pixels : undefined);
   }
   return map;
+}
+
+function sameShape(a: Mesh | undefined, b: Mesh) {
+  return a?.length === b.length && a.every(({ points, texture }, i) => {
+    const other = b[i];
+    return texture.pixels === other.texture.pixels && points.length === other.points.length &&
+      points.every((p, j) => p.every((n, axis) => n === other.points[j][axis]));
+  });
+}
+
+// Raise the map to one triangle, wherever its texture is not cut away.
+function raise(map: Float32Array, a: Vertex, b: Vertex, c: Vertex, holes?: Uint8Array) {
+  const bx = b[0] - a[0],
+    bz = b[1] - a[1],
+    cx = c[0] - a[0],
+    cz = c[1] - a[1],
+    det = bx * cz - bz * cx;
+  if (Math.abs(det) < 0.01) return;
+  // Most of these are long slivers across the map. Follow the edges down and
+  // look only between them, with a cell to spare for roundoff.
+  let low = a, middle = b, high = c;
+  if (middle[1] < low[1]) [low, middle] = [middle, low];
+  if (high[1] < low[1]) [low, high] = [high, low];
+  if (high[1] < middle[1]) [middle, high] = [high, middle];
+  const z0 = Math.max(0, Math.ceil(low[1] - 0.500001)),
+    z1 = Math.min(MAP - 1, Math.floor(high[1] - 0.499999));
+  const level = a[2] === b[2] && a[2] === c[2];
+  for (let z = z0; z <= z1; z++) {
+    const centre = z + 0.5, at = Math.min(high[1], Math.max(low[1], centre));
+    const from = at < middle[1] ? low : middle, to = at < middle[1] ? middle : high;
+    const p = low[0] + (high[0] - low[0]) * ((at - low[1]) / (high[1] - low[1]));
+    const q = to[1] > from[1] ? from[0] + (to[0] - from[0]) * ((at - from[1]) / (to[1] - from[1])) : from[0];
+    const left = Math.min(p, q), right = Math.max(p, q);
+    const x0 = Math.max(0, Math.floor(left) - 1), x1 = Math.min(MAP, right + 1);
+    // Well inside a level triangle there is nothing left to work out.
+    const filled = level && !holes && centre > low[1] + 1e-6 && centre < high[1] - 1e-6;
+    const dz = centre - a[1],
+      sz = dz * cx,
+      tz = dz * bx;
+    for (let x = x0, j = z * MAP + x0; x < x1; x++, j++) {
+      if (level) {
+        if (a[2] <= map[j]) continue;
+        if (filled && x > left + 1 && x < right - 2) {
+          map[j] = a[2];
+          continue;
+        }
+      }
+      const dx = x + 0.5 - a[0];
+      const s = (dx * cz - sz) / det,
+        t = (tz - dx * bz) / det;
+      if (s < 0 || t < 0 || s + t > 1) continue;
+      const height = a[2] + s * (b[2] - a[2]) + t * (c[2] - a[2]);
+      if (height <= map[j]) continue;
+      if (holes) {
+        const u = a[3] + s * (b[3] - a[3]) + t * (c[3] - a[3]);
+        const v = a[4] + s * (b[4] - a[4]) + t * (c[4] - a[4]);
+        if (!holes[(u & 127) + ((v & 127) << 7)]) continue;
+      }
+      map[j] = height;
+    }
+  }
 }
 
 // Bake clouds once per forecast and project a strip of the panorama
@@ -406,6 +446,41 @@ function radiusOf(mesh: Mesh) {
   return radius;
 }
 
+// The faces of an actor share most of their corners, and most cover no pixel
+// at all. Keep each distinct corner once, in one flat array, so that a face can
+// be turned down on two small integers per corner. The first eight are the
+// corners of the bounding box. Texture coordinates stay with the face.
+type Pack = { places: Float64Array; corners: Uint16Array; starts: Uint16Array };
+const packs = new WeakMap<Mesh, Pack>();
+function packOf(mesh: Mesh) {
+  const cached = packs.get(mesh);
+  if (cached) return cached;
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  for (const face of mesh)
+    for (const p of face.points)
+      for (let axis = 0; axis < 3; axis++) {
+        low[axis] = Math.min(low[axis], p[axis]);
+        high[axis] = Math.max(high[axis], p[axis]);
+      }
+  const places: number[] = [], corners: number[] = [], starts = [0];
+  for (let i = 0; i < 8; i++)
+    for (let axis = 0; axis < 3; axis++) places.push((i >> axis) & 1 ? high[axis] : low[axis]);
+  for (const face of mesh) {
+    for (const [x, y, z] of face.points) {
+      // Shared corners belong to the same box or limb, never far back.
+      let at = places.length - 3;
+      const oldest = Math.max(24, places.length - 48);
+      while (at >= oldest && (places[at] !== x || places[at + 1] !== y || places[at + 2] !== z)) at -= 3;
+      if (at < oldest) at = places.push(x, y, z) - 3;
+      corners.push(at / 3);
+    }
+    starts.push(corners.length);
+  }
+  const pack = { places: Float64Array.from(places), corners: Uint16Array.from(corners), starts: Uint16Array.from(starts) };
+  packs.set(mesh, pack);
+  return pack;
+}
+
 function blockBounds(mesh: Mesh) {
   const bounds = [];
   for (let start = 0; start < mesh.length; start += GROUP) {
@@ -429,13 +504,47 @@ function blockBounds(mesh: Mesh) {
   return bounds;
 }
 
+// Corners of the actor being drawn: on the screen with inverse depth, or in
+// camera space with depth when it is close enough to be clipped. Then the first
+// pixel centre at or after each, across and down.
+const cornerRoom = (count: number) => ({
+  across: new Float64Array(count),
+  down: new Float64Array(count),
+  nearness: new Float64Array(count),
+  columns: new Uint16Array(count),
+  rows: new Uint16Array(count),
+});
+let placed = cornerRoom(1024);
+// Distant wheel silhouettes use a single convex octagon.
+const scratch: Vertex[] = Array.from({ length: 8 }, () => [0, 0, 0, 0, 0]);
+// Marks the pixels of an actor among the surface IDs of the block, none of
+// which collect rain or snow.
+const ACTOR = 255;
+const POOLS = 1024, POOL_SCALE = 2;
+type Glow = { u: number; v: number; d: number; at: number; limit: number; radius: number; shown: boolean };
+
 export class StreetView {
-  // One background layer, populated only on a second identical view.
-  // Keep depth and surface IDs so traffic, precipitation and lighting still
-  // composite against the actual street. Sky pixels remain live.
-  private previous?: ReturnType<typeof orbit>;
-  private cached = false;
-  private layer?: { pixels: Uint32Array; depth: Float32Array; materials: Uint8Array };
+  // The camera holds still for a whole shot, so everything but the actors and
+  // the falling rain or snow is the same picture from one frame to the next.
+  // Keep it in layers, each until something it is made of changes:
+  //   bare       the block alone, with its depth and surface IDs
+  //   lit        bare, with the sky behind it and the sun or the lamps on it
+  //   weathered  lit, with wet asphalt, puddles and snow
+  // A frame starts as a copy of lit or weathered. Actors go on top, and only
+  // the pixels they cover are lit again.
+  private previous?: Camera;
+  private readonly bare: Uint32Array;
+  private readonly bareDepth: Float32Array;
+  private readonly bareMaterials: Uint8Array;
+  private readonly lit: Uint32Array;
+  private weathered?: Uint32Array;
+  private exposed?: Exposed;
+  private coat = '';
+  private origin = 0;
+  // The farthest thing in every 8 x 8 pixels of the block. An actor whose
+  // nearest point is behind all of its tiles cannot show.
+  private readonly tiles: Float32Array;
+  private readonly tilesAcross: number;
   private bounds: ReturnType<typeof blockBounds> = [];
   private strip?: Uint32Array;
   readonly frame: Frame = createFrame(WIDTH, HEIGHT);
@@ -466,6 +575,12 @@ export class StreetView {
     this.focal = FOCAL / zoom;
     this.depth = new Float32Array(this.width * this.height);
     this.materials = new Uint8Array(this.depth.length);
+    this.bare = new Uint32Array(this.depth.length);
+    this.bareDepth = new Float32Array(this.depth.length);
+    this.bareMaterials = new Uint8Array(this.depth.length);
+    this.lit = new Uint32Array(this.depth.length);
+    this.tilesAcross = Math.ceil(this.width / 8);
+    this.tiles = new Float32Array(this.tilesAcross * Math.ceil(this.height / 8));
     this.skyColumn = Int16Array.from({ length: this.width }, (_, i) =>
       Math.round(bearings * Math.atan((i - this.width / 2) / this.focal)),
     );
@@ -488,14 +603,14 @@ export class StreetView {
   }
 
   draw(
-    camera: ReturnType<typeof orbit>,
+    camera: Camera,
     light: Light,
     mesh: Mesh,
     actors: Instance[] = [],
     forecast: ForecastView | null = null,
     seconds = 0,
   ) {
-    const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, skyColumn, zoom } = this;
+    const { zoom } = this;
     const climate = this.weather.update(forecast, seconds);
     if (light !== this.light || climate.kind !== this.air.kind) {
       this.light = light;
@@ -506,339 +621,525 @@ export class StreetView {
     }
     if (this.block !== mesh) {
       this.previous = undefined;
-      this.block = mesh;
       this.bounds = blockBounds(mesh);
       this.ground = roadSurface(mesh);
-      this.shadows = new Float32Array(0);
-      this.shelter = new Float32Array(0);
+      // Night only changes the colours, so the maps of the day still hold.
+      if (!sameShape(this.block, mesh)) {
+        this.shadows = new Float32Array(0);
+        this.shelter = new Float32Array(0);
+      }
+      this.block = mesh;
     }
-    const { pitch } = camera;
-    const cp = Math.cos(pitch),
-      sp = Math.sin(pitch);
-    const lastCamera = this.previous;
-    const stationary = lastCamera && camera.x === lastCamera.x && camera.z === lastCamera.z &&
-      camera.height === lastCamera.height && camera.pitch === lastCamera.pitch &&
-      camera.s === lastCamera.s && camera.c === lastCamera.c;
-    if (!stationary) {
-      this.cached = false;
+    const cp = Math.cos(camera.pitch),
+      sp = Math.sin(camera.pitch);
+    const last = this.previous;
+    const cut = !last || camera.x !== last.x || camera.z !== last.z || camera.height !== last.height ||
+      camera.pitch !== last.pitch || camera.angle !== last.angle || camera.s !== last.s || camera.c !== last.c;
+    if (cut) {
       this.previous = { ...camera };
+      // Keep detail immediately below a high camera above the fog layer.
+      this.hazeStart = this.air.start + Math.max(0, camera.height - 8) * this.air.cloud * 0.78;
+      this.drawBlock(camera, cp, sp, mesh);
+      this.exposed?.forget();
     }
-    if (!this.cached) this.depth.fill(0);
-    const { top, horizon, sun, cloud } = this.air;
-    // Keep detail immediately below a high camera above the fog layer.
-    this.hazeStart = this.air.start + Math.max(0, camera.height - 8) * cloud * 0.78;
-    const skyline = HEIGHT / 2 - FOCAL * Math.tan(pitch);
+
+    const night = light === 'night', sunny = !night && this.air.sun > 0;
+    const drift = seconds * (climate.wx * 0.00034 + climate.wz * 0.00017);
+    const origin = night ? 0 : Math.round((camera.angle + drift) * bearings);
+    const relit = (night && this.poolLamps(mesh, actors)) || cut;
+    if (night && relit) this.findGlows(camera, cp, sp);
+    if (relit) this.lightBlock(camera, cp, sp, origin);
+    else if (origin !== this.origin) {
+      this.paintSky(this.lit, camera, origin);
+      if (this.weathered) this.paintSky(this.weathered, camera, origin);
+    }
+    this.origin = origin;
+
+    const settled = climate.wet || climate.cover, falling = climate.rain || climate.snow;
+    if (settled || falling) {
+      this.maps ??= new SurfaceMaps();
+      if (!this.shelter.length) this.shelter = heightMap(mesh, true);
+    }
+    const buffer = {
+      pixels: this.pixels,
+      depth: this.depth,
+      material: this.materials,
+      width: this.width,
+      height: this.height,
+      focal: this.focal,
+      sideRay: this.sideRay,
+      zoom,
+      camera,
+      cp,
+      sp,
+      climate,
+      sky: { ...this.air, start: this.hazeStart },
+      shelter: this.shelter,
+    };
+    // Ripples move nine times a second, and only in the rain.
+    const pulse = climate.wet && climate.rain ? Math.floor(seconds * 9) : 0;
+    const coat = [climate.wet, climate.cover, climate.rain, pulse].join();
+    if (settled && (relit || coat !== this.coat)) this.weatherBlock(buffer);
+    this.coat = coat;
+
+    const { pixels, depth, materials } = this;
+    pixels.set(settled ? this.weathered! : this.lit);
+    depth.set(this.bareDepth);
+    materials.set(this.bareMaterials);
+    this.drawActors(actors, camera, cp, sp);
+    // Someone has just stepped in front of a bulb, or out of the way.
+    if (night && this.glowsChanged()) {
+      this.lightBlock(camera, cp, sp, origin);
+      if (settled) this.weatherBlock(buffer);
+      const block = settled ? this.weathered! : this.lit;
+      for (let i = 0; i < block.length; i++) if (materials[i] !== ACTOR) pixels[i] = block[i];
+    }
+    if (night) {
+      this.lampPools(pixels, depth, camera, cp, sp, materials);
+      this.lampGlows(pixels, depth, materials);
+    } else if (sunny) this.sunlight(pixels, depth, camera, cp, sp, materials);
+    if (falling) precipitation(buffer, this.maps!);
+    if (zoom === 2 && this.doubled) this.doublePixels();
+    return this.frame;
+  }
+
+  private lightBlock(camera: Camera, cp: number, sp: number, origin: number) {
+    const { lit, bareDepth } = this;
+    lit.set(this.bare);
+    this.paintSky(lit, camera, origin);
+    if (this.light === 'night') {
+      this.lampPools(lit, bareDepth, camera, cp, sp);
+      this.lampGlows(lit, bareDepth);
+    } else if (this.air.sun > 0) this.sunlight(lit, bareDepth, camera, cp, sp);
+  }
+
+  private weatherBlock(frame: WeatherBuffer) {
+    const pixels = (this.weathered ??= new Uint32Array(this.lit.length));
+    this.exposed ??= new Exposed(this.width, this.height);
+    pixels.set(this.lit);
+    const buffer = { ...frame, pixels, depth: this.bareDepth, material: this.bareMaterials };
+    paintSurfaces(buffer, this.maps!, this.exposed);
+    if (this.light === 'night' && frame.climate.wet && this.activeLamps.length)
+      lampReflections(buffer, this.maps!, this.activeLamps);
+  }
+
+  // Everything behind the block: a gradient and stars at night, a strip of the
+  // drifting panorama by day, and the sun or the moon.
+  private paintSky(pixels: Uint32Array, camera: Camera, origin: number) {
+    const { width: WIDTH, height: HEIGHT, focal: FOCAL, zoom, light, skyColumn, bareDepth } = this;
+    const { top, horizon, sun } = this.air;
+    const skyline = HEIGHT / 2 - FOCAL * Math.tan(camera.pitch);
     if (light === 'night') {
       for (let y = 0; y < HEIGHT; y++) {
         const a = clamp(((skyline - y) * zoom) / 157);
-        this.pixels.fill(
-          streetColour(mix(horizon[0], top[0], a), mix(horizon[1], top[1], a), mix(horizon[2], top[2], a)),
-          y * WIDTH,
-          (y + 1) * WIDTH,
-        );
+        const colour = streetColour(mix(horizon[0], top[0], a), mix(horizon[1], top[1], a), mix(horizon[2], top[2], a));
+        for (let i = y * WIDTH; i < (y + 1) * WIDTH; i++) if (!bareDepth[i]) pixels[i] = colour;
       }
       for (let i = 0; i < (180 * sun) / zoom; i++) {
         const angle = camera.angle - i * 2.4;
         if (Math.cos(angle) < 0.62) continue;
         const x = Math.round(WIDTH / 2 + FOCAL * Math.tan(angle)),
           y = Math.round(skyline - (14 + ((i * 83) % 140)) / zoom);
-        if (x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT) this.pixels[y * WIDTH + x] = streetColour(162, 177, 203);
+        if (x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT && !bareDepth[y * WIDTH + x])
+          pixels[y * WIDTH + x] = streetColour(162, 177, 203);
       }
     } else {
       const strip = (this.strip ??= skyStrip(this.air));
-      const drift = seconds * (climate.wx * 0.00034 + climate.wz * 0.00017);
-      const origin = Math.round((camera.angle + drift) * bearings);
       const last = Math.max(0, Math.min(HEIGHT, Math.round(skyline)));
-      this.pixels.fill(strip[0], last * WIDTH, HEIGHT * WIDTH);
-      for (let row = 0; row < last; row++) {
+      for (let row = 0; row < HEIGHT; row++) {
         const base = Math.min(SKY_HEIGHT - 1, (Math.round(skyline) - row) * zoom) * SKY_WIDTH;
-        for (let col = 0; col < WIDTH; col++)
-          this.pixels[row * WIDTH + col] = strip[base + ((origin - skyColumn[col]) & (SKY_WIDTH - 1))];
-      }
-    }
-    // Distant wheel silhouettes use a single convex octagon.
-    const scratch: Vertex[] = Array.from({ length: 8 }, () => [0, 0, 0, 0, 0]);
-    const visible: Instance[] = [{ mesh, x: 0, y: 0, z: 0, angle: 0 }, ...actors];
-    for (const item of visible) {
-      if (item === visible[0] && this.cached) {
-        const layer = this.layer!;
-        this.depth.set(layer.depth);
-        this.materials.set(layer.materials);
-        for (let i = 0; i < layer.depth.length; i++) {
-          if (layer.depth[i]) this.pixels[i] = layer.pixels[i];
-        }
-        continue;
-      }
-      const rx = camera.x - item.x,
-        rz = camera.z - item.z;
-      if (item.mesh !== mesh) {
-        const distance = (camera.s * rx + camera.c * rz) * cp + (camera.height - item.y) * sp;
-        if (distance < -8 || Math.abs(camera.c * rx - camera.s * rz) > (distance * WIDTH) / (2 * FOCAL) + 11) continue;
-        if (item.assemble) {
-          visible.push(...item.assemble(this.ground, rx * rx + rz * rz < (42 / zoom) ** 2));
-          continue;
-        }
-        if (!item.pitch && !item.roll) {
-          const radius = radiusOf(item.mesh);
-          const vertical = sp * (camera.s * rx + camera.c * rz) + cp * (item.y - camera.height);
-          if (distance + radius < NEAR ||
-              Math.abs(camera.c * rx - camera.s * rz) > distance * halfX + radius * planeX ||
-              Math.abs(vertical) > distance * halfY + radius * planeY) continue;
-        }
-      }
-      const lean = item.pivot === 0 && item.roll ? item.roll : 0;
-      const leanC = lean ? Math.cos(lean) : 1,
-        leanS = lean ? Math.sin(lean) : 0;
-      const spinC = item.spin ? Math.cos(item.spin) : 1,
-        spinS = item.spin ? Math.sin(item.spin) : 0;
-      const cos = Math.cos(item.angle),
-        sin = Math.sin(item.angle);
-      const x = rx * cos + rz * sin,
-        z = rz * cos - rx * sin,
-        height = camera.height - item.y;
-      const c = camera.c * cos - camera.s * sin,
-        s = camera.s * cos + camera.c * sin;
-      const fixed = item.mesh === mesh && item === visible[0];
-      const spin = item.spin, pitch = item.pitch ?? 0, roll = item.roll ?? 0, pivot = item.pivot ?? 0.54;
-      const tilt = pitch || roll;
-      // Distant models only affect drawing. Physics and the camera still
-      // follow the original actor, including its wheels and steering.
-      const faces = zoom === 2 && item.mesh.distant && rx * rx + rz * rz > 36 * 36
-        ? item.mesh.distant : item.mesh;
-      let inside = false;
-      for (let index = 0; index < faces.length; index++) {
-        if (fixed && index % GROUP === 0) {
-          const group = this.bounds[index / GROUP];
-          const dx = group.x - x, dy = group.y - height, dz = group.z - z;
-          const forward = -s * dx - c * dz, d = cp * forward - sp * dy;
-          const marginX = d * halfX - Math.abs(c * dx - s * dz);
-          const marginY = d * halfY - Math.abs(sp * forward + cp * dy);
-          if (d + group.radius < NEAR || marginX < -group.radius * planeX || marginY < -group.radius * planeY) {
-            index += GROUP - 1;
-            continue;
-          }
-          // Only groups straddling a plane need per-vertex rejection.
-          inside = d - group.radius > NEAR && marginX > group.radius * planeX && marginY > group.radius * planeY;
-        }
-        const face = faces[index];
-        if (fixed && face.outward) {
-          const a = face.points[0], b = face.points[1];
-          if (height >= face.points[2][1] &&
-              (b[0] - a[0]) * (z - a[2]) < (b[2] - a[2]) * (x - a[0])) continue;
-        }
-        let mask = inside ? 0 : 31,
-          near = false;
-        const count = face.points.length;
-        for (let i = 0; i < count; i++) {
-          const p = face.points[i],
-            q = scratch[i];
-          let dx = p[0] - x,
-            dy = p[1] - height,
-            dz = p[2] - z;
-          if (spin) {
-            dx = spinC * p[0] - spinS * p[1] - x;
-            dy = spinS * p[0] + spinC * p[1] - height;
-          }
-          if (lean) {
-            // A spinning wheel and its fork share a rigid lean about
-            // the axle. A shear here would stretch the tyre in bends.
-            const localY = dy + height,
-              localZ = p[2];
-            dy = leanC * localY + leanS * localZ - height + pitch * p[0];
-            dz = leanC * localZ - leanS * localY - z;
-          } else if (tilt) {
-            // Small-angle suspension rotation around the chassis centre.
-            dx -= pitch * (dy + height - pivot);
-            dz -= roll * (dy + height - pivot);
-            dy += pitch * p[0] + roll * p[2];
-          }
-          const forward = -s * dx - c * dz;
-          const u = (q[0] = c * dx - s * dz),
-            v = (q[1] = -(sp * forward + cp * dy)),
-            d = (q[2] = cp * forward - sp * dy);
-          q[3] = p[3];
-          q[4] = p[4];
-          if (d < NEAR) near = true;
-          // Once no plane excludes the whole face, only near clipping matters.
-          if (!mask) continue;
-          const w = (d * WIDTH) / (2 * FOCAL),
-            h = (d * HEIGHT) / (2 * FOCAL);
-          mask &= (u < -w ? 1 : 0) | (u > w ? 2 : 0) | (v < -h ? 4 : 0) | (v > h ? 8 : 0) | (d < NEAR ? 16 : 0);
-        }
-        if (mask || (count === 2 && near)) continue;
-        const points = near ? clip(scratch.slice(0, count)) : scratch;
-        const n = near ? points.length : count;
-        for (let i = 0; i < n; i++) {
-          const p = points[i],
-            inv = 1 / p[2];
-          p[0] = WIDTH / 2 + p[0] * FOCAL * inv;
-          p[1] = HEIGHT / 2 + p[1] * FOCAL * inv;
-          p[2] = inv;
-          p[3] *= inv;
-          p[4] *= inv;
-        }
-        let colours = this.ramps.get(face.colour);
-        if (!colours) {
-          colours = ramp(face.colour, this.air);
-          this.ramps.set(face.colour, colours);
-        }
-        if (n === 2) this.wire(points[0], points[1], colours);
-        for (let i = 2; i < n; i++)
-          this.triangle(points[0], points[i - 1], points[i], face, colours, faces === mesh ? face.surface : 0);
-      }
-      if (fixed && stationary) {
-        const layer = this.layer ??= {
-          pixels: new Uint32Array(this.depth.length),
-          depth: new Float32Array(this.depth.length),
-          materials: new Uint8Array(this.depth.length),
-        };
-        layer.pixels.set(this.pixels.subarray(0, this.depth.length));
-        layer.depth.set(this.depth);
-        layer.materials.set(this.materials);
-        this.cached = true;
+        for (let col = 0, i = row * WIDTH; col < WIDTH; col++, i++)
+          if (!bareDepth[i]) pixels[i] = strip[row < last ? base + ((origin - skyColumn[col]) & (SKY_WIDTH - 1)) : 0];
       }
     }
     const sunX = WIDTH / 2 + FOCAL * Math.sin(camera.angle - 1.61);
     const sunY = skyline - (light === 'day' ? 98 : 47) / zoom;
     const glow = 96 / zoom;
-    if (sun > 0 && Math.cos(camera.angle - 1.61) > 0) {
-      for (let y = Math.max(0, Math.floor(sunY - glow)); y < Math.min(HEIGHT, sunY + glow); y++) {
-        for (let i = Math.max(0, Math.floor(sunX - glow)); i < Math.min(WIDTH, sunX + glow); i++) {
-          // Foreground fragments completely replace the sky.
-          if (this.depth[y * WIDTH + i]) continue;
-          const xx = ((i - sunX) * zoom) ** 2, yy = ((y - sunY) * zoom) ** 2;
-          const r = xx + yy;
-          if (r >= 96 * 96) continue;
-          let ray = 0;
-          if (r >= 190 && light !== 'night' && sun > 0.6) {
-            // cos(12θ) via double and triple angles, without per-pixel
-            // atan2, cos or a general power. The solar disc skips r = 0.
-            const cos2 = (xx - yy) / r;
-            const cos4 = 2 * cos2 * cos2 - 1;
-            const lobes = Math.max(0, cos4 * (4 * cos4 * cos4 - 3));
-            const cube = lobes * lobes * lobes;
-            ray = cube * cube * 0.22;
-          }
-          const k = sun * (r < 190 ? 1 : (0.78 + ray) * Math.max(0, 1 - Math.sqrt(r) / 96) ** 2);
-          const at = y * WIDTH + i,
-            p = this.pixels[at];
-          this.pixels[at] = streetColour(
-            mix(p & 255, 255, k),
-            mix((p >> 8) & 255, 250, k),
-            mix((p >> 16) & 255, light === 'night' ? 255 : 191, k),
-          );
+    if (sun <= 0 || Math.cos(camera.angle - 1.61) <= 0) return;
+    for (let y = Math.max(0, Math.floor(sunY - glow)); y < Math.min(HEIGHT, sunY + glow); y++) {
+      for (let i = Math.max(0, Math.floor(sunX - glow)); i < Math.min(WIDTH, sunX + glow); i++) {
+        if (bareDepth[y * WIDTH + i]) continue;
+        const xx = ((i - sunX) * zoom) ** 2, yy = ((y - sunY) * zoom) ** 2;
+        const r = xx + yy;
+        if (r >= 96 * 96) continue;
+        let ray = 0;
+        if (r >= 190 && light !== 'night' && sun > 0.6) {
+          // cos(12θ) via double and triple angles, without per-pixel
+          // atan2, cos or a general power. The solar disc skips r = 0.
+          const cos2 = (xx - yy) / r;
+          const cos4 = 2 * cos2 * cos2 - 1;
+          const lobes = Math.max(0, cos4 * (4 * cos4 * cos4 - 3));
+          const cube = lobes * lobes * lobes;
+          ray = cube * cube * 0.22;
         }
+        const k = sun * (r < 190 ? 1 : (0.78 + ray) * Math.max(0, 1 - Math.sqrt(r) / 96) ** 2);
+        const at = y * WIDTH + i,
+          p = pixels[at];
+        pixels[at] = streetColour(
+          mix(p & 255, 255, k),
+          mix((p >> 8) & 255, 250, k),
+          mix((p >> 16) & 255, light === 'night' ? 255 : 191, k),
+        );
       }
     }
-    if (light === 'night') this.nightLights(camera, mesh, cp, sp, actors);
-    else if (sun > 0) {
-      if (!this.shadows.length) this.shadows = heightMap(mesh);
-      const { x, z, height, c, s } = camera;
-      for (let row = 0; row < HEIGHT; row++) {
-        const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
-          forward = cp - sp * vy,
-          up = -sp - cp * vy;
-        for (let col = 0, i = row * WIDTH; col < WIDTH; col++, i++) {
-          if (this.depth[i] < 0.009) continue;
-          const d = 1 / this.depth[i],
-            side = sideRay[col],
-            y = height + d * up;
-          const u = (x + d * (side * c - forward * s) + 1.25 * y) * SCALE + 512;
-          const v = (z - d * (side * s + forward * c) + 0.43 * y) * SCALE + 512;
-          if (u < 0 || u >= MAP || v < 0 || v >= MAP || this.shadows[(v | 0) * MAP + (u | 0)] < y + 0.48) continue;
-          const p = this.pixels[i];
-          this.pixels[i] = streetColour(
-            (p & 255) * (1 - 0.44 * sun) + 6 * sun,
-            ((p >> 8) & 255) * (1 - 0.39 * sun) + 5 * sun,
-            ((p >> 16) & 255) * (1 - 0.22 * sun) + 9 * sun,
-          );
+  }
+
+  // Draw the block once per shot, straight into the frame, and keep a copy.
+  private drawBlock(camera: Camera, cp: number, sp: number, mesh: Mesh) {
+    const { width: WIDTH, height: HEIGHT, focal: FOCAL, depth, tiles, tilesAcross } = this;
+    const { x, z, height, c, s } = camera;
+    depth.fill(0);
+    this.materials.fill(0);
+    let inside = false;
+    for (let index = 0; index < mesh.length; index++) {
+      if (index % GROUP === 0) {
+        const group = this.bounds[index / GROUP];
+        const dx = group.x - x, dy = group.y - height, dz = group.z - z;
+        const forward = -s * dx - c * dz, d = cp * forward - sp * dy;
+        const marginX = d * halfX - Math.abs(c * dx - s * dz);
+        const marginY = d * halfY - Math.abs(sp * forward + cp * dy);
+        if (d + group.radius < NEAR || marginX < -group.radius * planeX || marginY < -group.radius * planeY) {
+          index += GROUP - 1;
+          continue;
         }
+        // Only groups straddling a plane need per-vertex rejection.
+        inside = d - group.radius > NEAR && marginX > group.radius * planeX && marginY > group.radius * planeY;
+      }
+      const face = mesh[index];
+      if (face.outward) {
+        const a = face.points[0], b = face.points[1];
+        if (height >= face.points[2][1] &&
+            (b[0] - a[0]) * (z - a[2]) < (b[2] - a[2]) * (x - a[0])) continue;
+      }
+      let mask = inside ? 0 : 31,
+        near = false;
+      const count = face.points.length;
+      for (let i = 0; i < count; i++) {
+        const p = face.points[i],
+          q = scratch[i];
+        const dx = p[0] - x,
+          dy = p[1] - height,
+          dz = p[2] - z;
+        const forward = -s * dx - c * dz;
+        const u = (q[0] = c * dx - s * dz),
+          v = (q[1] = -(sp * forward + cp * dy)),
+          d = (q[2] = cp * forward - sp * dy);
+        q[3] = p[3];
+        q[4] = p[4];
+        if (d < NEAR) near = true;
+        // Once no plane excludes the whole face, only near clipping matters.
+        if (!mask) continue;
+        const w = (d * WIDTH) / (2 * FOCAL),
+          h = (d * HEIGHT) / (2 * FOCAL);
+        mask &= (u < -w ? 1 : 0) | (u > w ? 2 : 0) | (v < -h ? 4 : 0) | (v > h ? 8 : 0) | (d < NEAR ? 16 : 0);
+      }
+      if (mask || (count === 2 && near)) continue;
+      this.project(face, count, near, face.surface);
+    }
+    this.bare.set(this.pixels.subarray(0, depth.length));
+    this.bareDepth.set(depth);
+    this.bareMaterials.set(this.materials);
+    tiles.fill(Infinity);
+    for (let i = 0; i < depth.length; i++) {
+      const tile = (((i / WIDTH) | 0) >> 3) * tilesAcross + ((i % WIDTH) >> 3);
+      if (depth[i] < tiles[tile]) tiles[tile] = depth[i];
+    }
+  }
+
+  private drawActors(actors: Instance[], camera: Camera, cp: number, sp: number) {
+    const { width: WIDTH, focal: FOCAL, zoom } = this;
+    // Parts are drawn after every whole actor.
+    const parts: Instance[] = [];
+    for (let i = 0; i < actors.length + parts.length; i++) {
+      const item = i < actors.length ? actors[i] : parts[i - actors.length];
+      const rx = camera.x - item.x,
+        rz = camera.z - item.z;
+      const distance = (camera.s * rx + camera.c * rz) * cp + (camera.height - item.y) * sp;
+      if (distance < -8 || Math.abs(camera.c * rx - camera.s * rz) > (distance * WIDTH) / (2 * FOCAL) + 11) continue;
+      if (item.assemble) {
+        parts.push(...item.assemble(this.ground, rx * rx + rz * rz < (42 / zoom) ** 2));
+        continue;
+      }
+      if (!item.pitch && !item.roll) {
+        const radius = radiusOf(item.mesh);
+        const vertical = sp * (camera.s * rx + camera.c * rz) + cp * (item.y - camera.height);
+        if (distance + radius < NEAR ||
+            Math.abs(camera.c * rx - camera.s * rz) > distance * halfX + radius * planeX ||
+            Math.abs(vertical) > distance * halfY + radius * planeY) continue;
+      }
+      // Distant models only affect drawing. Physics and the camera still
+      // follow the original actor, including its wheels and steering.
+      const far = zoom === 2 && item.mesh.distant && rx * rx + rz * rz > 36 * 36;
+      this.drawActor(item, far ? item.mesh.distant! : item.mesh, distance, camera, cp, sp);
+    }
+  }
+
+  private drawActor(
+    item: Instance, mesh: Mesh, distance: number, camera: Camera, cp: number, sp: number,
+  ) {
+    const { width: WIDTH, height: HEIGHT, focal: FOCAL } = this;
+    const { places, corners, starts } = packOf(mesh);
+    const count = places.length / 3;
+    if (placed.across.length < count) placed = cornerRoom(count);
+    const { across, down, nearness, columns, rows } = placed;
+    const spin = item.spin, pitch = item.pitch ?? 0, roll = item.roll ?? 0, pivot = item.pivot ?? 0.54;
+    const lean = item.pivot === 0 && item.roll ? item.roll : 0;
+    const leanC = lean ? Math.cos(lean) : 1,
+      leanS = lean ? Math.sin(lean) : 0;
+    const spinC = spin ? Math.cos(spin) : 1,
+      spinS = spin ? Math.sin(spin) : 0;
+    const cos = Math.cos(item.angle),
+      sin = Math.sin(item.angle);
+    const rx = camera.x - item.x,
+      rz = camera.z - item.z;
+    const x = rx * cos + rz * sin,
+      z = rz * cos - rx * sin,
+      height = camera.height - item.y;
+    const c = camera.c * cos - camera.s * sin,
+      s = camera.s * cos + camera.c * sin;
+    const tilt = pitch || roll;
+    // How far tilting can carry a corner beyond the radius of the mesh.
+    const radius = radiusOf(mesh);
+    const reach = radius + (Math.abs(pitch) + Math.abs(roll)) * (2 * radius + Math.abs(pivot));
+    // Too close to project without clipping, so keep camera space.
+    const close = distance - reach < NEAR + 1e-6;
+    for (let i = 0, j = 0; i < count; i++, j += 3) {
+      if (i === 8 && !close && this.hidden()) return;
+      const px = places[j], py = places[j + 1], pz = places[j + 2];
+      let dx = px - x,
+        dy = py - height,
+        dz = pz - z;
+      if (spin) {
+        dx = spinC * px - spinS * py - x;
+        dy = spinS * px + spinC * py - height;
+      }
+      if (lean) {
+        // A spinning wheel and its fork share a rigid lean about
+        // the axle. A shear here would stretch the tyre in bends.
+        const localY = dy + height;
+        dy = leanC * localY + leanS * pz - height + pitch * px;
+        dz = leanC * pz - leanS * localY - z;
+      } else if (tilt) {
+        // Small-angle suspension rotation around the chassis centre.
+        dx -= pitch * (dy + height - pivot);
+        dz -= roll * (dy + height - pivot);
+        dy += pitch * px + roll * pz;
+      }
+      const forward = -s * dx - c * dz;
+      const u = c * dx - s * dz,
+        v = -(sp * forward + cp * dy),
+        d = cp * forward - sp * dy;
+      if (close) {
+        across[i] = u;
+        down[i] = v;
+        nearness[i] = d;
+        continue;
+      }
+      const inv = 1 / d;
+      across[i] = WIDTH / 2 + u * FOCAL * inv;
+      down[i] = HEIGHT / 2 + v * FOCAL * inv;
+      nearness[i] = inv;
+      columns[i] = Math.min(WIDTH, Math.max(0, Math.ceil(across[i] - 0.5)));
+      rows[i] = Math.min(HEIGHT, Math.max(0, Math.ceil(down[i] - 0.5)));
+    }
+    for (let index = 0; index < mesh.length; index++) {
+      const from = starts[index], sides = starts[index + 1] - from;
+      if (close) {
+        this.drawClose(mesh[index], corners, from, sides);
+        continue;
+      }
+      if (sides > 2) {
+        // With no pixel centre between its corners, a face covers nothing.
+        const first = corners[from];
+        let wide = 0, tall = 0;
+        for (let i = from + 1; i < from + sides; i++) {
+          wide |= columns[corners[i]] ^ columns[first];
+          tall |= rows[corners[i]] ^ rows[first];
+        }
+        if (!wide || !tall) continue;
+      }
+      const face = mesh[index];
+      for (let i = 0; i < sides; i++) {
+        const at = corners[from + i], p = face.points[i], q = scratch[i];
+        const inv = nearness[at];
+        q[0] = across[at];
+        q[1] = down[at];
+        q[2] = inv;
+        q[3] = p[3] * inv;
+        q[4] = p[4] * inv;
+      }
+      this.polygon(scratch, sides, face, ACTOR);
+    }
+  }
+
+  // Whether the box around an actor, in the first eight corners, is off the
+  // screen or wholly behind the block.
+  private hidden() {
+    const { width: WIDTH, height: HEIGHT, tiles, tilesAcross } = this;
+    const { across, down, nearness } = placed;
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity, nearest = 0;
+    for (let i = 0; i < 8; i++) {
+      left = Math.min(left, across[i]);
+      right = Math.max(right, across[i]);
+      top = Math.min(top, down[i]);
+      bottom = Math.max(bottom, down[i]);
+      nearest = Math.max(nearest, nearness[i]);
+    }
+    // Leave room for roundoff on every side.
+    if (right < -0.01 || left > WIDTH + 0.01 || bottom < -0.01 || top > HEIGHT + 0.01) return true;
+    nearest *= 1.000001;
+    const x0 = Math.max(0, left - 0.01) >> 3, x1 = Math.min(WIDTH - 1, right + 0.01) >> 3;
+    const y0 = Math.max(0, top - 0.01) >> 3, y1 = Math.min(HEIGHT - 1, bottom + 0.01) >> 3;
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) if (tiles[y * tilesAcross + x] < nearest) return false;
+    return true;
+  }
+
+  // A face that may cross the near plane, its corners still in camera space.
+  private drawClose(face: Face, corners: Uint16Array, from: number, sides: number) {
+    const { width: WIDTH, height: HEIGHT, focal: FOCAL } = this;
+    const { across, down, nearness } = placed;
+    let mask = 31, near = false;
+    for (let i = 0; i < sides; i++) {
+      const at = corners[from + i], p = face.points[i], q = scratch[i];
+      const u = (q[0] = across[at]), v = (q[1] = down[at]), d = (q[2] = nearness[at]);
+      q[3] = p[3];
+      q[4] = p[4];
+      if (d < NEAR) near = true;
+      const w = (d * WIDTH) / (2 * FOCAL),
+        h = (d * HEIGHT) / (2 * FOCAL);
+      mask &= (u < -w ? 1 : 0) | (u > w ? 2 : 0) | (v < -h ? 4 : 0) | (v > h ? 8 : 0) | (d < NEAR ? 16 : 0);
+    }
+    if (!mask && (sides > 2 || !near)) this.project(face, sides, near, ACTOR);
+  }
+
+  // Clip and project the corners in scratch, then draw them.
+  private project(face: Face, count: number, near: boolean, surface: number) {
+    const { width: WIDTH, height: HEIGHT, focal: FOCAL } = this;
+    const points = near ? clip(scratch.slice(0, count)) : scratch;
+    const n = near ? points.length : count;
+    for (let i = 0; i < n; i++) {
+      const p = points[i],
+        inv = 1 / p[2];
+      p[0] = WIDTH / 2 + p[0] * FOCAL * inv;
+      p[1] = HEIGHT / 2 + p[1] * FOCAL * inv;
+      p[2] = inv;
+      p[3] *= inv;
+      p[4] *= inv;
+    }
+    this.polygon(points, n, face, surface);
+  }
+
+  private polygon(points: Vertex[], n: number, face: Face, surface: number) {
+    let colours = this.ramps.get(face.colour);
+    if (!colours) {
+      colours = ramp(face.colour, this.air);
+      this.ramps.set(face.colour, colours);
+    }
+    if (n === 2) this.wire(points[0], points[1], colours, surface);
+    for (let i = 2; i < n; i++) this.triangle(points[0], points[i - 1], points[i], face, colours, surface);
+  }
+
+  // Darken what the block keeps the sun from. Given the materials, only actors.
+  private sunlight(
+    pixels: Uint32Array, depth: Float32Array, camera: Camera, cp: number, sp: number,
+    materials?: Uint8Array,
+  ) {
+    const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay } = this;
+    const { x, z, height, c, s } = camera;
+    const { sun } = this.air;
+    if (!this.shadows.length) this.shadows = heightMap(this.block!);
+    const { shadows } = this;
+    for (let row = 0; row < HEIGHT; row++) {
+      const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
+        forward = cp - sp * vy,
+        up = -sp - cp * vy;
+      for (let col = 0, i = row * WIDTH; col < WIDTH; col++, i++) {
+        if ((materials && materials[i] !== ACTOR) || depth[i] < 0.009) continue;
+        const d = 1 / depth[i],
+          side = sideRay[col],
+          y = height + d * up;
+        const u = (x + d * (side * c - forward * s) + 1.25 * y) * SCALE + 512;
+        const v = (z - d * (side * s + forward * c) + 0.43 * y) * SCALE + 512;
+        if (u < 0 || u >= MAP || v < 0 || v >= MAP || shadows[(v | 0) * MAP + (u | 0)] < y + 0.48) continue;
+        const p = pixels[i];
+        pixels[i] = streetColour(
+          (p & 255) * (1 - 0.44 * sun) + 6 * sun,
+          ((p >> 8) & 255) * (1 - 0.39 * sun) + 5 * sun,
+          ((p >> 16) & 255) * (1 - 0.22 * sun) + 9 * sun,
+        );
       }
     }
-    if (climate.wet || climate.cover || climate.rain || climate.snow) {
-      this.maps ??= new SurfaceMaps();
-      if (!this.shelter.length) this.shelter = heightMap(mesh, true);
-      const buffer = {
-        pixels: this.pixels,
-        depth: this.depth,
-        material: this.materials,
-        width: WIDTH,
-        height: HEIGHT,
-        focal: FOCAL,
-        sideRay,
-        zoom,
-        camera,
-        cp,
-        sp,
-        climate,
-        sky: { ...this.air, start: this.hazeStart },
-        shelter: this.shelter,
-      };
-      paintSurfaces(buffer, this.maps);
-      if (light === 'night' && climate.wet && this.activeLamps.length)
-        lampReflections(buffer, this.maps, this.activeLamps);
-      if (climate.snow || climate.rain) precipitation(buffer, this.maps);
-    }
-    if (zoom === 2 && this.doubled) this.doublePixels();
-    return this.frame;
   }
 
   private pools = new Uint8Array(0);
   private lamps?: Mesh;
   private activeLamps: Point[] = [];
   private outages = '';
+  private glows: Glow[] = [];
   // Bake illumination once for each night scene, then sample it with the
   // surface position from the depth buffer. Road paint and kerbs stay visible.
-  private nightLights(camera: ReturnType<typeof orbit>, mesh: Mesh, cp: number, sp: number, actors: Instance[]) {
-    const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, zoom } = this;
-    const { x, z, height, c, s } = camera;
+  // Says whether the lamps are different from the last frame's.
+  private poolLamps(mesh: Mesh, actors: Instance[]) {
     let outages = '';
     for (const actor of actors) if (actor.broken && actor.bulb !== undefined) outages += '/' + actor.bulb + '/';
-    const size = 1024,
-      scale = 2;
-    if (this.lamps !== mesh || outages !== this.outages) {
-      this.lamps = mesh;
-      this.outages = outages;
-      this.activeLamps = (mesh.lights ?? []).filter((_, i) => !outages.includes('/' + i + '/'));
-      if (this.pools.length) this.pools.fill(0);
-      else this.pools = new Uint8Array(size * size);
-      for (const [lx, , lz] of this.activeLamps) {
-        const cx = Math.round(lx * scale) + 512,
-          cz = Math.round(lz * scale) + 512;
-        for (let v = -25; v <= 25; v++)
-          for (let u = -25; u <= 25; u++) {
-            if (cx + u < 0 || cx + u >= size || cz + v < 0 || cz + v >= size) continue;
-            const weight = Math.max(0, 1 - (u * u + v * v) / 625);
-            const k = (cz + v) * size + cx + u;
-            this.pools[k] = Math.min(255, this.pools[k] + Math.round(weight ** 3 * 215));
-          }
-      }
+    if (this.lamps === mesh && outages === this.outages) return false;
+    this.lamps = mesh;
+    this.outages = outages;
+    this.activeLamps = (mesh.lights ?? []).filter((_, i) => !outages.includes('/' + i + '/'));
+    if (this.pools.length) this.pools.fill(0);
+    else this.pools = new Uint8Array(POOLS * POOLS);
+    for (const [lx, , lz] of this.activeLamps) {
+      const cx = Math.round(lx * POOL_SCALE) + 512,
+        cz = Math.round(lz * POOL_SCALE) + 512;
+      for (let v = -25; v <= 25; v++)
+        for (let u = -25; u <= 25; u++) {
+          if (cx + u < 0 || cx + u >= POOLS || cz + v < 0 || cz + v >= POOLS) continue;
+          const weight = Math.max(0, 1 - (u * u + v * v) / 625);
+          const k = (cz + v) * POOLS + cx + u;
+          this.pools[k] = Math.min(255, this.pools[k] + Math.round(weight ** 3 * 215));
+        }
     }
+    return true;
+  }
+
+  private lampPools(
+    pixels: Uint32Array, depth: Float32Array, camera: Camera, cp: number, sp: number,
+    materials?: Uint8Array,
+  ) {
+    const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, pools } = this;
+    const { x, z, height, c, s } = camera;
     for (let row = 0; row < HEIGHT; row++) {
       const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
         forward = cp - sp * vy,
         up = -sp - cp * vy;
       for (let col = 0, i = row * WIDTH; col < WIDTH; col++, i++) {
-        if (this.depth[i] < 0.006) continue;
-        const d = 1 / this.depth[i],
+        if ((materials && materials[i] !== ACTOR) || depth[i] < 0.006) continue;
+        const d = 1 / depth[i],
           y = height + d * up;
         if (y < 0 || y > 6) continue;
         const side = sideRay[col];
         // Bias by half a cell before truncating positive map coordinates.
-        const u = (x + d * (side * c - forward * s)) * scale + 512.5,
-          v = (z - d * (side * s + forward * c)) * scale + 512.5;
-        if (u < 0 || v < 0 || u >= size || v >= size) continue;
-        const strength = this.pools[(v | 0) * size + (u | 0)];
+        const u = (x + d * (side * c - forward * s)) * POOL_SCALE + 512.5,
+          v = (z - d * (side * s + forward * c)) * POOL_SCALE + 512.5;
+        if (u < 0 || v < 0 || u >= POOLS || v >= POOLS) continue;
+        const strength = pools[(v | 0) * POOLS + (u | 0)];
         if (!strength) continue;
-        const p = this.pixels[i],
+        const p = pixels[i],
           r = p & 255,
           g = (p >> 8) & 255,
           b = (p >> 16) & 255;
         const k = (strength / 255) * (1 - y / 6) * Math.min(1, (170 - d) / 85);
-        this.pixels[i] = streetColour(r + (r * 1.6 + 29) * k, g + (g * 0.86 + 20) * k, b + 10 * k);
+        pixels[i] = streetColour(r + (r * 1.6 + 29) * k, g + (g * 0.86 + 20) * k, b + 10 * k);
       }
     }
-    // A small warm halo only where the actual bulb is visible.
+  }
+
+  // The bulbs the block leaves in view. Only actors can cover them after that.
+  private findGlows(camera: Camera, cp: number, sp: number) {
+    const { width: WIDTH, height: HEIGHT, focal: FOCAL, zoom, bareDepth } = this;
+    const { x, z, height, c, s } = camera;
+    this.glows = [];
     for (const [lx, ly, lz] of this.activeLamps) {
       const dx = lx - x,
         dz = lz - z,
@@ -848,23 +1149,44 @@ export class StreetView {
       if (d < NEAR) continue;
       const u = Math.round(WIDTH / 2 + (FOCAL * (c * dx - s * dz)) / d),
         v = Math.round(HEIGHT / 2 - (FOCAL * (sp * f + cp * dy)) / d);
-      if (u < 0 || u >= WIDTH || v < 0 || v >= HEIGHT || this.depth[v * WIDTH + u] > 1 / Math.max(0.1, d - 0.65))
-        continue;
+      const at = v * WIDTH + u, limit = 1 / Math.max(0.1, d - 0.65);
+      if (u < 0 || u >= WIDTH || v < 0 || v >= HEIGHT || bareDepth[at] > limit) continue;
       const radius = Math.min(46, 4 + 450 / d) * (this.air.kind === 'fog' ? 1.65 : 1) / zoom;
+      this.glows.push({ u, v, d, at, limit, radius, shown: true });
+    }
+  }
+
+  private glowsChanged() {
+    let changed = false;
+    for (const glow of this.glows) {
+      const shown = this.depth[glow.at] <= glow.limit;
+      if (shown === glow.shown) continue;
+      glow.shown = shown;
+      changed = true;
+    }
+    return changed;
+  }
+
+  // A small warm halo only where the actual bulb is visible.
+  private lampGlows(pixels: Uint32Array, depth: Float32Array, materials?: Uint8Array) {
+    const { width: WIDTH, height: HEIGHT } = this;
+    for (const { u, v, d, radius, shown } of this.glows) {
+      if (!shown) continue;
       for (let row = Math.max(0, Math.floor(v - radius)); row < Math.min(HEIGHT, v + radius); row++)
         for (let col = Math.max(0, Math.floor(u - radius)); col < Math.min(WIDTH, u + radius); col++) {
+          const i = row * WIDTH + col;
+          if (materials && materials[i] !== ACTOR) continue;
           const r = ((row - v) ** 2 + (col - u) ** 2) / (radius * radius);
           if (r >= 1) continue;
-          const i = row * WIDTH + col;
-          if (this.depth[i] > 1 / Math.max(0.1, d - 0.9)) continue;
+          if (depth[i] > 1 / Math.max(0.1, d - 0.9)) continue;
           const falloff = 1 - r;
-          const k = (falloff * falloff * falloff) / (1 + 12 * r), p = this.pixels[i];
-          this.pixels[i] = streetColour((p & 255) + 167 * k, ((p >> 8) & 255) + 113 * k, ((p >> 16) & 255) + 45 * k);
+          const k = (falloff * falloff * falloff) / (1 + 12 * r), p = pixels[i];
+          pixels[i] = streetColour((p & 255) + 167 * k, ((p >> 8) & 255) + 113 * k, ((p >> 16) & 255) + 45 * k);
         }
     }
   }
 
-  private wire(a: Vertex, b: Vertex, colours: Uint32Array) {
+  private wire(a: Vertex, b: Vertex, colours: Uint32Array, surface: number) {
     const { width: WIDTH, height: HEIGHT } = this;
     const dx = b[0] - a[0],
       dy = b[1] - a[1];
@@ -880,7 +1202,7 @@ export class StreetView {
       const haze = Math.min(31, Math.max(0, (1 / inv - this.hazeStart) * this.air.hazeRate)) | 0;
       this.pixels[at] = colours[(haze << 5) | 16];
       this.depth[at] = inv;
-      this.materials[at] = 0;
+      this.materials[at] = surface;
     }
   }
 

@@ -9,6 +9,8 @@ import {
   ROOF,
   GRASS,
   PAVEMENT,
+  FOLIAGE,
+  Exposed,
   paintSurfaces,
   MAP_SIZE,
 } from '../lib/street-weather.ts';
@@ -43,6 +45,34 @@ test('a wet scanline matches independent pixels across depth changes and distant
   assert.deepEqual(row, depths.map((d, i) => render([d], [rays[i]])[0]));
   assert.equal(row[4], base);
   assert.notEqual(row[0], base);
+});
+
+test('open ground found once is painted the same through snow, thaw and drying', () => {
+  const width = 64, height = 8, size = width * height;
+  const shelter = new Float32Array(MAP_SIZE * MAP_SIZE).fill(-10);
+  const depth = Float32Array.from({ length: size }, (_, i) => 0.02 + (i % 40) / 90);
+  const material = Uint8Array.from({ length: size }, (_, i) => [ROAD, PAVEMENT, 0, GRASS, ROOF, FOLIAGE, 255][i % 7]);
+  const kept = new Exposed(width, height);
+  const seen = new Set();
+  for (const [wet, cover, seconds] of [[0, 0.4, 1], [0, 0.5, 2], [0.3, 0.45, 3], [0.7, 0, 4], [0.6, 0, 4.2], [0, 0, 5], [0, 1, 6]]) {
+    const paint = (exposed) => {
+      const pixels = Uint32Array.from(depth, (_, i) => 0xff000000 | ((i * 0x083058) & 0xf8f8f8));
+      paintSurfaces({
+        pixels, depth, material, width, height, focal: 60, shelter,
+        camera: { x: 3, z: -40, c: 0.8, s: 0.6, height: 5 }, cp: 0.8, sp: 0.6,
+        sky: atmosphere('sleet', 'night'), climate: { wet, cover, rain: 0.4, seconds },
+      }, maps, exposed);
+      return pixels;
+    };
+    const pixels = paint(kept);
+    assert.deepEqual(pixels, paint(new Exposed(width, height)));
+    // Nothing settles on an actor or on what has no surface.
+    material.forEach((surface, i) => {
+      if (surface === 0 || surface === 255) assert.equal(pixels[i], (0xff000000 | ((i * 0x083058) & 0xf8f8f8)) >>> 0);
+    });
+    seen.add(pixels.join());
+  }
+  assert.equal(seen.size, 7);
 });
 
 test('puddle lookup follows drying and refilling on both street surfaces', () => {
