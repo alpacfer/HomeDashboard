@@ -51,11 +51,14 @@ export function headlights(lens: Lens, pixels: Uint32Array, depth: Float32Array,
     if (ahead < -nose - REACH || ahead > AWAY) continue;
     const n = outline(lens, actor, nose);
     if (n < 3) continue;
-    let top = Infinity, bottom = -Infinity;
+    let top = Infinity, bottom = -Infinity, west = Infinity, east = -Infinity;
     for (let i = 0; i < n; i++) {
       top = Math.min(top, v[i]);
       bottom = Math.max(bottom, v[i]);
+      west = Math.min(west, u[i]);
+      east = Math.max(east, u[i]);
     }
+    if (east < 0.5 || west > width - 0.5) continue;
     const c = Math.cos(angle), s = Math.sin(angle);
     const strength = Math.min(1, (AWAY - ahead) / 40);
     for (let row = Math.max(0, Math.ceil(top - 0.5)); row < Math.min(height, bottom - 0.5); row++) {
@@ -82,6 +85,8 @@ export function headlights(lens: Lens, pixels: Uint32Array, depth: Float32Array,
         const across = b / (LAMPS + a * SPREAD), rim = 1 - across * across;
         if (rim <= 0) continue;
         const fall = 1 - a / REACH, light = strength * fall * fall * Math.min(1, 0.35 + a) * Math.min(1, rim * 1.6);
+        // Too little to see.
+        if (light < 0.03) continue;
         const p = pixels[i], r = p & 255, g = (p >> 8) & 255, blue = (p >> 16) & 255;
         pixels[i] = streetColour(r + (r * 1.1 + 52) * light, g + (g * 0.95 + 44) * light, blue + (blue * 0.5 + 18) * light);
       }
