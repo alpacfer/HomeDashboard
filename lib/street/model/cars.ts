@@ -40,7 +40,8 @@ import { bed, lorry, lorryDriver, lorryLamps } from './cars/work';
 export { lit } from './cars/lamps';
 
 // Those without a body of the kind in ./cars/bodies.
-const special = (paint: number) => paint === FREIGHT || paint === AMBULANCE || makes[paint].style === 'lorry';
+const boxes = new Set<string>(['lorry', 'freight', 'ambulance', 'tow', 'crane']);
+const special = (paint: number) => boxes.has(makes[paint].style);
 export const rims = (paint: number) => wheelsOf(makes[paint].radius, lookOf(paint).wheels);
 
 // The body of a vehicle. `near` leaves out the wheels, which turn by themselves,

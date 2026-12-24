@@ -3,7 +3,7 @@
 import { makes, type Make } from './chassis/makes';
 import { norm, type Pose } from './traffic';
 
-export { AMBULANCE, FREIGHT, POLICE, VAN, builds, bus, lottery, makes, visiting, type Extra, type Make, type Style } from './chassis/makes';
+export { AMBULANCE, FREIGHT, POLICE, VAN, builds, bus, garage, lottery, makes, visiting, type Extra, type Make, type Style } from './chassis/makes';
 
 // The figures of a car, by its paint.
 export const chassis = (paint: number): Make => makes[paint];

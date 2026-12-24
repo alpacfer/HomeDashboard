@@ -9,7 +9,7 @@
 // What stands on the wheels. The model of each is in lib/street/model/.
 export type Style =
   | 'city' | 'hatch' | 'saloon' | 'estate' | 'crossover' | 'suv' | 'coupe' | 'carrier' | 'electric' | 'classic'
-  | 'beetle' | 'van' | 'pickup' | 'lorry' | 'police' | 'freight' | 'ambulance';
+  | 'beetle' | 'van' | 'pickup' | 'lorry' | 'police' | 'freight' | 'ambulance' | 'patrol' | 'tow' | 'crane';
 // What it has on its roof, or wears: rails, a luggage box, a rack with bicycles or a
 // ladder, a sign for a taxi or for a driving school, or a roof in another colour.
 export type Extra = 'rails' | 'box' | 'ladder' | 'taxi' | 'learner' | 'black' | 'white' | 'bikes';
@@ -42,6 +42,10 @@ export const builds: Record<Style, Build> = {
   police: build(4.6, 1.83, 1.5, 2.76, 0.06, 0.34, 1750, 170, 0.85),
   freight: build(8.8, 2.36, 3.58, 5.6, 0.3, 0.46, 9000, 200, 1),
   ambulance: build(6.25, 2.36, 2.8, 4.15, 0.15, 0.44, 4200, 140, 1.2),
+  // A police van, a recovery truck with a bed for a car, and a heavier one with a crane.
+  patrol: build(5.2, 1.98, 2.3, 3.2, 0.12, 0.36, 2900, 140, 1.15),
+  tow: build(6.25, 2.36, 2.32, 3.9, 0.35, 0.44, 6800, 155, 1),
+  crane: build(6.4, 2.36, 2.7, 3.8, 0.35, 0.46, 8200, 180, 0.95),
 };
 
 // Who tends to drive it, when that is not left to luck: see ./agents/temper.
@@ -97,8 +101,17 @@ const catalogue: Entry[] = [
   ['saloon', 0xe9e4d4, 0.8, 'taxi', 'impatient'],
   ['carrier', 0x25272f, 0.5, 'taxi', 'impatient'],
   ['hatch', 0xe9e8e2, 0.5, 'learner', 'cautious'],
+  ['police', 0x23344f, 0.1],
+  ['patrol', 0xefe7ce, 0.1],
+  ['ambulance', 0xefe7ce, 0],
+  ['tow', 0xf39124, 0],
+  ['tow', 0xc7402f, 0],
+  ['crane', 0xe8b32a, 0],
 ];
 export const POLICE = 14, VAN = 15, FREIGHT = 16, AMBULANCE = 17;
+const of = (...styles: Style[]) => catalogue.flatMap(([style], paint) => (styles.includes(style) ? [paint] : []));
+// What each of the services has in its garage.
+export const garage = { police: of('police', 'patrol'), ambulance: of('ambulance'), tow: of('tow', 'crane') } as const;
 
 const make = ([style, colour, common = 1, extra, habit]: Entry, paint: number) => {
   const { wheelbase, shift, ...figures } = builds[style];

@@ -51,6 +51,9 @@ const styles: Record<Style, Partial<Look>> = {
   police: { body: 'police', bumper: 'body' },
   freight: { body: 'freight', wheels: 'steel' },
   ambulance: { body: 'ambulance' },
+  patrol: { body: 'van' },
+  tow: { body: 'lorry', wheels: 'steel', bumper: 'black' },
+  crane: { body: 'lorry', wheels: 'steel', bumper: 'black' },
 };
 const own: Record<number, Partial<Look>> = {
   0: { body: 'wagon', wheels: 'cap', bumper: 'black' },
