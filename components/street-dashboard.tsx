@@ -17,7 +17,7 @@ import { useReducedMotion } from './use-reduced-motion';
 const wrap = ({ data, width, height }: Frame) => new ImageData(data as Uint8ClampedArray<ArrayBuffer>, width, height);
 
 export default function StreetDashboard() {
-  const world = useRef<HTMLCanvasElement>(null);
+  const screenRef = useRef<HTMLCanvasElement>(null);
   const glass = useRef<HTMLCanvasElement>(null);
   const { hours, source } = useForecast();
   const { data } = useDepartures();
@@ -29,15 +29,14 @@ export default function StreetDashboard() {
   }, [hours, data, reduced]);
 
   useEffect(() => {
-    const screen = world.current, overlay = glass.current;
+    const screen = screenRef.current, overlay = glass.current;
     const context = screen?.getContext('2d', { alpha: false });
     const instruments = overlay?.getContext('2d');
     if (!screen || !context || !overlay || !instruments) return;
     const flags = debugFlags(window.location.search);
-    const fullDetail = new URLSearchParams(window.location.search).get('quality') === 'full';
-    const street = new Street(flags.transit === 'demo' ? 0 : Date.now(), fullDetail);
     const clock = new StreetClock();
-    const cadence = new StreetCadence();
+    const cadence = new StreetCadence(flags.quality);
+    const street = new Street(flags.transit === 'demo' ? 0 : Date.now(), cadence.full);
     let perf: ReturnType<typeof import('./street-perf').openPerf> | undefined;
     let closed = false;
     if (flags.perf) void import('./street-perf').then(({ openPerf }) => {
@@ -70,21 +69,21 @@ export default function StreetDashboard() {
         update = stamp + 10000;
         previous = state;
       }
-      const frame = street.paint({ seconds, now, time, light, transit, weather }, state.reduced, perf?.simulated);
+      street.resize(cadence.full);
+      const { world, instruments: legend } = street.paint({ seconds, now, time, light, transit, weather }, state.reduced, perf?.simulated);
       const drawn = performance.now();
-      if (!image) {
-        // ?quality=full draws a world of twice the size.
-        if (screen.width !== frame.world.width) {
-          screen.width = frame.world.width;
-          screen.height = frame.world.height;
-        }
-        image = wrap(frame.world);
+      // The street changes size by itself. The stylesheet stretches either one
+      // over the whole screen, by two or by four.
+      if (image?.width !== world.width) {
+        image = wrap(world);
+        screen.width = world.width;
+        screen.height = world.height;
       }
       context.putImageData(image, 0, 0);
-      if (frame.instruments) instruments.putImageData((letters ??= wrap(frame.instruments)), 0, 0);
+      if (legend) instruments.putImageData((letters ??= wrap(legend)), 0, 0);
       const done = performance.now();
-      cadence.record(done - began);
-      perf?.frame(stamp, began, drawn, done);
+      cadence.record(done - began, world.width === WIDTH);
+      perf?.frame(stamp, began, drawn, done, world);
     };
     request = window.requestAnimationFrame(paint);
     // The street is repainted every frame. The instruments are not, so a layer
@@ -101,7 +100,7 @@ export default function StreetDashboard() {
 
   return (
     <main className="tv">
-      <canvas className="tv-screen" width={WIDTH / 2} height={HEIGHT / 2} ref={world} role="img" aria-label="Kildegårds Plads" />
+      <canvas className="tv-screen" width={WIDTH} height={HEIGHT} ref={screenRef} role="img" aria-label="Kildegårds Plads" />
       <canvas className="street-instruments" width={WIDTH} height={HEIGHT} ref={glass} aria-hidden="true" />
       <a className="street-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
         <span className="tv-credit">Map data © OpenStreetMap contributors, ODbL</span>

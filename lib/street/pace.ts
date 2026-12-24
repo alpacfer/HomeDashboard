@@ -1,5 +1,6 @@
 // When the street paints, and what time it is when it does. Pure: the page
 // hands in the browser's frame timestamps and clocks.
+import type { Quality } from '@/lib/shared/debug-flags';
 
 // Past this the clock was set or the device slept. The street cuts to the new
 // time. It is as long as the physics and the camera need to start afresh.
@@ -44,16 +45,32 @@ export class StreetClock {
 }
 
 const RATES = [30, 20, 15];
+// The first frames are slow on any device: for a few seconds after a pause, and
+// for longer when the page has only just been loaded and its code runs cold.
+// Judged by those, a stick that is fast enough would begin with the small picture.
+const COLD_MS = 10_000, WARM_MS = 3000;
 const FIRST_TRY_MS = 10_000;
 const LAST_TRY_MS = 600_000;
+// How much of a frame the work may fill for a faster rate to be tried, and for
+// the full picture: in the rain that is twice the work of the small one.
+const FASTER = 0.9, SHARPER = 0.6;
 
-// How often to paint. A steady 20 looks smoother than a 30 that keeps missing,
-// so every rate is a whole number of the screen's own refreshes, and the test
-// of a rate is whether its frames arrive on time. That counts what the script
-// cannot see: compositing, the graphics driver, a data refresh. A faster rate
-// is tried again when the work would fit, after a wait that doubles each time
-// the try fails, so a device on the edge of two rates settles on the lower.
+// `rate` is a place in RATES.
+type Step = { rate: number; full: boolean };
+
+// How often to paint, and how large. A device that falls behind first gives up
+// the full picture, 640 x 360 for 320 x 180, and only then the rate: 30 frames a
+// second matter more than small pixels.
+//
+// A steady 20 looks smoother than a 30 that keeps missing, so every rate is a
+// whole number of the screen's own refreshes, and the test of a step is whether
+// its frames arrive on time. That counts what the script cannot see: compositing,
+// the graphics driver, a data refresh. A better step is tried again when the work
+// would fit, after a wait of its own that doubles each time the try fails, so a
+// device on the edge of two steps settles on the lower.
 export class StreetCadence {
+  private readonly steps: Step[];
+  private readonly waits: number[];
   private level = 0;
   private refresh = 1000 / 60;
   private every = 2;
@@ -65,10 +82,20 @@ export class StreetCadence {
   private late = 0;
   private since = 0;
   private judging = 0;
-  private wait = FIRST_TRY_MS;
   private tried = false;
   private frozen = false;
+  // The size asked for is not on screen yet. A larger one waits for a cut.
+  private waiting = false;
 
+  // `quality` holds the picture at one size, and only the rate gives way.
+  constructor(quality: Quality | null = null) {
+    const at = (full: boolean) => RATES.map((_, rate) => ({ rate, full }));
+    this.steps = quality ? at(quality === 'full') : [{ rate: 0, full: true }, ...at(false)];
+    this.waits = this.steps.map(() => FIRST_TRY_MS);
+  }
+
+  // Whether to paint the full picture, as soon as that can be done unseen.
+  get full() { return this.steps[this.level].full; }
   get rate() { return 1000 / (this.every * this.refresh); }
   get hertz() { return 1000 / this.refresh; }
 
@@ -84,35 +111,50 @@ export class StreetCadence {
     this.painted = stamp;
     this.frozen = reduced;
     if (resumed) {
-      // The first frames after a pause are slow on any device.
       this.since = stamp;
-      this.judging = stamp + 3000;
+      this.judging = stamp + (gap === Infinity ? COLD_MS : WARM_MS);
       this.late = 0;
     } else if (!reduced && stamp > this.judging) this.judge(stamp, gap);
     return true;
   }
 
-  record(milliseconds: number) {
-    if (!this.frozen) this.work += (Math.min(100, milliseconds) - this.work) / 30;
+  // What a frame cost, and whether it was the full picture.
+  record(milliseconds: number, full = this.full) {
+    if (this.frozen) return;
+    this.work += (Math.min(100, milliseconds) - this.work) / 30;
+    if (!this.waiting || full !== this.full) return;
+    this.waiting = false;
+    this.settle(this.called);
   }
 
   private judge(stamp: number, gap: number) {
+    // The smaller picture is on its way.
+    if (this.waiting && !this.full) return;
     // Six late frames in a row, or one in twenty for some seconds: work a little
     // over the limit slips by a refresh only now and then, and that shows.
     this.late += (Number(gap > (this.every + 0.5) * this.refresh) - this.late) / 150;
-    if (this.late > 0.039 && this.level < RATES.length - 1) {
-      if (this.tried) this.wait = stamp - this.since > 120_000 ? FIRST_TRY_MS : Math.min(LAST_TRY_MS, this.wait * 2);
-      this.change(stamp, this.level + 1);
-    } else if (
-      this.level && stamp - this.since > this.wait &&
-      this.work < 0.9 * this.refreshes(this.level - 1) * this.refresh
-    ) this.change(stamp, this.level - 1);
+    const { level, steps, waits } = this;
+    if (this.late > 0.039 && level < steps.length - 1) {
+      // A try that was still waiting for its cut has not failed.
+      if (this.tried && !this.waiting)
+        waits[level] = stamp - this.since > 120_000 ? FIRST_TRY_MS : Math.min(LAST_TRY_MS, waits[level] * 2);
+      this.change(stamp, level + 1);
+    } else if (level && stamp - this.since > waits[level - 1]) {
+      const { rate, full } = steps[level - 1], share = full === this.full ? FASTER : SHARPER;
+      if (this.work < share * this.refreshes(rate) * this.refresh) this.change(stamp, level - 1);
+    }
   }
 
   private change(stamp: number, level: number) {
+    // Back from a size that never came on screen, there is nothing to wait for.
+    this.waiting = this.steps[level].full !== this.full && !this.waiting;
     this.tried = level < this.level;
     this.level = level;
-    this.every = this.refreshes(level);
+    this.every = this.refreshes(this.steps[level].rate);
+    this.settle(stamp);
+  }
+
+  private settle(stamp: number) {
     this.since = stamp;
     this.judging = stamp + 500;
     this.late = 0;
@@ -120,9 +162,9 @@ export class StreetCadence {
 
   // Refreshes per frame: 2, 3 and 4 at 60 Hz and at 50, always one more than
   // the rate before.
-  private refreshes(level: number) {
+  private refreshes(rate: number) {
     let every = 0;
-    for (let i = 0; i <= level; i++) every = Math.max(every + 1, Math.ceil(this.hertz / RATES[i] - 0.2));
+    for (let i = 0; i <= rate; i++) every = Math.max(every + 1, Math.ceil(this.hertz / RATES[i] - 0.2));
     return every;
   }
 
@@ -132,6 +174,6 @@ export class StreetCadence {
     if (gap < 4 || gap > 45 || this.gaps.push(gap) < 31) return;
     this.refresh = this.gaps.sort((a, b) => a - b)[15];
     this.gaps.length = 0;
-    this.every = this.refreshes(this.level);
+    this.every = this.refreshes(this.steps[this.level].rate);
   }
 }

@@ -147,10 +147,13 @@ function judge(facts, colours, options) {
       problems.push({ ...problem, detail: 'instruments: ' + problem.detail });
     }
   }
-  const [canvasWidth, canvasHeight] = options.layer || options.full ? [640, 360] : options.level || options.street ? [320, 180] : [160, 90];
-  if (facts.width !== canvasWidth || facts.height !== canvasHeight) {
-    add('error', 'grid', 'the canvas is ' + facts.width + ' x ' + facts.height + ', expected ' + canvasWidth + ' x ' + canvasHeight);
+  // The street falls back to half its size on a machine that cannot keep up,
+  // unless ?quality= holds it at one of the two.
+  const sizes = options.layer ? [640] : options.street ? ({ full: [640], half: [320] }[options.quality] ?? [640, 320]) : [options.level ? 320 : 160];
+  if (!sizes.includes(facts.width) || facts.height !== facts.width * 9 / 16) {
+    add('error', 'grid', 'the canvas is ' + facts.width + ' x ' + facts.height + ', expected ' + sizes.map(size => size + ' x ' + size * 9 / 16).join(' or '));
   }
+  if (options.street) add('note', 'size', 'the street is ' + facts.width + ' x ' + facts.height);
   const sx = facts.box.width / facts.width, sy = facts.box.height / facts.height;
   if (options.width === 1280 && options.height === 720) {
     if (Math.abs(sx - Math.round(sx)) > 0.01 || Math.abs(sy - Math.round(sy)) > 0.01 || Math.abs(sx - sy) > 0.01) {
@@ -201,7 +204,7 @@ async function main() {
       const url = pageUrl({ url: options.url, ...state.args });
       const { send, evaluate, logged } = await openPage(devtools, { url, width, height, reducedMotion: !!state.reducedMotion, wait: options.wait ?? 2500 });
       const route = new URL(url).pathname;
-      const problems = judge(await evaluate(INSPECT), colours, { width, height, level: route === '/level', street: route === '/', full: route === '/' && new URL(url).searchParams.get('quality') === 'full' });
+      const problems = judge(await evaluate(INSPECT), colours, { width, height, level: route === '/level', street: route === '/', quality: new URL(url).searchParams.get('quality') });
       for (const entry of logged) {
         if (state.expected?.test(entry.text)) problems.push({ level: 'note', kind: 'console', detail: 'expected: ' + entry.text });
         else if (entry.level === 'error' || entry.level === 'exception') problems.push({ level: 'error', kind: 'console', detail: entry.text });

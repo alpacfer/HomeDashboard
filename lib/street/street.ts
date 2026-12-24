@@ -196,17 +196,17 @@ function simulate(state: StreetState, seed: number, physics: StreetPhysics, asse
 export class Street {
   private readonly view: StreetView;
   private director?: StreetDirector;
-  constructor(private readonly seed = 0, fullDetail = false, diagnostic = false) {
+  constructor(private readonly seed = 0, full = true, diagnostic = false) {
     if (!diagnostic) this.director = new StreetDirector();
-    this.view = new StreetView(fullDetail ? 1 : 2);
-    const { frame } = this.view;
-    this.world = fullDetail ? frame : {
+    this.view = new StreetView(full ? 1 : 2);
+    this.small = {
       width: WIDTH / 2,
       height: HEIGHT / 2,
-      data: new Uint8ClampedArray(frame.data.buffer, 0, WIDTH * HEIGHT),
+      data: new Uint8ClampedArray(this.view.frame.data.buffer, 0, WIDTH * HEIGHT),
     };
   }
-  private readonly world: Frame;
+  // The world at half the size, in the same memory.
+  private readonly small: Frame;
   private glass?: Frame;
   private shown = '';
   private read?: Pick<StreetState, 'now' | 'light' | 'weather' | 'transit'> & { overlay: Overlay; sway: number };
@@ -237,6 +237,11 @@ export class Street {
     // Offline probes must copy any poses they keep. The next step can
     // mutate service vehicles, workers and other persistent bodies.
     return { ...world, camera: framing?.camera };
+  }
+  // Draw the world at 640 x 360, or at 320 x 180. The smaller size is on screen
+  // about half a second later, the larger one from the next cut.
+  resize(full: boolean) {
+    this.view.wanted = full ? 1 : 2;
   }
   // Simulate, choose the camera and draw what it sees, with nothing over it.
   private film(state: StreetState, reduced: boolean, simulated?: () => void) {
@@ -280,7 +285,7 @@ export class Street {
     const prepared = this.prepare(state, reduced);
     this.view.doubled = false;
     const { overlay, seconds, night } = this.film(prepared, reduced, simulated);
-    return { world: this.world, instruments: this.legend(prepared, overlay, seconds, night) };
+    return { world: this.view.lens.zoom === 1 ? this.view.frame : this.small, instruments: this.legend(prepared, overlay, seconds, night) };
   }
   // Forget what the instruments last showed, after the browser has lost it.
   refresh() {

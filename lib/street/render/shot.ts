@@ -86,6 +86,10 @@ export class Shot {
       angle === own.angle && s === own.s && c === own.c;
   }
 
+  get zoom() {
+    return this.bare.lens.zoom;
+  }
+
   get done() {
     return this.drawn && this.rows === this.bare.lens.height;
   }

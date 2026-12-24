@@ -56,11 +56,12 @@ export function browserName(agent: string) {
   return ['Chromium ' + (chromium ?? 'unknown'), silk && 'Silk ' + silk, model].filter(Boolean).join('  ');
 }
 
-export function perfText(reading: ReturnType<StreetMeter['read']>, pace: { rate: number; hertz: number }, device: Device) {
+export function perfText(reading: ReturnType<StreetMeter['read']>, pace: { rate: number; hertz: number }, device: Device, picture: { width: number; height: number }) {
   const ms = (value: number) => value.toFixed(1);
   const yes = (value: boolean) => (value ? 'yes' : 'no');
   return [
     ms(reading.fps) + ' frames a second, aiming for ' + Math.round(pace.rate) + ' on a ' + Math.round(pace.hertz) + ' Hz screen',
+    'street ' + picture.width + ' x ' + picture.height,
     'work   ' + ms(reading.usual) + ' ms usual, ' + ms(reading.worst) + ' worst, longest gap ' + Math.round(reading.gap),
     'of it  simulation ' + ms(reading.simulation) + ', drawing ' + ms(reading.drawing) + ', handing over ' + ms(reading.handover),
     browserName(device.agent),

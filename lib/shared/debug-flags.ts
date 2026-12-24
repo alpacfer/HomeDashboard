@@ -49,6 +49,9 @@
 //                  way to look at it on purpose. Unknown names are ignored.
 //   ?sky=<light>   The studio window shows night, dawn, day or dusk instead of
 //                  the light the sun's real elevation gives.
+//   ?quality=full  The street only: holds it at 640 x 360 however slow the device
+//                  is, and `half` holds it at 320 x 180. Without the flag it
+//                  starts at the first and falls back to the second by itself.
 //   ?perf=1        The street only: a panel over the picture with the frame
 //                  rate, what a frame costs and what the browser is, for
 //                  reading off the television itself.
@@ -59,6 +62,10 @@ import { LIGHTS, type Light } from './light';
 // Home TV's scenes, by the names ?scene= takes.
 export const SCENES = ['studio', 'weather', 'week', 'leave'] as const;
 export type Scene = (typeof SCENES)[number];
+
+// The two sizes of the street, 640 x 360 and 320 x 180.
+const QUALITIES = ['full', 'half'] as const;
+export type Quality = (typeof QUALITIES)[number];
 
 export type PinnedTime = { hour: number; minute: number };
 export type Weather = 'live' | 'off' | 'demo' | 'dry' | 'none';
@@ -71,6 +78,7 @@ export type DebugFlags = {
   source: SourceName | null;
   scene: Scene | null;
   sky: Light | null;
+  quality: Quality | null;
   perf: boolean;
 };
 
@@ -85,6 +93,7 @@ export function debugFlags(search: string): DebugFlags {
     source: parseSource(params.get('source')),
     scene: oneOf(SCENES, params.get('scene')),
     sky: oneOf(LIGHTS, params.get('sky')),
+    quality: oneOf(QUALITIES, params.get('quality')),
     perf: params.get('perf') === '1',
   };
 }

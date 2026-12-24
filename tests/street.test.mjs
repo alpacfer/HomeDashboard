@@ -203,7 +203,7 @@ test('the lighter street doubles world pixels while preserving the original cloc
       assert.equal(pixels[i], pixels[i + 641]);
     }
   }
-  const fast = new Street().draw(state, false);
+  const fast = new Street(0, false).draw(state, false);
   const full = new Street(0, true).draw(state, false);
   assert.notDeepEqual(fast.data, full.data);
   // The white glyphs in the clock must occupy the same individual pixels.
