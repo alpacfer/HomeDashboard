@@ -151,11 +151,27 @@ Dependencies point inward. `app/` may import from `components/` and `lib/`; `com
 | --- | --- | --- |
 | `app/` | Route entry points and the stylesheet only: `layout.tsx`, `page.tsx`, `globals.css`, and the two routes `app/api/departures/route.ts` and `app/api/weather/route.ts`. | A file belongs here only if the App Router gives it a URL, or it is the stylesheet the layout imports. |
 | `components/` | The React components and hooks that own browser effects: timers, fetches, storage, the canvas, wake lock. | Anything with `'use client'`, a hook, or a side effect. |
-| `lib/` | Pure logic: parsing, validation, time conversion, selection, rotation timing. | No React, no DOM, no `fetch`, no Next.js. Enforced by `eslint.config.mjs`, not just by convention. |
+| `lib/street/`, `lib/level/`, `lib/tv/` | One page each: how it moves, what it says, every pixel it draws. | A page's folder never imports another's, so one can be changed, or deleted, without reading the rest. |
+| `lib/data/` | What comes from outside and how it is read: forecasts, departures, facts, translation, what is kept on the device. | Imports no page. Validates at the boundary. |
+| `lib/shared/` | What every page stands on: pixels and fonts, the palette, daylight, Copenhagen time, debug flags. | Imports no page. A change here is seen by all three. |
 | `tests/` | `node:test` suites, one or more per `lib/` module; what several of them share is in `tests/helpers/`. | Tests import `lib/` directly. Nothing in `tests/` needs a renderer or a network. Files run side by side and the tests in one file do not, so a test that takes seconds goes in a file of its own. |
 | `scripts/` | Build-time and maintenance tooling. | Plain Node with no dependencies, so it behaves the same on Ubuntu, macOS and CI. |
 
-Imports across directories use the `@/` alias from `tsconfig.json` (`@/lib/weather`, `@/components/home-tv`). Relative imports are for siblings only.
+All of `lib/` is pure: no React, no DOM, no `fetch`, no Next.js. That, and who may import whom, is enforced by `eslint.config.mjs`, not just by convention. Imports across directories use the `@/` alias from `tsconfig.json` (`@/lib/data/weather`, `@/components/home-tv`). Relative imports are for siblings only.
+
+### Files stay small
+
+No source file is longer than 700 lines; most should be 150 to 400. A module that outgrows one file keeps its path as the way in and moves its parts to a folder of the same name:
+
+```text
+lib/street/camera.ts            says what is where, re-exports what others use
+lib/street/camera/director.ts   one part: the live camera
+lib/street/camera/cockpit.ts    another: what is drawn over it
+```
+
+Everything outside imports `lib/street/camera`; the parts import each other and never the way in; no two modules import each other. So a split changes no caller, and two people can work in one module at once. Before splitting, `npm run same -- --save before.json`; after, `npm run same -- --compare before.json` says whether any page draws anything differently.
+
+What holds this in place: eslint's `max-lines` as a file is written, `scripts/check-rules.mjs` for stylesheets, import rings and comments that would switch a limit off, and `tests/limits.test.mjs`, which breaks each limit on purpose and checks that it is refused. The number is in `scripts/lib/limits.mjs`.
 
 That split is why `npm test` needs no renderer, no jsdom and no network: every rule worth testing already lives in a pure function. When you add logic, ask whether it can go in `lib/` before putting it in a component.
 
@@ -256,7 +272,7 @@ Home TV replaced a dashboard of DOM panels in October 2026: a painted clock with
 
 | If you need to change… | Start here | Also check |
 | --- | --- | --- |
-| Anything Home TV draws | `lib/tv/scenes.ts` | `tests/tv-scenes.test.mjs`, `npm run audit`, [HOME_TV.md](HOME_TV.md) |
+| Anything Home TV draws | `lib/tv/scenes.ts`, which says which file in `lib/tv/scenes/` holds what | `tests/tv-scenes.test.mjs`, `npm run audit`, [HOME_TV.md](HOME_TV.md) |
 | What is on air, what Ramona says, LEAVE NOW | `lib/tv/script.ts` | `tests/tv-script.test.mjs` |
 | Anything the level at `/level` shows, generates or draws | `lib/level/facts.ts`, `lib/level/world.ts`, `lib/level/art.ts`, `lib/level/draw.ts`, `lib/level/obstacles.ts`, `lib/level/events.ts` | their tests in `tests/`, `npm run motion`, [LEVEL.md](LEVEL.md) |
 | The palette, Ramona, the icons | `lib/shared/tv-art.ts` | `tests/tv-art.test.mjs` |
@@ -271,7 +287,7 @@ Home TV replaced a dashboard of DOM panels in October 2026: a painted clock with
 | A debug flag | `lib/shared/debug-flags.ts` | `tests/debug-flags.test.mjs`, `scripts/lib/browser.mjs`, `DEBUGGING.md` |
 | What is kept in device storage between reloads | `lib/data/stored-shapes.ts` (the shapes and their validators), `components/device-storage.ts` (the read and write) | `tests/stored-shapes.test.mjs` |
 | Screenshot, audit, motion or probe tooling | `scripts/screenshot.mjs`, `scripts/audit-ui.mjs`, `scripts/measure-motion.mjs`, `scripts/probe-forecast.mjs` | `DEBUGGING.md`, `.claude/commands/`, `.github/workflows/ci.yml` |
-| A rule every change must follow | `scripts/check-rules.mjs`, `eslint.config.mjs`, `scripts/hooks/` | AGENTS.md, `DEBUGGING.md` |
+| A rule every change must follow | `scripts/check-rules.mjs`, `scripts/lib/limits.mjs`, `eslint.config.mjs`, `scripts/hooks/` | `tests/limits.test.mjs`, AGENTS.md, `DEBUGGING.md` |
 | Transit stops, destinations, or normalization | `lib/data/transit.ts` | `app/api/departures/route.ts`, `TRANSPORT.md`, transit tests |
 | Fallback stop ids, headsigns, or response parsing | `lib/data/transitous.ts` | `app/api/departures/route.ts`, `TRANSPORT.md`, `tests/transitous.test.mjs` |
 | Transit credentials, caching, or provider requests | `app/api/departures/route.ts` | `.env.example`, `TRANSPORT.md` |

@@ -309,6 +309,24 @@ the only way to see an obstacle without waiting for the bag to deal it.
 `npm run strip -- --help` lists the rest. Read the PNG; it is the only tool
 here whose output is a picture of time.
 
+## Did moving code change the picture? `npm run same`
+
+A split or a rename should change nothing on screen, and looking cannot show
+that it did not. `scripts/same-picture.mjs` plays all three pages in Node and
+fingerprints some 26,000 frames: the street under eight skies and across the
+minute, the level with every obstacle, bus, hour, week and event it can be asked
+for, and every scene of Home TV in every light. About twenty seconds, no browser
+and no server.
+
+```sh
+npm run same -- --save /tmp/before.json       # before the change
+npm run same -- --compare /tmp/before.json    # after it: names the first frame that differs
+npm run same -- --only level --compare /tmp/before.json   # one page, while working on it
+```
+
+A difference is not always a fault: a change that is meant to be seen will show
+here too. It says nothing about speed, which is `npm run bench`.
+
 ## Screenshots: `npm run shot`
 
 `scripts/screenshot.mjs` launches headless Chrome, drives it over the DevTools

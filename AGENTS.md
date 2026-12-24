@@ -96,6 +96,7 @@ npm run audit                          # every scene at 1280 x 720: scale, fill,
 npm run motion -- --scene leave --offline        # how evenly the canvas paints
 npm run strip -- --pose vault          # the level frame by frame, as one PNG; no browser, no server
 npm run bench                          # the street's cost a frame, and whether its pictures changed
+npm run same -- --save before.json     # fingerprint what all three pages draw; --compare after a refactor
 npm run bench:page                     # the page in a Chrome slowed 20 times; needs a built site
 npm run probe                          # ask every forecast provider as the browser would
 npm run probe:transit                  # ask every departure provider as the route would
@@ -116,6 +117,7 @@ index and the two rules that are not negotiable.
 | `npm run audit` | **After any change to what is drawn**, before a screenshot. Nine states in ~25 s, as text: a fractional scale, a canvas that does not fill the screen, an unpainted pixel, a colour off the palette, a console error. `node scripts/audit-ui.mjs --json` for the findings as data. Exits 1 on an error. |
 | `npm run motion` | **After any change that animates something**, and again with `--reduced-motion`. A screenshot cannot show whether the canvas paints evenly or holds still when asked to. Exits 1 on a fault. |
 | `npm run bench` | **Before and after any change to the street meant to make it faster.** `--save before.json`, then `--compare before.json`: exits 1 if a single sampled frame differs. |
+| `npm run same` | **Before and after moving code about.** Plays the three pages in Node and names the first frame that differs, in about 20 s. Exits 1 on a difference. |
 | `npm run strip` | **After any change to how the fox moves or how anything in the level is drawn.** Consecutive frames of one move as a PNG, played in Node: `--pose vault`, `--feature wall`, `--sprites`; `--gallery` for every asset stood on flat ground, `--full` for whole frames. Needs no server. |
 | `npm run shot` | The picture, once the two above are clean. `--scene` and `--time` to fix the moment; `--then` for several states in one browser (about 5 s each, not 35). |
 | `npm run probe` | The studio monitor shows no signal, or its dot is blinking. |
@@ -171,8 +173,8 @@ Dependencies point inward: `app/` → `components/` → `lib/`. Nothing points b
 | --- | --- |
 | `app/` | Route entry points and the stylesheet only: `layout.tsx`, `page.tsx`, `globals.css`, Home TV's page `app/tv/page.tsx`, and the two routes `app/api/departures/route.ts` and `app/api/weather/route.ts`. |
 | `components/` | React components and hooks that own browser effects: the canvas and its timer, fetches, storage, wake lock. |
-| `lib/` | Pure logic: parsing, validation, time conversion, selection, what is on air, and every pixel Home TV draws. |
-| `tests/` | One `node:test` suite per `lib/` module. |
+| `lib/` | Pure logic, and every pixel the pages draw. One folder a page, `street/`, `level/` and `tv/`, standing on `data/` (providers, forecasts, buses, facts, storage) and `shared/` (pixels, palette, light, clock, debug flags). |
+| `tests/` | `node:test` suites, flat, named after what they test: `tests/street-weather.test.mjs`. |
 | `scripts/` | Maintenance and debugging tooling, and the Claude Code hooks in `scripts/hooks/`. Plain Node, no dependencies. |
 
 `lib/` may not import React, the DOM, `fetch`, or Next.js. This is enforced by
@@ -180,8 +182,34 @@ Dependencies point inward: `app/` → `components/` → `lib/`. Nothing points b
 the drawing: `lib/tv/scenes.ts` paints into a plain typed array, and only
 `components/home-tv.tsx` touches the canvas.
 
-Cross-directory imports use the `@/` alias (`@/lib/weather`). Relative imports
-are for siblings only.
+A page's folder never imports another page's, and `lib/data/` and `lib/shared/`
+never import a page. What two pages need moves down to one of those two.
+
+Cross-directory imports use the `@/` alias (`@/lib/data/weather`). Relative
+imports are for siblings only.
+
+## Files stay small
+
+**No source file is longer than 700 lines, and there are no exceptions.** A file
+past that is one nobody reads whole and two agents cannot work in at once. Lint
+refuses it as you write, `npm run check:rules` names the files past 600, and
+`tests/limits.test.mjs` fails if anything is let off. Aim for 150 to 400.
+
+- **Look for the file that already holds the subject**, then add to it. The
+  header of each large module says what is where.
+- **No such file? Make one**, named after the subject, with its test. A new
+  subject is a new file, not a new section at the bottom of an old one.
+- **Near the limit? Split first, in a commit of its own**, then make your
+  change. Divide by subject, never by line count: `helpers.ts` and `part-2.ts`
+  are the same big file with a door in it.
+- **A module that outgrows its file keeps its path as the way in.**
+  `lib/street/model.ts` says what is where and re-exports what others use; the
+  parts are in `lib/street/model/`. Everyone outside imports the way in, the
+  parts import each other, and no part imports the way in.
+- **Prove a split changed nothing**: `npm run same -- --save before.json` first,
+  `npm run same -- --compare before.json` after. It plays all three pages.
+- **No two modules import each other**, however far round. Move what they share
+  into a third.
 
 ## Rules
 
@@ -231,7 +259,8 @@ arithmetic and the flags are under "Debugging tools" above.
 
 These run without being asked, so a violation is reported before review:
 
-- `eslint.config.mjs`: `lib/` purity; `components/` never imports `app/`;
+- `eslint.config.mjs`: no file over 700 lines; `lib/` purity; no page's folder
+  imports another's; `components/` never imports `app/`;
   every `Intl.DateTimeFormat` names a `timeZone`; no `toLocale*String`.
 - `scripts/check-rules.mjs` (in `npm run check` and CI): no `:hover` or
   `cursor` in the CSS; a tiling layer's travel equals its tile, and no
@@ -240,7 +269,8 @@ These run without being asked, so a violation is reported before review:
   its canvas); every `lib/` module has a test; every timer, listener and
   animation frame in a component has its teardown; every fetch has an
   `AbortController` armed on a timer; no `NEXT_PUBLIC_` credential names;
-  Render's start script exists; hooks exist; the guarded files match the list
+  Render's start script exists; hooks exist; no comment turns off the size or
+  import limits; no stylesheet over 700 lines; no two modules import each other; the guarded files match the list
   below; the Codex copies of the agent configuration match `.claude/`.
 - `.claude/settings.json` hooks: `scripts/hooks/guard-generated.mjs` refuses
   edits to generated files and names the regenerating command;
