@@ -345,3 +345,25 @@ test('lamp light written out for speed gives the colours that streetColour does'
   }
   assert.ok(changed > size * 0.1, changed + ' pixels lit');
 });
+
+test('a car half behind the camera marks the columns it is drawn in, not the whole screen', () => {
+  const car = shape((m) => m.box(-2, 0.1, -0.9, 4, 1.4, 1.8, 0xaa3322)), marks = [];
+  // Past the left shoulder, past the right one, and with the camera's nose in it.
+  for (const [x, z] of [[-1.9, 9], [2.1, 9.2], [0.4, 8.6], [-1.2, 11]]) {
+    const view = new StreetView(2);
+    view.draw({ x: 0, z: 10, height: 1.5, c: 1, s: 0, angle: 0, pitch: 0.15 }, 'night', block, [{ mesh: car, x, y: 0, z, angle: 1.4 }]);
+    const { materials, lefts, rights, actor, lens: { width, height } } = view.raster;
+    let drawn = 0, looked = 0;
+    for (let row = 0; row < height; row++) {
+      looked += Math.max(0, rights[row] - lefts[row]);
+      for (let col = 0; col < width; col++) {
+        if (materials[row * width + col] !== actor) continue;
+        drawn++;
+        assert.ok(col >= lefts[row] && col < rights[row], `column ${col} of row ${row}`);
+      }
+    }
+    marks.push([drawn, looked, width * height]);
+  }
+  assert.ok(marks.every(([drawn]) => drawn > 500), marks.join(' | '));
+  assert.ok(marks.some(([, looked, all]) => looked < all * 0.7), marks.join(' | '));
+});
