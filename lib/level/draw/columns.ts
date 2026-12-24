@@ -179,6 +179,7 @@ export const columnLight = (x: number): Light => {
 };
 
 
+// A backdrop does not change where the ground does. Every layer of it is a
 // strip of its own, going by at its own pace, and the change from one
 // backdrop to the next is a place on that strip: a far one seen coming from
 // a long way off, a near one late. So nothing in a backdrop ever changes

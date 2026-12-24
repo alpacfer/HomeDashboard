@@ -1,4 +1,4 @@
-// What is after her or under her feet: spikes, a boulder, a crab, a chimney's
+// What is in her way or after her: spikes, a boulder, a crab, a chimney and its
 // smoke, an avalanche.
 
 import { mod, rnd } from './maths';

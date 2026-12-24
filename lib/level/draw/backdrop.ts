@@ -1,4 +1,6 @@
-// The backdrop: the strips behind the street. The backdrops a section can roll, by number: a town, a forest, a city, a
+// The backdrop: the strips behind the street.
+//
+// The backdrops a section can roll, by number: a town, a forest, a city, a
 // harbour, mountains. Each is five strips, farthest first: a pale ridge, the
 // hills or peaks or sea, what stands in the middle distance, and the bank.
 // Everything in them is two tones: a body and where the light catches it.
