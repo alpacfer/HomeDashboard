@@ -1,0 +1,193 @@
+// Water and snow on the block, and the lamps in the wet road.
+import type { Point } from '@/lib/street/render';
+import { blend, clamp, opaque, tint } from './colour';
+import { fractions, grainOf, kept, mapCell, reach, snowLevel, type SurfaceMaps } from './maps';
+import { FOLIAGE, overhead, PAVEMENT, ROAD, ROOF, type WeatherBuffer } from './surface';
+
+// The open ground in one view of the block: which pixels rain or snow reaches
+// and what the maps say there. Water dries and snow settles a little in every
+// frame, but where they lie only changes with the camera.
+export class Exposed {
+  private view = 0;
+  readonly rows: Uint32Array;
+  readonly at: Uint32Array;
+  readonly cells: Uint32Array;
+  readonly visibility: Float64Array;
+  readonly share: Float64Array;
+  readonly drift: Uint8Array;
+  readonly puddle: Uint8Array;
+
+  constructor(width: number, height: number) {
+    const size = width * height;
+    this.rows = new Uint32Array(height + 1);
+    this.at = new Uint32Array(size);
+    this.cells = new Uint32Array(size);
+    this.visibility = new Float64Array(size);
+    this.share = new Float64Array(size);
+    this.drift = new Uint8Array(size);
+    this.puddle = new Uint8Array(size);
+  }
+
+  forget() {
+    this.view = 0;
+  }
+
+  find(b: WeatherBuffer, maps: SurfaceMaps) {
+    const { depth, material, width, height, focal, cp, sp, camera, climate, sky, shelter } = b;
+    const { x, z, c, s } = camera;
+    const { wet, cover } = climate;
+    // Read only the maps this weather needs, since each is made on first use.
+    const view = (wet ? 1 : 0) | (cover ? 2 : 0);
+    if (view === this.view) return this;
+    this.view = view;
+    const snow = cover ? maps.snow : undefined, puddles = wet ? maps.puddles : undefined;
+    // The first two materials receive rain. Snow also settles on the rest.
+    const lastSurface = cover ? FOLIAGE : PAVEMENT;
+    const minDepth = Math.max(0.006, 1 / (sky.start + 31 / sky.hazeRate + 0.001));
+    let n = 0;
+    for (let row = 0; row < height; row++) {
+      const vy = (row + 0.5 - height / 2) / focal,
+        forward = cp - sp * vy,
+        up = -sp - cp * vy;
+      this.rows[row] = n;
+      // Adjacent pixels of horizontal surfaces share depth within a row.
+      // Reuse only exact matches, leaving sloped roofs fully perspective correct.
+      let previous = -1, d = 0, y = 0, visibility = 0;
+      for (let col = 0, i = row * width; col < width; col++, i++) {
+        const surface = material[i];
+        if (!surface || surface > lastSurface || depth[i] < minDepth) continue;
+        if (previous !== depth[i]) {
+          previous = depth[i];
+          d = 1 / previous;
+          y = camera.height + d * up;
+          visibility = 1 - clamp(((d - sky.start) * sky.hazeRate) / 31);
+        }
+        if (!visibility) continue;
+        const side = b.sideRay ? b.sideRay[col] : (col + 0.5 - width / 2) / focal;
+        const wx = x + d * (side * c - forward * s),
+          wz = z - d * (side * s + forward * c);
+        if (surface !== FOLIAGE && overhead(shelter, wx, wz) > y + 0.42) continue;
+        const cell = mapCell(wx, wz);
+        this.at[n] = i;
+        this.cells[n] = cell;
+        this.visibility[n] = visibility;
+        if (puddles) this.puddle[n] = puddles[cell];
+        if (snow) {
+          const drift = (this.drift[n] = snow[cell]);
+          this.share[n] = kept(surface, wx, wz, y, fractions[drift], fractions[grainOf(cell)]);
+        }
+        n++;
+      }
+    }
+    this.rows[height] = n;
+    return this;
+  }
+}
+
+// Water takes the sky colour at grazing angles. Keep lamp streaks and
+// rain ripples without tracing reflected rays through the depth buffer.
+export function paintSurfaces(
+  buffer: WeatherBuffer, maps: SurfaceMaps, exposed = new Exposed(buffer.width, buffer.height),
+) {
+  const { material, pixels, height, focal, cp, sp, climate, sky } = buffer;
+  const { wet, cover, seconds, rain } = climate;
+  const { rows, at, cells, visibility, share, drift, puddle } = exposed.find(buffer, maps);
+  const night = sky.night;
+  const pulse = Math.floor(seconds * 9);
+  const levels = maps.prepareWater(wet);
+  const [skyR, skyG, skyB] = sky.horizon;
+  const wetR = night ? 13 : 24, wetG = night ? 20 : 38, wetB = night ? 40 : 61;
+  const frostR = night ? 122 : 224, frostG = night ? 151 : 237, frostB = night ? 192 : 248;
+  const snowR = night ? 47 : 177, snowG = night ? 72 : 192, snowB = night ? 112 : 211;
+  const amount = reach.map((k) => cover * k), strength = clamp(cover * 4);
+  for (let row = 0; row < height; row++) {
+    const vy = (row + 0.5 - height / 2) / focal,
+      up = -sp - cp * vy,
+      grazing = 0.59 + 0.32 * up;
+    for (let n = rows[row]; n < rows[row + 1]; n++) {
+      const i = at[n], surface = material[i], seen = visibility[n];
+      const p = pixels[i], bright = p & 255;
+      // Three channels all the way down: a packed colour would have to be
+      // taken apart again for each coat.
+      let r = bright, g = (p >> 8) & 255, b = (p >> 16) & 255;
+      if (surface === FOLIAGE) {
+        const dust = clamp((g * (night ? 2.3 : 1) - 85) / 38 + drift[n] / 255 - 0.45) * cover * seen;
+        pixels[i] = opaque(blend(r, frostR, dust), blend(g, frostG, dust), blend(b, frostB, dust));
+        continue;
+      }
+      if (wet && surface <= PAVEMENT) {
+        const sheen = wet * seen * 0.56;
+        r = blend(r, wetR, sheen);
+        g = blend(g, wetG, sheen);
+        b = blend(b, wetB, sheen);
+        const water = levels[puddle[n] + (surface === ROAD ? 0 : 256)];
+        if (water > 0 && up < 0) {
+          const noise = Math.imul(cells[n] ^ pulse, 2654435761) >>> 24;
+          const alpha = water * seen * grazing;
+          const ripple = noise < rain * 9 ? 44 : 0;
+          const glint = night ? Math.max(0, bright - 47) * 1.8 : 0;
+          r = blend(r, skyR + glint + ripple, alpha);
+          g = blend(g, skyG + glint * 0.65 + ripple + 6, alpha);
+          b = blend(b, skyB + glint * 0.26 + ripple + 12, alpha);
+        }
+      }
+      if (cover) {
+        const snow = snowLevel(amount[surface], fractions[drift[n]], fractions[grainOf(cells[n])], share[n]) * strength * seen;
+        if (snow) {
+          const shade = surface === ROOF ? Math.min(1, bright / 140) : 0.7;
+          const light = night ? Math.max(0, bright - 36) : 0;
+          const l = drift[n] * 0.09 + shade * 29;
+          r = blend(r, snowR + l + light * 1.6, snow);
+          g = blend(g, snowG + l + light, snow);
+          b = blend(b, snowB + l + light * 0.45, snow);
+        }
+      }
+      pixels[i] = opaque(r, g, b);
+    }
+  }
+}
+
+// Mirror each lamp below the road plane. Rough wet paving stretches the
+// highlight toward the camera. Only open, visible road pixels receive it.
+export function lampReflections(b: WeatherBuffer, maps: SurfaceMaps, lamps: Point[]) {
+  const zoom = b.zoom ?? 1;
+  const { pixels, width, height, depth, material, camera, cp, sp, focal, climate, shelter } = b;
+  const { x, z, c, s } = camera;
+  for (const [lx, ly, lz] of lamps) {
+    const dx = lx - x,
+      dz = lz - z,
+      f = -s * dx - c * dz;
+    if (f < 2 || f > 76) continue;
+    const drop = camera.height + ly - 0.3;
+    const d = f * cp + sp * drop;
+    const u = width / 2 + (focal * (c * dx - s * dz)) / d;
+    const v = height / 2 + (focal * (cp * drop - sp * f)) / d;
+    const span = Math.min(65, 12 + 1200 / d) / zoom,
+      radius = Math.min(12, 2 + 164 / d) / zoom;
+    if (u < -radius || u >= width + radius || v < -span || v >= height + span) continue;
+    for (let row = Math.max(0, Math.floor(v - span)); row < Math.min(height, v + span); row++) {
+      const fall = 1 - Math.abs(row - v) / span;
+      const w = radius * (0.37 + 0.63 * fall);
+      const shift = ((Math.imul(row, 0x6a09e667) >>> 24) / 255 - 0.5) * w * 0.55;
+      const mid = u + shift;
+      const vy = (row + 0.5 - height / 2) / focal,
+        forward = cp - sp * vy,
+        up = -sp - cp * vy;
+      for (let col = Math.max(0, Math.floor(mid - w)); col < Math.min(width, mid + w); col++) {
+        const i = row * width + col;
+        if (material[i] !== ROAD && material[i] !== PAVEMENT) continue;
+        const dist = 1 / depth[i];
+        if (Math.abs(camera.height + dist * up - 0.14) > 0.22 || dist > f) continue;
+        const side = (col + 0.5 - width / 2) / focal;
+        const wx = x + dist * (side * c - forward * s),
+          wz = z - dist * (side * s + forward * c);
+        if (overhead(shelter, wx, wz) > 0.58) continue;
+        const cell = mapCell(wx, wz),
+          water = maps.waterAt(cell, climate.wet, material[i]);
+        const k =
+          clamp(1 - Math.abs(col - mid) / w) * fall * fall * climate.wet * (0.25 + 0.72 * water) * (1 - f / 115);
+        pixels[i] = tint(pixels[i], 255, 191, 99, k);
+      }
+    }
+  }
+}
