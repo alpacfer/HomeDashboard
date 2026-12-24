@@ -5,6 +5,7 @@ import type { Actor } from '@/lib/street/model';
 import type { Impact } from '@/lib/street/physics';
 import type { Bus } from '@/lib/street/traffic';
 import { land } from '@/lib/street/land';
+import { isChild, isSenior } from '@/lib/street/who';
 import type { Clearance } from './clearance';
 import { hash, type Framing } from './framing';
 
@@ -32,10 +33,18 @@ export const turn = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angl
 // How much of the way to where it should be something goes in `dt`, at a rate a second.
 export const toward = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
+// How tall somebody on foot is, next to an adult. The bigger children have the odd
+// numbers (lib/street/model/people/looks.ts).
+export const stature = ({ look }: Actor) =>
+  look === undefined ? 1 : isChild(look) ? (look & 1 ? 0.72 : 0.6) : isSenior(look) ? 0.93 : 1;
+
 // How high what a road user drives or walks in is.
-export function tallness({ kind, width = 0 }: Actor) {
+export function tallness(actor: Actor) {
+  const { kind, width = 0 } = actor;
   if (kind === 'bus') return 3.2;
-  if (kind === 'walker' || kind === 'bike') return 1.8;
+  if (kind === 'walker') return 1.8 * stature(actor);
+  if (kind === 'bike') return 1.8;
+  if (kind === 'crate' && width < 2) return 0.95;
   return width > 2 ? 3 : 1.6;
 }
 
@@ -54,6 +63,8 @@ export class Subject {
   pull = 0;
   length = 0;
   width = 0;
+  // Next to an adult, for whoever is on foot.
+  readonly tall: number;
   private at = -Infinity;
   private since = 0;
   // The actor is written over from one frame to the next.
@@ -64,6 +75,13 @@ export class Subject {
     this.length = actor.length ?? 0;
     this.width = actor.width ?? 0;
     this.speed = Math.hypot(vx, vz);
+    this.tall = stature(actor);
+  }
+
+  // Whether they are on their way through a door, onto a bench or into a bus, where no
+  // camera can come along.
+  get leaves() {
+    return !!this.actor.guided && this.speed > 0.25;
   }
 
   // Says whether they are still there.
@@ -159,11 +177,11 @@ export function head(most = 2.6) {
   };
 }
 
-// The top of the vehicle that stands here, above the ground. Nothing: -Infinity.
+// The top of the vehicle, or of the crate, that stands here, above the ground. Nothing: -Infinity.
 export function vehicle(actors: readonly Actor[], x: number, z: number, room: number, except?: Actor) {
   let top = -Infinity;
   for (const a of actors) {
-    if (a === except || !a.length || a.length < 2.5 || a.kind === 'wall') continue;
+    if (a === except || !a.length || (a.length < 2.5 && a.kind !== 'crate') || a.kind === 'wall') continue;
     const dx = x - a.x, dz = z - a.z;
     if (dx * dx + dz * dz > 81) continue;
     const c = Math.cos(a.angle), s = Math.sin(a.angle);

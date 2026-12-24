@@ -5,11 +5,11 @@ import type { Actor } from '@/lib/street/model';
 import { RUN } from '@/lib/street/events';
 import { land } from '@/lib/street/land';
 import { localPose } from '@/lib/street/platform';
-import { STOPS, type Bus } from '@/lib/street/traffic';
+import { STOPS, type Bus, type Pose } from '@/lib/street/traffic';
 import { viewpoints } from '../viewpoints';
 import { scenic } from '../moves';
 import { hash, views } from '../framing';
-import { Boom, clamp, ease, either, frame, head, look, mix, part, toward, turn, type Place, type Rig } from '../stage';
+import { Boom, clamp, ease, either, frame, head, look, mix, part, toward, turn, type Place, type Rig, type Stage } from '../stage';
 
 // Round a place where something has happened. It starts far off with a long lens and
 // comes closer as the lens gets shorter, so what happened keeps its size and the
@@ -22,7 +22,8 @@ export function incident(at: { x: number; z: number }, salt: number, low = false
     at(stage, age, dt) {
       const { space, actors } = stage;
       // They have all driven on, or have been taken away.
-      empty = actors.some((a) => a.kind && a.kind !== 'pole' && a.kind !== 'wall' && Math.hypot(a.x - at.x, a.z - at.z) < 5.5) ? 0 : empty + dt;
+      empty = actors.some(({ kind, x, z }) => (low ? kind === 'crate' : kind && kind !== 'pole' && kind !== 'wall' && kind !== 'parked') &&
+        Math.hypot(x - at.x, z - at.z) < 5.5) ? 0 : empty + dt;
       if (empty > 1.2) return;
       const ground = land(at.x, at.z), pivot = { ...at, y: ground + 1.3 };
       const near = low ? 5.2 : 8.4, up = low ? 0.55 : 3.7;
@@ -50,16 +51,30 @@ export function incident(at: { x: number; z: number }, salt: number, low = false
 const WIDE = 0.83;
 
 // Beside the ramp that some cars take too fast: right by its lip on the verge of the
-// motorway, or over on the pavement. The lens follows each of them through the air.
+// motorway, or over on the pavement, where the whole of the flight is to be seen. The
+// lens follows each of them through the air.
 export function jump(ramp: Actor, salt: number): Rig {
-  const base = { x: ramp.x, z: ramp.z, angle: ramp.angle }, close = part(salt, 3) < 0.55;
-  const near = close ? 1 + 2.5 * part(salt, 1) : 2 + 7 * part(salt, 1), up = (close ? 1.45 : 0.9) + 0.5 * part(salt, 2);
-  const pan = head();
+  const base = { x: ramp.x, z: ramp.z, angle: ramp.angle }, pan = head();
+  const seen = (space: Stage['space'], from: Pose, up: number) => [-9, -5, 0, 5, 9].every((along) => {
+    const to = localPose(base, along, 0);
+    return space.reach(from.x, from.z, land(from.x, from.z) + up, to.x, to.z, land(to.x, to.z) + 1.4) === 1;
+  });
+  let near = 1 + 2.5 * part(salt, 1), up = 1.45 + 0.5 * part(salt, 2), spot: Pose | undefined;
+  const settle = (space: Stage['space']) => {
+    for (let i = part(salt, 3) < 0.55 ? 8 : 0; i < 8; i++) {
+      const off = 1 + 13 * ((part(salt, 4) + i / 8) % 1), high = 0.9 + 0.12 * i, at = localPose(base, RUN + off, 7.4);
+      if (!seen(space, at, high)) continue;
+      [near, up] = [off, high];
+      return at;
+    }
+    return localPose(base, RUN + near, -3.1);
+  };
   let ahead = -8, high = 1.2, tele = 1.15, quiet = 0;
   return {
     name: 'jump', family: 'tripod', length: 15,
-    at({ actors }, age, dt) {
-      const spot = localPose(base, RUN + near, close ? -3.1 : 7.4), c = Math.cos(base.angle), s = Math.sin(base.angle);
+    at({ actors, space }, age, dt) {
+      spot ??= settle(space);
+      const from = spot, c = Math.cos(base.angle), s = Math.sin(base.angle);
       let want = -8, lift = 0.6, nearest = Infinity;
       for (const a of actors) {
         if (a.kind !== 'car' && a.kind !== 'bus' && a.kind !== 'bike') continue;
@@ -76,11 +91,11 @@ export function jump(ramp: Actor, salt: number): Rig {
       high += (lift - high) * toward(6, dt);
       // Until it leaves the ramp the lip stays in the picture too, so the lens looks
       // between the two and opens as far as it must to hold both.
-      const at = localPose(base, ahead, 0), lip = localPose(base, RUN, 0), bearing = (p: { x: number; z: number }) => Math.atan2(p.x - spot.x, p.z - spot.z);
-      const from = bearing(at), apart = ahead < RUN ? turn(bearing(lip) - from) : 0, middle = from + clamp(apart / 2, -0.6, 0.6);
-      const far = Math.hypot(at.x - spot.x, at.z - spot.z), aim = { x: spot.x + far * Math.sin(middle), z: spot.z + far * Math.cos(middle) };
+      const at = localPose(base, ahead, 0), lip = localPose(base, RUN, 0), bearing = (p: { x: number; z: number }) => Math.atan2(p.x - from.x, p.z - from.z);
+      const first = bearing(at), apart = ahead < RUN ? turn(bearing(lip) - first) : 0, middle = first + clamp(apart / 2, -0.6, 0.6);
+      const far = Math.hypot(at.x - from.x, at.z - from.z), aim = { x: from.x + far * Math.sin(middle), z: from.z + far * Math.cos(middle) };
       tele += (Math.min(clamp(far / 12, 0.8, 1.8), WIDE / Math.tan(clamp(Math.abs(apart) / 2 + 0.2, 0.2, 0.82))) - tele) * toward(4, dt);
-      return frame(pan(look({ x: spot.x, z: spot.z, y: land(spot.x, spot.z) + up }, { ...aim, y: land(at.x, at.z) + high }, tele), dt));
+      return frame(pan(look({ x: from.x, z: from.z, y: land(from.x, from.z) + up }, { ...aim, y: land(at.x, at.z) + high }, tele), dt));
     },
   };
 }

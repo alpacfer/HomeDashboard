@@ -6,10 +6,11 @@ import { CUT, NORTH, SKEW } from '../lib/street/traffic.ts';
 import { Subject, vehicle } from '../lib/street/camera/stage.ts';
 import * as rigs from '../lib/street/camera/rigs.ts';
 import { overhead } from '../lib/street/camera/rigs/above.ts';
-import { chase } from '../lib/street/camera/rigs/behind.ts';
+import { chase, portrait, stroll } from '../lib/street/camera/rigs/behind.ts';
 import { flapping, gull, lowpass } from '../lib/street/camera/rigs/flight.ts';
-import { dash } from '../lib/street/camera/rigs/inside.ts';
+import { dash, eyes } from '../lib/street/camera/rigs/inside.ts';
 import { roof } from '../lib/street/camera/rigs/low.ts';
+import { RUN } from '../lib/street/events.ts';
 import { incident, jump, stop } from '../lib/street/camera/rigs/tripod.ts';
 import { pace, space, stages } from './helpers/street-stage.mjs';
 
@@ -135,7 +136,7 @@ test('the way along the motorway goes under both bridges', () => {
 test('a crash is seen from close by, and the camera looks at it', () => {
   const at = { x: 6, z: 9 };
   for (const low of [false, true]) {
-    const rig = incident(at, 4, low), wreck = { ...car(), ...at };
+    const rig = incident(at, 4, low), wreck = { ...car(), ...(low && { kind: 'crate', length: 0.8, width: 0.8 }), ...at };
     for (let i = 0; i < 240; i++) {
       const { camera: { x, z, s, c } } = rig.at(stage([wreck], i * FRAME), i * FRAME, i ? FRAME : 0), far = Math.hypot(at.x - x, at.z - z);
       assert.ok(far < 18 && (-s * (at.x - x) - c * (at.z - z)) / far > 0.98);
@@ -165,6 +166,50 @@ test('the ramp and the car on its way there are in one picture, and then the car
       if (along < 0 && along > -12) assert.ok(aside(0, 26) < 1.05, 'the ramp is out of it ' + along.toFixed(1) + ' ' + salt);
     }
   }
+});
+
+test('the ramp is only watched from where the whole flight is to be seen', () => {
+  const ramp = { key: 'ramp', x: 39.4, z: 5.6, angle: -Math.PI / 2 }, sides = new Set();
+  for (let salt = 1; salt < 60; salt++) {
+    const { x, z, height } = jump(ramp, salt * 977).at(stage([]), 0, 0).camera;
+    sides.add(Math.sign(x - ramp.x));
+    assert.ok(Math.abs(z - ramp.z) < RUN + 16);
+    for (const along of [-9, 0, 9]) assert.equal(space.reach(x, z, height, ramp.x, ramp.z - along, land(ramp.x, ramp.z - along) + 1.4), 1, 'salt ' + salt);
+  }
+  assert.equal(sides.size, 2);
+});
+
+// Somebody on foot in the open, who walks east for two seconds and then goes in at a door.
+const person = (look = 3) => ({ key: 'person:1', kind: 'walker', mesh: [], look, step: 0, x: 0, z: 12, angle: 0, y: 0.15, length: 0.44, width: 0.5 });
+function goesIn(make) {
+  const actor = person(), rig = make(new Subject(actor, 1.3, 0), 3), pictures = [];
+  for (let i = 0; i < 240; i++) {
+    actor.x = i * 1.3 * FRAME;
+    actor.guided = i > 60;
+    const picture = rig.at(stage(i < 90 ? [actor] : [], i * FRAME), i * FRAME, i ? FRAME : 0);
+    if (!picture) break;
+    pictures.push(picture.camera);
+  }
+  return pictures;
+}
+test('no camera goes in at a door: their own eyes close, and the others see them off', () => {
+  const own = goesIn(eyes).length;
+  assert.ok(own > 60 && own < 75, 'their own eyes ' + own);
+  for (const make of [stroll, portrait]) {
+    const pictures = goesIn(make), { x, z } = pictures[61], last = pictures.at(-1);
+    // A moment longer than they are there, from where it was, and looking after them.
+    assert.ok(pictures.length > 95 && pictures.length < 130, make.name + ' ' + pictures.length);
+    assert.ok(Math.hypot(last.x - x, last.z - z) < 0.1, make.name + ' came along');
+    const dx = 89 * 1.3 * FRAME - last.x, dz = 12 - last.z;
+    assert.ok((-last.s * dx - last.c * dz) / Math.hypot(dx, dz) > 0.95, make.name + ' looks elsewhere');
+  }
+});
+
+test('a child sees the street from lower down, and nobody looks at the back of a head', () => {
+  const height = (look) => eyes(new Subject(person(look), 1.3, 0), 3).at(stage([person(look)]), 0, 0).camera.height;
+  assert.ok(height(3) - height(57) > 0.35 && height(57) > height(56), [3, 57, 56].map(height).join(' '));
+  const other = { ...person(4), key: 'person:2', x: 1 };
+  assert.equal(eyes(new Subject(person(), 1.3, 0), 3).at(stage([person(), other]), 0, 0), undefined);
 });
 
 test('a bus is met at its stop', () => {

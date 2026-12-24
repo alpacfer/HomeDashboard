@@ -39,24 +39,40 @@ export function bars(subject: Subject, salt: number): Rig {
   };
 }
 
-// Whoever is on foot looks about: left, right, and at whatever comes close.
+// Whoever is on foot looks about: left, right, and at whatever comes close. Nobody
+// goes in at a door with them, looks for long at a wall or at the back of a head, or
+// lies on the ground.
 export function eyes(subject: Subject, salt: number): Rig {
   const trail = trailing(3.2), length = 11 + 5 * part(salt, 1), first = either(salt);
-  let walked = 0, gaze = 0, dip = 0.05;
+  let walked = 0, gaze = 0, dip = 0.05, over = 0, tails = 0;
   return {
     name: 'eyes', family: 'inside', length, subject,
     at(stage, age, dt) {
       if (!subject.follow(stage)) return;
       walked += subject.speed * dt;
+      const eye = subject.from(0.12, 0), wall = subject.from(1.3, 0), y = subject.up(1.62 * subject.tall);
+      over = subject.leaves || (subject.speed < 0.5 && stage.space.reach(eye.x, eye.z, y, wall.x, wall.z, y) < 1) ? over + dt : 0;
+      tails = behind(stage.actors, subject) ? tails + dt : 0;
+      if (over > 0.3 || tails > 0.9 || (!dt && behind(stage.actors, subject)) || (subject.actor.shock ?? 0) > 0.3) return;
       const heading = trail(subject, dt), glance = Math.sin(age * 0.8 + 0.4) ** 3;
       const seen = passing(stage.actors, subject);
       const want = seen ?? first * 0.75 * glance;
       gaze += clamp((want - gaze) * toward(seen === undefined ? 2 : 3, dt), -1.7 * dt, 1.7 * dt);
       dip += ((Math.abs(gaze) > 0.4 ? 0.03 : 0.09) - dip) * toward(2, dt);
-      return frame(inside(subject, 0.12, 0.022 * Math.sin(walked * 2.2), 1.62 + 0.026 * Math.abs(Math.sin(walked * 2.2)),
+      return frame(inside(subject, 0.12, 0.022 * Math.sin(walked * 2.2), 1.62 * subject.tall + 0.026 * Math.abs(Math.sin(walked * 2.2)),
         along(heading, gaze), dip), { hide: subject.actor });
     },
   };
+}
+// Whether somebody walks right in front of them.
+function behind(actors: readonly Actor[], { x, z, angle, actor }: Subject) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  for (const a of actors) {
+    if (a.kind !== 'walker' || a === actor) continue;
+    const dx = a.x - x, dz = a.z - z, ahead = dx * c + dz * s;
+    if (ahead > 0 && ahead < 2.1 && Math.abs(dz * c - dx * s) < 0.75) return true;
+  }
+  return false;
 }
 // Which way to look at the nearest vehicle that moves, if one is near and in view.
 function passing(actors: readonly Actor[], subject: Subject) {

@@ -3,6 +3,7 @@
 import { RUN } from '@/lib/street/events';
 import type { Actor } from '@/lib/street/model';
 import { CUT } from '@/lib/street/traffic';
+import { POSE, loadOf } from '@/lib/street/who';
 import * as rigs from './rigs';
 import { clamp, Subject, type Rig, type Stage } from './stage';
 
@@ -90,7 +91,7 @@ export class Scout {
   offers(stage: Stage) {
     const offers = this.urgent(stage);
     this.places(stage, offers);
-    for (const trace of this.traces.values()) this.people(stage, trace, offers);
+    for (const trace of this.traces.values()) this.people(trace, offers);
     this.motorway(stage, offers);
     this.air(stage, offers);
     return offers;
@@ -158,23 +159,25 @@ export class Scout {
     if (n) offers.push({ rig: 'spill', family: 'low', about: 'cargo', heat: 52, make: (salt) => rigs.incident({ x: x / n, z: z / n }, salt, true) });
   }
 
-  private people({ t }: Stage, trace: Trace, offers: Offer[]) {
-    const { actor, x, z, vx, vz } = trace, { kind, key = '', intent, action, queued } = actor;
+  private people(trace: Trace, offers: Offer[]) {
+    const { actor, x, z, vx, vz } = trace, { kind, key = '', intent, queued } = actor;
     const speed = Math.hypot(vx, vz), stays = inside(x, z, vx, vz, 8);
     if (!stays || actor.parentKey) return;
     // Near the middle there is more to see than out by the edge.
     const near = 4 * clamp(1 - Math.hypot(x - 14, z - 4) / 90), give = (rig: Ridden, heat: number) => this.follow(offers, rig, trace, heat + near);
     if (kind === 'walker') {
-      const crew = /^(crew|porter|medic|hand|mechanic)/.test(key), pizza = key.startsWith('pizza'), talks = intent === 'chat' || intent === 'observe';
+      const { step = 0, guided } = actor, crew = /^(medic|officer|mechanic|hand):/.test(key);
       if (speed > 0.6) {
-        // Those who have been about for a while are nearly there.
-        const more = (t - trace.since > 15 ? -10 : 0) + (pizza ? 12 : 0) + (intent === 'hurry' || intent === 'sidestep' ? 9 : 0) + (action === 'exit' ? 4 : 0);
-        // Next to a bus there is only room in their own shoes.
-        if (action !== 'board') give('eyes', 17 + more);
-        if (action) return;
+        // In at a door, or off a bus: they are gone in a moment, or not quite there yet.
+        if (guided) return;
+        // A pizza, or a crate that has fallen off a lorry, is on its way somewhere.
+        const more = (!crew && loadOf(step) === POSE.box ? 12 : 0) + (crew ? 8 : 0) + (intent === 'hurry' || intent === 'sidestep' ? 9 : 0);
+        give('eyes', 17 + more);
         give('stroll', 15 + more);
         give('portrait', 11 + more);
-      } else if (crew || talks) give('portrait', crew ? 34 : 27);
+      } else if (crew) give('portrait', 34);
+      else if (intent === 'chat' || intent === 'observe' || (step >= POSE.listen && step <= POSE.wave)) give('portrait', 27);
+      else if (step >= POSE.eat && step <= POSE.sit) give('portrait', step < POSE.sit ? 24 : 16);
       return;
     }
     if (kind === 'bike') {

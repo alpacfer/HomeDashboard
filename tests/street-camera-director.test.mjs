@@ -4,6 +4,7 @@ import { StreetDirector } from '../lib/street/camera.ts';
 import { Scout } from '../lib/street/camera/stories.ts';
 import { viewpoints } from '../lib/street/camera/viewpoints.ts';
 import { RUN } from '../lib/street/events.ts';
+import { POSE } from '../lib/street/who.ts';
 import { space, stages } from './helpers/street-stage.mjs';
 
 const FRAME = 1 / 30;
@@ -129,6 +130,21 @@ test('a siren is worth more than a car, and the sky is left alone when it hides'
   const [scout, at] = scouted(car), rigs = (weather) => scout.offers({ ...at, weather }).map(({ rig }) => rig);
   assert.ok(rigs('clear').includes('gull') && !rigs('fog').includes('gull'));
   assert.ok(rigs('snow').includes('flake') && !rigs('clear').includes('flake'));
+});
+
+test('those who talk, eat or help are worth a look, and those in a door are left alone', () => {
+  const somebody = { key: 'person:1', kind: 'walker', x: 2, z: 2, angle: 0, vx: 0, y: 0, look: 3, step: POSE.stand };
+  const about = (more) => {
+    const [scout, at] = scouted({ ...somebody, ...more });
+    return Object.fromEntries(scout.offers(at).filter(({ about }) => /person|officer/.test(about)).map(({ rig, heat }) => [rig, heat]));
+  };
+  assert.deepEqual(about({}), {});
+  for (const step of [POSE.listen, POSE.tell, POSE.wave, POSE.eat, POSE.sit]) assert.deepEqual(Object.keys(about({ step })), ['portrait'], String(step));
+  assert.ok(about({ key: 'officer:9', step: 9, look: undefined }).portrait > about({ step: POSE.tell }).portrait);
+  const walks = about({ vx: 1.3, step: 2 });
+  assert.deepEqual(Object.keys(walks).sort(), ['eyes', 'portrait', 'stroll']);
+  assert.ok(about({ vx: 1.3, step: POSE.box + 2 }).stroll > walks.stroll);
+  assert.deepEqual(about({ vx: 1.3, step: 2, guided: true }), {});
 });
 
 test('nobody is filmed who has gone, though their body is used again', () => {
