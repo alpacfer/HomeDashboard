@@ -457,3 +457,13 @@ rules in `eslint.config.mjs`, and the two checks `scripts/check-rules.mjs` and
 the files this session wrote: each write is noted in a ledger under
 `.cache/agent-turns/`, the stop checks that list and clears it when everything
 passes.
+
+How several agents share the work is checked in three ways, because it goes
+wrong in three. `npm run check:rules` compares the ownership table with the
+files, the agents and the hooks. `npm run agents:merged` looks at a finished
+merge for what no test run shows: a file with two writers, a test lost or
+brought back. Whether a session splits a request at all is behaviour, and only
+real sessions show it: `npm run agents:rehearse` lists the requests in
+`tests/fixtures/split-requests.json` with the decision expected of each, and
+with `--run` asks a new session each one, refusing everything it tries to carry
+out. That spends usage, so it is run by hand, after the rules change.

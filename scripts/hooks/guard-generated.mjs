@@ -3,10 +3,15 @@
 // .claude/settings.json; the list is scripts/hooks/protected.mjs and mirrors
 // "Do not touch without being asked" in AGENTS.md. Exit code 2 blocks the tool
 // call and shows the message.
+//
+// It also refuses an area agent (.claude/agents/) a file of another area, so
+// that two agents at work never write the same one. Everyone else, the lead
+// included, may write any file that is not on the list above.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { locate } from '../lib/checkout.mjs';
+import { areasOf, foreignReason } from '../lib/ownership.mjs';
 import { protectedReason } from './protected.mjs';
 
 let input = {};
@@ -22,5 +27,10 @@ const relative = locate(file, root)?.relative ?? path.relative(root, file).split
 const reason = protectedReason(relative);
 if (reason) {
   console.error('Blocked: ' + relative + ' is ' + reason + ' If Alejandro explicitly asked for a hand edit here, say so and do it through Bash.');
+  process.exit(2);
+}
+const foreign = input.agent_type && foreignReason(input.agent_type, relative, areasOf(root));
+if (foreign) {
+  console.error('Blocked: ' + relative + ' is ' + foreign);
   process.exit(2);
 }

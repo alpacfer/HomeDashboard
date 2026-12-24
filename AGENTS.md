@@ -53,35 +53,64 @@ scene or Ramona, it was written about Home TV.
 
 ## Working in parallel
 
-Several agents work here at once. **One agent, one worktree, one set of files.**
+**Before the first edit, decide whether the request splits, and say which in one
+line.** Alejandro asked for this once, for every request: do not ask whether to
+split, and do not wait to be told.
 
-- **Start from a commit.** A new worktree is cut from local `HEAD`
-  (`worktree.baseRef` in `.claude/settings.json`), so it holds nothing that is
-  uncommitted. Say so if the work you were given depends on uncommitted files.
-- **Nothing to install.** Lint, typecheck and tests work in a fresh worktree at
-  once. `npm run dev` and `npm run build` first clone `node_modules` from the
-  main folder (`scripts/ensure-deps.mjs`), in seconds.
-- **Your own server.** In a worktree run `npm run dev -- --port 0` in the
-  background and stop it when done. The tools find it by themselves; never pass
-  a port. The preview tool serves the main folder, not your worktree.
-- **`npm run worktrees`** says who is working where, on which port, and which
+- **`Split: <areas>`** when it has parts in two or more areas of the table and
+  each can be finished and checked without the others. Follow `/split`
+  (`.claude/commands/split.md`): one area agent each, launched together, at most
+  four.
+- **`Alone: <why>`** for everything else: one area, one file, a small fix in
+  each of several, a rename across all of them, parts that wait for each other's
+  result, work mostly in shared files. A brief, a worktree and a review cost
+  more than a small change does.
+
+If the parts need the same shared file changed first, do that alone, commit it,
+and split the rest. Reading is not writing: `Explore` agents need no area.
+
+| Area | Agent | Files |
+| --- | --- | --- |
+| Street: movement | `street-movement` | `lib/street-physics.ts`, `lib/street-agents.ts`, `lib/street-traffic.ts`, `lib/street-drives.ts`, `lib/street-routing.ts`, `lib/street-services.ts`, `lib/street-events.ts`, `lib/street-chassis.ts`, `lib/street-plan.ts`, `lib/street-platform.ts`, `lib/street-pizza.ts` |
+| Street: picture | `street-picture` | `lib/street-render.ts`, `lib/street-weather.ts`, `lib/street-camera.ts` |
+| Street: page, instruments, pacing | `street-page` | `lib/street.ts`, `lib/street-pace.ts`, `lib/street-perf.ts`, `components/street-dashboard.tsx`, `components/street-perf.ts`, `app/page.tsx` |
+| The level | `level` | `lib/level-*.ts`, `components/level-game.tsx`, `app/level/`, `docs/LEVEL.md` |
+| Home TV | `home-tv` | `lib/tv-scenes.ts`, `lib/tv-script.ts`, `components/home-tv.tsx`, `app/tv/`, `docs/HOME_TV.md` |
+| Data | `data` | `app/api/`, `components/use-departures.ts`, `components/use-forecast.ts`, `components/use-week.ts`, `components/use-provider-chain.ts`, `components/open-meteo-lockout.ts`, `components/refresh-triggers.ts`, `components/device-storage.ts`, `lib/transit.ts`, `lib/transit-demo.ts`, `lib/transitous.ts`, `lib/translation.ts`, `lib/weather.ts`, `lib/weather-demo.ts`, `lib/daily-forecast.ts`, `lib/forecast-*.ts`, `lib/google-weather.ts`, `lib/met-norway.ts`, `lib/open-meteo-quota.ts`, `lib/source-penalty.ts`, `lib/stored-shapes.ts`, `lib/sky-arc.ts`, `lib/daily-facts.ts`, `tests/compact-transit.test.mjs`, `docs/TRANSPORT.md`, `docs/DAILY_FACTS.md` |
+| Shared: the lead's, or one agent's when its brief says so | none | `lib/street-model.ts`, `lib/pixel.ts`, `lib/tv-art.ts`, `lib/copenhagen.ts`, `lib/debug-flags.ts`, `components/keep-awake.tsx`, `components/use-reduced-motion.ts`, `app/layout.tsx`, `app/globals.css`, `tests/browser-tools.test.mjs`, `tests/checkout.test.mjs`, `tests/fact-selection.test.mjs`, `tests/guard-bash.test.mjs`, `tests/ownership.test.mjs`, `tests/street-inspector.test.mjs`, `tests/fixtures/`, `tests/helpers/`, and everything the table does not name |
+
+A test belongs with the module it is named after. A new file goes in a row in
+the same change; `npm run check:rules` fails until it does.
+
+**If you were given an area:**
+
+- **Read this section again from the `AGENTS.md` of your own worktree.** The copy
+  you were handed is the lead's, and may be older.
+- **Write only your row's files**, and a shared file only if your brief gives it
+  to you. The guard hooks refuse another area's. When one of those has to change,
+  leave it and put the change in your report, as a patch if you can.
+- **Tests go in your own modules' files**, never in another area's, and none is
+  deleted without the report saying so.
+- **Speeds measured while others work mean nothing.** Say what should be faster;
+  the lead measures alone at the end.
+- **Finish with a commit on your own branch**, and report the commit, everything
+  that now looks or moves differently (above all what stopped), what you ran
+  with its result, what other files need, and what you did not check.
+
+**In any worktree:**
+
+- A new one is cut from local `HEAD` (`worktree.baseRef` in
+  `.claude/settings.json`), so it holds nothing that is uncommitted.
+- Nothing to install. Lint, typecheck and tests work at once; `npm run dev` and
+  `npm run build` first clone `node_modules` from the main folder
+  (`scripts/ensure-deps.mjs`), in seconds.
+- Your own server: `npm run dev -- --port 0` in the background, stopped when
+  done. The tools find it by themselves; never pass a port. The preview tool
+  serves the main folder, not your worktree.
+- `guard-bash.mjs` does not expand variables, so it refuses `rm -r "$DIR/x"` even
+  on a temp folder. Write the path out, or use a new folder name each time.
+- `npm run worktrees` says who is working where, on which port, and which
   worktrees hold nothing `main` lacks.
-- **Stay in your files.** These split cleanly, one agent each:
-
-  | Area | Files |
-  | --- | --- |
-  | Street: movement | `lib/street-physics.ts`, `street-agents.ts`, `street-traffic.ts`, `street-drives.ts`, `street-routing.ts`, `street-services.ts`, `street-events.ts` |
-  | Street: picture | `lib/street-render.ts`, `lib/street-weather.ts` |
-  | Street: page, instruments, pacing | `lib/street.ts`, `lib/street-pace.ts`, `lib/street-perf.ts`, `components/street-dashboard.tsx`, `components/street-perf.ts` |
-  | The level | `lib/level-*.ts`, `components/level-game.tsx` |
-  | Home TV | `lib/tv-*.ts`, `components/home-tv.tsx` |
-  | Data | `components/use-*.ts`, `app/api/`, `lib/transit*.ts`, `lib/weather.ts`, `lib/*-forecast*.ts` |
-
-  `lib/street-model.ts`, `lib/pixel.ts`, `lib/tv-art.ts`, `package.json` and this
-  file are shared. Name one owner before two agents start, and let the others
-  report what they need changed in it.
-- **Finish with a commit on your own branch** and say what you ran. Whoever
-  started you merges. `npm run check` once in the merged tree is what counts.
 
 ## Commands
 
@@ -103,6 +132,8 @@ npm run facts:generate                 # rebuild the facts calendar from the loc
 npm run facts:stats                    # the calendar by the numbers; every figure in DAILY_FACTS.md
 npm run worktrees                      # every checkout: branch, server, uncommitted and unmerged work
 npm run agents:sync                    # rewrite the Codex copies of .claude/ after editing it
+npm run agents:merged -- <start> <branch> <branch>   # after joining agents' branches: two writers, strays, lost tests
+npm run agents:rehearse                # example requests and the decision expected; `--run` asks real sessions and costs money
 ```
 
 ## Debugging tools
@@ -241,9 +272,15 @@ These run without being asked, so a violation is reported before review:
   animation frame in a component has its teardown; every fetch has an
   `AbortController` armed on a timer; no `NEXT_PUBLIC_` credential names;
   Render's start script exists; hooks exist; the guarded files match the list
-  below; the Codex copies of the agent configuration match `.claude/`.
-- `.claude/settings.json` hooks: `scripts/hooks/guard-generated.mjs` refuses
-  edits to generated files and names the regenerating command;
+  below; the Codex copies of the agent configuration match `.claude/`; every
+  file in `lib/`, `components/`, `app/` and `tests/` has exactly one row in the
+  ownership table, every path in it exists, and every area has its agent in
+  `.claude/agents/`, in a worktree of its own.
+- `.claude/settings.json` hooks: `scripts/hooks/split-reminder.mjs` puts the
+  decision to split beside every request; `scripts/hooks/guard-generated.mjs`
+  refuses edits to generated files and names the regenerating command, and
+  refuses an area agent another area's files, as `guard-bash.mjs` does in the
+  shell;
   `scripts/hooks/guard-bash.mjs` refuses the shell commands that throw work
   away (a forced push, `git reset --hard`, `git checkout --`, `git restore`,
   `git clean`, `rm -r` outside the temp directory, `screenshots/`, `.next/`

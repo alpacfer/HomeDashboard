@@ -8,6 +8,11 @@
 // source. This makes .claude/ the source and the rest derived, the same way
 // npm run horizon owns app/horizon.css.
 //
+// .claude/agents/ has no Codex copy on purpose. Codex gives a subagent no
+// worktree of its own and tells a hook before a tool call nothing about who is
+// calling, so several writers there would share one folder with nothing
+// keeping them apart. The split command says to do the parts in turn instead.
+//
 // Run with `npm run agents:sync`. `npm run check:rules` fails when the
 // derived files differ from what this would write, and names this command.
 // Plain Node, no dependencies.
@@ -65,6 +70,13 @@ export async function staleDerivedFiles() {
   for (const [file, expected] of await derivedFiles()) {
     const actual = await readFile(path.join(ROOT, file), 'utf8').catch(() => null);
     if (actual !== expected) stale.push(file);
+  }
+  // A command that was renamed or removed leaves its skill behind, and Codex
+  // goes on offering it.
+  const wanted = await derivedFiles();
+  for (const name of await readdir(path.join(ROOT, '.agents/skills')).catch(() => [])) {
+    const file = '.agents/skills/' + name + '/SKILL.md';
+    if (name.startsWith('source-command-') && !wanted.has(file)) stale.push(file);
   }
   return stale;
 }

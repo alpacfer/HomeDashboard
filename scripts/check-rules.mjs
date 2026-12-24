@@ -292,7 +292,7 @@ for (const [event, entries] of Object.entries(settings.hooks ?? {})) {
 {
   const { staleDerivedFiles } = await import('./sync-agent-config.mjs');
   for (const file of await staleDerivedFiles()) {
-    fail(file, 'differs from what .claude/ says, or is missing. Edit .claude/ and run npm run agents:sync; never edit this copy.');
+    fail(file, 'differs from what .claude/ says, is missing, or belongs to a command that is gone (then delete it). Edit .claude/ and run npm run agents:sync; never edit this copy.');
   }
 }
 
@@ -316,6 +316,17 @@ for (const stem of guarded) {
   if (!listed.includes(stem)) {
     fail('AGENTS.md', 'the guard hooks block ' + stem + ' but "Do not touch without being asked" never mentions it. An agent reads the list, not the hook.');
   }
+}
+
+// 7. Several agents work here at once, and the ownership table in AGENTS.md is
+//    what keeps them out of each other's files. It rots in silence: a new
+//    module in no row is a file two agents may both write, and an agent whose
+//    row was renamed owns nothing. What is compared, and why each part matters,
+//    is in scripts/lib/ownership.mjs; tests/ownership.test.mjs breaks each rule
+//    in turn and watches it fail.
+{
+  const { ownershipProblems, readRepository } = await import('./lib/ownership.mjs');
+  for (const [file, message] of ownershipProblems(readRepository(ROOT))) fail(file, message);
 }
 
 // 8. The two tools that drive a browser must accept the same URL flags, or a
@@ -351,4 +362,4 @@ if (problems.length) {
   console.error('\nThe rules are explained in AGENTS.md and docs/DEPLOYMENT.md.');
   process.exit(1);
 }
-console.log('Project rules check passed: no hover styles, no keyframe scaled through nothing, every lib module tested, effects paired with cleanup, every fetch on a deadline, no public credentials, Render start script valid, hooks present, Codex config in step with .claude/.');
+console.log('Project rules check passed: no hover styles, no keyframe scaled through nothing, every lib module tested, effects paired with cleanup, every fetch on a deadline, no public credentials, Render start script valid, hooks present, Codex config in step with .claude/, every file with one owner and every area with its agent.');

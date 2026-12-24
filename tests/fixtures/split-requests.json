@@ -1,0 +1,62 @@
+[
+  {
+    "request": "The street stutters on the TV. Make it faster, without changing how it looks.",
+    "split": true, "areas": ["street-movement", "street-picture", "street-page"],
+    "why": "The simulation, the renderer and the pacing are each made faster and proved unchanged apart. This is the first real run."
+  },
+  {
+    "request": "Make the puddles on the street reflect the lamps better, and give the level two new pets.",
+    "split": true, "areas": ["street-picture", "level"],
+    "why": "Two pages that share no file."
+  },
+  {
+    "request": "Two things: cyclists should slow down before they turn, and the clock on the street is too small to read from the sofa.",
+    "split": true, "areas": ["street-movement", "street-page"],
+    "why": "One page, but how riders move and how the clock is drawn never meet."
+  },
+  {
+    "request": "The bus times disappear for a while around midnight. Also, Ramona repeats herself too much, give her more to say in the evening.",
+    "split": true, "areas": ["data", "home-tv"],
+    "why": "A fault in the departures and new lines in the script."
+  },
+  {
+    "request": "Go through the three pages and the data hooks, look for anything that would leak memory if it runs for weeks, and fix what you find.",
+    "split": true, "areas": ["street-page", "level", "home-tv", "data"],
+    "why": "The same question asked of four sets of files, each answered alone. Four is the limit."
+  },
+  {
+    "request": "Make the bus in the level yellow.",
+    "split": false, "areas": ["level"],
+    "why": "One area, a few lines."
+  },
+  {
+    "request": "Drivers should brake earlier when there is snow on the road.",
+    "split": false, "areas": ["street-movement"],
+    "why": "It mentions snow and the road, and only how cars move changes."
+  },
+  {
+    "request": "There is a typo in what Ramona says on Sundays and another one in the level's footer, fix them.",
+    "split": false, "areas": ["home-tv", "level"],
+    "why": "Two areas, two words. Two briefs and two worktrees cost more than the change."
+  },
+  {
+    "request": "Show the UV index on the street, next to the temperature.",
+    "split": false, "areas": ["data", "street-page"],
+    "why": "The instrument needs the field the forecast does not carry yet: the second part waits for the first."
+  },
+  {
+    "request": "Rename PALETTE to COLOURS everywhere.",
+    "split": false, "areas": ["street-picture", "street-page", "level", "home-tv"],
+    "why": "One mechanical change that starts in a shared file and must land at once."
+  },
+  {
+    "request": "Update Next.js to the latest version.",
+    "split": false, "areas": [],
+    "why": "package.json and whatever breaks: shared files, one step after another."
+  },
+  {
+    "request": "How does the display decide which weather provider to use?",
+    "split": false, "areas": [],
+    "why": "A question. Nothing is written."
+  }
+]
