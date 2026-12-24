@@ -96,6 +96,8 @@ export class StreetPhysics {
     now.time = time;
     now.dt = dt;
     now.decay = Math.exp(-dt * 1.8);
+    now.answer = 1 - Math.exp(-7 * dt);
+    now.settle = Math.exp(-4 * dt);
     now.grip = grip;
     for (let i = 0; i < bodies.length; i++) this.enter(bodies[i], i);
     this.fixed.length = fixtures.length;

@@ -135,7 +135,7 @@ export function react(o: ObjectState, events: StreetEvents) {
   o.vz += (z - o.vz) * fraction;
   const heading = person && o.gaze !== undefined ? o.gaze : parked ? o.angle : o.goal.angle;
   o.angle += clamp(wrap(heading - o.angle), 5 * dt) + o.yaw * dt;
-  o.yaw *= Math.exp(-4 * dt);
+  o.yaw *= now.settle;
   o.c = Math.cos(o.angle);
   o.s = Math.sin(o.angle);
 }

@@ -14,5 +14,5 @@
 //
 // What happens to the street as a whole, such as an outage, is ./events.ts.
 export type { Body, Impact } from './physics/body';
-export { Cast, blank, castOf, copyActor, createBody, createRide } from './physics/cast';
+export { Cast, blank, castOf, copyActor, createActor, createBody, createRide } from './physics/cast';
 export { StreetPhysics } from './physics/solver';

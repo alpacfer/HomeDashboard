@@ -36,7 +36,10 @@ export type Body = Pose & {
   cable?: Pose;
 };
 type State = Pose & {
+  // Where its journey has it, and the way that faces.
   goal: Pose;
+  goalC: number;
+  goalS: number;
   vx: number;
   vz: number;
   yaw: number;
@@ -139,6 +142,9 @@ export const now = {
   // Seconds since the last step, and what is left of a shock after them.
   dt: 0,
   decay: 1,
+  // How far a wheel comes round to where it is turned, and what is left of a spin.
+  answer: 0,
+  settle: 1,
   // How well tyres hold: 1 when it is dry.
   grip: 1,
 };

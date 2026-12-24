@@ -158,8 +158,16 @@ function crew(cast: Cast, body: Body, mesh: Mesh) {
 }
 
 // Cars that have broken down or are being helped replace their scheduled selves.
+const present = new Set<string>();
 function brokenDown({ incidents, retired }: Services, seconds: number, cast: Cast) {
-  for (const key of retired) if (!cast.list.some(a => a.key === key)) retired.delete(key);
+  if (retired.size) {
+    present.clear();
+    for (let i = 0; i < cast.size; i++) {
+      const { key } = cast.list[i];
+      if (key && retired.has(key)) present.add(key);
+    }
+    if (present.size < retired.size) for (const key of retired) if (!present.has(key)) retired.delete(key);
+  }
   cast.dismiss((a) => {
     const key = a.parentKey ?? a.ownerOf ?? a.key;
     return !!key && (incidents.has(key) || retired.has(key));

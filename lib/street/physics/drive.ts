@@ -35,8 +35,7 @@ export const plan = {
 // Everything below reads and changes the plan, of which `react` wrote the start.
 export function drive(o: ObjectState, events: StreetEvents) {
   const a = o.body, { x, z, errorX, errorZ } = plan;
-  const c = Math.cos(o.goal.angle),
-    s = Math.sin(o.goal.angle);
+  const c = o.goalC, s = o.goalS;
   plan.c = c;
   plan.s = s;
   plan.current = o.vx * o.c + o.vz * o.s;
@@ -263,17 +262,16 @@ function roll(o: ObjectState) {
   }
   // Follow the bend immediately, but ease corrections in so two
   // neighbours cannot overcorrect against each other on alternate frames.
-  const response = 1 - Math.exp(-7 * dt);
   const turn =
     clamp(
-      o.routeTurn + response * wrap(o.goal.angle - o.routeTurn - o.angle + direction * steer),
+      o.routeTurn + now.answer * wrap(o.goal.angle - o.routeTurn - o.angle + direction * steer),
       Math.min((o.reckless && dodge ? 0.35 : 1.45) * dt, Math.abs(travel) * (bike ? 0.58 : 0.32)),
     ) +
     o.yaw * dt;
   const rear = bike ? 0.54 : chassis(a.paint ?? 0).rear;
   const mid = o.angle + turn / 2;
   o.angle += turn;
-  o.yaw *= Math.exp(-4 * dt);
+  o.yaw *= now.settle;
   const nc = Math.cos(o.angle),
     ns = Math.sin(o.angle);
   o.x += rear * (nc - o.c) + travel * (Math.cos(mid) - nc);

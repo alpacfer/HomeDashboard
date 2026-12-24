@@ -201,6 +201,7 @@ function crossings(cast: Cast, t: number, seed: number, events?: Events) {
 // customer is the driver of a car.
 const cornerShops = Object.keys(shops).length;
 const shopperNames = visits.map((_, i) => 'shopper:' + i);
+const headings = visits.map(({ angle }) => ({ c: Math.cos(angle), s: Math.sin(angle) }));
 const guest = { x: 0, z: 0, moving: false, angle: 0, opening: 0, step: 0, paint: 0 };
 function doorways(cast: Cast, seconds: number, seed: number, night: boolean, shellDoor: number) {
   for (let i = 0; i < visits.length; i++) {
@@ -212,8 +213,7 @@ function doorways(cast: Cast, seconds: number, seed: number, night: boolean, she
       guest.paint = (i + 2) % 12;
       guest.step = guest.moving ? Math.floor(time * 8) % 8 : 8;
     }
-    const c = Math.cos(d.angle),
-      s = Math.sin(d.angle);
+    const { c, s } = headings[i];
     if (d.bay) {
       const leaf = cast.place();
       leaf.mesh = windowLeaves[d.bay.hand === 1 ? 1 : 0][night && d.bay.lit ? 1 : 0];
@@ -384,7 +384,7 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
     if (a.kind === 'wall') continue;
     if (a.broken) a.mesh = stump;
     if (a.lift) a.y += a.lift;
-    if (a.key.startsWith('asset:') && a.mesh.length) cast.add(a);
+    if (i >= moving.length && a.mesh.length) cast.add(a);
     if (a.idle && a.reaction && a.reaction !== 'dodge') a.mesh = a.idle;
     if (hazard && (a.kind === 'car' || a.kind === 'parked') && (a.disabled || (a.shock ?? 0) > 0.025)) {
       const lights = cast.place();

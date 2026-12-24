@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StreetPhysics } from '../lib/street/physics.ts';
+import { Cast, StreetPhysics, blank, castOf, createActor } from '../lib/street/physics.ts';
 import { interact, neighbourhood, traffic } from '../lib/street/model.ts';
 import { roadPose, signals } from '../lib/street/traffic.ts';
 import { overlaps } from '../lib/street/plan.ts';
@@ -320,4 +320,87 @@ test('fixtures that are kept between frames take a blow like fresh ones, and rec
   assert.equal(posts.at(-1).broken, false);
   assert.equal(posts.at(-1).mesh, post.mesh);
   assert.equal(posts.at(-1).pitch, undefined);
+});
+
+test('an actor that is used again has nothing left of its last use', () => {
+  const fresh = createActor(), used = createActor();
+  for (const field of Object.keys(used)) used[field] = 'left over';
+  blank(used);
+  // The room its parts are put together in is the one thing it takes along.
+  assert.deepEqual(used, { ...fresh, parts: 'left over' });
+  assert.deepEqual(Object.keys(used), Object.keys(fresh), 'the fields keep their order');
+});
+
+test('a frame made of used actors is the same as one made of new ones', () => {
+  const physics = new StreetPhysics();
+  const ground = (x, z) => 0.02 * Math.sin(x) + 0.01 * Math.cos(z);
+  const plain = (list) => list.map((a) => ({
+    ...a, parts: undefined,
+    near: a.assemble?.(ground, true).map((part) => ({ ...part })),
+    far: a.assemble?.(ground, false).map((part) => ({ ...part })),
+  }));
+  for (let i = 0; i < 40; i++) {
+    // Far enough apart for everybody to have become somebody else.
+    const t = i * 13.7;
+    const actors = traffic(t, [], i % 2 === 1, 3, t * 1000, physics);
+    assert.deepEqual(plain(actors), plain(traffic(t, [], i % 2 === 1, 3, t * 1000, new StreetPhysics())), 'at ' + t);
+    for (const a of actors)
+      Object.assign(a, {
+        spin: 9, pitch: 9, roll: 9, pivot: 9, bulb: 9, broken: true, shock: 9, lift: 9, incline: 9, cable: a,
+        disabled: true, service: 'tow', urgent: true, pursuit: 'x', cruise: 9, laneError: 9, pushed: true,
+        intent: 'pass', reaction: 'impact', impactSpeed: 9, circuit: 9, child: true, action: 'x', open: true,
+      });
+  }
+});
+
+test('what stood in one frame can be read all through the next', () => {
+  const physics = new StreetPhysics();
+  let before = [], poses = [];
+  for (let i = 0; i < 30; i++) {
+    const actors = traffic(i / 30, [], false, 0, 0, physics);
+    assert.deepEqual(before.map((a) => [a.key, a.x, a.z, a.angle]), poses);
+    assert.ok(actors.every((a) => !before.includes(a)));
+    before = [...actors];
+    poses = actors.map((a) => [a.key, a.x, a.z, a.angle]);
+  }
+});
+
+test('an actor somebody keeps is not used for anybody else', () => {
+  const physics = new StreetPhysics();
+  const box = physics.stage().place();
+  box.key = 'box';
+  box.kept = true;
+  for (let i = 0; i < 4; i++) assert.notEqual(physics.stage().place(), box);
+  assert.equal(box.key, 'box');
+});
+
+test('actors leave a cast in order, and a list made by hand gets one too', () => {
+  const cast = new Cast();
+  for (let i = 0; i < 6; i++) cast.place().paint = i;
+  cast.dismiss((a) => a.paint % 3 === 1);
+  assert.deepEqual(cast.list.map((a) => a.paint), [0, 2, 3, 5]);
+  assert.equal(castOf(cast.list), cast);
+  const list = [createActor()];
+  castOf(list).place();
+  assert.equal(list.length, 2);
+  // Others can add to the list between two times that it is asked for.
+  list.push(createActor());
+  assert.equal(castOf(list).size, 3);
+});
+
+test('two streets in one program do not disturb each other', () => {
+  const play = (streets, frames) => {
+    const seen = streets.map(() => []);
+    for (let i = 0; i < frames; i++)
+      for (const [n, { physics, seed, from }] of streets.entries()) {
+        const t = from + i / 15, actors = traffic(t, [], false, seed, t * 1000, physics);
+        interact(physics, t, actors, []);
+        seen[n].push(actors.map((a) => [a.key, a.x, a.z, a.angle, a.ride?.distance]));
+      }
+    return seen;
+  };
+  const street = (seed, from) => ({ physics: new StreetPhysics(), seed, from });
+  const [a, b] = play([street(0, 100), street(8, 430)], 150);
+  assert.deepEqual(a, play([street(0, 100)], 150)[0]);
+  assert.deepEqual(b, play([street(8, 430)], 150)[0]);
 });
