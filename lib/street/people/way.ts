@@ -253,11 +253,13 @@ export function pavement(p: Person, most: number) {
 // Somebody who does not get on squeezes by, or tries the other side, then steps back,
 // then takes another way, and in the end goes somewhere else. Returns true for that
 // last one. `waits` is whether they stand there because they want to.
+const PATIENT = 0.7;
 export function getUnstuck(p: Person, scene: Scene, waits: boolean) {
   const { time, dt } = scene;
   if (p.hug > 0) p.hug -= dt;
   if (p.slim > 0 && (p.slim -= dt) <= 0) p.apart = APART;
-  if (p.body.reaction === 'brake' || p.body.reaction === 'watch') p.nearAt += dt;
+  // Waiting for a car is not being stuck, unless there is no end to it.
+  if (p.body.reaction === 'brake' || p.body.reaction === 'watch') p.nearAt += PATIENT * dt;
   if (waits) {
     p.nearAt += dt;
     p.stuck = 0;

@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { APART, Scene, headFor, lead, look, roomAt } from '../lib/street/people.ts';
+import { APART, People, Scene, headFor, lead, look, roomAt } from '../lib/street/people.ts';
 import { clearLine, green } from '../lib/street/people/crossing.ts';
 import { claim, doors, face, letGo } from '../lib/street/people/doors.ts';
 import { Ground, away } from '../lib/street/people/ground.ts';
 import { links } from '../lib/street/people/paths.ts';
 import { DO } from '../lib/street/people/person.ts';
 import { places } from '../lib/street/people/places.ts';
+import { getUnstuck, legOf } from '../lib/street/people/way.ts';
 import { northSignal, signal } from '../lib/street/traffic.ts';
 
 const walker = (x, z, more = {}) => ({
@@ -115,4 +116,20 @@ test('nobody turns or reaches full pace at once', () => {
   }
   assert.ok(frames < 130 && fastest > 1.1 && Math.abs(Math.cos(p.facing) - 1) < 0.01, frames + ' frames');
   assert.ok(Math.abs(face({ facing: 3 }, -3, 0.01)) < 0.3, 'the short way round');
+});
+
+test('whoever waits for a car that never gets away looks for another way in the end', () => {
+  const people = new People(3), { scene } = people;
+  for (let i = 0; i < 600; i++) people.step(i / 15, [], (i / 15) * 1000, { road: [], events: { dark: () => false } });
+  const p = people.list.find((o) => o.state === DO.walk && o.leader < 0 && legOf(o)?.way === 'walk');
+  const begin = scene.time, wait = () => {
+    scene.dt = 1 / 30;
+    scene.time += scene.dt;
+    p.body.reaction = 'brake';
+    return getUnstuck(p, scene, false);
+  };
+  while (scene.time < begin + 10) assert.ok(!wait() && !p.tries, 'a car may take its time');
+  let over = false;
+  while (!over && scene.time < begin + 180) over = wait();
+  assert.ok(over || p.state !== DO.walk, 'still there after three minutes');
 });

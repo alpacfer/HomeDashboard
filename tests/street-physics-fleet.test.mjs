@@ -92,6 +92,19 @@ test('a car knows which road it is on, and drives on from wherever it was left',
   assert.ok(Math.hypot(stands.x - p.x, stands.z - p.z) < LANE + d.make.rear + 0.1);
 });
 
+test('a visitor who cannot take the turn drives on, and does not go through with the errand on the road', () => {
+  const { ways } = yardOf('parking', 1), north = choices.north[0].way(), p = { ...read(north, 100) };
+  const d = createDriver('parking1', chassis(0), ways[0], 1, 0);
+  Object.assign(d, { legs: ways, leg: 0, call: { at: 90, since: Infinity, until: 0, stay: 20 } });
+  assert.ok(settle(d, p.x, p.z, p.c, p.s));
+  assert.equal(d.way, north);
+  assert.ok(!d.legs && !d.call && d.leg === 0);
+  // For a bus or an ambulance the road is all that changes.
+  const bus = createDriver('bus', chassis(0), ways[0], 1, 0);
+  bus.call = { at: 150, since: Infinity, until: 0, stay: 20 };
+  assert.ok(settle(bus, p.x, p.z, p.c, p.s) && bus.call);
+});
+
 test('the street is full from the first frame, and nobody stands in anybody', () => {
   for (const seed of [0, 3, 58]) {
     live(seed, 0.2, (fleet, t, street, i) => {
