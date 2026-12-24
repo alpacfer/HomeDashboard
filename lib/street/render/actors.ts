@@ -223,7 +223,7 @@ export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: numbe
   const faces = (pack.faces ??= facesOf(mesh));
   const { groups, middles, radii, firstCorner, firstFace, places, corners, starts, inks, levels, plain, flat } = faces;
   makeRoom(MIDDLES + groups);
-  const { x, y, w, u, v, cell } = slots, { shades } = raster;
+  const { x, y, w, u, v, haze, cell } = slots, { shades } = raster, own = OWN, round = ring;
   place(middles, 0, groups, MIDDLES);
   for (let group = 0; group < groups; group++) {
     const at = MIDDLES + group, size = radii[group] * (1 + stretch);
@@ -240,7 +240,7 @@ export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: numbe
         if (between(col - wide, col + wide, WIDTH) || between(row - tall, row + tall, HEIGHT)) continue;
       }
     }
-    place(places, firstCorner[group], firstCorner[group + 1], OWN);
+    place(places, firstCorner[group], firstCorner[group + 1], own);
     for (let index = firstFace[group], last = firstFace[group + 1]; index < last; index++) {
       const from = starts[index], sides = starts[index + 1] - from;
       if (close) {
@@ -259,13 +259,13 @@ export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: numbe
       if (!(spread & 0xffff) || !(spread >>> 16)) continue;
       if (plain[index]) {
         const ramp = shades.of(inks[index]), level = levels[index];
-        ring[0] = a;
+        round[0] = a;
         if (flat[index]) {
-          for (let i = 1; i < sides; i++) ring[i] = corners[from + i];
+          for (let i = 1; i < sides; i++) round[i] = corners[from + i];
           raster.fill(sides, ramp, level, surface);
         } else for (let i = 2; i < sides; i++) {
-          ring[1] = corners[from + i - 1];
-          ring[2] = corners[from + i];
+          round[1] = corners[from + i - 1];
+          round[2] = corners[from + i];
           raster.fill(3, ramp, level, surface);
         }
         continue;
@@ -278,7 +278,7 @@ export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: numbe
         w[i] = inv;
         u[i] = p[3] * inv;
         v[i] = p[4] * inv;
-        slots.haze[i] = slots.haze[at];
+        haze[i] = haze[at];
       }
       raster.polygon(0, sides, face, surface);
     }
