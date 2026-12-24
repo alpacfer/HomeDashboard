@@ -6,6 +6,7 @@
 //   surface.ts  what weather settles on, and what a pass over the picture gets
 //   maps.ts     where water gathers and where snow drifts
 //   ground.ts   water and snow on the block, and the lamps in the wet road
+//   rounds.ts   which rows of that ground to paint again in a frame
 //   falling.ts  rain and snow in the air
 //   colour.ts   the arithmetic the passes over the pixels share
 //
@@ -18,4 +19,5 @@ export {
 } from './weather/surface';
 export { mapCell, SurfaceMaps } from './weather/maps';
 export { Exposed, lampReflections, paintSurfaces } from './weather/ground';
+export { Rounds } from './weather/rounds';
 export { precipitation } from './weather/falling';

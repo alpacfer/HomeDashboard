@@ -82,12 +82,25 @@ export class Exposed {
     this.rows[height] = n;
     return this;
   }
+
+  // Where a strip that starts at `from` ends, with the open ground shared out
+  // evenly over so many. Rows with none, such as the sky, come with the next.
+  strip(from: number, strips: number) {
+    const { rows } = this, height = rows.length - 1, all = rows[height];
+    const end = Math.min(all, rows[from] + Math.max(1, Math.ceil(all / strips)));
+    let to = from + 1;
+    while (to < height && rows[to] < end) to++;
+    return rows[to] < all ? to : height;
+  }
 }
 
 // Water takes the sky colour at grazing angles. Keep lamp streaks and
 // rain ripples without tracing reflected rays through the depth buffer.
+// Only the rows from `from` to `to`, or every `step`th of them, which must be as
+// the light left them.
 export function paintSurfaces(
   buffer: WeatherBuffer, maps: SurfaceMaps, exposed = new Exposed(buffer.width, buffer.height),
+  from = 0, to = buffer.height, step = 1,
 ) {
   const { material, pixels, height, focal, cp, sp, climate, sky } = buffer;
   const { wet, cover, seconds, rain } = climate;
@@ -100,7 +113,7 @@ export function paintSurfaces(
   const frostR = night ? 122 : 224, frostG = night ? 151 : 237, frostB = night ? 192 : 248;
   const snowR = night ? 47 : 177, snowG = night ? 72 : 192, snowB = night ? 112 : 211;
   const amount = reach.map((k) => cover * k), strength = clamp(cover * 4);
-  for (let row = 0; row < height; row++) {
+  for (let row = from; row < to; row += step) {
     const vy = (row + 0.5 - height / 2) / focal,
       up = -sp - cp * vy,
       grazing = 0.59 + 0.32 * up;
@@ -149,7 +162,10 @@ export function paintSurfaces(
 
 // Mirror each lamp below the road plane. Rough wet paving stretches the
 // highlight toward the camera. Only open, visible road pixels receive it.
-export function lampReflections(b: WeatherBuffer, maps: SurfaceMaps, lamps: Point[]) {
+// Goes over the same rows as paintSurfaces, after it.
+export function lampReflections(
+  b: WeatherBuffer, maps: SurfaceMaps, lamps: Point[], from = 0, to = b.height, step = 1,
+) {
   const zoom = b.zoom ?? 1;
   const { pixels, width, height, depth, material, camera, cp, sp, focal, climate, shelter } = b;
   const { x, z, c, s } = camera;
@@ -165,7 +181,8 @@ export function lampReflections(b: WeatherBuffer, maps: SurfaceMaps, lamps: Poin
     const span = Math.min(65, 12 + 1200 / d) / zoom,
       radius = Math.min(12, 2 + 164 / d) / zoom;
     if (u < -radius || u >= width + radius || v < -span || v >= height + span) continue;
-    for (let row = Math.max(0, Math.floor(v - span)); row < Math.min(height, v + span); row++) {
+    const above = Math.max(0, Math.ceil((Math.floor(v - span) - from) / step));
+    for (let row = from + above * step; row < Math.min(to, v + span); row += step) {
       const fall = 1 - Math.abs(row - v) / span;
       const w = radius * (0.37 + 0.63 * fall);
       const shift = ((Math.imul(row, 0x6a09e667) >>> 24) / 255 - 0.5) * w * 0.55;

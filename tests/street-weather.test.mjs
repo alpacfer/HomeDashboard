@@ -11,7 +11,9 @@ import {
   PAVEMENT,
   FOLIAGE,
   Exposed,
+  lampReflections,
   paintSurfaces,
+  Rounds,
   MAP_SIZE,
 } from '../lib/street/weather.ts';
 import { forecastView } from '../lib/data/forecast-view.ts';
@@ -76,6 +78,96 @@ test('open ground found once is painted the same through snow, thaw and drying',
     seen.add(pixels.join());
   }
   assert.equal(seen.size, 7);
+});
+
+// A level street seen from five metres up, with every material and two lamps.
+function streetAt(climate, light = 'night') {
+  const width = 96, height = 60, focal = 70, cp = Math.cos(0.3), sp = Math.sin(0.3);
+  const depth = new Float32Array(width * height), material = new Uint8Array(width * height);
+  const lit = Uint32Array.from(depth, (_, i) => (0xff000000 | ((i * 0x083058) & 0xf8f8f8)) >>> 0);
+  for (let row = 0; row < height; row++) {
+    const up = -sp - cp * ((row + 0.5 - height / 2) / focal);
+    if (up >= 0) continue;
+    for (let i = row * width; i < (row + 1) * width; i++) {
+      depth[i] = -up / 5;
+      material[i] = [ROAD, ROAD, PAVEMENT, GRASS, ROOF, FOLIAGE][Math.floor(i / 7) % 6];
+    }
+  }
+  return {
+    lit, width, height, focal, cp, sp, depth, material, pixels: lit.slice(), climate, zoom: 2,
+    camera: { x: 3, z: -40, c: 0.8, s: 0.6, height: 5 }, sky: atmosphere('sleet', light),
+    shelter: new Float32Array(MAP_SIZE * MAP_SIZE).fill(-10),
+  };
+}
+const lamps = [[-3, 6, -52], [-14, 6, -60]];
+function paintGround(b, exposed, { from, to, step } = { from: 0, to: b.height, step: 1 }) {
+  for (let row = from; row < to; row += step)
+    b.pixels.set(b.lit.subarray(row * b.width, (row + 1) * b.width), row * b.width);
+  paintSurfaces(b, maps, exposed, from, to, step);
+  if (b.climate.wet) lampReflections(b, maps, lamps, from, to, step);
+}
+
+test('one round leaves the ground as painting it at once does, each frame doing its share', () => {
+  for (const [parts, before, after] of [
+    [3, { wet: 0.6, cover: 0, rain: 1 }, { wet: 0.61, cover: 0, rain: 1 }],
+    [3, { wet: 0.4, cover: 0.3, rain: 0.4 }, { wet: 0.405, cover: 0.31, rain: 0.4 }],
+    [12, { wet: 0, cover: 0.5, rain: 0 }, { wet: 0, cover: 0.515, rain: 0 }],
+    [12, { wet: 0.3, cover: 0.2, rain: 0 }, { wet: 0.309, cover: 0.191, rain: 0 }],
+    // The first of the thaw: the lists have to be made again on the way round.
+    [12, { wet: 0, cover: 0.5, rain: 0 }, { wet: 0.005, cover: 0.495, rain: 0 }],
+  ]) {
+    const b = streetAt({ ...before, seconds: 8 });
+    const exposed = new Exposed(b.width, b.height), rounds = new Rounds();
+    assert.equal(rounds.next(b, undefined, false), true);
+    assert.deepEqual([rounds.from, rounds.to], [0, b.height]);
+    paintGround(b, exposed);
+    const old = b.pixels.slice();
+    b.climate = { ...after, seconds: 8.12 };
+    let frames = 0, most = 0;
+    while (rounds.next(b, exposed, false)) {
+      paintGround(b, exposed, rounds);
+      let open = 0;
+      for (let row = rounds.from; row < rounds.to; row += rounds.step) open += exposed.rows[row + 1] - exposed.rows[row];
+      most = Math.max(most, open);
+      frames++;
+    }
+    const whole = streetAt(b.climate);
+    paintGround(whole, new Exposed(b.width, b.height));
+    assert.deepEqual(b.pixels, whole.pixels);
+    assert.notDeepEqual(b.pixels, old);
+    assert.equal(frames, parts);
+    // To within a row.
+    assert.ok(most <= exposed.rows[b.height] / parts + b.width, most + ' pixels');
+  }
+});
+
+test('the ground is painted whole after a cut, a leap or a pause, and not at all when still', () => {
+  const b = streetAt({ wet: 0, cover: 0, rain: 0, seconds: 1 });
+  const exposed = new Exposed(b.width, b.height), rounds = new Rounds();
+  const frame = (climate, relit = false) => {
+    b.climate = { ...b.climate, ...climate };
+    if (!rounds.next(b, exposed, relit)) return 'nothing';
+    paintGround(b, exposed, rounds);
+    return rounds.step === 1 && rounds.to - rounds.from === b.height ? 'whole' : 'part';
+  };
+  assert.equal(frame({}, true), 'nothing');
+  assert.equal(frame({ cover: 0.4, seconds: 1.03 }), 'whole');
+  assert.equal(frame({ seconds: 1.07 }), 'nothing');
+  assert.equal(frame({ seconds: 1.1 }, true), 'whole');
+  assert.equal(frame({ cover: 0.4001, seconds: 1.13 }), 'part');
+  assert.equal(frame({ cover: 0.5, seconds: 1.17 }), 'whole');
+  assert.equal(frame({ cover: 0.5001, seconds: 2.4 }), 'whole');
+  // Rain keeps it going round for the ripples alone.
+  assert.equal(frame({ wet: 0.4, rain: 0.4, seconds: 2.43 }), 'whole');
+  const drawn = Array.from({ length: 30 }, (_, i) => frame({ seconds: 2.45 + i / 30 }));
+  assert.ok(!drawn.includes('whole') && drawn.filter((d) => d === 'part').length >= 26);
+  // Reduced motion stops the clock: a new forecast shows at once, or never.
+  assert.equal(frame({ seconds: 0 }), 'whole');
+  assert.equal(frame({ seconds: 0 }), 'nothing');
+  assert.equal(frame({ seconds: 0, cover: 0.501 }), 'whole');
+  // Bare for a while, and what was kept is of another shot by now.
+  assert.equal(frame({ wet: 0, cover: 0, rain: 0, seconds: 3 }), 'nothing');
+  assert.equal(frame({ cover: 0.001, seconds: 3.03 }), 'whole');
 });
 
 test('puddle lookup follows drying and refilling on both street surfaces', () => {
