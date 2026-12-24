@@ -1,0 +1,140 @@
+// The road users and things of the simulation, and the record it keeps of each.
+import type { Pose } from '@/lib/street/traffic';
+import type { Service } from '@/lib/street/services';
+import type { Ride } from '@/lib/street/chassis';
+
+export type Kind = 'car' | 'parked' | 'bus' | 'walker' | 'bike' | 'pole' | 'wall' | 'crate';
+export type Body = Pose & {
+  key: string;
+  kind: Kind;
+  length: number;
+  width: number;
+  style?: string;
+  // Signed lateral target in the neighbouring same-direction lane.
+  passLane?: number;
+  intent?: 'pass' | 'yield' | 'observe' | 'hurry' | 'chat' | 'sidestep' | 'reverse' | 'bypass';
+  ownerOf?: string;
+  ride?: Ride;
+  paint?: number;
+  pitch?: number;
+  roll?: number;
+  pivot?: number;
+  reaction?: 'brake' | 'dodge' | 'watch' | 'impact';
+  shock?: number;
+  impactSpeed?: number;
+  lift?: number;
+  incline?: number;
+  broken?: boolean;
+  circuit?: number;
+  service?: Service;
+  urgent?: boolean;
+  pursuit?: string;
+  cruise?: number;
+  laneError?: number;
+  pushed?: boolean;
+  disabled?: boolean;
+  cable?: Pose;
+};
+type State = Pose & {
+  goal: Pose;
+  vx: number;
+  vz: number;
+  yaw: number;
+  alarm: number;
+  shock: number;
+  yielding: number;
+  kickX: number;
+  kickZ: number;
+  spin: number;
+};
+// One hidden class for all of these: every field is there from the start, given
+// its first value by `createState` in ./state and nowhere added later, and
+// what the sweep reads of a body is copied in once a frame. The bodies come in
+// about twenty shapes, and reading a coordinate through a site that has seen
+// more than four allocates it. That was 2 MB of garbage a frame.
+export type ObjectState = State & {
+  body: Body;
+  key: string;
+  kind: Kind;
+  length: number;
+  width: number;
+  passLane: number;
+  ownerOf?: string;
+  urgent: boolean;
+  disabled: boolean;
+  reckless: boolean;
+  outlook: number;
+  // Through traffic, which can leave its schedule.
+  stream: boolean;
+  // A wall or post at rest. Nothing about it changes until it is hit.
+  still: boolean;
+  // The low end of its extent along x, by which the sweep is ordered.
+  edge: number;
+  order: number;
+  frame: number;
+  airborne: boolean;
+  lift: number;
+  vertical: number;
+  incline: number;
+  brokenUntil: number;
+  independent: boolean;
+  inspect: boolean;
+  obstacle: boolean;
+  trapped: number;
+  lean: number;
+  handlebar: number;
+  dodgeSide: number;
+  dodgeHold: number;
+  recovery: undefined | { reverse: boolean; side: number; remaining: number; reach: number; x: number; z: number };
+  rearGap: number;
+  frontGap: number;
+  facing: boolean;
+  exitLeft: boolean;
+  exitRight: boolean;
+  bias: number;
+  evade: number;
+  siren: number;
+  nerve: number;
+  delay: number;
+  fear: number;
+  thinkAt: number;
+  lane: number;
+  leader?: string;
+  passing?: string;
+  turn?: boolean;
+  retry: number;
+  passed: boolean;
+  ahead: number;
+  blocked: boolean;
+  priority: boolean;
+  watch: number;
+  social: number;
+  sidestep: number;
+  c: number;
+  s: number;
+  radius: number;
+  spanX: number;
+  spanZ: number;
+  massInv: number;
+  dx: number;
+  dz: number;
+  risk: number;
+  avoidX: number;
+  avoidZ: number;
+  maxSpeed: number;
+  clearance: number;
+  routeTurn: number;
+  gaze?: number;
+  canPass: boolean;
+  motorThreat: boolean;
+  left: boolean;
+  right: boolean;
+};
+export type Impact = { angle: number; x: number; z: number; speed: number; time: number; a: string; b: string };
+export const clamp = (v: number, max: number) => Math.min(max, Math.max(-max, v));
+export const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+// How far a footprint reaches along a direction, from its centre.
+export function extent(o: ObjectState, x: number, z: number) {
+  return (Math.abs(o.c * x + o.s * z) * o.length + Math.abs(o.s * x - o.c * z) * o.width) * 0.5;
+}
