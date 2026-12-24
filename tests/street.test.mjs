@@ -5,6 +5,8 @@ import { neighbourhood, traffic } from '../lib/street-model.ts';
 import { Model, StreetView, orbit, texture, solid } from '../lib/street-render.ts';
 import { demoTransitData } from '../lib/transit-demo.ts';
 import { PALETTE } from '../lib/tv-art.ts';
+import { forecastView } from '../lib/tv-script.ts';
+import { demoWeatherHours } from '../lib/weather-demo.ts';
 
 const now = Date.parse('2026-07-12T12:15:00Z');
 const state = { time: now, now, weather: null, transit: streetDemo(demoTransitData(now)), light: 'day', seconds: 0 };
@@ -20,6 +22,99 @@ test('stationary street cache matches fresh geometry as actors move, light chang
     const expected = new StreetView(2).draw(camera, light, block, actors, null, i).data;
     assert.deepEqual(pixels, expected);
   }
+});
+
+test('kept layers match a picture made from nothing as wind, water, snow and lamps change', () => {
+  const at = new Date('2026-12-19T14:30:25Z');
+  const day = neighbourhood(false), night = neighbourhood(true);
+  const bulbs = new Set();
+  const outage = { mesh: [], x: 0, y: 0, z: 0, angle: 0, bulb: 3, broken: true };
+  for (const [kind, light] of [['partly', 'day'], ['sleet', 'dusk'], ['heavy-rain', 'night'], ['snow', 'night']]) {
+    const forecast = forecastView(demoWeatherHours(at, kind), at);
+    const kept = new StreetView(2), fresh = new StreetView(2);
+    const block = light === 'night' ? night : day, camera = orbit(6);
+    let layers;
+    for (let i = 0; i < 9; i++) {
+      const seconds = 1 + i * 0.4;
+      const actors = traffic(seconds, [], light === 'night');
+      if (i > 4) actors.push(outage);
+      // Someone walks past a bulb on the way, then leaves it.
+      const [bulb] = kept.glows;
+      if (bulb && i % 3 === 2) {
+        const mesh = [], away = 2;
+        new Model(mesh).wall(-0.2, -0.2, 0, 0.4, 0.4, 0x336699);
+        const side = ((bulb.u + 0.5 - 160) / 193) * away, drop = ((bulb.v + 0.5 - 90) / 193) * away;
+        const cp = Math.cos(camera.pitch), sp = Math.sin(camera.pitch), ahead = cp * away - sp * drop;
+        actors.push({ mesh, angle: -camera.angle, y: camera.height - sp * away - cp * drop,
+          x: camera.x + side * camera.c - ahead * camera.s, z: camera.z - side * camera.s - ahead * camera.c });
+      }
+      fresh.previous = undefined;
+      const pixels = kept.draw(camera, light, block, actors, forecast, seconds).data;
+      assert.deepEqual(pixels, fresh.draw(camera, light, block, actors, forecast, seconds).data, kind + ' ' + i);
+      bulbs.add(kept.glows.map((glow) => Number(glow.shown)).join(''));
+      layers ??= kept.bare.slice();
+    }
+    assert.deepEqual(kept.bare, layers);
+  }
+  assert.ok(bulbs.size > 2);
+});
+
+test('leaving out actors the block hides never changes the picture', () => {
+  const block = [], mesh = [];
+  new Model(block).wall(-3, 0, -12, 6, 3, 0xaa6644);
+  const m = new Model(mesh);
+  m.box(-0.5, 0, -0.3, 1, 1.2, 0.6, 0x446688);
+  m.face([[-1, 0, 0], [0, 0.2, 1], [1, 0, 0]], 0xccaa22);
+  m.wire([0, 1, 0], [0.4, 2, 0.2], 0x222222);
+  const camera = { x: 0, z: 0, height: 1.6, angle: 0, pitch: 0.05, c: 1, s: 0 };
+  const view = new StreetView(2), all = new StreetView(2);
+  all.hidden = () => false;
+  let hidden = 0;
+  for (let i = 0; i < 300; i++) {
+    const item = { mesh, x: ((i * 37) % 90) / 10 - 4.5, y: ((i * 17) % 40) / 10 - 0.5, z: -11.5 - (i % 23) / 3, angle: i * 0.7 };
+    if (i % 3 === 1) Object.assign(item, { pitch: 0.2, roll: -0.15 });
+    if (i % 3 === 2) Object.assign(item, { spin: i, roll: 0.3, pivot: 0 });
+    assert.deepEqual(view.draw(camera, 'night', block, [item]).data, all.draw(camera, 'night', block, [item]).data);
+    if (view.hidden()) hidden++;
+  }
+  assert.ok(hidden > 30 && hidden < 270, hidden + ' hidden');
+});
+
+test('the shadow map holds the highest surface over every cell and outlasts the night', () => {
+  const holes = texture(1, (x, y) => (x + y) % 5 && 16);
+  const mesh = [], m = new Model(mesh);
+  // Edges on the exact centre of a cell, slivers at odd angles, a cutout.
+  m.floor(-20.1, 1, -10.3, 40.4, 20.2, 0x777777);
+  m.at(3.3, 0, -7.7, 0.4).box(0, 0, 0, 0.13, 9, 12, 0x777777);
+  m.at(-30, 0, 20, Math.PI).box(0, 0, 0, 7.5, 4.1, 3, 0x777777);
+  m.wall(-12.3, 0.4, 9, 6, 5, 0x777777, holes);
+  m.floor(-15, 2.5, -3, 9, 5, 0x777777, holes);
+  m.face([[150, 1, 0], [-40, 3, 0.4], [-140, 6, -110]], 0x777777);
+  const expected = new Float32Array(1024 * 1024).fill(-10);
+  for (const { points, texture } of mesh) {
+    const [a, ...rest] = points.map(([x, y, z, u, v]) => [(x + y * 1.25) * 5 + 512, (z + y * 0.43) * 5 + 512, y, u, v]);
+    for (let i = 1; i < rest.length; i++) {
+      const b = rest[i - 1], c = rest[i];
+      const bx = b[0] - a[0], bz = b[1] - a[1], cx = c[0] - a[0], cz = c[1] - a[1], det = bx * cz - bz * cx;
+      if (Math.abs(det) < 0.01) continue;
+      for (let j = 0; j < expected.length; j++) {
+        const dx = (j & 1023) + 0.5 - a[0], dz = (j >> 10) + 0.5 - a[1];
+        const s = (dx * cz - dz * cx) / det, t = (dz * bx - dx * bz) / det;
+        if (s < 0 || t < 0 || s + t > 1) continue;
+        const at = (axis) => a[axis] + s * (b[axis] - a[axis]) + t * (c[axis] - a[axis]);
+        if (texture.pixels[(at(3) & 127) + ((at(4) & 127) << 7)]) expected[j] = Math.max(expected[j], at(2));
+      }
+    }
+  }
+  const view = new StreetView(2);
+  view.draw(orbit(6), 'day', mesh);
+  const { shadows } = view;
+  assert.ok(Buffer.from(shadows.buffer).equals(Buffer.from(expected.buffer)));
+  // The same shape in other colours, as at night, then something else.
+  view.draw(orbit(6), 'night', mesh.map((face) => ({ ...face, colour: 0x224466 })));
+  assert.equal(view.shadows, shadows);
+  view.draw(orbit(6), 'day', mesh.slice(1));
+  assert.notEqual(view.shadows, shadows);
 });
 
 test('street cadence adapts to sustained load, recovers and skips missed frames', () => {
