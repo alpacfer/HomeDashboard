@@ -10,9 +10,9 @@ import { flees, send } from '../lib/street/physics/cars/duty.ts';
 import { PATIENCE, breakDown, comeBack } from '../lib/street/physics/cars/fleet.ts';
 import { bustle, onto, pose, roadAt, settle } from '../lib/street/physics/cars/journeys.ts';
 import { choices } from '../lib/street/physics/cars/network.ts';
-import { nextLeg } from '../lib/street/physics/cars/visits.ts';
+import { Visits, nextLeg } from '../lib/street/physics/cars/visits.ts';
 import { LANE, locate, read } from '../lib/street/physics/cars/ways.ts';
-import { yardOf } from '../lib/street/physics/cars/yards.ts';
+import { free, yardOf } from '../lib/street/physics/cars/yards.ts';
 import { live } from './helpers/road.mjs';
 
 const every = Object.values(choices).flat();
@@ -103,6 +103,28 @@ test('a visitor who cannot take the turn drives on, and does not go through with
   const bus = createDriver('bus', chassis(0), ways[0], 1, 0);
   bus.call = { at: 150, since: Infinity, until: 0, stay: 20 };
   assert.ok(settle(bus, p.x, p.z, p.c, p.s) && bus.call);
+});
+
+test('a visitor who stands before a driveway that is taken has enough of it in the end, and drives on', () => {
+  for (const place of ['parking', 'circle', 'shell']) {
+    const { ways } = yardOf(place, 1), [way] = ways, d = createDriver(place + 1, chassis(0), way, 1, 0);
+    const turn = way.gates.findIndex((g) => g.way === free), at = way.gates[turn].hold - d.nose - 1, p = { ...read(way, at) };
+    const stand = (stood) => {
+      onto(d, way, at, 0);
+      const x = p.x + d.make.rear * p.c, z = p.z + d.make.rear * p.s;
+      Object.assign(d, { legs: ways, leg: 0, call: { at: at + 20, since: Infinity, until: 0, stay: 20 }, stood, state: { x, z, c: p.c, s: p.s } });
+      const visits = new Visits();
+      visits.live.push({ driver: d, destination: place, minute: 1, arrives: 0, leaves: 60 });
+      // Nobody new comes, because there is no room for them.
+      visits.run(70, 1, false, () => 0, [d]);
+      assert.equal(visits.live.length, 1, 'and is not forgotten');
+    };
+    stand(30);
+    assert.ok(d.legs && d.call && d.way === way, `${place}: half a minute is nothing`);
+    stand(100);
+    assert.ok(!d.legs && !d.call && d.way !== way, `${place}: is still there`);
+    assert.ok(Math.abs(d.off - d.lane) < 1 && !d.way.gates.some((g) => g.way === free), `${place}: goes straight on`);
+  }
 });
 
 test('the street is full from the first frame, and nobody stands in anybody', () => {
