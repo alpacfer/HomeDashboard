@@ -51,6 +51,9 @@ export const motorwayCars = Array.from({ length: 18 }, (_, i) =>
 export const distantCars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i)));
 const brakingCars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i, true, true)));
 const cars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i, false, true)));
+// Whoever drives has the headlights on. The doors of a car open once it is parked.
+for (const [i, mesh] of [...cars, ...brakingCars, ...motorwayCars].entries())
+  mesh.beams = i === 48 ? 4.35 : i === 49 ? 3.09 : bodyShape(i % 16).nose;
 // How long each is, and where along it the driver's door hangs.
 const lengths = distantCars.map((_, i) => (bodyShape(i).compact ? 3.62 : 4.24));
 const hinges = paints.map((_, i) => bodyShape(i).hinge);

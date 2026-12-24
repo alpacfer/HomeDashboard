@@ -5,6 +5,7 @@ import { APART, atmosphere, GroundWeather, precipitation, Rounds, SurfaceMaps } 
 import type { ForecastView } from '@/lib/data/forecast-view';
 import type { Light } from '@/lib/shared/light';
 import { Cast, covered, drawActor, gather, type Stage } from './actors';
+import { headlights } from './beams';
 import { blockBounds, roadSurface } from './block';
 import { glowsChanged, lampGlows, lampPools, Lamps } from './lamps';
 import { HEIGHT, Lens, WIDTH, type Camera } from './lens';
@@ -123,6 +124,7 @@ export class StreetView implements Stage {
     }
     this.lightActors(raster);
     if (still.size) still.lay(pixels, materials, this.lightActors);
+    if (light === 'night') headlights(lens, pixels, depth, actors);
     if (climate.rain || climate.snow) precipitation(buffer, scene.maps);
     if (zoom === 2 && this.doubled) this.doublePixels();
 

@@ -134,6 +134,8 @@ function bus(m: Model, line: string) {
   }
 }
 export const buses = new Map(['184', '150S', '164'].map((line) => [line, model((m) => bus(m, line))]));
+for (const mesh of [ambulanceBody, recoveryTruck]) mesh.beams = 3.1;
+for (const mesh of buses.values()) mesh.beams = 6;
 
 // Half of a bus door. The frame slides two of them apart in each doorway.
 export const busLeaf = model((m) => {
