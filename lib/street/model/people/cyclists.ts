@@ -1,0 +1,124 @@
+// The people on bicycles: who they are, and how they sit on one. Each is made of
+// pieces that they share, like those on foot. The frame is of the colours of an
+// umbrella, which nobody holds up on a bicycle: see ../bicycles.ts.
+
+import { pedal } from '@/lib/street/chassis';
+import type { Mesh, Model } from '@/lib/street/render';
+import { green, metal } from '../materials';
+import type { Figure } from './figure';
+import { hair, headwear, hoodDown, skull } from './head';
+import { person, under, type Cloth } from './looks';
+import { BOTTOM, GEAR, HAND, PANEL, POCKET, SCARF, SHIN, SHOE, SKIN, SLEEVE, TOP, TRIM, block, moved, piece, tube } from './shape';
+
+// Whoever is `behind` sits on the back of it, or it carries a crate.
+type Cyclist = Figure & { behind?: 'child' | 'crate' };
+const on = (frame: Cloth, second: Cloth, one: Figure, behind?: Cyclist['behind']): Cyclist => ({ ...under(one, frame, second), behind });
+
+// The first brings the pizzas.
+export const cyclists: Cyclist[] = [
+  on('red', 'white', person('medium', 2, ['short', 'dark'], ['jacket', 'red', 'cream'], ['pant', 'navy'], 'white', { hat: ['helmet', 'white', 'red'] })),
+  on('teal', 'sand', person('slim', 5, ['long', 'black'], ['coat', 'mustard', 'brown'], ['slim', 'black'], 'brown'), 'crate'),
+  on('cream', 'cream', person('broad', 0, ['short', 'blond'], ['puffer', 'teal'], ['pant', 'faded'], 'white', { hat: ['helmet', 'black', 'black'], gear: ['backpack', 'orange', 'brown'] })),
+  on('green', 'black', person('slim', 4, ['bun', 'black'], ['coat', 'navy', 'navy'], ['gown', 'plum'], 'black', { hat: ['headscarf', 'pink'] })),
+  on('black', 'black', person('medium', 1, ['ponytail', 'ginger'], ['yoke', 'violet', 'cream'], ['skirt', 'black', 'wine'], 'chocolate')),
+  on('orange', 'navy', person('broad', 7, ['cropped', 'black'], ['parka', 'olive', 'orange'], ['pant', 'denim'], 'camel', { hat: ['helmet', 'lime', 'black'], gear: ['backpack', 'charcoal', 'grey'] })),
+  on('silver', 'silver', person('tall', 0, ['short', 'brown'], ['blazer', 'charcoal', 'red'], ['pant', 'charcoal'], 'brown', { hat: ['helmet', 'black', 'silver'], face: ['glasses'], gear: ['messenger', 'brown'] })),
+  on('mint', 'red', person('medium', 1, ['bob', 'brown'], ['coat', 'sky', 'white'], ['slim', 'navy'], 'white', { hat: ['beanie', 'cream', 'cream'], gear: ['messenger', 'yellow'], scarf: 'coral' }), 'child'),
+  on('red', 'black', person('slim', 3, ['cropped', 'black'], ['jersey', 'lime'], ['shorts', 'black', 'bare'], 'white', { hat: ['helmet', 'red', 'white'], face: ['shades'] })),
+  on('navy', 'navy', person('medium', 6, ['afro', 'black'], ['plain', 'white'], ['shorts', 'mustard', 'bare'], 'coral')),
+  on('forest', 'brown', person('round', 0, ['ring', 'white'], ['jacket', 'sand', 'brown'], ['pant', 'chocolate'], 'black', { hat: ['flatcap', 'grey'], face: ['moustache'] }), 'crate'),
+  on('black', 'white', person('slim', 2, ['topknot', 'black'], ['hoodie', 'pink', 'magenta'], ['wide', 'black'], 'white', { hat: ['headphones', 'white'] })),
+  on('yellow', 'yellow', person('medium', 3, ['short', 'black'], ['parka', 'yellow', 'yellow'], ['pant', 'navy', 'green'], 'green', { hat: ['hood', 'yellow'] })),
+  on('teal', 'teal', person('slim', 1, ['topknot', 'dark'], ['sweater', 'cream', 'navy'], ['pant', 'denim'], 'brown', { face: ['beard'], gear: ['backpack', 'mustard', 'brown'] })),
+  on('white', 'coral', person('small', 1, ['long', 'chestnut'], ['dress', 'coral', 'white', 'white'], ['skirt', 'coral', 'bare'], 'camel', { hat: ['helmet', 'mint', 'white'] })),
+  on('denim', 'black', person('broad', 5, ['short', 'black'], ['puffer', 'red'], ['pant', 'black'], 'red', { hat: ['beanie', 'charcoal', 'red'], face: ['beard'] })),
+  on('charcoal', 'yellow', person('broad', 1, ['quiff', 'straw'], ['jacket', 'forest', 'lime'], ['pant', 'sand'], 'brown', { hat: ['helmet', 'white', 'white'], gear: ['messenger', 'red'] }), 'child'),
+  on('wine', 'wine', person('small', 2, ['bob', 'black'], ['coat', 'camel', 'chocolate'], ['slim', 'charcoal'], 'black', { scarf: 'wine' })),
+  on('sky', 'wine', person('slim', 0, ['long', 'dark'], ['yoke', 'denim', 'faded'], ['skirt', 'black', 'black'], 'chocolate'), 'crate'),
+  on('grey', 'grey', person('oldLarge', 0, ['short', 'white'], ['jacket', 'blue', 'navy'], ['pant', 'grey'], 'white', { hat: ['helmet', 'yellow', 'yellow'], face: ['glasses'] })),
+  on('magenta', 'black', person('small', 1, ['mop', 'rose'], ['hoodie', 'black', 'violet'], ['slim', 'violet'], 'black', { gear: ['backpack', 'pink', 'black'] })),
+  on('orange', 'orange', person('round', 1, ['short', 'ginger'], ['plaid', 'red', 'black'], ['pant', 'navy'], 'camel', { hat: ['backwards', 'navy', 'navy'], face: ['beard'] })),
+  on('white', 'mint', person('medium', 4, ['curly', 'dark'], ['jacket', 'mint', 'white'], ['wide', 'white'], 'white', { hat: ['helmet', 'coral', 'coral'], gear: ['backpack', 'forest', 'mint'] })),
+  on('olive', 'olive', person('tall', 7, ['short', 'black'], ['puffer', 'orange'], ['pant', 'grey'], 'white', { hat: ['beanie', 'cream', 'cream'] })),
+];
+
+// The top of the saddle, and where the shoulders are above it.
+const HIP = { x: -0.16, y: 1 }, NECK = { x: 0.09, y: 1.41 };
+function body(m: Model, { top, gear, scarf }: Figure, wide: number) {
+  const thick = top === 'puffer' ? 0.03 : 0, r = 0.14 + thick, w = wide + thick;
+  tube(m, [NECK.x, NECK.y, r, w], [HIP.x, HIP.y, r, w * 0.92], TOP, { lids: 1 });
+  m.box(-0.29, 0.93, -0.155, 0.26, 0.13, 0.31, BOTTOM);
+  // Along the back, `s` of the way down it and `d` off it.
+  const at = (s: number, d: number) => [NECK.x + (HIP.x - NECK.x) * s - 0.854 * d, NECK.y + (HIP.y - NECK.y) * s + 0.52 * d] as const;
+  const [ax, ay] = at(0.02, 0), [bx, by] = at(top === 'yoke' ? 0.4 : 0.6, 0), [cx, cy] = at(0.4, 0);
+  if (top === 'yoke') tube(m, [ax, ay, r + 0.01, w + 0.01], [bx, by, r + 0.01, w + 0.01], TRIM, { lids: 1 });
+  if (top === 'sweater') tube(m, [cx, cy, r + 0.01, w + 0.01], [bx, by, r + 0.01, w + 0.01], TRIM);
+  if (top === 'coat' || top === 'parka' || top === 'dress') block(m, [-0.2, 1.06, 0.14, w], [-0.3, 0.72, 0.09, w + 0.03], TOP, { lids: 0 });
+  if (top === 'hoodie' || top === 'parka') hoodDown(m.at(0.09, 1.43, 0), top === 'parka');
+  else m.box(0.045, 1.4, -0.09, 0.16, 0.13, 0.18, scarf ? SCARF : top === 'jacket' || top === 'coat' ? TRIM : SKIN);
+  if (scarf) m.box(-0.22, 1.33, 0.02, 0.2, 0.13, 0.08, SCARF);
+  if (gear === 'backpack') {
+    const [x, y] = at(0.08, r + 0.09), [u, v] = at(0.86, r + 0.09), [p, q] = at(0.45, r + 0.2), [g, h] = at(0.8, r + 0.2);
+    tube(m, [x, y, 0.09, 0.15], [u, v, 0.09, 0.15], GEAR, { lids: 2 });
+    tube(m, [p, q, 0.03, 0.11], [g, h, 0.03, 0.11], POCKET, { lids: 2 });
+  } else if (gear) m.box(-0.38, 0.98, -0.2, 0.18, 0.24, 0.36, GEAR);
+}
+// Vegetables, or a child in the colour of the bag that nobody can wear in front of it.
+function behind(m: Model, kind: Cyclist['behind']) {
+  if (kind === 'crate') {
+    m.box(-0.82, 0.76, -0.19, 0.42, 0.24, 0.38, PANEL);
+    return m.box(-0.78, 0.99, -0.15, 0.34, 0.07, 0.3, green);
+  }
+  m.box(-0.84, 0.78, -0.16, 0.1, 0.5, 0.32, metal);
+  block(m, [-0.62, 1.24, 0.1, 0.14], [-0.62, 0.86, 0.12, 0.16], GEAR);
+  for (const s of [-1, 1]) tube(m, [-0.56, 0.9, 0.05, 0.05, s * 0.14], [-0.42, 0.62, 0.05, 0.05, s * 0.16], GEAR);
+  m.box(-0.72, 1.23, -0.11, 0.22, 0.24, 0.22, SKIN);
+  m.box(-0.75, 1.37, -0.135, 0.27, 0.14, 0.27, PANEL);
+}
+// The knees follow the pedals, which are half a turn apart.
+const CALF = { slim: 0.055, pant: 0.066, wide: 0.08, shorts: 0.05, skirt: 0.05, gown: 0.08 };
+function pedalling(m: Model, step: number, bottom: Figure['bottom']) {
+  for (const side of [-1, 1]) {
+    const z = 0.131 * side, { x, y } = pedal(step, side), tone = side < 0 ? 0.86 : 0.96, calf = CALF[bottom];
+    tube(m, [0, 0.32, 0.019, 0.019, z], [x, y, 0.019, 0.019, z], metal);
+    const dx = x + 0.16, dy = y - 0.996;
+    const bend = Math.sqrt(Math.max(0, 0.45 ** 2 / (dx * dx + dy * dy) - 0.25));
+    const kneeX = -0.16 + dx / 2 - dy * bend, kneeY = 0.996 + dy / 2 + dx * bend;
+    tube(m, [-0.16, 0.996, 0.08, 0.08, z], [kneeX, kneeY, 0.074, 0.074, z], BOTTOM, { tone, lids: 1 });
+    tube(m, [kneeX, kneeY, calf, calf, z], [x, y + 0.037, calf * 0.92, calf * 0.92, z], bottom === 'gown' ? BOTTOM : SHIN, { tone, lids: 1 });
+    m.box(x - 0.081, y - 0.045, z - 0.05, 0.2, 0.09, 0.1, SHOE);
+  }
+}
+function holding(m: Model, sleeve: Figure['sleeve'], wide: number) {
+  const r = sleeve === 'thick' ? 0.075 : 0.06, q = sleeve === 'short' ? 0.043 : r * 0.84;
+  for (const side of [-1, 1]) {
+    const tone = side < 0 ? 0.86 : 0.94, z = side * (wide + 0.01);
+    tube(m, [0.071, 1.407, r, r, z], [0.149, 1.169, r, r, side * 0.2], SLEEVE, { tone, lids: 1 });
+    tube(m, [0.143, 1.18, q, q, side * 0.2], [0.369, 1.067, q, q, side * 0.211], sleeve === 'short' ? SKIN : SLEEVE, { tone });
+    m.box(0.314, 1.021, side * 0.211 - 0.045, 0.108, 0.093, 0.09, HAND);
+  }
+}
+
+// Whoever rides, without the bicycle, at one of the 16 positions of the pedals.
+export function cyclist(one: Cyclist, step: number): Mesh {
+  const { hat, features, top, bottom, sleeve } = one, covered = !!hat && hat !== 'headphones', own = one.behind === 'child' ? undefined : one.gear;
+  const wide = { small: 0.165, slim: 0.165, medium: 0.18, tall: 0.18 }[one.build as string] ?? 0.21;
+  const head = (name: string, draw: (m: Model) => void) =>
+    piece('riding ' + name, (m) => {
+      draw(m);
+      moved(m, (p) => {
+        p[0] = 0.184 + p[0] * 0.9;
+        p[1] = 1.5 + p[1] * 0.9;
+        p[2] *= 0.9;
+      });
+    });
+  return [
+    ...piece('body ' + top + own + !!one.scarf + wide, (m) => body(m, { ...one, gear: own }, wide)),
+    ...piece('pedal ' + step + bottom, (m) => pedalling(m, step, bottom)),
+    ...piece('bars ' + sleeve + wide, (m) => holding(m, sleeve, wide)),
+    ...head('skull ' + features, (m) => skull(m, features)),
+    ...(hat === 'hood' || hat === 'headscarf' ? [] : head('hair ' + one.hair + covered, (m) => hair(m, one.hair, covered))),
+    ...(hat ? head('hat ' + hat, (m) => headwear(m, hat, 0.17)) : []),
+    ...(one.behind ? piece('behind ' + one.behind, (m) => behind(m, one.behind)) : []),
+  ];
+}
