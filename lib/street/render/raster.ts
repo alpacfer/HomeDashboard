@@ -123,7 +123,8 @@ export class Raster {
     this.rights.fill(0);
   }
 
-  // Clip and project the face in the first slots, in camera space, then draw it.
+  // Clip and project the face in the first slots, in camera space, then draw it. Says
+  // how many corners are left, from the first slot on or, when `near`, from CLIPPED.
   project(face: Face, count: number, near: boolean, surface: number) {
     const { width: WIDTH, height: HEIGHT, focal: FOCAL } = this.lens, { x, y, w, u, v, haze } = slots;
     const start = this.hazeStart, rate = this.shades.air.hazeRate;
@@ -138,6 +139,7 @@ export class Raster {
       haze[i] = (d - start) * rate;
     }
     this.polygon(first, n, face, surface);
+    return n;
   }
 
   // Draw the face in the slots from `first` on, in pixels.

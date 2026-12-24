@@ -10,6 +10,7 @@ import { HeightMap, sunlight } from '../lib/street/render/shadows.ts';
 import { Sky } from '../lib/street/render/sky.ts';
 import { forecastView } from '../lib/data/forecast-view.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
+import { streetColour } from '../lib/shared/tv-art.ts';
 
 const shape = (draw) => {
   const mesh = [];
@@ -320,4 +321,49 @@ test('a car whose hazard lights flash is not at rest, since they are flush with 
   }
   rest([place(person, 2, -8), car]);
   assert.equal(still.size, 2);
+});
+
+test('lamp light written out for speed gives the colours that streetColour does', () => {
+  const lens = new Lens(2);
+  lens.aim({ x: 0, z: 0, height: 5, c: Math.cos(0.4), s: Math.sin(0.4), angle: 0.4, pitch: 0.1 });
+  const { width, height, focal, sideRay, camera, cp, sp } = lens, size = width * height;
+  // From arm's length to beyond the reach of any lamp, over every shade.
+  const depth = Float32Array.from({ length: size }, (_, i) => (i % 97 ? 1 / (0.5 + (i % 193)) : 0));
+  const dark = Uint32Array.from({ length: size }, (_, i) => (0xff000000 | (Math.imul(i, 0x9e3779b1) >>> 8 & 0xf8f8f8)) >>> 0);
+  const pools = Uint8Array.from({ length: 1024 * 1024 }, (_, i) => (i * 7) & 255), lit = dark.slice();
+  lampPools(lens, lit, depth, pools);
+  let changed = 0;
+  for (let i = 0; i < size; i++) {
+    const row = Math.floor(i / width), d = 1 / depth[i], vy = (row + 0.5 - height / 2) / focal, side = sideRay[i % width];
+    const forward = cp - sp * vy, y = camera.height + d * (-sp - cp * vy);
+    const u = (camera.x + d * (side * camera.c - forward * camera.s)) * 2 + 512.5, v = (camera.z - d * (side * camera.s + forward * camera.c)) * 2 + 512.5;
+    const inside = depth[i] >= 0.006 && y >= -0.1 && y <= 6 && u >= 0 && v >= 0 && u < 1024 && v < 1024;
+    const k = inside ? (pools[Math.floor(v) * 1024 + Math.floor(u)] / 255) * Math.min(1, 1 - y / 6) * Math.min(1, (170 - d) / 85) : 0;
+    const r = dark[i] & 255, g = (dark[i] >> 8) & 255, b = (dark[i] >> 16) & 255;
+    assert.equal(lit[i], k ? streetColour(r + (r * 1.6 + 29) * k, g + (g * 0.86 + 20) * k, b + 10 * k) : dark[i], 'pixel ' + i);
+    if (lit[i] !== dark[i]) changed++;
+  }
+  assert.ok(changed > size * 0.1, changed + ' pixels lit');
+});
+
+test('a car half behind the camera marks the columns it is drawn in, not the whole screen', () => {
+  const car = shape((m) => m.box(-2, 0.1, -0.9, 4, 1.4, 1.8, 0xaa3322)), marks = [];
+  // Past the left shoulder, past the right one, and with the camera's nose in it.
+  for (const [x, z] of [[-1.9, 9], [2.1, 9.2], [0.4, 8.6], [-1.2, 11]]) {
+    const view = new StreetView(2);
+    view.draw({ x: 0, z: 10, height: 1.5, c: 1, s: 0, angle: 0, pitch: 0.15 }, 'night', block, [{ mesh: car, x, y: 0, z, angle: 1.4 }]);
+    const { materials, lefts, rights, actor, lens: { width, height } } = view.raster;
+    let drawn = 0, looked = 0;
+    for (let row = 0; row < height; row++) {
+      looked += Math.max(0, rights[row] - lefts[row]);
+      for (let col = 0; col < width; col++) {
+        if (materials[row * width + col] !== actor) continue;
+        drawn++;
+        assert.ok(col >= lefts[row] && col < rights[row], `column ${col} of row ${row}`);
+      }
+    }
+    marks.push([drawn, looked, width * height]);
+  }
+  assert.ok(marks.every(([drawn]) => drawn > 500), marks.join(' | '));
+  assert.ok(marks.some(([, looked, all]) => looked < all * 0.7), marks.join(' | '));
 });

@@ -43,6 +43,10 @@ export function snowLevel(amount: number, drift: number, grain: number, share: n
   return level <= 0 ? 0 : clamp(level * 1.95) * share;
 }
 
+// Whether water stands there when the street is as wet as it gets. By sample of
+// the puddle map, first for the road and then for the pavement, as in `prepareWater`.
+export const pools = Uint8Array.from({ length: 512 }, (_, i) => Number((i & 255) / 255 + 0.265 > (i < 256 ? 0.764 : 0.837)));
+
 export class SurfaceMaps {
   private readonly drifts = new Terrain(207);
   private readonly basins = new Terrain(673);

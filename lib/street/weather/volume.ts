@@ -6,30 +6,43 @@ import type { WeatherBuffer } from './surface';
 const SIZE = 36;
 export const wrap = (v: number) => v - SIZE * Math.floor(v / SIZE + 0.5);
 
+// The wind moves every drop alike, so seen from above they are one pattern that
+// slides. Cut into columns, it takes a few hundred sums to say which of them the
+// camera sees and between which heights. The drops are kept column by column, so
+// all of a column that is out of view are passed over at once. Never one that is
+// in view.
+const COLUMNS = 16, COLUMN = SIZE / COLUMNS;
+
 // All that is known of a drop or a flake from its number alone: where it starts,
-// how fast it falls, how bright it is, and which column of air it falls in.
+// how fast it falls and how bright it is. Those of one column of air follow each
+// other, from `starts` on and by number, because a lighter shower has only the
+// drops with the lowest.
 export type Swarm = ReturnType<typeof swarm>;
 export function swarm(flakes: boolean, count: number) {
   const x = new Float64Array(count), y = new Float64Array(count), z = new Float64Array(count);
-  const speed = new Float64Array(count), gleam = new Float64Array(count), column = new Uint8Array(count);
+  const speed = new Float64Array(count), gleam = new Float64Array(count), number = new Uint16Array(count);
+  const starts = new Uint16Array(COLUMNS * COLUMNS + 1), seeds = new Uint32Array(count), column = new Uint8Array(count);
+  const place = (seed: number, by: number) => ((Math.imul(seed, by) >>> 0) / 4294967296) * SIZE;
   for (let i = 0; i < count; i++) {
-    const h = Math.imul(i + 1 + (flakes ? 9000 : 0), 0x9e3779b1);
-    const seed = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
-    x[i] = (seed / 4294967296) * SIZE;
-    y[i] = ((Math.imul(seed, 0x51d7348d) >>> 0) / 4294967296) * SIZE;
-    z[i] = ((Math.imul(seed, 0x85ebca6b) >>> 0) / 4294967296) * SIZE;
-    speed[i] = (flakes ? 1.15 : 6.8) * (0.78 + (seed & 255) / 570);
-    gleam[i] = 0.64 + (seed & 31) * 0.011;
-    column[i] = Math.floor(z[i] / COLUMN) * COLUMNS + Math.floor(x[i] / COLUMN);
+    const h = Math.imul(i + 1 + (flakes ? 9000 : 0), 0x9e3779b1), seed = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+    seeds[i] = seed;
+    column[i] = Math.floor(place(seed, 0x85ebca6b) / COLUMN) * COLUMNS + Math.floor(place(seed, 1) / COLUMN);
+    starts[column[i] + 1]++;
   }
-  return { count, x, y, z, speed, gleam, column };
+  for (let c = 0; c < COLUMNS * COLUMNS; c++) starts[c + 1] += starts[c];
+  const next = starts.slice();
+  for (let i = 0; i < count; i++) {
+    const seed = seeds[i], at = next[column[i]]++;
+    number[at] = i;
+    x[at] = place(seed, 1);
+    y[at] = place(seed, 0x51d7348d);
+    z[at] = place(seed, 0x85ebca6b);
+    speed[at] = (flakes ? 1.15 : 6.8) * (0.78 + (seed & 255) / 570);
+    gleam[at] = 0.64 + (seed & 31) * 0.011;
+  }
+  return { count, x, y, z, speed, gleam, number, starts };
 }
 
-// The wind moves every drop alike, so seen from above they are one pattern that
-// slides. Cut into columns, it takes a few hundred sums to say which of them the
-// camera sees and between which heights, and a drop is turned down by a look at
-// its own. Never one that is in view.
-const COLUMNS = 16, COLUMN = SIZE / COLUMNS;
 export const NEAREST = 1.6, FURTHEST = 23;
 
 export class Columns {

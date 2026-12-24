@@ -11,7 +11,7 @@
 import type { Light } from '@/lib/shared/light';
 import { flat } from '@/lib/street/land';
 import {
-  Exposed, lampReflections, paintSurfaces, type Air, type Climate, type SurfaceMaps, type WeatherBuffer,
+  Exposed, paintGround, paintRipples, type Air, type Climate, type SurfaceMaps, type WeatherBuffer,
 } from '@/lib/street/weather';
 import { drawBlock, GROUP, Tiles, type Bound } from './block';
 import { findGlows, lampGlows, lampPools, type Glow, type Lamps } from './lamps';
@@ -173,7 +173,7 @@ export class Shot {
 
   // Put the water and snow of the moment on some rows, over what the light left.
   coat(scene: Scene, from = 0, to = this.bare.lens.height, step = 1) {
-    const { lit } = this, { width, height } = this.bare.lens, { light, climate, lamps, maps } = scene;
+    const { lit } = this, { width, height } = this.bare.lens, { light, lamps, maps } = scene;
     const pixels = (this.weathered ??= new Uint32Array(lit.length));
     this.exposed ??= new Exposed(width, height);
     if (step === 1) pixels.set(lit.subarray(from * width, to * width), from * width);
@@ -182,9 +182,13 @@ export class Shot {
         for (let i = row * width, end = i + width; i < end; i++) pixels[i] = lit[i];
     const buffer = weatherBuffer(this.bare, scene);
     buffer.pixels = pixels;
-    paintSurfaces(buffer, maps, this.exposed, from, to, step);
-    if (light === 'night' && climate.wet && lamps.active.length)
-      lampReflections(buffer, maps, lamps.active, from, to, step);
+    paintGround(buffer, maps, this.exposed, light === 'night' ? lamps.active : [], from, to, step);
+  }
+
+  // Let the drops of the moment ruffle the puddles on some rows, over ground that
+  // `coat` has painted in this rain.
+  ripple({ climate }: Scene, from: number, to: number) {
+    paintRipples(this.weathered!, climate, this.exposed!, from, to);
   }
 
   // The sky has moved on.

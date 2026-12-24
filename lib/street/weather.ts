@@ -6,8 +6,8 @@
 //   surface.ts  what weather settles on, and what a pass over the picture gets
 //   maps.ts     where water gathers and where snow drifts
 //   terrain.ts  the lie of the land those two are read from
-//   ground.ts   water and snow on the block, and the lamps in the wet road
-//   rounds.ts   which rows of that ground to paint again in a frame
+//   ground.ts   water, ripples and snow on the block, and the lamps in the wet road
+//   rounds.ts   which rows of that ground to paint or ruffle again in a frame
 //   falling.ts  rain and snow in the air
 //   volume.ts   where every drop starts, and which of them can be in view
 //   colour.ts   the arithmetic the passes over the pixels share
@@ -20,6 +20,6 @@ export {
   FOLIAGE, GRASS, MAP_SIZE, PAVEMENT, ROAD, ROOF, SHELTER_SCALE, type WeatherBuffer,
 } from './weather/surface';
 export { mapCell, SurfaceMaps } from './weather/maps';
-export { Exposed, lampReflections, paintSurfaces } from './weather/ground';
+export { Exposed, paintGround, paintRipples, paintSurfaces } from './weather/ground';
 export { APART, Rounds } from './weather/rounds';
 export { precipitation } from './weather/falling';

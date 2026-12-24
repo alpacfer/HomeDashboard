@@ -205,7 +205,10 @@ No frame may cost much more than the one before it, so large jobs are spread
 out. The view has two shots: one on screen, and one for the next cut that is made
 over some fourteen frames (`StreetView.ready`). A cut is immediate only when
 there is nothing to go on from, as after sleep. Water and snow are painted a part
-of the ground at a time (`lib/street/weather/rounds.ts`). The height maps and the
+of the ground at a time (`lib/street/weather/rounds.ts`). In the rain the ripples
+are all that changes from frame to frame, so every puddle keeps two colours, with
+a ripple and without, and a frame only picks one; the ground itself is painted
+again when the water has risen by 0.002. The height maps and the
 maps of puddles and snow are made in the quiet frames after the page has loaded.
 Still done in one frame is a change of light or of the kind of weather, which
 happens a few times a day and changes every colour at once.
