@@ -3,68 +3,39 @@
 import { halfX, halfY, NEAR, planeX, planeY, type Lens } from './lens';
 import type { Face, Ground, Instance, Mesh } from './mesh';
 import type { Tiles } from './block';
-import { scratch, type Raster } from './raster';
+import { facesOf, packOf, type Pack } from './pack';
+import { makeRoom, MIDDLES, OWN, ring, slots, type Raster } from './raster';
 
-// Rigid parts rotate about their local origin. Cache a conservative radius
-// per shared mesh, never per actor or frame.
-const radii = new WeakMap<Mesh, number>();
-function radiusOf(mesh: Mesh) {
-  const cached = radii.get(mesh);
-  if (cached !== undefined) return cached;
-  let squared = 0;
-  for (const face of mesh)
-    for (const p of face.points) squared = Math.max(squared, p[0] ** 2 + p[1] ** 2 + p[2] ** 2);
-  const radius = Math.sqrt(squared) + 1e-6;
-  radii.set(mesh, radius);
-  return radius;
-}
+// The numbers of a pose, in this order: x, y, z, angle, spin, pitch, roll, pivot.
+export const POSE = 8;
 
-// The faces of an actor share most of their corners, and most cover no pixel
-// at all. Keep each distinct corner once, in one flat array, so that a face can
-// be turned down on two small integers per corner. The first eight are the
-// corners of the bounding box. Texture coordinates stay with the face.
-type Pack = { places: Float64Array; corners: Uint16Array; starts: Uint16Array };
-const packs = new WeakMap<Mesh, Pack>();
-function packOf(mesh: Mesh) {
-  const cached = packs.get(mesh);
-  if (cached) return cached;
-  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
-  for (const face of mesh)
-    for (const p of face.points)
-      for (let axis = 0; axis < 3; axis++) {
-        low[axis] = Math.min(low[axis], p[axis]);
-        high[axis] = Math.max(high[axis], p[axis]);
-      }
-  const places: number[] = [], corners: number[] = [], starts = [0];
-  for (let i = 0; i < 8; i++)
-    for (let axis = 0; axis < 3; axis++) places.push((i >> axis) & 1 ? high[axis] : low[axis]);
-  for (const face of mesh) {
-    for (const [x, y, z] of face.points) {
-      // Shared corners belong to the same box or limb, never far back.
-      let at = places.length - 3;
-      const oldest = Math.max(24, places.length - 48);
-      while (at >= oldest && (places[at] !== x || places[at + 1] !== y || places[at + 2] !== z)) at -= 3;
-      if (at < oldest) at = places.push(x, y, z) - 3;
-      corners.push(at / 3);
-    }
-    starts.push(corners.length);
+// Everything in view, in the order it is drawn: every whole actor, then the
+// parts of the assembled ones. The view has one and fills it anew every frame.
+// The poses are copied out of the actors, once: the same field of twenty kinds
+// of object is slow to read, and leaves a number behind every time.
+export class Cast {
+  count = 0;
+  // The mesh to draw, which from afar is a simpler one.
+  readonly meshes: Mesh[] = [];
+  readonly packs: Pack[] = [];
+  poses = new Float64Array(256 * POSE);
+  // How far ahead it is.
+  distances = new Float64Array(256);
+  // Which actor it is, or is a part of, and whether all of that is at rest.
+  units = new Int32Array(256);
+  rests = new Uint8Array(256);
+  readonly parts: Instance[] = [];
+  readonly owners: number[] = [];
+
+  // Room for one more.
+  grow() {
+    const { poses, distances, units } = this, room = units.length * 2;
+    (this.poses = new Float64Array(room * POSE)).set(poses);
+    (this.distances = new Float64Array(room)).set(distances);
+    (this.units = new Int32Array(room)).set(units);
+    this.rests = new Uint8Array(room);
   }
-  const pack = { places: Float64Array.from(places), corners: Uint16Array.from(corners), starts: Uint16Array.from(starts) };
-  packs.set(mesh, pack);
-  return pack;
 }
-
-// Corners of the actor being drawn: on the screen with inverse depth, or in
-// camera space with depth when it is close enough to be clipped. Then the first
-// pixel centre at or after each, across and down.
-const cornerRoom = (count: number) => ({
-  across: new Float64Array(count),
-  down: new Float64Array(count),
-  nearness: new Float64Array(count),
-  columns: new Uint16Array(count),
-  rows: new Uint16Array(count),
-});
-let placed = cornerRoom(1024);
 
 // What the actors need of the view they are drawn into.
 export type Stage = {
@@ -75,184 +46,269 @@ export type Stage = {
   hidden(): boolean;
 };
 
-// Everything in view, in the order it is drawn: every whole actor, then the
-// parts of the assembled ones. The view has one and fills it anew every frame.
-export class Cast {
-  count = 0;
-  readonly items: Instance[] = [];
-  // The mesh to draw, which from afar is a simpler one.
-  readonly meshes: Mesh[] = [];
-  distances = new Float64Array(256);
-  // Which actor it is, or is a part of, and whether all of that is at rest.
-  units = new Int32Array(256);
-  rests = new Uint8Array(256);
-  readonly parts: Instance[] = [];
-  readonly owners: number[] = [];
-
-  add(item: Instance, mesh: Mesh, distance: number, unit: number) {
-    const i = this.count++;
-    if (i === this.units.length) this.grow();
-    this.items[i] = item;
-    this.meshes[i] = mesh;
-    this.distances[i] = distance;
-    this.units[i] = unit;
-  }
-
-  private grow() {
-    const { distances, units } = this, room = units.length * 2;
-    (this.distances = new Float64Array(room)).set(distances);
-    (this.units = new Int32Array(room)).set(units);
-    this.rests = new Uint8Array(room);
-  }
-}
-
 export function gather(stage: Stage, actors: Instance[], cast: Cast) {
   const { width: WIDTH, focal: FOCAL, zoom, camera, cp, sp } = stage.lens;
-  const { parts, owners } = cast, whole = actors.length;
-  let made = 0;
-  cast.count = 0;
+  const { parts, owners, meshes, packs } = cast, whole = actors.length;
+  const near = (42 / zoom) ** 2;
+  let made = 0, count = 0;
   for (let i = 0; i < whole + made; i++) {
     const item = i < whole ? actors[i] : parts[i - whole];
-    const rx = camera.x - item.x,
-      rz = camera.z - item.z;
-    const distance = (camera.s * rx + camera.c * rz) * cp + (camera.height - item.y) * sp;
-    if (distance < -8 || Math.abs(camera.c * rx - camera.s * rz) > (distance * WIDTH) / (2 * FOCAL) + 11) continue;
+    const { x, y, z } = item;
+    const rx = camera.x - x,
+      rz = camera.z - z;
+    const ahead = camera.s * rx + camera.c * rz, aside = Math.abs(camera.c * rx - camera.s * rz);
+    const distance = ahead * cp + (camera.height - y) * sp;
+    if (distance < -8 || aside > (distance * WIDTH) / (2 * FOCAL) + 11) continue;
     if (item.assemble) {
-      for (const part of item.assemble(stage.ground, rx * rx + rz * rz < (42 / zoom) ** 2)) {
-        parts[made] = part;
+      const own = item.assemble(stage.ground, rx * rx + rz * rz < near);
+      for (let j = 0; j < own.length; j++) {
+        parts[made] = own[j];
         owners[made++] = i;
       }
       continue;
     }
-    if (!item.pitch && !item.roll) {
-      const radius = radiusOf(item.mesh);
-      const vertical = sp * (camera.s * rx + camera.c * rz) + cp * (item.y - camera.height);
-      if (distance + radius < NEAR ||
-          Math.abs(camera.c * rx - camera.s * rz) > distance * halfX + radius * planeX ||
-          Math.abs(vertical) > distance * halfY + radius * planeY) continue;
-    }
+    let { mesh } = item;
+    if (!mesh.length) continue;
     // Distant models only affect drawing. Physics and the camera still
     // follow the original actor, including its wheels and steering.
-    const far = zoom === 2 && item.mesh.distant && rx * rx + rz * rz > 36 * 36;
-    cast.add(item, far ? item.mesh.distant! : item.mesh, distance, i < whole ? i : owners[i - whole]);
+    if (zoom === 2 && mesh.distant && rx * rx + rz * rz > 36 * 36) mesh = mesh.distant;
+    const { angle, spin = 0, pitch = 0, roll = 0, pivot = 0.54 } = item, pack = packOf(mesh);
+    if (!pitch && !roll) {
+      const { radius } = pack;
+      const vertical = sp * ahead + cp * (y - camera.height);
+      if (distance + radius < NEAR || aside > distance * halfX + radius * planeX ||
+          Math.abs(vertical) > distance * halfY + radius * planeY) continue;
+    }
+    if (count === cast.units.length) cast.grow();
+    const { poses } = cast, k = count * POSE;
+    poses[k] = x;
+    poses[k + 1] = y;
+    poses[k + 2] = z;
+    poses[k + 3] = angle;
+    poses[k + 4] = spin;
+    poses[k + 5] = pitch;
+    poses[k + 6] = roll;
+    poses[k + 7] = pivot;
+    meshes[count] = mesh;
+    packs[count] = pack;
+    cast.distances[count] = distance;
+    cast.units[count++] = i < whole ? i : owners[i - whole];
   }
+  cast.count = count;
 }
 
-export function drawActor(
-  stage: Stage, raster: Raster, item: Instance, mesh: Mesh, distance: number, surface: number,
-) {
-  const { lens } = stage;
-  const { width: WIDTH, height: HEIGHT, focal: FOCAL, camera, cp, sp } = lens;
-  const { places, corners, starts } = packOf(mesh), points = scratch;
-  const count = places.length / 3;
-  if (placed.across.length < count) placed = cornerRoom(count);
-  const { across, down, nearness, columns, rows } = placed;
-  const spin = item.spin, pitch = item.pitch ?? 0, roll = item.roll ?? 0, pivot = item.pivot ?? 0.54;
-  const lean = item.pivot === 0 && item.roll ? item.roll : 0;
-  const leanC = lean ? Math.cos(lean) : 1,
-    leanS = lean ? Math.sin(lean) : 0;
-  const spinC = spin ? Math.cos(spin) : 1,
-    spinS = spin ? Math.sin(spin) : 0;
-  const cos = Math.cos(item.angle),
-    sin = Math.sin(item.angle);
-  const rx = camera.x - item.x,
-    rz = camera.z - item.z;
-  const x = rx * cos + rz * sin,
-    z = rz * cos - rx * sin,
-    height = camera.height - item.y;
-  const c = camera.c * cos - camera.s * sin,
-    s = camera.s * cos + camera.c * sin;
-  const tilt = pitch || roll;
-  // How far tilting can carry a corner beyond the radius of the mesh.
-  const radius = radiusOf(mesh);
-  const reach = radius + (Math.abs(pitch) + Math.abs(roll)) * (2 * radius + Math.abs(pivot));
-  // Too close to project without clipping, so keep camera space.
-  const close = distance - reach < NEAR + 1e-6;
-  for (let i = 0, j = 0; i < count; i++, j += 3) {
-    if (i === 8 && !close && stage.hidden()) return;
+// How the actor being drawn is turned, and what it is seen through. `place`
+// reads it back for every group of corners.
+const frame = new Float64Array(19);
+let tilted = false, close = false;
+// The rectangle the box around it covers, and its nearest point: see `covered`.
+const bounds = new Float64Array(5);
+
+function pose(raster: Raster, poses: Float64Array, k: number) {
+  const { width, height, focal, camera, cp, sp } = raster.lens;
+  const x = poses[k], y = poses[k + 1], z = poses[k + 2], angle = poses[k + 3], spin = poses[k + 4];
+  const pitch = poses[k + 5], roll = poses[k + 6], pivot = poses[k + 7];
+  const lean = pivot === 0 ? roll : 0;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const rx = camera.x - x, rz = camera.z - z;
+  // The camera, as the actor sees it.
+  frame[0] = rx * cos + rz * sin;
+  frame[1] = camera.height - y;
+  frame[2] = rz * cos - rx * sin;
+  frame[3] = camera.c * cos - camera.s * sin;
+  frame[4] = camera.s * cos + camera.c * sin;
+  frame[5] = cp;
+  frame[6] = sp;
+  frame[7] = width / 2;
+  frame[8] = height / 2;
+  frame[9] = focal;
+  frame[10] = raster.hazeStart;
+  frame[11] = raster.shades.air.hazeRate;
+  frame[12] = spin ? Math.cos(spin) : 1;
+  frame[13] = spin ? Math.sin(spin) : 0;
+  frame[14] = pitch;
+  frame[15] = lean ? 0 : roll;
+  frame[16] = pivot;
+  frame[17] = lean ? Math.cos(lean) : 1;
+  frame[18] = lean ? Math.sin(lean) : 0;
+  tilted = !!(spin || pitch || roll);
+}
+
+// Turn some corners of the actor into slots: onto the screen, or into camera
+// space when it is close enough to be clipped.
+function place(places: Float64Array, first: number, last: number, slot: number) {
+  const { x: across, y: down, w: nearness, haze, cell } = slots;
+  const x = frame[0], height = frame[1], z = frame[2], c = frame[3], s = frame[4], cp = frame[5], sp = frame[6];
+  const midX = frame[7], midY = frame[8], FOCAL = frame[9], start = frame[10], rate = frame[11];
+  const WIDTH = midX * 2, HEIGHT = midY * 2;
+  for (let i = first, j = first * 3, at = slot; i < last; i++, j += 3, at++) {
     const px = places[j], py = places[j + 1], pz = places[j + 2];
     let dx = px - x,
       dy = py - height,
       dz = pz - z;
-    if (spin) {
-      dx = spinC * px - spinS * py - x;
-      dy = spinS * px + spinC * py - height;
-    }
-    if (lean) {
-      // A spinning wheel and its fork share a rigid lean about
-      // the axle. A shear here would stretch the tyre in bends.
-      const localY = dy + height;
-      dy = leanC * localY + leanS * pz - height + pitch * px;
-      dz = leanC * pz - leanS * localY - z;
-    } else if (tilt) {
-      // Small-angle suspension rotation around the chassis centre.
-      dx -= pitch * (dy + height - pivot);
-      dz -= roll * (dy + height - pivot);
-      dy += pitch * px + roll * pz;
+    if (tilted) {
+      const spinC = frame[12], spinS = frame[13], pitch = frame[14], roll = frame[15], leanC = frame[17], leanS = frame[18];
+      if (spinS || spinC !== 1) {
+        dx = spinC * px - spinS * py - x;
+        dy = spinS * px + spinC * py - height;
+      }
+      if (leanS) {
+        // A spinning wheel and its fork share a rigid lean about
+        // the axle. A shear here would stretch the tyre in bends.
+        const localY = dy + height;
+        dy = leanC * localY + leanS * pz - height + pitch * px;
+        dz = leanC * pz - leanS * localY - z;
+      } else {
+        // Small-angle suspension rotation around the chassis centre.
+        const above = dy + height - frame[16];
+        dx -= pitch * above;
+        dz -= roll * above;
+        dy += pitch * px + roll * pz;
+      }
     }
     const forward = -s * dx - c * dz;
     const u = c * dx - s * dz,
       v = -(sp * forward + cp * dy),
       d = cp * forward - sp * dy;
     if (close) {
-      across[i] = u;
-      down[i] = v;
-      nearness[i] = d;
+      across[at] = u;
+      down[at] = v;
+      nearness[at] = d;
       continue;
     }
-    const inv = 1 / d;
-    across[i] = WIDTH / 2 + u * FOCAL * inv;
-    down[i] = HEIGHT / 2 + v * FOCAL * inv;
-    nearness[i] = inv;
-    columns[i] = Math.min(WIDTH, Math.max(0, Math.ceil(across[i] - 0.5)));
-    rows[i] = Math.min(HEIGHT, Math.max(0, Math.ceil(down[i] - 0.5)));
-  }
-  for (let index = 0; index < mesh.length; index++) {
-    const from = starts[index], sides = starts[index + 1] - from;
-    if (close) {
-      drawClose(raster, mesh[index], corners, from, sides, surface);
-      continue;
-    }
-    if (sides > 2) {
-      // With no pixel centre between its corners, a face covers nothing.
-      const first = corners[from];
-      let wide = 0, tall = 0;
-      for (let i = from + 1; i < from + sides; i++) {
-        wide |= columns[corners[i]] ^ columns[first];
-        tall |= rows[corners[i]] ^ rows[first];
-      }
-      if (!wide || !tall) continue;
-    }
-    const face = mesh[index];
-    for (let i = 0; i < sides; i++) {
-      const at = corners[from + i], p = face.points[i], q = points[i];
-      const inv = nearness[at];
-      q[0] = across[at];
-      q[1] = down[at];
-      q[2] = inv;
-      q[3] = p[3] * inv;
-      q[4] = p[4] * inv;
-    }
-    raster.polygon(points, sides, face, surface);
+    const inv = 1 / d, column = midX + u * FOCAL * inv, row = midY + v * FOCAL * inv;
+    across[at] = column;
+    down[at] = row;
+    nearness[at] = inv;
+    haze[at] = (d - start) * rate;
+    cell[at] = (Math.min(HEIGHT, Math.max(0, Math.ceil(row - 0.5))) << 16) | Math.min(WIDTH, Math.max(0, Math.ceil(column - 0.5)));
   }
 }
 
-// Whether the box around an actor, in the first eight corners, is off the
-// screen or wholly behind the block.
+// Whether two places on the screen have no pixel centre between them, across or
+// down, so that nothing between them shows.
+function between(left: number, right: number, size: number) {
+  return Math.max(0, Math.ceil(left - 0.5)) >= Math.min(size, Math.ceil(right - 0.5));
+}
+
+// Note the rows and columns of what has just been measured.
+function touch({ lens: { width: WIDTH, height: HEIGHT }, lefts, rights }: Raster) {
+  const left = Math.max(0, Math.floor(bounds[0] - 0.01)) | 0, right = Math.min(WIDTH, Math.floor(bounds[1] + 0.01) + 1) | 0;
+  const top = Math.max(0, Math.floor(bounds[2] - 0.01)) | 0, bottom = Math.min(HEIGHT, Math.floor(bounds[3] + 0.01) + 1) | 0;
+  for (let row = top; row < bottom; row++) {
+    if (left < lefts[row]) lefts[row] = left;
+    if (right > rights[row]) rights[row] = right;
+  }
+}
+
+// Draw one part of the cast.
+export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: number) {
+  const { width: WIDTH, height: HEIGHT, focal: FOCAL } = raster.lens, surface = raster.actor;
+  const mesh = cast.meshes[index], pack = cast.packs[index], { poses } = cast, k = index * POSE;
+  const { radius } = pack, stretch = Math.abs(poses[k + 5]) + Math.abs(poses[k + 6]);
+  // How far tilting can carry a corner beyond the radius of the mesh, and
+  // whether that is too close to project without clipping.
+  const reach = radius + stretch * (2 * radius + Math.abs(poses[k + 7]));
+  close = cast.distances[index] - reach < NEAR + 1e-6;
+  pose(raster, poses, k);
+  if (!close) {
+    place(pack.box, 0, 8, OWN);
+    measure();
+    if (stage.hidden()) return;
+    touch(raster);
+  } else {
+    raster.lefts.fill(0);
+    raster.rights.fill(WIDTH);
+  }
+  const faces = (pack.faces ??= facesOf(mesh));
+  const { groups, middles, radii, firstCorner, firstFace, places, corners, starts, inks, levels, plain, flat } = faces;
+  makeRoom(MIDDLES + groups);
+  const { x, y, w, u, v, cell } = slots, { shades } = raster;
+  place(middles, 0, groups, MIDDLES);
+  for (let group = 0; group < groups; group++) {
+    const at = MIDDLES + group, size = radii[group] * (1 + stretch);
+    if (close) {
+      const d = w[at];
+      if (d + size < NEAR || Math.abs(x[at]) > d * halfX + size * planeX || Math.abs(y[at]) > d * halfY + size * planeY) continue;
+    } else {
+      const part = size * w[at];
+      // Up to a quarter of the way to the camera, no corner is further from the
+      // middle on the screen than this. Room for roundoff on every side.
+      if (part < 0.25) {
+        const col = x[at], row = y[at], far = part * (1 + 1.34 * part);
+        const wide = far * (FOCAL + Math.abs(col - WIDTH / 2)) + 1e-6, tall = far * (FOCAL + Math.abs(row - HEIGHT / 2)) + 1e-6;
+        if (between(col - wide, col + wide, WIDTH) || between(row - tall, row + tall, HEIGHT)) continue;
+      }
+    }
+    place(places, firstCorner[group], firstCorner[group + 1], OWN);
+    for (let index = firstFace[group], last = firstFace[group + 1]; index < last; index++) {
+      const from = starts[index], sides = starts[index + 1] - from;
+      if (close) {
+        drawClose(raster, mesh[index], corners, from, sides, surface);
+        continue;
+      }
+      const a = corners[from];
+      if (sides === 2) {
+        raster.wire(a, corners[from + 1], shades.of(inks[index]), surface);
+        continue;
+      }
+      // With no pixel centre between its corners, a face covers nothing.
+      const first = cell[a];
+      let spread = 0;
+      for (let i = from + 1; i < from + sides; i++) spread |= cell[corners[i]] ^ first;
+      if (!(spread & 0xffff) || !(spread >>> 16)) continue;
+      if (plain[index]) {
+        const ramp = shades.of(inks[index]), level = levels[index];
+        ring[0] = a;
+        if (flat[index]) {
+          for (let i = 1; i < sides; i++) ring[i] = corners[from + i];
+          raster.fill(sides, ramp, level, surface);
+        } else for (let i = 2; i < sides; i++) {
+          ring[1] = corners[from + i - 1];
+          ring[2] = corners[from + i];
+          raster.fill(3, ramp, level, surface);
+        }
+        continue;
+      }
+      const face = mesh[index];
+      for (let i = 0; i < sides; i++) {
+        const at = corners[from + i], p = face.points[i], inv = w[at];
+        x[i] = x[at];
+        y[i] = y[at];
+        w[i] = inv;
+        u[i] = p[3] * inv;
+        v[i] = p[4] * inv;
+        slots.haze[i] = slots.haze[at];
+      }
+      raster.polygon(0, sides, face, surface);
+    }
+  }
+}
+
+function measure() {
+  const { x, y, w } = slots;
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity, nearest = 0;
+  for (let i = OWN; i < OWN + 8; i++) {
+    left = Math.min(left, x[i]);
+    right = Math.max(right, x[i]);
+    top = Math.min(top, y[i]);
+    bottom = Math.max(bottom, y[i]);
+    nearest = Math.max(nearest, w[i]);
+  }
+  bounds[0] = left;
+  bounds[1] = right;
+  bounds[2] = top;
+  bounds[3] = bottom;
+  bounds[4] = nearest;
+}
+
+// Whether the box around an actor is off the screen or wholly behind the block.
 export function covered(lens: Lens, tiles: Tiles) {
   const { width: WIDTH, height: HEIGHT } = lens, { farthest, across: tilesAcross } = tiles;
-  const { across, down, nearness } = placed;
-  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity, nearest = 0;
-  for (let i = 0; i < 8; i++) {
-    left = Math.min(left, across[i]);
-    right = Math.max(right, across[i]);
-    top = Math.min(top, down[i]);
-    bottom = Math.max(bottom, down[i]);
-    nearest = Math.max(nearest, nearness[i]);
-  }
+  const left = bounds[0], right = bounds[1], top = bounds[2], bottom = bounds[3];
   // Leave room for roundoff on every side.
   if (right < -0.01 || left > WIDTH + 0.01 || bottom < -0.01 || top > HEIGHT + 0.01) return true;
-  nearest *= 1.000001;
+  const nearest = bounds[4] * 1.000001;
   const x0 = Math.max(0, left - 0.01) >> 3, x1 = Math.min(WIDTH - 1, right + 0.01) >> 3;
   const y0 = Math.max(0, top - 0.01) >> 3, y1 = Math.min(HEIGHT - 1, bottom + 0.01) >> 3;
   for (let y = y0; y <= y1; y++)
@@ -262,20 +318,19 @@ export function covered(lens: Lens, tiles: Tiles) {
 
 // A face that may cross the near plane, its corners still in camera space.
 function drawClose(
-  raster: Raster, face: Face, corners: Uint16Array, from: number, sides: number, surface: number,
+  raster: Raster, face: Face, corners: Uint8Array, from: number, sides: number, surface: number,
 ) {
-  const { width: WIDTH, height: HEIGHT, focal: FOCAL } = raster.lens;
-  const { across, down, nearness } = placed;
+  const { x, y, w, u, v } = slots;
   let mask = 31, near = false;
   for (let i = 0; i < sides; i++) {
-    const at = corners[from + i], p = face.points[i], q = scratch[i];
-    const u = (q[0] = across[at]), v = (q[1] = down[at]), d = (q[2] = nearness[at]);
-    q[3] = p[3];
-    q[4] = p[4];
+    const at = corners[from + i], p = face.points[i];
+    const across = (x[i] = x[at]), down = (y[i] = y[at]), d = (w[i] = w[at]);
+    u[i] = p[3];
+    v[i] = p[4];
     if (d < NEAR) near = true;
-    const w = (d * WIDTH) / (2 * FOCAL),
-      h = (d * HEIGHT) / (2 * FOCAL);
-    mask &= (u < -w ? 1 : 0) | (u > w ? 2 : 0) | (v < -h ? 4 : 0) | (v > h ? 8 : 0) | (d < NEAR ? 16 : 0);
+    const wide = d * halfX, tall = d * halfY;
+    mask &= (across < -wide ? 1 : 0) | (across > wide ? 2 : 0) | (down < -tall ? 4 : 0) | (down > tall ? 8 : 0) |
+      (d < NEAR ? 16 : 0);
   }
   if (!mask && (sides > 2 || !near)) raster.project(face, sides, near, surface);
 }

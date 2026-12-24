@@ -12,8 +12,8 @@
 // and only its colours are worked out again when the lamps or halos change.
 //
 // The frame that makes it draws every actor once, as a frame without it would.
-import { drawActor, type Cast, type Stage } from './actors';
-import type { Instance, Mesh } from './mesh';
+import { drawActor, POSE, type Cast, type Stage } from './actors';
+import type { Mesh } from './mesh';
 import { Raster, type Shades } from './raster';
 
 // Marks their pixels, as ACTOR does for what moves.
@@ -23,7 +23,7 @@ const REST = 1, BATCH = 1;
 // A stopped car goes on settling by less than an atom, for minutes. Compared
 // with the pose it came to rest in, never with the last one.
 const TREMOR = 1e-9;
-const POSE = 8, BUCKETS = 1024;
+const BUCKETS = 1024;
 
 // Everything in view in one frame: which mesh, where, since when, and whether
 // it is in the layer. An actor is known by its mesh and the numbers of its
@@ -79,34 +79,22 @@ export class StillLayer {
   follow(cast: Cast, seconds: number) {
     if (seconds < this.last) this.forget();
     this.last = seconds;
-    const { count, items, meshes, units, rests } = cast;
+    const { count, meshes, units, rests } = cast;
     const before = this.now, now = (this.now = this.room(this.before, count));
     this.before = before;
     now.count = count;
     this.index(before);
     let held = 0, order = -1, whole = true;
     for (let i = 0; i < count; i++) {
-      const j = this.find(before, meshes[i], items[i]);
+      const j = this.find(before, cast, i), known = j >= 0;
       now.meshes[i] = meshes[i];
-      if (j < 0) {
-        const { x, y, z, angle, spin = 0, pitch = 0, roll = 0, pivot = 0.54 } = items[i], { poses } = now, k = i * POSE;
-        poses[k] = x;
-        poses[k + 1] = y;
-        poses[k + 2] = z;
-        poses[k + 3] = angle;
-        poses[k + 4] = spin;
-        poses[k + 5] = pitch;
-        poses[k + 6] = roll;
-        poses[k + 7] = pivot;
-        now.since[i] = seconds;
-        now.member[i] = 0;
-        continue;
-      }
+      const from = known ? before.poses : cast.poses, at = (known ? j : i) * POSE;
+      for (let k = 0; k < POSE; k++) now.poses[i * POSE + k] = from[at + k];
+      now.since[i] = known ? before.since[j] : seconds;
+      now.member[i] = known ? before.member[j] : 0;
+      if (!known) continue;
       // One goes with one, so that twins in the same place are both found.
       before.meshes[j] = undefined;
-      for (let k = 0; k < POSE; k++) now.poses[i * POSE + k] = before.poses[j * POSE + k];
-      now.since[i] = before.since[j];
-      now.member[i] = before.member[j];
       if (!before.member[j]) continue;
       // Of two things at the same depth the first drawn shows.
       if (j < order) whole = false;
@@ -137,36 +125,35 @@ export class StillLayer {
   // Draw them all, each once and in the order of the frame.
   make(stage: Stage, shades: Shades, cast: Cast, depth: Float32Array, materials: Uint8Array) {
     const size = depth.length;
-    const raster = (this.raster ??= new Raster(stage.lens, new Uint32Array(size), shades)), { pixels } = raster;
+    const raster = (this.raster ??= new Raster(stage.lens, new Uint32Array(size), shades, STILL));
     if (!this.at.length) {
       this.at = new Uint32Array(size);
       this.raw = new Uint32Array(size);
       this.lit = new Uint32Array(size);
     }
     raster.hazeStart = stage.raster.hazeStart;
-    raster.depth.set(depth);
-    raster.materials.set(materials);
-    for (let i = 0; i < cast.count; i++)
-      if (this.now.member[i]) drawActor(stage, raster, cast.items[i], cast.meshes[i], cast.distances[i], STILL);
-    const { at, raw } = this, still = STILL, marks = raster.materials;
+    raster.reset(depth, materials);
+    for (let i = 0; i < cast.count; i++) if (this.now.member[i]) drawActor(stage, raster, cast, i);
+    const { at, raw } = this, still = STILL, { pixels, materials: marks, lefts, rights } = raster, { width } = stage.lens;
     let n = 0;
-    for (let i = 0; i < size; i++) {
-      if (marks[i] !== still) continue;
-      at[n] = i;
-      raw[n++] = pixels[i];
-    }
+    for (let row = 0; row < lefts.length; row++)
+      for (let i = row * width + lefts[row], end = row * width + rights[row]; i < end; i++) {
+        if (marks[i] !== still) continue;
+        at[n] = i;
+        raw[n++] = pixels[i];
+      }
     this.count = n;
     this.made++;
     this.stale = true;
   }
 
   // Put them into the frame, wherever nothing has been drawn in front of them.
-  lay(pixels: Uint32Array, materials: Uint8Array, light: (raster: Raster, surface: number) => void) {
+  lay(pixels: Uint32Array, materials: Uint8Array, light: (raster: Raster) => void) {
     const { count, at, raw, lit, raster } = this, still = STILL;
     if (this.stale) {
       const own = raster!.pixels;
       for (let n = 0; n < count; n++) own[at[n]] = raw[n];
-      light(raster!, STILL);
+      light(raster!);
       for (let n = 0; n < count; n++) lit[n] = own[at[n]];
       this.stale = false;
     }
@@ -192,13 +179,15 @@ export class StillLayer {
     }
   }
 
-  private find({ meshes, poses }: Roll, mesh: Mesh, item: Instance) {
-    const { next } = this, { x, y, z, angle, spin = 0, pitch = 0, roll = 0, pivot = 0.54 } = item;
-    for (let j = this.heads[bucket(x, z)]; j >= 0; j = next[j]) {
+  // The same part in the last frame, or -1.
+  private find({ meshes, poses }: Roll, cast: Cast, index: number) {
+    const { next } = this, own = cast.poses, i = index * POSE, mesh = cast.meshes[index];
+    for (let j = this.heads[bucket(own[i], own[i + 2])]; j >= 0; j = next[j]) {
       const k = j * POSE;
-      if (meshes[j] === mesh && poses[k] === x && poses[k + 1] === y && poses[k + 2] === z && poses[k + 3] === angle &&
-          Math.abs(poses[k + 4] - spin) < TREMOR && Math.abs(poses[k + 5] - pitch) < TREMOR &&
-          Math.abs(poses[k + 6] - roll) < TREMOR && poses[k + 7] === pivot) return j;
+      if (meshes[j] === mesh && poses[k] === own[i] && poses[k + 1] === own[i + 1] && poses[k + 2] === own[i + 2] &&
+          poses[k + 3] === own[i + 3] && Math.abs(poses[k + 4] - own[i + 4]) < TREMOR &&
+          Math.abs(poses[k + 5] - own[i + 5]) < TREMOR && Math.abs(poses[k + 6] - own[i + 6]) < TREMOR &&
+          poses[k + 7] === own[i + 7]) return j;
     }
     return -1;
   }

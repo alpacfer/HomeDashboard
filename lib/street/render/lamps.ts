@@ -3,7 +3,7 @@
 import { streetColour } from '@/lib/shared/tv-art';
 import { NEAR, type Lens } from './lens';
 import type { Instance, Mesh, Point } from './mesh';
-import { ACTOR } from './raster';
+import type { Raster } from './raster';
 
 const POOLS = 1024, POOL_SCALE = 2;
 // A bulb in view: where, how far, the depth cell that can hide it, and its halo.
@@ -43,18 +43,17 @@ export class Lamps {
   }
 }
 
-// Light what stands in a pool. Given the materials, only what is marked `surface`.
-export function lampPools(
-  lens: Lens, pixels: Uint32Array, depth: Float32Array, pools: Uint8Array, materials?: Uint8Array, surface = ACTOR,
-) {
+// Light what stands in a pool. Given a raster, only the actors in it.
+export function lampPools(lens: Lens, pixels: Uint32Array, depth: Float32Array, pools: Uint8Array, only?: Raster) {
   const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
-  const { x, z, height, c, s } = camera;
+  const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor;
   for (let row = 0; row < HEIGHT; row++) {
     const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
       forward = cp - sp * vy,
       up = -sp - cp * vy;
-    for (let col = 0, i = row * WIDTH; col < WIDTH; col++, i++) {
-      if ((materials && materials[i] !== surface) || depth[i] < 0.006) continue;
+    const left = only ? only.lefts[row] : 0, right = only ? only.rights[row] : WIDTH;
+    for (let col = left, i = row * WIDTH + left; col < right; col++, i++) {
+      if ((materials && materials[i] !== actor) || depth[i] < 0.006) continue;
       const d = 1 / depth[i],
         y = height + d * up;
       if (y < 0 || y > 6) continue;
@@ -110,16 +109,14 @@ export function glowsChanged(glows: Glow[], depth: Float32Array) {
 }
 
 // A small warm halo only where the actual bulb is visible.
-export function lampGlows(
-  lens: Lens, pixels: Uint32Array, depth: Float32Array, glows: Glow[], materials?: Uint8Array, surface = ACTOR,
-) {
-  const { width: WIDTH, height: HEIGHT } = lens;
+export function lampGlows(lens: Lens, pixels: Uint32Array, depth: Float32Array, glows: Glow[], only?: Raster) {
+  const { width: WIDTH, height: HEIGHT } = lens, materials = only?.materials, actor = only?.actor;
   for (const { u, v, d, radius, shown } of glows) {
     if (!shown) continue;
     for (let row = Math.max(0, Math.floor(v - radius)); row < Math.min(HEIGHT, v + radius); row++)
       for (let col = Math.max(0, Math.floor(u - radius)); col < Math.min(WIDTH, u + radius); col++) {
         const i = row * WIDTH + col;
-        if (materials && materials[i] !== surface) continue;
+        if (materials && materials[i] !== actor) continue;
         const r = ((row - v) ** 2 + (col - u) ** 2) / (radius * radius);
         if (r >= 1) continue;
         if (depth[i] > 1 / Math.max(0.1, d - 0.9)) continue;

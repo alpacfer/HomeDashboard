@@ -3,7 +3,7 @@
 import { PAVEMENT, ROAD } from '@/lib/street/weather';
 import { halfX, halfY, NEAR, planeX, planeY, type Lens } from './lens';
 import type { Face, Ground, Mesh } from './mesh';
-import { scratch, type Raster } from './raster';
+import { slots, type Raster } from './raster';
 
 // Index the actual driveable quads once. Street markings are paint, an
 // overlay lies on the road that counts, and the motorway has its own level
@@ -99,7 +99,7 @@ export class Tiles {
 // Straight into the frame. The view keeps a copy for the rest of the shot.
 export function drawBlock(raster: Raster, mesh: Mesh, bounds: Bound[]) {
   const { width: WIDTH, height: HEIGHT, focal: FOCAL, camera, cp, sp } = raster.lens;
-  const { x, z, height, c, s } = camera, points = scratch;
+  const { x, z, height, c, s } = camera, corner = slots;
   raster.depth.fill(0);
   raster.materials.fill(0);
   let inside = false;
@@ -127,17 +127,16 @@ export function drawBlock(raster: Raster, mesh: Mesh, bounds: Bound[]) {
       near = false;
     const count = face.points.length;
     for (let i = 0; i < count; i++) {
-      const p = face.points[i],
-        q = points[i];
+      const p = face.points[i];
       const dx = p[0] - x,
         dy = p[1] - height,
         dz = p[2] - z;
       const forward = -s * dx - c * dz;
-      const u = (q[0] = c * dx - s * dz),
-        v = (q[1] = -(sp * forward + cp * dy)),
-        d = (q[2] = cp * forward - sp * dy);
-      q[3] = p[3];
-      q[4] = p[4];
+      const u = (corner.x[i] = c * dx - s * dz),
+        v = (corner.y[i] = -(sp * forward + cp * dy)),
+        d = (corner.w[i] = cp * forward - sp * dy);
+      corner.u[i] = p[3];
+      corner.v[i] = p[4];
       if (d < NEAR) near = true;
       // Once no plane excludes the whole face, only near clipping matters.
       if (!mask) continue;

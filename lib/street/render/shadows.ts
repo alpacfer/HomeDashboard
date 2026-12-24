@@ -5,7 +5,7 @@ import { MAP_SIZE, SHELTER_SCALE } from '@/lib/street/weather';
 import { streetColour } from '@/lib/shared/tv-art';
 import type { Lens } from './lens';
 import type { Mesh, Vertex } from './mesh';
-import { ACTOR } from './raster';
+import type { Raster } from './raster';
 
 // Bake the highest surface on each sun ray once per block. A low sun from
 // the west casts the balcony rails on the pavement and the bridges on traffic.
@@ -97,20 +97,19 @@ function raise(map: Float32Array, a: Vertex, b: Vertex, c: Vertex, holes?: Uint8
   }
 }
 
-// Darken what the block keeps the sun from. Given the materials, only what is
-// marked `surface`.
+// Darken what the block keeps the sun from. Given a raster, only the actors in it.
 export function sunlight(
-  lens: Lens, pixels: Uint32Array, depth: Float32Array, shadows: Float32Array, sun: number,
-  materials?: Uint8Array, surface = ACTOR,
+  lens: Lens, pixels: Uint32Array, depth: Float32Array, shadows: Float32Array, sun: number, only?: Raster,
 ) {
   const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
-  const { x, z, height, c, s } = camera;
+  const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor;
   for (let row = 0; row < HEIGHT; row++) {
     const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
       forward = cp - sp * vy,
       up = -sp - cp * vy;
-    for (let col = 0, i = row * WIDTH; col < WIDTH; col++, i++) {
-      if ((materials && materials[i] !== surface) || depth[i] < 0.009) continue;
+    const left = only ? only.lefts[row] : 0, right = only ? only.rights[row] : WIDTH;
+    for (let col = left, i = row * WIDTH + left; col < right; col++, i++) {
+      if ((materials && materials[i] !== actor) || depth[i] < 0.009) continue;
       const d = 1 / depth[i],
         side = sideRay[col],
         y = height + d * up;

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Model, StreetView } from '../lib/street/render.ts';
+import { Model, StreetView, solid, texture } from '../lib/street/render.ts';
+import { facesOf, packOf } from '../lib/street/render/pack.ts';
+import { MIDDLES, OWN } from '../lib/street/render/raster.ts';
 import { forecastView } from '../lib/data/forecast-view.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
 
@@ -169,4 +171,84 @@ test('of two things in one place the first in the list shows, also when the list
   assert.deepEqual([still.size, still.made], [2, 1]);
   show(pair.toReversed());
   assert.equal(still.made, 2);
+});
+
+// Something of every kind the model builds actors from, from a metre to a
+// millimetre: boxes, limbs, strips that share corners, bent quads and wires.
+function clutter(seed) {
+  let n = seed;
+  const random = () => (n = (n * 16807) % 2147483647) / 2147483647, colour = () => Math.floor(random() * 0xffffff);
+  return shape((m) => {
+    for (let i = 0; i < 24; i++) {
+      const size = 0.9 ** (i * 2), at = () => random() * 1.6 - 0.8;
+      const [x, y, z, w, h, d] = [at(), random() * 1.5, at(), size * random(), size * random(), size * random()];
+      m.at(x, y, z, random() * 6).box(0, 0, 0, w, h, d, colour());
+      m.face([[x, y, z], [x + w, y + h / 3, z], [x + w, y, z + d], [x, y - h / 4, z + d]], colour());
+      const rim = (j, r) => [x + r * Math.cos(j), y + r * Math.sin(j), z];
+      for (let j = 0; j < 6; j++) m.face([rim(j, w), rim(j + 1, w), rim(j + 1, w / 2), rim(j, w / 2)], colour(), solid, 0.5 + random());
+      m.face([0, 1, 2, 3, 4].map((j) => rim(-j, h)), colour(), i % 3 ? solid : stripes);
+      m.wire([x, y, z], [x + w, y + h, z - d], colour());
+    }
+  });
+}
+const stripes = texture(0.7, (x) => (x % 9 < 2 ? 0 : 12 + (x % 7)));
+
+test('an actor is drawn as the block would be, however small, near or far', () => {
+  const actor = new StreetView(2), wall = new StreetView(2);
+  // Fog puts every couple of metres in another shade.
+  const fog = weather('fog');
+  for (let i = 0; i < 160; i++) {
+    const mesh = clutter(i + 1), away = [0.4, 1.3, 3, 8, 20, 45][i % 6];
+    const x = Math.sin(i) * away * 0.7, y = Math.cos(i * 3) * away * 0.3, z = -away - 0.5;
+    // The same numbers added in the same order. A side of the block that is seen
+    // from behind is left out, which no actor does.
+    const stood = mesh.map((face) => ({ ...face, points: face.points.map((p) => [p[0] + x, p[1] + y, p[2] + z, p[3], p[4]]), outward: false, surface: 0 }));
+    const view = { x: 0, z: 0, height: 1, angle: 0, pitch: i % 4 ? 0.1 : 0, c: 1, s: 0 };
+    for (const forecast of [null, fog])
+      same(actor.draw(view, 'night', [], [{ mesh, x, y, z, angle: 0 }], forecast), wall.draw(view, 'night', stood, [], forecast), 'heap ' + i);
+  }
+});
+
+test('leaving out groups too small or too far aside never changes the picture, however the actor leans', () => {
+  const some = new StreetView(2), all = new StreetView(2), view = { x: 0, z: 0, height: 1, angle: 0, pitch: 0.1, c: 1, s: 0 };
+  for (let i = 0; i < 160; i++) {
+    const mesh = clutter(i + 500), whole = mesh.map((face) => ({ ...face })), faces = facesOf(whole);
+    packOf(whole).faces = { ...faces, radii: faces.radii.map(() => Infinity) };
+    const away = [0.9, 2, 5, 14, 30, 60][i % 6], lean = (j) => Math.sin(i * j) * 0.9;
+    const pose = { x: Math.sin(i) * away * 0.8, y: lean(4), z: -away, angle: i, pitch: lean(1), roll: lean(2), ...(i % 2 && { spin: i }), ...(i % 3 === 0 && { pivot: 0 }) };
+    same(some.draw(view, 'day', [], [{ mesh, ...pose }]), all.draw(view, 'day', [], [{ mesh: whole, ...pose }]), 'heap ' + i);
+  }
+});
+
+test('a mesh is packed into groups that share corners, each face once and in order', () => {
+  const mesh = [...van, ...person, ...wheel, ...clutter(7)], faces = facesOf(mesh);
+  assert.equal(faces.firstFace[0], 0);
+  assert.equal(faces.firstFace[faces.groups], mesh.length);
+  // A box has eight corners, not one for each corner of each side.
+  assert.equal(faces.firstCorner[1], 8);
+  assert.equal(faces.firstFace[1], 5);
+  let wires = 0;
+  for (let group = 0; group < faces.groups; group++) {
+    const first = faces.firstCorner[group];
+    assert.ok(faces.firstCorner[group + 1] - first <= MIDDLES - OWN);
+    assert.ok(faces.firstFace[group + 1] > faces.firstFace[group]);
+    for (let index = faces.firstFace[group]; index < faces.firstFace[group + 1]; index++) {
+      const { points } = mesh[index], corners = faces.corners.subarray(faces.starts[index], faces.starts[index + 1]);
+      assert.equal(corners.length, points.length);
+      if (points.length === 2) wires++;
+      for (const [i, slot] of corners.entries()) {
+        const at = (first + slot - OWN) * 3, place = faces.places.subarray(at, at + 3);
+        assert.ok(Math.hypot(...points[i].slice(0, 3).map((n, axis) => n - place[axis])) < 1e-8);
+        assert.ok(Math.hypot(...place.map((n, axis) => n - faces.middles[group * 3 + axis])) <= faces.radii[group]);
+        // A wire is a pixel wide from any distance.
+        assert.equal(faces.radii[group] === Infinity, points.length === 2);
+      }
+    }
+  }
+  assert.equal(wires, 25);
+  // Filled whole only when flat and without a dent.
+  const [flat, bent, dented] = [
+    [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], [[0, 0, 0], [1, 0, 0], [1, 1, 0.01], [0, 1, 0]], [[0, 0, 0], [1, 0, 0], [0.2, 0.2, 0], [0, 1, 0]],
+  ].map((points) => facesOf(shape((m) => m.face(points, 0x777777))).flat[0]);
+  assert.deepEqual([flat, bent, dented], [1, 0, 0]);
 });

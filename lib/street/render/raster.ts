@@ -1,18 +1,43 @@
 // Small software rasterizer. Camera-space clipping precedes projection.
 // Inverse depth, u/depth and v/depth are linear across each screen triangle.
+//
+// Nothing here makes an object or hands a fraction to another function, which
+// JavaScript does by making one: a corner is a slot in `slots`, and a number.
 import { streetColour } from '@/lib/shared/tv-art';
 import type { Air } from '@/lib/street/weather';
 import { NEAR, type Lens } from './lens';
-import { solid, type Face, type Vertex } from './mesh';
+import { solid, type Face } from './mesh';
 
 // Marks the pixels of an actor among the surface IDs of the block, none of
 // which collect rain or snow. Read it into a local before a loop over pixels:
 // an import is looked up again each time round.
 export const ACTOR = 255;
-// The corners of the face on its way to the screen. Fill them, then call
-// `project` with camera space in them, or `polygon` with the screen.
-// Distant wheel silhouettes use a single convex octagon.
-export const scratch: Vertex[] = Array.from({ length: 8 }, () => [0, 0, 0, 0, 0]);
+
+// The corners on their way to the screen. The first eight slots are the face
+// being drawn: distant wheel silhouettes use a single convex octagon. Then come
+// what clipping leaves of it, the corners a group of faces shares, and, for as
+// many as there are, the middles of those groups. See ./pack and ./actors.
+export const CLIPPED = 8, OWN = 24, MIDDLES = 48;
+const room = (count: number) => ({
+  // Across and down, in pixels, and 1 over the distance ahead. Before
+  // `project` they are metres in camera space, with the distance itself.
+  x: new Float64Array(count),
+  y: new Float64Array(count),
+  w: new Float64Array(count),
+  // Where on the texture, times w. Only read where there is a texture.
+  u: new Float64Array(count),
+  v: new Float64Array(count),
+  // How far into the haze: a step for each of its 31 shades.
+  haze: new Float64Array(count),
+  // The first pixel centre at or after it: the row, 16 bits up, and the column.
+  cell: new Int32Array(count),
+});
+export let slots = room(MIDDLES + 128);
+export function makeRoom(count: number) {
+  if (slots.x.length < count) slots = room(count * 2);
+}
+// The slots of the corners of the face to fill, in the order they go round it.
+export const ring = new Int32Array(8);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 // 32 texture values and 32 fog steps per material. 0 is a cutout, 16 is
@@ -33,140 +58,186 @@ function ramp(colour: number, sky: Air) {
   return result;
 }
 
-function clip(vertices: Vertex[]) {
-  const out: Vertex[] = [];
-  let a = vertices[vertices.length - 1];
-  for (const b of vertices) {
-    if (a[2] < NEAR !== b[2] < NEAR) {
-      const t = (NEAR - a[2]) / (b[2] - a[2]);
-      out.push([mix(a[0], b[0], t), mix(a[1], b[1], t), NEAR, mix(a[3], b[3], t), mix(a[4], b[4], t)]);
-    }
-    if (b[2] >= NEAR) out.push(b);
-    a = b;
-  }
-  return out;
+// Every colour of every mesh by a number of its own, small enough to look its
+// ramp up in a list.
+const inks = new Map<number, number>(), colours: number[] = [];
+export function inkOf(colour: number) {
+  let ink = inks.get(colour);
+  if (ink === undefined) inks.set(colour, (ink = colours.push(colour) - 1));
+  return ink;
 }
 
 // The ramp of every colour seen so far, under one sky. Every raster of a view
 // draws with the same ones.
 export class Shades {
-  private readonly ramps = new Map<number, Uint32Array>();
+  private ramps: (Uint32Array | undefined)[] = [];
 
   constructor(public air: Air) {}
 
   // Another sky tints every colour and mixes in another haze.
   recolour(air: Air) {
     this.air = air;
-    this.ramps.clear();
+    this.ramps = [];
   }
 
-  of(colour: number) {
-    let colours = this.ramps.get(colour);
-    if (!colours) this.ramps.set(colour, (colours = ramp(colour, this.air)));
-    return colours;
+  of(ink: number) {
+    return this.ramps[ink] ?? this.mix(ink);
+  }
+
+  private mix(ink: number) {
+    while (this.ramps.length <= ink) this.ramps.push(undefined);
+    return (this.ramps[ink] = ramp(colours[ink], this.air));
   }
 }
 
 export class Raster {
   // Nearness, 1 over the distance ahead. Nothing at all is 0.
   readonly depth: Float32Array;
-  // The surface ID of the face at each pixel, or ACTOR.
+  // The surface ID of the face at each pixel, or the mark of an actor.
   readonly materials: Uint8Array;
   // Where the haze begins for this shot.
   hazeStart = 0;
+  // The columns of each row that an actor may have been drawn in: from, and to.
+  // Lighting them looks nowhere else.
+  readonly lefts: Int16Array;
+  readonly rights: Int16Array;
 
   constructor(
     readonly lens: Lens,
     readonly pixels: Uint32Array,
-    private readonly shades: Shades,
+    readonly shades: Shades,
+    // What marks the pixels of the actors in it.
+    readonly actor = ACTOR,
   ) {
     this.depth = new Float32Array(lens.width * lens.height);
     this.materials = new Uint8Array(this.depth.length);
+    this.lefts = new Int16Array(lens.height);
+    this.rights = new Int16Array(lens.height);
   }
 
-  // Clip and project the corners in scratch, then draw them.
+  // Start again from a picture without actors.
+  reset(depth: Float32Array, materials: Uint8Array) {
+    this.depth.set(depth);
+    this.materials.set(materials);
+    this.lefts.fill(this.lens.width);
+    this.rights.fill(0);
+  }
+
+  // Clip and project the face in the first slots, in camera space, then draw it.
   project(face: Face, count: number, near: boolean, surface: number) {
-    const { width: WIDTH, height: HEIGHT, focal: FOCAL } = this.lens;
-    const points = near ? clip(scratch.slice(0, count)) : scratch;
-    const n = near ? points.length : count;
-    for (let i = 0; i < n; i++) {
-      const p = points[i],
-        inv = 1 / p[2];
-      p[0] = WIDTH / 2 + p[0] * FOCAL * inv;
-      p[1] = HEIGHT / 2 + p[1] * FOCAL * inv;
-      p[2] = inv;
-      p[3] *= inv;
-      p[4] *= inv;
+    const { width: WIDTH, height: HEIGHT, focal: FOCAL } = this.lens, { x, y, w, u, v, haze } = slots;
+    const start = this.hazeStart, rate = this.shades.air.hazeRate;
+    const first = near ? CLIPPED : 0, n = near ? clip(count) : count;
+    for (let i = first; i < first + n; i++) {
+      const d = w[i], inv = 1 / d;
+      x[i] = WIDTH / 2 + x[i] * FOCAL * inv;
+      y[i] = HEIGHT / 2 + y[i] * FOCAL * inv;
+      w[i] = inv;
+      u[i] *= inv;
+      v[i] *= inv;
+      haze[i] = (d - start) * rate;
     }
-    this.polygon(points, n, face, surface);
+    this.polygon(first, n, face, surface);
   }
 
-  polygon(points: Vertex[], n: number, face: Face, surface: number) {
-    const colours = this.shades.of(face.colour);
-    if (n === 2) this.wire(points[0], points[1], colours, surface);
-    for (let i = 2; i < n; i++) this.triangle(points[0], points[i - 1], points[i], face, colours, surface);
+  // Draw the face in the slots from `first` on, in pixels.
+  polygon(first: number, n: number, face: Face, surface: number) {
+    const ramp = this.shades.of(inkOf(face.colour)), { texture } = face;
+    if (n === 2) return this.wire(first, first + 1, ramp, surface);
+    const texels = this.lens.zoom === 2 && texture.coarse ? texture.coarse : texture.pixels;
+    if (texels === solid.pixels) {
+      const level = Math.min(31, 16 * face.shade + 0.5) | 0;
+      ring[0] = first;
+      for (let i = 2; i < n; i++) {
+        ring[1] = first + i - 1;
+        ring[2] = first + i;
+        this.fill(3, ramp, level, surface);
+      }
+    } else for (let i = 2; i < n; i++) this.cover(first, first + i - 1, first + i, texels, face, ramp, surface);
   }
 
-  private wire(a: Vertex, b: Vertex, colours: Uint32Array, surface: number) {
-    const { width: WIDTH, height: HEIGHT } = this.lens;
-    const dx = b[0] - a[0],
-      dy = b[1] - a[1];
+  wire(a: number, b: number, ramp: Uint32Array, surface: number) {
+    const { width: WIDTH, height: HEIGHT } = this.lens, { x, y, w } = slots;
+    const dx = x[b] - x[a],
+      dy = y[b] - y[a];
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
     for (let i = 0; i <= steps; i++) {
       const t = i / steps,
-        x = Math.floor(a[0] + dx * t),
-        y = Math.floor(a[1] + dy * t);
-      if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT) continue;
-      const at = y * WIDTH + x,
-        inv = mix(a[2], b[2], t);
+        col = Math.floor(x[a] + dx * t),
+        row = Math.floor(y[a] + dy * t);
+      if (col < 0 || row < 0 || col >= WIDTH || row >= HEIGHT) continue;
+      const at = row * WIDTH + col,
+        inv = mix(w[a], w[b], t);
       if (inv <= this.depth[at]) continue;
       const haze = Math.min(31, Math.max(0, (1 / inv - this.hazeStart) * this.shades.air.hazeRate)) | 0;
-      this.pixels[at] = colours[(haze << 5) | 16];
+      this.pixels[at] = ramp[(haze << 5) | 16];
       this.depth[at] = inv;
       this.materials[at] = surface;
     }
   }
 
-  private triangle(a: Vertex, b: Vertex, c: Vertex, face: Face, colours: Uint32Array, surface: number) {
-    const { width: WIDTH, height: HEIGHT, zoom } = this.lens;
-    if (b[1] < a[1]) [a, b] = [b, a];
-    if (c[1] < a[1]) [a, c] = [c, a];
-    if (c[1] < b[1]) [b, c] = [c, b];
-    const y0 = Math.max(0, Math.ceil(a[1] - 0.5)),
-      y1 = Math.min(HEIGHT, Math.ceil(c[1] - 0.5));
-    if (y0 >= y1) return;
+  // A flat convex face of one shade, its `n` corners listed in `ring`. Most of
+  // what moves is made of these, a few pixels each, so the work is in getting to
+  // the first pixel: one division for the plane, one for each edge that is
+  // followed and none for a row.
+  fill(n: number, ramp: Uint32Array, level: number, surface: number) {
+    const { x, y, w, haze } = slots, { width: WIDTH, height: HEIGHT } = this.lens;
+    const a = ring[0], ax = x[a], ay = y[a], aw = w[a];
+    let top = 0, high = ay, low = ay, left = ax, right = ax, near = haze[a], far = near;
+    for (let i = 1; i < n; i++) {
+      const at = ring[i], px = x[at], py = y[at], h = haze[at];
+      if (py < high) {
+        high = py;
+        top = i;
+      }
+      if (py > low) low = py;
+      if (px < left) left = px;
+      if (px > right) right = px;
+      if (h < near) near = h;
+      if (h > far) far = h;
+    }
+    const y0 = Math.max(0, Math.ceil(high - 0.5)) | 0,
+      y1 = Math.min(HEIGHT, Math.ceil(low - 0.5)) | 0;
     // Slender distant details can cover many rows but no pixel centres.
-    if (Math.ceil(Math.min(a[0], b[0], c[0]) - 0.5) >= Math.ceil(Math.max(a[0], b[0], c[0]) - 0.5)) return;
+    if (y0 >= y1 || Math.ceil(left - 0.5) >= Math.ceil(right - 0.5)) return;
+    // How nearness changes across and down, from two diagonals or two sides.
+    const b = ring[1], c = ring[2], d = n > 3 ? ring[3] : b, e = n > 3 ? b : a;
+    const px = x[c] - ax, py = y[c] - ay, pw = w[c] - aw, qx = x[d] - x[e], qy = y[d] - y[e], qw = w[d] - w[e];
+    const twice = px * qy - py * qx;
+    if (Math.abs(twice) < 0.00001 * (low - high)) return;
+    const over = 1 / twice, dx = (pw * qy - py * qw) * over, dy = (px * qw - pw * qx) * over;
+    // All of it is in one band of haze if its corners are. Leave a margin for
+    // scanline roundoff.
+    const band = Math.min(31, Math.max(0, near - 1e-6)) | 0, even = band === (Math.min(31, Math.max(0, far + 1e-6)) | 0);
+    const colour = ramp[(band << 5) | level];
     const { depth, pixels, materials } = this;
-    const dy = c[1] - a[1],
-      k = (b[1] - a[1]) / dy,
-      width = b[0] - mix(a[0], c[0], k);
-    if (Math.abs(width) < 0.00001) return;
-    const dx = (b[2] - mix(a[2], c[2], k)) / width;
-    const du = (b[3] - mix(a[3], c[3], k)) / width,
-      dv = (b[4] - mix(a[4], c[4], k)) / width;
-    const texture = zoom === 2 && face.texture.coarse ? face.texture.coarse : face.texture.pixels,
-      shade = face.shade;
-    const flat = texture === solid.pixels;
-    const level = Math.min(31, 16 * shade + 0.5) | 0;
     const start = this.hazeStart, rate = this.shades.air.hazeRate;
-    // The whole triangle is in the first fog band if even the farthest
-    // vertex is inside it. Leave a margin for scanline roundoff.
-    const clear = flat && Math.min(a[2], b[2], c[2]) > 1 / (start + 0.999 / rate);
-    for (let y = y0; y < y1; y++) {
-      const py = y + 0.5,
-        t = (py - a[1]) / dy,
-        edge = mix(a[0], c[0], t);
-      const other =
-        py < b[1] ? mix(a[0], b[0], (py - a[1]) / (b[1] - a[1])) : mix(b[0], c[0], (py - b[1]) / (c[1] - b[1]));
-      const left = Math.max(0, Math.ceil(Math.min(edge, other) - 0.5)),
-        right = Math.min(WIDTH, Math.ceil(Math.max(edge, other) - 0.5));
-      if (left >= right) continue;
-      const offset = left + 0.5 - edge;
-      let inv = mix(a[2], c[2], t) + dx * offset;
-      if (clear) {
-        const colour = colours[level];
-        for (let i = y * WIDTH + left, end = y * WIDTH + right; i < end; i++, inv += dx) {
+    // From the highest corner one side goes round forwards, the other backwards.
+    let i = top, j = top, iEnd = -Infinity, jEnd = -Infinity;
+    let ix = 0, iy = 0, iTurn = 0, jx = 0, jy = 0, jTurn = 0;
+    for (let row = y0; row < y1; row++) {
+      const middle = row + 0.5;
+      while (iEnd <= middle) {
+        const from = ring[i], to = ring[(i = i + 1 === n ? 0 : i + 1)];
+        ix = x[from];
+        iy = y[from];
+        iEnd = y[to];
+        if (iEnd > middle) iTurn = (x[to] - ix) * (1 / (iEnd - iy));
+      }
+      while (jEnd <= middle) {
+        const from = ring[j], to = ring[(j = (j || n) - 1)];
+        jx = x[from];
+        jy = y[from];
+        jEnd = y[to];
+        if (jEnd > middle) jTurn = (x[to] - jx) * (1 / (jEnd - jy));
+      }
+      const one = ix + (middle - iy) * iTurn, other = jx + (middle - jy) * jTurn;
+      const first = Math.max(0, Math.ceil(Math.min(one, other) - 0.5)) | 0,
+        last = Math.min(WIDTH, Math.ceil(Math.max(one, other) - 0.5)) | 0;
+      if (first >= last) continue;
+      let inv = aw + (middle - ay) * dy + (first + 0.5 - ax) * dx;
+      if (even) {
+        for (let i = row * WIDTH + first, end = row * WIDTH + last; i < end; i++, inv += dx) {
           if (inv <= depth[i]) continue;
           pixels[i] = colour;
           depth[i] = inv;
@@ -174,58 +245,127 @@ export class Raster {
         }
         continue;
       }
-      if (flat) {
-        for (let i = y * WIDTH + left, end = y * WIDTH + right; i < end; i++, inv += dx) {
-          if (inv <= depth[i]) continue;
-          const haze = Math.min(31, Math.max(0, (1 / inv - start) * rate)) | 0;
-          pixels[i] = colours[(haze << 5) | level];
-          depth[i] = inv;
-          materials[i] = surface;
-        }
-        continue;
-      }
-      let u = mix(a[3], c[3], t) + du * offset,
-        v = mix(a[4], c[4], t) + dv * offset;
-      // Wide road and roof spans often have exactly constant depth. Test
-      // the actual increment so even a slight slope keeps full perspective.
-      if (right - left >= 16 && inv + dx === inv) {
-        const d = 1 / inv;
-        const fog = Math.min(31, Math.max(0, (d - start) * rate)) << 5;
-        const fade = Math.max(0.22, Math.min(1, 1.3 - d * 0.014));
-        if (fade === 1 && shade === 1) {
-          for (let i = y * WIDTH + left, end = y * WIDTH + right; i < end; i++, u += du, v += dv) {
-            if (inv <= depth[i]) continue;
-            const texel = texture[(((v * d) & 127) << 7) | ((u * d) & 127)];
-            if (!texel) continue;
-            pixels[i] = colours[fog | Math.min(31, texel)];
-            depth[i] = inv;
-            materials[i] = surface;
-          }
-          continue;
-        }
-        for (let i = y * WIDTH + left, end = y * WIDTH + right; i < end; i++, u += du, v += dv) {
-          if (inv <= depth[i]) continue;
-          const texel = texture[(((v * d) & 127) << 7) | ((u * d) & 127)];
-          if (!texel) continue;
-          const detail = texel < 10 || texel > 22 ? 1 : fade;
-          pixels[i] = colours[fog | Math.min(31, (16 + (texel - 16) * detail) * shade + 0.5)];
-          depth[i] = inv;
-          materials[i] = surface;
-        }
-        continue;
-      }
-      for (let i = y * WIDTH + left, end = y * WIDTH + right; i < end; i++, inv += dx, u += du, v += dv) {
+      for (let i = row * WIDTH + first, end = row * WIDTH + last; i < end; i++, inv += dx) {
         if (inv <= depth[i]) continue;
-        const d = 1 / inv;
-        const texel = texture[(((v * d) & 127) << 7) | ((u * d) & 127)];
-        if (!texel) continue;
-        const haze = Math.min(31, Math.max(0, (d - start) * rate)) | 0;
-        const detail =
-          texel < 10 || texel > 22 ? 1 : Math.max(0.22, Math.min(1, 1.3 - d * 0.014));
-        pixels[i] = colours[(haze << 5) | Math.min(31, (16 + (texel - 16) * detail) * shade + 0.5)];
+        const haze = Math.min(31, Math.max(0, (1 / inv - start) * rate)) | 0;
+        pixels[i] = ramp[(haze << 5) | level];
         depth[i] = inv;
         materials[i] = surface;
       }
     }
   }
+
+  // A triangle with a texture on it.
+  private cover(a: number, b: number, c: number, texels: Uint8Array, face: Face, ramp: Uint32Array, surface: number) {
+    const { x, y, w, u, v } = slots;
+    if (y[b] < y[a]) {
+      const swap = a;
+      a = b;
+      b = swap;
+    }
+    if (y[c] < y[a]) {
+      const swap = a;
+      a = c;
+      c = swap;
+    }
+    if (y[c] < y[b]) {
+      const swap = b;
+      b = c;
+      c = swap;
+    }
+    const { width: WIDTH, height: HEIGHT } = this.lens;
+    const ay = y[a], by = y[b], cy = y[c];
+    const y0 = Math.max(0, Math.ceil(ay - 0.5)) | 0,
+      y1 = Math.min(HEIGHT, Math.ceil(cy - 0.5)) | 0;
+    if (y0 >= y1) return;
+    const ax = x[a], bx = x[b], cx = x[c];
+    if (Math.ceil(Math.min(ax, bx, cx) - 0.5) >= Math.ceil(Math.max(ax, bx, cx) - 0.5)) return;
+    const { depth, pixels, materials } = this;
+    const dy = cy - ay,
+      k = (by - ay) / dy,
+      width = bx - mix(ax, cx, k);
+    if (Math.abs(width) < 0.00001) return;
+    const aw = w[a], cw = w[c], au = u[a], cu = u[c], av = v[a], cv = v[c];
+    const dw = (w[b] - mix(aw, cw, k)) / width;
+    const du = (u[b] - mix(au, cu, k)) / width,
+      dv = (v[b] - mix(av, cv, k)) / width;
+    const { shade } = face;
+    const start = this.hazeStart, rate = this.shades.air.hazeRate;
+    for (let row = y0; row < y1; row++) {
+      const py = row + 0.5,
+        t = (py - ay) / dy,
+        edge = mix(ax, cx, t);
+      const other = py < by ? mix(ax, bx, (py - ay) / (by - ay)) : mix(bx, cx, (py - by) / (cy - by));
+      const left = Math.max(0, Math.ceil(Math.min(edge, other) - 0.5)) | 0,
+        right = Math.min(WIDTH, Math.ceil(Math.max(edge, other) - 0.5)) | 0;
+      if (left >= right) continue;
+      const offset = left + 0.5 - edge;
+      let inv = mix(aw, cw, t) + dw * offset;
+      let s = mix(au, cu, t) + du * offset,
+        r = mix(av, cv, t) + dv * offset;
+      // Wide road and roof spans often have exactly constant depth. Test
+      // the actual increment so even a slight slope keeps full perspective.
+      if (right - left >= 16 && inv + dw === inv) {
+        const d = 1 / inv;
+        const fog = Math.min(31, Math.max(0, (d - start) * rate)) << 5;
+        const fade = Math.max(0.22, Math.min(1, 1.3 - d * 0.014));
+        if (fade === 1 && shade === 1) {
+          for (let i = row * WIDTH + left, end = row * WIDTH + right; i < end; i++, s += du, r += dv) {
+            if (inv <= depth[i]) continue;
+            const texel = texels[(((r * d) & 127) << 7) | ((s * d) & 127)];
+            if (!texel) continue;
+            pixels[i] = ramp[fog | Math.min(31, texel)];
+            depth[i] = inv;
+            materials[i] = surface;
+          }
+          continue;
+        }
+        for (let i = row * WIDTH + left, end = row * WIDTH + right; i < end; i++, s += du, r += dv) {
+          if (inv <= depth[i]) continue;
+          const texel = texels[(((r * d) & 127) << 7) | ((s * d) & 127)];
+          if (!texel) continue;
+          const detail = texel < 10 || texel > 22 ? 1 : fade;
+          pixels[i] = ramp[fog | Math.min(31, (16 + (texel - 16) * detail) * shade + 0.5)];
+          depth[i] = inv;
+          materials[i] = surface;
+        }
+        continue;
+      }
+      for (let i = row * WIDTH + left, end = row * WIDTH + right; i < end; i++, inv += dw, s += du, r += dv) {
+        if (inv <= depth[i]) continue;
+        const d = 1 / inv;
+        const texel = texels[(((r * d) & 127) << 7) | ((s * d) & 127)];
+        if (!texel) continue;
+        const haze = Math.min(31, Math.max(0, (d - start) * rate)) | 0;
+        const detail =
+          texel < 10 || texel > 22 ? 1 : Math.max(0.22, Math.min(1, 1.3 - d * 0.014));
+        pixels[i] = ramp[(haze << 5) | Math.min(31, (16 + (texel - 16) * detail) * shade + 0.5)];
+        depth[i] = inv;
+        materials[i] = surface;
+      }
+    }
+  }
+}
+
+// Cut off what is nearer than NEAR. From the first slots to CLIPPED.
+function clip(count: number) {
+  const { x, y, w, u, v } = slots;
+  let n = CLIPPED;
+  for (let b = 0, a = count - 1; b < count; a = b++) {
+    if (w[a] < NEAR !== w[b] < NEAR) {
+      const t = (NEAR - w[a]) / (w[b] - w[a]);
+      x[n] = mix(x[a], x[b], t);
+      y[n] = mix(y[a], y[b], t);
+      w[n] = NEAR;
+      u[n] = mix(u[a], u[b], t);
+      v[n++] = mix(v[a], v[b], t);
+    }
+    if (w[b] < NEAR) continue;
+    x[n] = x[b];
+    y[n] = y[b];
+    w[n] = w[b];
+    u[n] = u[b];
+    v[n++] = v[b];
+  }
+  return n - CLIPPED;
 }

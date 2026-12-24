@@ -161,17 +161,16 @@ export class StreetView implements Stage {
     gather(this, actors, cast);
     if (still.follow(cast, seconds)) still.make(this, this.shades, cast, this.bareDepth, this.bareMaterials);
     pixels.set(settled ? this.weathered! : this.lit);
-    depth.set(still.size ? still.depth : this.bareDepth);
-    materials.set(still.size ? still.materials : this.bareMaterials);
-    for (let i = 0; i < cast.count; i++)
-      if (!still.holds(i)) drawActor(this, raster, cast.items[i], cast.meshes[i], cast.distances[i], ACTOR);
+    if (still.size) raster.reset(still.depth, still.materials);
+    else raster.reset(this.bareDepth, this.bareMaterials);
+    for (let i = 0; i < cast.count; i++) if (!still.holds(i)) drawActor(this, raster, cast, i);
     if (night && glowsChanged(this.glows, depth)) {
       this.lightBlock(origin);
       if (settled) this.weatherBlock(buffer);
       const block = settled ? this.weathered! : this.lit, actor = ACTOR;
       for (let i = 0; i < block.length; i++) if (materials[i] !== actor) pixels[i] = block[i];
     }
-    this.lightActors(raster, ACTOR);
+    this.lightActors(raster);
     if (still.size) still.lay(pixels, materials, this.lightActors);
     if (falling) precipitation(buffer, this.maps!);
     if (zoom === 2 && this.doubled) this.doublePixels();
@@ -188,12 +187,13 @@ export class StreetView implements Stage {
     this.tiles.read(depth);
   }
 
-  // The light of the moment on whatever is marked `surface`.
-  private readonly lightActors = ({ lens, pixels, depth, materials }: Raster, surface: number) => {
+  // The light of the moment on the actors in a raster.
+  private readonly lightActors = (raster: Raster) => {
+    const { lens, pixels, depth } = raster;
     if (this.light === 'night') {
-      lampPools(lens, pixels, depth, this.lamps.pools, materials, surface);
-      lampGlows(lens, pixels, depth, this.glows, materials, surface);
-    } else if (this.air.sun > 0) sunlight(lens, pixels, depth, this.shadows, this.air.sun, materials, surface);
+      lampPools(lens, pixels, depth, this.lamps.pools, raster);
+      lampGlows(lens, pixels, depth, this.glows, raster);
+    } else if (this.air.sun > 0) sunlight(lens, pixels, depth, this.shadows, this.air.sun, raster);
   };
 
   private lightBlock(origin: number) {
