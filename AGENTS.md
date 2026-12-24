@@ -77,7 +77,7 @@ and split the rest. Reading is not writing: `Explore` agents need no area.
 | The level | `level` | `lib/level/`, `components/level-game.tsx`, `app/level/`, `docs/LEVEL.md` |
 | Home TV | `home-tv` | `lib/tv/`, `components/home-tv.tsx`, `app/tv/`, `docs/HOME_TV.md` |
 | Data | `data` | `lib/data/`, `app/api/`, `components/use-departures.ts`, `components/use-forecast.ts`, `components/use-week.ts`, `components/use-provider-chain.ts`, `components/open-meteo-lockout.ts`, `components/refresh-triggers.ts`, `components/device-storage.ts`, `tests/compact-transit.test.mjs`, `docs/TRANSPORT.md`, `docs/DAILY_FACTS.md` |
-| Shared: the lead's, or one agent's when its brief says so | none | `lib/shared/`, `lib/street/model.ts`, `components/keep-awake.tsx`, `components/use-reduced-motion.ts`, `app/layout.tsx`, `app/globals.css`, `scripts/`, `tests/browser-tools.test.mjs`, `tests/fixtures/`, `tests/helpers/`, and everything the table does not name |
+| Shared: the lead's, or one agent's when its brief says so | none | `lib/shared/`, `lib/street/model.ts`, `lib/street/land.ts`, `components/keep-awake.tsx`, `components/use-reduced-motion.ts`, `app/layout.tsx`, `app/globals.css`, `scripts/`, `tests/browser-tools.test.mjs`, `tests/fixtures/`, `tests/helpers/`, and everything the table does not name |
 
 A module stands for its parts too: `lib/street/render.ts` is also everything in a
 folder `render/` beside it. A test belongs with the module it is named after.

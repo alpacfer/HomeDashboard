@@ -4,7 +4,7 @@ import { Cast, StreetPhysics, blank, castOf, createActor } from '../lib/street/p
 import { interact, neighbourhood, traffic } from '../lib/street/model.ts';
 import { roadPose, signals } from '../lib/street/traffic.ts';
 import { overlaps } from '../lib/street/plan.ts';
-import { parkingBay } from '../lib/street/drives.ts';
+import { bayZ, parkingBay } from '../lib/street/plan/lot.ts';
 
 const dimensions = {
   car: [4.24, 1.86],
@@ -123,7 +123,7 @@ test('the Circle K exit uses the actual signal base in both routing and collisio
     const physics = new StreetPhysics();
     let approach = false,
       left = false;
-    for (let i = 46 * 15; i <= 54 * 15; i++) {
+    for (let i = 46 * 15; i <= 55 * 15; i++) {
       const actors = traffic(i / 15, [], false, seed);
       const post = actors.find((a) => a.key === key),
         car = actors.find((a) => a.id === 'circle0');
@@ -145,7 +145,7 @@ test('the Circle K exit uses the actual signal base in both routing and collisio
   }
 });
 
-test('steady drivers steer clear of the Circle K post at a blocked merge, a reckless driver can hit the queue', () => {
+test('steady drivers wait at the blocked exit of Circle K, a reckless driver swerves and can hit the queue', () => {
   const assets = [];
   neighbourhood(false, assets);
 
@@ -159,7 +159,7 @@ test('steady drivers steer clear of the Circle K post at a blocked merge, a reck
       // A car waits across the driveway until the queue clears.
       if (i < 51 * 15)
         actors.push({
-          ...roadPose(66.8, -7.2),
+          ...roadPose(73.5, -7.4),
           kind: 'car',
           key: 'queued',
           width: 1.9,
@@ -174,7 +174,8 @@ test('steady drivers steer clear of the Circle K post at a blocked merge, a reck
       if (event?.b === car.key) contacts.add(event.a);
       if (i === 56 * 15 - 1) assert.ok(car.x < 42, 'resumed after the merge opened');
     }
-    assert.ok(reactions.has('brake') && reactions.has('dodge'));
+    assert.ok(reactions.has('brake'));
+    assert.equal(reactions.has('dodge'), seed === 6);
     return contacts;
   }
   assert.equal(exit(10).size, 0);
@@ -469,7 +470,7 @@ test('visitors get between two parked cars, and round the pumps', () => {
   };
   for (let i = 0; i < 46 * 15; i++) at(i / 15);
   const { x, z } = at(46, 'parking0');
-  assert.ok(Math.hypot(x - parkingBay(4), z + 63.5) < 1, `the car stands at ${x}, ${z}`);
+  assert.ok(Math.hypot(x - parkingBay(4), z - bayZ) < 1, `the car stands at ${x}, ${z}`);
   for (let i = 46 * 15 + 1; i < 58 * 15; i++) at(i / 15);
   // The pumps are far behind by then, and the car is on the bridge again.
   assert.ok(at(58, 'circle0').x < 60);

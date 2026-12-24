@@ -11,24 +11,26 @@ import { model, limb } from './shapes';
 import { type Actor, asset, obstacle } from './actor';
 import { sign, signsOn } from './signs';
 
-// The flag of a bus stop, and beside it, unless there is no room, a shelter: glass
-// in a dark frame, a bench, and a poster that is lit after dark. The road is on
-// the side of -z.
-export function shelter(m: Model, poleOnly: boolean, night: boolean, assets?: Actor[]) {
-  obstacle(assets, m.at(2.94, 0, 0.56), 0.14, 0.14);
-  if (!poleOnly) obstacle(assets, m.at(0, 0, 1.58), 4.9, 0.66);
-  m.box(2.88, 0.12, 0.5, 0.12, 3.3, 0.12, metal);
-  m.wire([2.94, 0.12, 0.56], [2.94, 3.4, 0.56], metal);
-  m.box(2.44, 2.42, 0.49, 1, 0.94, 0.14, gold);
+// The post of a bus stop with its flag, which names it to both sides. The road is
+// on the side of -z, here and at a shelter.
+export function busPost(m: Model, assets?: Actor[]) {
+  obstacle(assets, m.at(0, 0, 0.56), 0.14, 0.14);
+  m.box(-0.06, 0.12, 0.5, 0.12, 3.3, 0.12, metal);
+  m.wire([0, 0.12, 0.56], [0, 3.4, 0.56], metal);
+  m.box(-0.5, 2.42, 0.49, 1, 0.94, 0.14, gold);
   for (const angle of [0, PI]) {
-    const flag = m.at(2.94, 0, 0.56, angle);
+    const flag = m.at(0, 0, 0.56, angle);
     flag.wall(-0.44, 2.88, 0.08, 0.88, 0.38, dark);
     flag.wall(-0.36, 2.93, 0.1, 0.72, 0.28, gold, letters('BUS'), true);
     // The timetable, at eye height.
     flag.wall(-0.2, 1.3, 0.08, 0.4, 0.58, white);
     flag.wall(-0.14, 1.36, 0.1, 0.28, 0.34, 0x657981);
   }
-  if (poleOnly) return;
+}
+
+// Glass in a dark frame, a bench, and a poster that is lit after dark.
+export function shelter(m: Model, night: boolean, assets?: Actor[]) {
+  obstacle(assets, m.at(0, 0, 1.58), 4.9, 0.66);
   for (const x of [-2.36, 0.05]) m.box(x, 0.36, 1.85, 2.31, 1.98, 0.06, 0x7f99a2);
   for (const x of [-2.45, -0.04, 2.36]) m.box(x, 0.1, 1.8, 0.09, 2.34, 0.18, dark);
   for (const y of [0.28, 2.34]) m.box(-2.45, y, 1.82, 4.9, 0.08, 0.12, dark);

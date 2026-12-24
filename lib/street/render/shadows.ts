@@ -3,6 +3,7 @@
 // from above which ground is open to the sky.
 import { MAP_SIZE, SHELTER_SCALE } from '@/lib/street/weather';
 import { streetColour } from '@/lib/shared/tv-art';
+import { flat } from '@/lib/street/land';
 import type { Lens } from './lens';
 import type { Mesh, Vertex } from './mesh';
 import type { Raster } from './raster';
@@ -33,12 +34,12 @@ export class HeightMap {
   grow(faces: number) {
     const { mesh, vertical } = this;
     if (!mesh) return false;
-    const scale = vertical ? SHELTER_SCALE : SCALE;
-    const map = (this.map ??= new Float32Array(MAP * MAP).fill(-10));
+    const scale = vertical ? SHELTER_SCALE : SCALE, land = mesh.land ?? flat;
+    const map = (this.map ??= new Float32Array(MAP * MAP).fill(-20));
     const end = Math.min(mesh.length, this.done + faces);
     for (let index = this.done; index < end; index++) {
       const { points, texture } = mesh[index];
-      if (points.length < 3 || points.every((p) => p[1] < (vertical ? 0.1 : 0.3))) continue;
+      if (points.length < 3 || points.every((p) => p[1] - land(p[0], p[2]) < (vertical ? 0.1 : 0.3))) continue;
       for (let i = 0; i < points.length; i++) {
         const p = points[i], q = projected[i];
         q[0] = (vertical ? p[0] : p[0] + p[1] * 1.25) * scale + 512;

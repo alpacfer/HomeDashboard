@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Street, busHour, streetDemo, streetSummary } from '../lib/street/street.ts';
 import { neighbourhood, traffic } from '../lib/street/model.ts';
+import { land } from '../lib/street/land.ts';
 import { Model, StreetView, orbit, texture, solid } from '../lib/street/render.ts';
 import { demoTransitData } from '../lib/data/transit-demo.ts';
 import { PALETTE } from '../lib/shared/tv-art.ts';
@@ -80,8 +81,8 @@ test('kept layers match a picture made from nothing as wind, water, snow and lam
         new Model(mesh).wall(-0.2, -0.2, 0, 0.4, 0.4, 0x336699);
         const side = ((bulb.u + 0.5 - 160) / 193) * away, drop = ((bulb.v + 0.5 - 90) / 193) * away;
         const cp = Math.cos(camera.pitch), sp = Math.sin(camera.pitch), ahead = cp * away - sp * drop;
-        actors.push({ mesh, angle: -camera.angle, y: camera.height - sp * away - cp * drop,
-          x: camera.x + side * camera.c - ahead * camera.s, z: camera.z - side * camera.s - ahead * camera.c });
+        const x = camera.x + side * camera.c - ahead * camera.s, z = camera.z - side * camera.s - ahead * camera.c;
+        actors.push({ mesh, angle: -camera.angle, y: camera.height - sp * away - cp * drop - land(x, z), x, z });
       }
       fresh.shot.forget();
       const pixels = kept.draw(camera, light, block, actors, forecast, seconds).data;
@@ -125,7 +126,7 @@ test('the shadow map holds the highest surface over every cell and outlasts the 
   m.wall(-12.3, 0.4, 9, 6, 5, 0x777777, holes);
   m.floor(-15, 2.5, -3, 9, 5, 0x777777, holes);
   m.face([[150, 1, 0], [-40, 3, 0.4], [-140, 6, -110]], 0x777777);
-  const expected = new Float32Array(1024 * 1024).fill(-10);
+  const expected = new Float32Array(1024 * 1024).fill(-20);
   for (const { points, texture } of mesh) {
     const [a, ...rest] = points.map(([x, y, z, u, v]) => [(x + y * 1.25) * 5 + 512, (z + y * 0.43) * 5 + 512, y, u, v]);
     for (let i = 1; i < rest.length; i++) {

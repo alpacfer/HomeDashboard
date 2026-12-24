@@ -2,6 +2,7 @@
 // vehicle, over the finished picture. Only the rows and columns that the fan
 // covers are looked at, and it falls on whatever stands in it.
 import { streetColour } from '@/lib/shared/tv-art';
+import { CLIMB, CREASE, FALL, TOP, flat, type Land } from '@/lib/street/land';
 import { NEAR, type Lens } from './lens';
 import type { Instance } from './mesh';
 
@@ -12,15 +13,18 @@ const REACH = 11, LAMPS = 0.85, SPREAD = 0.2, AWAY = 95;
 // more of each for the corners made where the fan passes behind the camera.
 const near = { side: new Float64Array(4), up: new Float64Array(4), d: new Float64Array(4) };
 const u = new Float64Array(6), v = new Float64Array(6);
+// The road under the vehicle: how high, and how much it rises for a metre in x and z.
+const road = { y: 0, x: 0, z: 0 };
 
 // The fan of one vehicle on the screen, into `u` and `v`. Says how many corners.
-function outline(lens: Lens, { x, y, z, angle }: Instance, nose: number) {
+function outline(lens: Lens, { x, z, angle }: Instance, nose: number) {
   const { width, height, focal, camera, cp, sp } = lens, { side, up, d } = near;
   const c = Math.cos(angle), s = Math.sin(angle);
   for (let i = 0; i < 4; i++) {
     const far = i === 1 || i === 2, a = nose + (far ? REACH : 0);
     const b = (i < 2 ? -1 : 1) * (LAMPS + (far ? REACH * SPREAD : 0));
-    const dx = x + a * c - b * s - camera.x, dz = z + a * s + b * c - camera.z, dy = y - camera.height;
+    const px = a * c - b * s, pz = a * s + b * c;
+    const dx = x + px - camera.x, dz = z + pz - camera.z, dy = road.y + road.x * px + road.z * pz - camera.height;
     const f = -camera.s * dx - camera.c * dz;
     side[i] = camera.c * dx - camera.s * dz;
     d[i] = cp * f - sp * dy;
@@ -41,7 +45,9 @@ function outline(lens: Lens, { x, y, z, angle }: Instance, nose: number) {
   return n;
 }
 
-export function headlights(lens: Lens, pixels: Uint32Array, depth: Float32Array, actors: readonly Instance[]) {
+export function headlights(
+  lens: Lens, pixels: Uint32Array, depth: Float32Array, actors: readonly Instance[], land: Land = flat,
+) {
   const { width, height, focal, sideRay, camera, cp, sp } = lens;
   for (let k = 0; k < actors.length; k++) {
     const actor = actors[k], nose = actor.mesh.beams;
@@ -49,6 +55,9 @@ export function headlights(lens: Lens, pixels: Uint32Array, depth: Float32Array,
     const { x, y, z, angle } = actor;
     const rx = x - camera.x, rz = z - camera.z, ahead = -camera.s * rx - camera.c * rz;
     if (ahead < -nose - REACH || ahead > AWAY) continue;
+    road.y = y + land(x, z);
+    road.x = land !== flat && x < CREASE ? FALL : 0;
+    road.z = land !== flat && z < TOP ? CLIMB : 0;
     const n = outline(lens, actor, nose);
     if (n < 3) continue;
     let top = Infinity, bottom = -Infinity, west = Infinity, east = -Infinity;
@@ -76,10 +85,10 @@ export function headlights(lens: Lens, pixels: Uint32Array, depth: Float32Array,
       const end = Math.min(width, right - 0.5);
       for (let col = Math.max(0, Math.ceil(left - 0.5)), i = row * width + col; col < end; col++, i++) {
         if (depth[i] < 0.006) continue;
-        const d = 1 / depth[i], over = camera.height + d * lift - y;
-        if (over > 1.1 || over < -0.6) continue;
-        const ray = sideRay[col];
+        const d = 1 / depth[i], ray = sideRay[col];
         const dx = rx - d * (ray * camera.c - forward * camera.s), dz = rz + d * (ray * camera.s + forward * camera.c);
+        const over = camera.height + d * lift - road.y + road.x * dx + road.z * dz;
+        if (over > 1.1 || over < -0.6) continue;
         const a = -dx * c - dz * s - nose, b = dx * s - dz * c;
         if (a < 0 || a > REACH) continue;
         const across = b / (LAMPS + a * SPREAD), rim = 1 - across * across;

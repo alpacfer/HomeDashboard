@@ -2,7 +2,7 @@
 import { entrances, fronts, visits } from '../../lib/street/plan.ts';
 import { pizzaDoor, pizzaHome, pizzaRack } from '../../lib/street/pizza.ts';
 import { ENTRY, EXIT } from '../../lib/street/platform.ts';
-import { CROSS, NORTH } from '../../lib/street/traffic.ts';
+import { CROSS, CUT, NORTH } from '../../lib/street/traffic.ts';
 
 const doors = [...visits.filter(v => !v.bay), pizzaDoor, pizzaHome, pizzaRack,
   ...entrances.parking.map(u => fronts.parking.at(u))];
@@ -65,7 +65,7 @@ function atBusDoor(person, bus) {
 
 function transition(a, frame, transfers) {
   if (transfers.has(a.key)) return 'handoff';
-  if (Math.abs(a.x-24) > 195 || Math.abs(a.z) > 185 || Math.hypot(a.x-24,a.z) > 210) return 'boundary';
+  if (Math.abs(a.x-CUT.middle) > 195 || Math.abs(a.z) > 185 || Math.hypot(a.x-CUT.middle,a.z) > 210) return 'boundary';
   if (a.kind === 'walker') {
     if (atBusDoor(a, frame.get(a.key.slice(0, a.key.lastIndexOf(':'))))) return 'bus door';
     const owner = frame.get(a.ownerOf);
@@ -118,7 +118,7 @@ export class Inspector {
         record('jump',a,null,distance(old,a));
         jumps.add(a.key);
       }
-      if (!fixed(a) && a.x > 8.2 && a.x < 40.8 && Math.abs(a.z) < 250 && a.lift < 0.1 &&
+      if (!fixed(a) && a.x > CUT.west && a.x < CUT.east && Math.abs(a.z) < 250 && a.lift < 0.1 &&
           Math.abs(a.z-NORTH) > 7.4 && Math.abs(a.z*Math.cos(CROSS)-a.x*Math.sin(CROSS)) > 10.7)
         record('unsupported',a);
       if (old && old.kind !== a.kind) record('identity',a);

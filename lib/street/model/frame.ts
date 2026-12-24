@@ -13,7 +13,9 @@ import { platform, ENTRY, EXIT, localPose } from '@/lib/street/platform';
 import { branch, shopper, stream, walkersAt, motorway } from '@/lib/street/agents';
 import { createStop, errand, visitors } from '@/lib/street/drives';
 import { windowPose, entrances, fronts, shops, visits } from '@/lib/street/plan';
-import { northSignal, visit, SIGNAL_OFFSET, junctions, signals, EAST, SKEW, type Bus, type Pose } from '@/lib/street/traffic';
+import {
+  CUT, EAST, SKEW, northSignal, visit, SIGNAL_OFFSET, junctions, signals, type Bus, type Pose,
+} from '@/lib/street/traffic';
 import { PI, turn } from './materials';
 import type { Actor } from './actor';
 import { windowLeaves, homeLeaf, sliding } from './building';
@@ -28,7 +30,9 @@ import { pizzaTraffic } from './pizzeria';
 type Events = StreetPhysics['events'];
 
 // The ramp and the crates of the street's events.
-const spill = { id: NaN, keys: [''], across: [0.3, -1.1, -3.2, -5.95] };
+// The crates lie in the lane beside the motorway and on the cycle track. The kerb
+// lane stays open, since it is the only way past.
+const spill = { id: NaN, keys: [''], across: [0.9, -0.5, 0.4, -5.95] };
 function eventProps(cast: Cast, events: Events) {
   if (events.ramp) {
     const side = events.ramp, ramp = cast.place();
@@ -52,7 +56,7 @@ function eventProps(cast: Cast, events: Events) {
       box.key = spill.keys[i];
       box.x = originX(side) + side * spill.across[i];
       box.y = 0.11;
-      box.z = originZ(side) + (33 + i * 1.6) * side;
+      box.z = originZ(side) + ((side > 0 ? 33 : 54) + i * 1.6) * side;
       box.angle = i * 0.7;
       box.length = box.width = 0.86;
     }
@@ -148,7 +152,7 @@ function passing(cast: Cast, t: number, seed: number, trips: Bus[], planner?: St
     for (; i < cast.size; i++) {
       const a = list[i];
       a.mesh = motorwayCars[a.paint!];
-      a.y = -5.7;
+      a.y = CUT.floor;
     }
   }
 }

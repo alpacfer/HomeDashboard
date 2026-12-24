@@ -1,5 +1,5 @@
 // Where water gathers and where snow drifts.
-import { EAST, NORTH, SKEW, WEST } from '@/lib/street/traffic';
+import { CUT, EAST, MOTORWAY_LANES, NORTH, SKEW, WEST } from '@/lib/street/traffic';
 import { clamp } from './colour';
 import { PAVEMENT, ROAD } from './surface';
 import { Terrain } from './terrain';
@@ -12,11 +12,18 @@ export function mapCell(x: number, z: number) {
 const westSlope = Math.tan(WEST),
   westCos = Math.cos(WEST),
   eastCos = 1 / Math.hypot(1, SKEW);
+// How far from the middle of its lane a place on the motorway is. All of the hard
+// shoulder counts as the edge of a lane, where nobody drives.
+const apart = MOTORWAY_LANES[1] - MOTORWAY_LANES[0], half = apart / 2;
+function off(x: number) {
+  const from = Math.abs(x - CUT.middle) - MOTORWAY_LANES[0];
+  return from - apart * Math.max(0, Math.min(2, Math.round(from / apart)));
+}
 // Pairs of wheel paths run along the two service roads, motorway and bridges.
 // Keep the road paint itself visible, even as the quieter edges whiten.
 function tracks(x: number, z: number, y: number, drift: number) {
   let lane = Math.min(Math.abs(x), Math.abs(x - EAST));
-  if (y < -3) lane = Math.abs(((x - (x < 24 ? 8 : 10) + 50) % 5) - 2.5);
+  if (y < -3) lane = Math.abs(Math.min(half, Math.max(-half, off(x))));
   else if (lane < 5.3) lane = Math.min(lane, Math.abs(lane - 3.54));
   const crossing = Math.abs(z - (x < 0 ? westSlope : SKEW) * x) * (x < 0 ? westCos : eastCos);
   if (y >= 0 && crossing < 7.3) lane = Math.min(lane, Math.abs(crossing - 1.75), Math.abs(crossing - 5.3));

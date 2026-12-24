@@ -99,13 +99,13 @@ test('a reckless driver pulls out from behind a slower car and gets ahead', () =
       const pair = stream(t, 0, 1, false, false, [], false, physics).filter(a => a.id)
         .map(a => ({ ...a, kind: 'car', length: 4.24, width: 1.86 }));
       const [slow, fast] = pair;
-      if (blocked) pair.push({ key: 'barrier', kind: 'wall', length: 170, width: 0.3, x: 3.5, z: 70, angle: Math.PI / 2 });
+      if (blocked) pair.push({ key: 'barrier', kind: 'wall', length: 170, width: 0.3, x: -3.5, z: 70, angle: Math.PI / 2 });
       physics.step(t - 53, pair);
       if (!i) {
         assert.equal(fast.style, 'reckless');
         assert.ok(fast.z < slow.z && Math.abs(fast.x) < 1);
       }
-      if (fast.x > 2.6 && fast.z > slow.z) ahead = true;
+      if (fast.x < -2.6 && fast.z > slow.z) ahead = true;
       if (blocked) assert.notEqual(fast.intent, 'pass');
       if (!blocked && i === 150) assert.ok(fast.z > slow.z && Math.abs(fast.x) < 1);
     }

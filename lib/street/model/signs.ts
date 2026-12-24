@@ -10,7 +10,7 @@
 // it somewhere.
 
 import { Model, solid, type Mesh, type Point } from '@/lib/street/render';
-import { EAST, islands, roadPose, streetLights } from '@/lib/street/traffic';
+import { CUT, EAST, islands, roadPose, streetLights } from '@/lib/street/traffic';
 import { PI, turn, white, dark, metal, gold, letters } from './materials';
 import { model } from './shapes';
 import { type Actor, asset } from './actor';
@@ -128,21 +128,22 @@ export function sign(m: Model, kind: Sign, y: number, d = 0.1) {
 // distance from the west service road on the bridge.
 const hung: { side: number; z?: number; x?: number; signs: [Sign, number][] }[] = [
   { side: 1, z: -147, signs: [['speed', 2.75]] },
-  { side: 1, z: -114, signs: [['cycles', 2.75]] },
-  { side: 1, z: -79, signs: [['parking', 2.75]] },
-  { side: 1, z: -49, signs: [['noStopping', 2.75]] },
-  { side: 1, z: -26, signs: [['south', 4.25]] },
-  { side: 1, z: 18, signs: [['street', 3.4], ['speed', 2.72]] },
-  { side: 1, z: 40, signs: [['cycles', 2.75]] },
-  { side: 1, z: 65, signs: [['noStopping', 2.75]] },
-  { side: 1, z: 112, signs: [['speed', 2.75]] },
-  { side: -1, z: -114, signs: [['noStopping', 2.75]] },
-  { side: -1, z: -49, signs: [['cycles', 2.75]] },
-  { side: -1, z: 65, signs: [['north', 4.25]] },
-  { side: -1, z: 112, signs: [['speed', 2.75]] },
-  { side: 1, x: -53, signs: [['noStopping', 2.75]] },
-  { side: 1, x: -23, signs: [['crossing', 2.75]] },
-  { side: -1, x: -23, signs: [['speed', 2.75]] },
+  // The car park is round the next corner.
+  { side: 1, z: -118, signs: [['parking', 2.75]] },
+  { side: 1, z: -78, signs: [['cycles', 2.75]] },
+  { side: 1, z: -52, signs: [['noStopping', 2.75]] },
+  { side: 1, z: -28, signs: [['south', 4.25]] },
+  { side: 1, z: 23, signs: [['street', 3.4], ['speed', 2.72]] },
+  { side: 1, z: 39, signs: [['cycles', 2.75]] },
+  { side: 1, z: 88, signs: [['noStopping', 2.75]] },
+  { side: 1, z: 143, signs: [['speed', 2.75]] },
+  { side: -1, z: -118, signs: [['noStopping', 2.75]] },
+  { side: -1, z: -52, signs: [['cycles', 2.75]] },
+  { side: -1, z: 88, signs: [['north', 4.25]] },
+  { side: -1, z: 143, signs: [['speed', 2.75]] },
+  { side: 1, x: -66, signs: [['noStopping', 2.75]] },
+  { side: 1, x: -31, signs: [['crossing', 2.75]] },
+  { side: -1, x: -31, signs: [['speed', 2.75]] },
   { side: -1, x: 89, signs: [['crossing', 2.75]] },
   { side: 1, x: 89, signs: [['speed', 2.75]] },
 ];
@@ -161,12 +162,11 @@ export const bollard = model((m) => {
   m.box(-0.045, 1.02, -0.045, 0.09, 0.42, 0.09, metal);
   sign(m, 'keepRight', 1.42, 0.05);
 });
-const post = (kind: Sign) => model((m) => {
+const yieldPost = model((m) => {
   m.box(-0.05, 0, -0.05, 0.1, 2.72, 0.1, steel);
   m.wire([0, 0, 0], [0, 2.72, 0], steel);
-  sign(m, kind, 2.35, 0.05);
+  sign(m, 'yield', 2.35, 0.05);
 });
-const yieldPost = post('yield'), parkingPost = post('parking');
 
 // Every post that carries nothing but signs: where, which way who reads it comes
 // from, and what.
@@ -179,9 +179,8 @@ export const signPosts: SignPost[] = [
     return { x: x + d * Math.cos(angle), y: 0.32, z: z + d * Math.sin(angle), angle: angle + end * turn, mesh: bollard,
       inward: length < 10 && end * (at < EAST / 2 ? 1 : -1) > 0 };
   })).filter(({ inward }) => !inward),
-  // Out of the car park behind the corner block, and into it.
-  { x: -9.7, y: 0.1, z: -66.5, angle: -turn, mesh: yieldPost },
-  { x: -9.7, y: 0.1, z: -77.6, angle: 0, mesh: parkingPost },
+  // Where Baldrianvej and Merianvej come out into Lyngbyvej.
+  ...[51.6, 123].map((z) => ({ x: -10.6, y: 0.08, z, angle: -turn, mesh: yieldPost })),
 ];
 
 export function roadSigns(m: Model, assets?: Actor[]) {
@@ -194,15 +193,18 @@ export function roadSigns(m: Model, assets?: Actor[]) {
 
 // Over the motorway, for those who drive south to Copenhagen.
 function gantry(m: Model) {
-  const p = m.at(16.25, -5.7, -47);
-  for (const x of [-7.7, 7.7]) {
+  // From the edge of the side lane to the strip in the middle.
+  const left = CUT.west + 0.9, right = CUT.middle, half = (right - left) / 2;
+  const p = m.at((left + right) / 2, CUT.floor, -47);
+  for (const x of [-half, half]) {
     p.box(x - 0.17, 0, -0.17, 0.34, 7.5, 0.34, steel);
     p.box(x - 0.35, 0, -0.35, 0.7, 0.8, 0.7, 0x9a948a);
   }
-  for (const y of [6.62, 7.36]) p.box(-7.7, y, -0.09, 15.4, 0.14, 0.18, steel);
-  for (let i = 0; i < 14; i++)
-    p.wire([-7.5 + i * 1.1, i % 2 ? 6.7 : 7.4, 0], [-6.4 + i * 1.1, i % 2 ? 7.4 : 6.7, 0], steel);
-  for (const [x, w, name] of [[3.2, 5.6, 'KØBENHAVN'], [-4.3, 4, 'EMDRUP']] as const) {
+  for (const y of [6.62, 7.36]) p.box(-half, y, -0.09, 2 * half, 0.14, 0.18, steel);
+  const bay = (2 * half) / 12;
+  for (let i = 0; i < 12; i++)
+    p.wire([i * bay - half, i % 2 ? 6.7 : 7.4, 0], [(i + 1) * bay - half, i % 2 ? 7.4 : 6.7, 0], steel);
+  for (const [x, w, name] of [[2.9, 5.6, 'KØBENHAVN'], [-3.2, 4, 'EMDRUP']] as const) {
     const board = p.at(x, 6.35, -0.14, PI);
     slab(board, w, 2.5, 0, white);
     slab(board, w - 0.16, 2.34, 0.02, motorway);

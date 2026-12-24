@@ -1,44 +1,38 @@
 import { drivePose, pedalStep, type Ride } from './chassis';
 import { walkOf, walkRoute, type Mark, type Walk } from './drives';
-import { cycleLane, type Pose } from './traffic';
+import { cycleLane, norm, type Pose } from './traffic';
 
-// The terrace faces the parking court. All routes cross the same
-// threshold, then fan out clear of the counter, table and bike rack.
-export const pizzaDoor = { x: -16, z: 82 };
-export const pizzaTable = { x: -20, z: 79 };
-export const pizzaRack = { x: -11.24, z: 75.8 };
-export const pizzaHome = { x: -40 - 5 * Math.sin(0.29), z: 71 + 5 * Math.cos(0.29) };
+// The front stands along Lyngbyvej, seen from the pavement: it starts at the south
+// corner and the shop is at the far end of it. All routes cross the same
+// threshold, then fan out clear of the tables and the bike rack.
+export const pizzaFront = { x: -11.6, z: 106.9, angle: -Math.PI / 2, length: 15.9, depth: 11.3, door: { u: 12.9 } } as const;
+export const pizzaDoor = { x: pizzaFront.x, z: pizzaFront.z - pizzaFront.door.u };
+export const pizzaTable = { x: -9.95, z: 91.4 };
+export const pizzaRack = { x: -9.3, z: 87.6 };
+// The white door beside the shop, to the flat over it.
+export const pizzaHome = { x: pizzaFront.x, z: 98 };
+// The car park behind the hedges, and where the customer leaves the car.
+export const pizzaLot = [[-30, 52.6], [-15.7, 53.4], [-21.1, 84.7], [-39.2, 79]] as const;
+export const pizzaBay = { x: -23.4, z: 77.6, angle: Math.PI / 2 };
 const destinations = ['car', 'terrace', 'home', 'bike'] as const;
 type Destination = (typeof destinations)[number];
 const stops: Record<Destination, number> = { car: 61, terrace: 25, home: 37, bike: 49 };
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
 const swing = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t));
-const table = [pizzaTable.x - 0.7, pizzaTable.z] as const;
-const entrance: Mark = [0, pizzaDoor.x, 82.65];
+const table = [pizzaTable.x - 0.72, pizzaTable.z] as const;
+const inside = pizzaDoor.x - 0.65, step = pizzaDoor.x + 1.6;
+const entrance: Mark = [0, inside, pizzaDoor.z];
+const threshold = (t: number): Mark => [t, step, pizzaDoor.z];
 const paths: Record<Destination, Walk> = {
-  car: walkOf(entrance, [1.44, -16, 80.3], [6.3, -13.57, 72], [7.95, -13.57, 69.2], [8.65, -14.42, 69.2]),
-  bike: walkOf(entrance, [1.45, -16, 80.3], [4.62, -11.99, 76.1], [5.3, -11.38, 75.8]),
-  home: walkOf(
-    entrance,
-    [1.52, -16, 80.35],
-    [4.45, -18.48, 76.35],
-    [15.9, -36.6, 78.54],
-    [19.1, -42.08, 77.94],
-    [20.65, pizzaHome.x + 0.17, pizzaHome.z - 0.57],
+  car: walkOf(
+    entrance, threshold(1.44), [6.6, -9.7, 84.4], [10.2, -15.4, 83], [13.6, -20.8, 83.1], [15.5, -21.7, 80.3], [17.1, -21.9, 77.8], [17.8, -22.6, 77.8],
   ),
-  terrace: walkOf(entrance, [1.6, -16, 80.35], [4.55, -20.7, 80.4], [5.5, ...table]),
+  bike: walkOf(entrance, threshold(1.45), [4.62, -9.8, 88.4], [5.3, -9.44, 87.6]),
+  home: walkOf(entrance, threshold(1.52), [3.9, step, pizzaHome.z], [4.9, pizzaHome.x + 0.3, pizzaHome.z]),
+  terrace: walkOf(entrance, threshold(1.6), [4.55, table[0], 92.3], [5.5, ...table]),
 };
-const dine = walkOf(
-  [0, -22.55, 69.2],
-  [1.9, -22.55, 72.2],
-  [7, -16, 79.8],
-  [8.85, -16, 82.65],
-);
-const leave = walkOf(
-  [0, ...table],
-  [4.4, -22.55, 72.2],
-  [6.3, -22.55, 69.2],
-);
+const dine = walkOf([0, -9.5, 79.4], [7, -9.6, 92.4], [7.9, step, pizzaDoor.z], [8.85, inside, pizzaDoor.z]);
+const leave = walkOf([0, ...table], [1.3, -9.2, 89.9], [6.3, -9.5, 80.2]);
 
 // One collection at the shop. One object for all of them, filled in afresh.
 const order = { key: 0, t: 0, elapsed: 0 };
@@ -95,7 +89,7 @@ export function pizzaCustomers(seconds: number, seed = 0, out: Customer[] = []) 
       person.outfit = destination === 'bike' ? 0 : key % 12;
       person.crouch = destination === 'car' ? 0.65 * swing((elapsed - end + 0.56) / 0.55) : 0;
     }
-    customer.door = swing((1.45 - Math.abs(stride.z - 82)) / 1.18) * swing((elapsed + 0.76) / 0.68);
+    customer.door = swing((1.45 - norm(stride.x - pizzaDoor.x, stride.z - pizzaDoor.z)) / 1.18) * swing((elapsed + 0.76) / 0.68);
     customer.carDoor =
       destination === 'car' ? swing((elapsed - end + 1.48) / 0.47) * swing((end + 0.56 - elapsed) / 0.49) : 0;
   }

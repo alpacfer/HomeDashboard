@@ -170,8 +170,8 @@ test('slow progress keeps a long queue on the ground, even after several minutes
 test('a flatbed approaches a two-way road from the clear end', () => {
   const fleet = new Services();
   fleet.prepare(0);
-  const wreck = { ...driver(0), angle: 0, x: 30, z: -91.25, impactSpeed: 12 };
-  fleet.update(0, [wreck, { ...driver(0, 'queue'), angle: 0, x: 19, z: -91.25 }]);
+  const wreck = { ...driver(0), angle: 0, x: 30, z: NORTH + 1.75, impactSpeed: 12 };
+  fleet.update(0, [wreck, { ...driver(0, 'queue'), angle: 0, x: 19, z: NORTH + 1.75 }]);
   const truck = fleet.calls.get('tow');
   assert.equal(truck.dir, -1);
   assert.ok(truck.unit.x > wreck.x);
@@ -220,7 +220,7 @@ test('a worker reaches loose cargo before carrying it back to the kerb', () => {
 
 test('an unreachable crate gets a lift only after the ground crew fails to reach it', () => {
   const fleet = new Services();
-  const box = { key: 'cargo:1', kind: 'crate', x: 2, z: 4, angle: 0 };
+  const box = { key: 'cargo:1', kind: 'crate', x: 0, z: 4, angle: 0 };
   fleet.prepare(0);
   fleet.clearProp(box, 0);
   for (let i = 1; i <= 600; i++) {

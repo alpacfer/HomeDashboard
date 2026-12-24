@@ -1,11 +1,11 @@
 // The block across Ellegårdsvej: the flats at number 1, Røverkøb in the low wing
-// beside them, and the trees in front. The two outlines are `opposite` in
+// beside them. The beds in front are in ./greenery. The two outlines are `opposite` in
 // lib/street/plan.ts.
 
 import { Model, type Point } from '@/lib/street/render';
+import { land } from '@/lib/street/land';
 import { opposite } from '@/lib/street/plan';
-import { white, metal, green, brick, tile, asphalt, lawn, paving, windows, letters } from './materials';
-import { tree } from './shapes';
+import { white, metal, brick, tile, asphalt, paving, windows, letters } from './materials';
 import { pane, stair } from './building';
 
 const clay = 0xba7954;
@@ -21,14 +21,14 @@ function flatsShell(m: Model) {
   const { flats } = opposite;
   for (const [i] of flats.entries()) {
     const { wall, length } = edge(m, flats, i);
-    wall.wall(0, 0.05, 0, length, 10.05, clay, i < 3 ? brick : windows);
-    wall.wall(0, 0.1, 0.02, length, 0.37, metal);
+    wall.wall(0, -1.7, 0, length, 11.8, clay, i < 3 ? brick : windows);
+    wall.wall(0, -1.6, 0.02, length, 2.07, metal);
     wall.box(0, 10.02, 0, length, 0.14, 0.18, white);
   }
   const top = flats.map(([x, z]): Point => [x, 10.1, z]);
-  const a: Point = [-39.5, 12.93, 3.8],
-    b: Point = [-28.7, 12.93, 8.4],
-    c: Point = [-27.7, 12.93, 13.2];
+  const a: Point = [-42, 12.93, -1.3],
+    b: Point = [-31.2, 12.93, 4.2],
+    c: Point = [-30.3, 12.93, 9.3];
   for (const [i, points] of [
     [top[0], top[1], b, a],
     [top[1], top[2], b],
@@ -39,12 +39,12 @@ function flatsShell(m: Model) {
     [top[6], top[0], a],
   ].entries())
     m.face(points, 0x964832, tile, [0.9, 0.95, 1.1, 1, 0.95, 1.12, 0.8][i]);
-  for (const x of [-39, -30]) {
-    const mast = m.at(x, 12.6, x === -39 ? 3.8 : 8);
+  for (const [x, z] of [[-41, -0.8], [-32.4, 3.6]]) {
+    const mast = m.at(x, 12.6, z);
     mast.box(0, 0, 0, 0.15, 2.9, 0.15, metal);
     for (const dx of [-0.35, 0.27]) mast.box(dx, 0.9, -0.08, 0.27, 1.5, 0.29, 0xa9a6a4);
   }
-  m.box(-35.5, 12, 5.1, 0.83, 1.89, 0.83, clay, brick);
+  m.box(-38, 12, 0.5, 0.83, 1.89, 0.83, clay, brick);
 }
 
 // The two sides that face the street, with their bays and stair doors.
@@ -53,8 +53,7 @@ function flatsFront(m: Model, night: boolean) {
   for (const i of [0, 2]) {
     const p = edge(m, flats, i).wall;
     const bays = i === 0 ? [3.05, 7.53, 10.54, 14.55, 18.05] : [2.2, 6, 9.15];
-    p.floor(-0.2, 0.117, -0.07, edge(m, flats, i).length + 0.46, i === 0 ? 3.4 : 11.5, 0xbfb8a6, paving);
-    p.wall(0, 0.14, 0.055, i === 0 ? 6.55 : 10.85, 3.46, 0xe2dbce);
+    p.wall(0, -1.6, 0.055, i === 0 ? 6.55 : 10.85, 5.2, 0xe2dbce);
     for (const [k, x] of bays.entries()) {
       const projected = k === 0 || k === 3;
       const w = projected ? 2.82 : 1.75;
@@ -97,7 +96,7 @@ function lowShop(m: Model, night: boolean) {
     );
   for (const [i] of shop.entries()) {
     const { wall: p, length } = edge(m, shop, i);
-    p.wall(0, 0.07, 0, length, 6.58, 0xd5d3c7);
+    p.wall(0, -1, 0, length, 7.65, 0xd5d3c7);
     p.box(0, 6.58, -0.16, length, 0.23, 0.24, 0x8c8280);
     if (i > 3) continue;
     for (let x = 0.32; x + 1.6 < length; x += 1.88) {
@@ -115,25 +114,16 @@ function lowShop(m: Model, night: boolean) {
 // Ellegårdsvej 1 turns the corner into Kildegårds Plads. The projecting
 // bays, white shop base and the stepped flat roof follow one perimeter.
 export function oppositeBlock(m: Model, night: boolean) {
-  flatsShell(m);
-  flatsFront(m, night);
-  lowShop(m, night);
-  m.floor(-24, 0.083, 12, 15, 16.7, 0xb6ab99, paving);
-  for (const [x, z] of [
-    [-17, 12],
-    [-15, 15],
-    [-13, 19],
-    [-13, 24],
-  ]) {
-    m.box(x - 1.5, 0.11, z - 1.1, 3, 0.87, 2.2, 0x92703b, lawn);
-    tree(m.at(x, 0, z), 4.4, green);
-  }
-  for (const [x, z] of [
-    [-25, 28],
-    [-22, 34],
-    [-16, 35],
-  ]) {
-    m.box(x, 6.65, z, 1.25, 0.78, 1.38, 0x9a958e);
-    m.floor(x + 0.1, 7.44, z + 0.1, 1, 1.16, metal);
+  // Floors are level, each from the pavement at its own front door.
+  const flats = m.level(land(-27, 1)), shop = m.level(land(-21.4, 26));
+  flatsShell(flats);
+  flatsFront(flats, night);
+  lowShop(shop, night);
+  // The pavement along the flats, on the slope.
+  const { wall, length } = edge(m, opposite.flats, 0);
+  wall.floor(-0.2, 0.117, -0.07, length + 0.46, 4.4, 0xbfb8a6, paving);
+  for (const [x, z] of [[-29, 26], [-26, 33], [-16.5, 34]]) {
+    shop.box(x, 6.65, z, 1.25, 0.78, 1.38, 0x9a958e);
+    shop.floor(x + 0.1, 7.44, z + 0.1, 1, 1.16, metal);
   }
 }

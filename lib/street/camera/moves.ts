@@ -2,7 +2,7 @@
 // scene. Only the timed library (./timed) uses them.
 
 import type { Actor } from '@/lib/street/model';
-import { EAST, NORTH, SKEW, roadPose, type Pose } from '@/lib/street/traffic';
+import { CUT, EAST, NORTH, SKEW, roadPose, type Pose } from '@/lib/street/traffic';
 import { views, hash, aim, type View, type Framing } from './framing';
 
 export function mounted(
@@ -86,10 +86,10 @@ export function scenic(shot: View, u: number, side: number) {
     case 'median': {
       // Follow the flow of traffic in the open cut between the bridges.
       const along = -42 + 65 * slide;
-      return aim(24.5 - 6 * side, along, 4.2 + 3.1 * Math.cos(Math.PI * u), 24.5 - 9 * side, along + side * 22, -4.8);
+      return aim(CUT.middle - 6 * side, along, 4.2 + 3.1 * Math.cos(Math.PI * u), CUT.middle - 9 * side, along + side * 22, -5.3);
     }
     case 'parapet':
-      return aim(24.5 + 19 * slide, NORTH + 8.6, 2.4 + 3.6 * ease, 24.5 - 11 * slide, NORTH + 28, -5);
+      return aim(CUT.middle + 14 * slide, NORTH + 8.6, 2.4 + 3.6 * ease, CUT.middle - 9 * slide, NORTH + 28, -5.5);
     case 'vertical': {
       // Looking almost straight down keeps the moving zebra and cycle
       // crossings legible above the departure panel.
@@ -97,20 +97,20 @@ export function scenic(shot: View, u: number, side: number) {
       return aim(x + 5 * Math.sin(a), z + 5 * Math.cos(a), 30 + 9 * ease, x, z, 0);
     }
     case 'northBridge':
-      return aim(24.5 + 37 * slide, NORTH + side * 6.4, 2.1 + 2.9 * ease, 24.5 + side * 32, NORTH, 0.8);
+      return aim(CUT.middle + 29 * slide, NORTH + side * 6.4, 2.1 + 2.9 * ease, CUT.middle + side * 30, NORTH, 0.8);
     case 'reveal':
-      return aim(24.5 - 5 * slide, -24 - 18 * ease, 2.6 + 29 * ease, 12 + 16 * ease, 7, 0.4);
+      return aim(CUT.middle - 5 * slide, -24 - 18 * ease, 2.6 + 29 * ease, 9 + 13 * ease, 7, 0.4);
     case 'island':
       return side > 0
-        ? aim(-7.75, 74 + 7 * u, 1.58, -3.6, 90, 1.3)
-        : aim(EAST + 7.7, -23 + 7 * u, 1.68, EAST + 3.5, -8, 1.2);
+        ? aim(-7.1, 54 + 5 * u, 1.58, -3.6, 70, 1.3)
+        : aim(EAST + 7.1, 4 - 5 * u, 1.68, EAST + 3.5, -12, 1.2);
     case 'rail': {
-      const eye = roadPose(28 + 26 * slide, side * 9.7);
-      const target = roadPose(28 + 26 * slide + side * 8, -side * 1.4);
+      const eye = roadPose(22 + 24 * slide, side * 9.7);
+      const target = roadPose(22 + 24 * slide + side * 8, -side * 1.4);
       return aim(eye.x, eye.z, 1.63 + 1.6 * ease, target.x, target.z, 0.85);
     }
     case 'terrace':
-      return aim(-18 + 9 * slide, 73.2, 2.4 + 1.6 * ease, -18 - 4 * slide, 81, 1.56);
+      return aim(-3.1, 89.6 + 7 * slide, 2.4 + 1.6 * ease, -11.6, 94.6 - 3 * slide, 1.7);
     case 'shopfront':
       return aim(-3.3, -43 + 16 * slide, 5.9 - 3.8 * ease, -9, -43 + 13 * slide, 4.7 - 3.1 * ease);
     case 'skyline':

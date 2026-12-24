@@ -10,7 +10,10 @@ import { notice } from './notice';
 function behind(a: ObjectState, b: ObjectState) {
   return a.order > b.order ? a.edge - b.x + b.spanX >= 0 : b.edge - a.x + a.spanX < 0;
 }
-const FIXED = 0, PARKED = 1, ACTIVE = 2;
+const FIXED = 0, PARKED = 1, ACTIVE = 2, WALL = 3;
+// How far off anybody is looked at, and a wall: nobody is afraid of one until
+// it is close ahead, and there is always one beside the road.
+const SIGHT = 22, WALL_SIGHT = 9;
 
 export class Sweep {
   // Everybody, in order along x.
@@ -73,7 +76,7 @@ export class Sweep {
       zs[i] = o.z;
       spansX[i] = o.spanX;
       spansZ[i] = o.spanZ;
-      weight[i] = !o.massInv ? FIXED : o.kind === 'parked' ? PARKED : ACTIVE;
+      weight[i] = o.kind === 'wall' ? WALL : !o.massInv ? FIXED : o.kind === 'parked' ? PARKED : ACTIVE;
       if (o.massInv) loose[last++] = i;
       if (!o.still) movers[moving++] = o;
     }
@@ -84,13 +87,13 @@ export class Sweep {
       const x = xs[i], z = zs[i], spanX = spansX[i], spanZ = spansZ[i], w = weight[i];
       if (first < last && loose[first] === i) first++;
       // Two things that cannot move have nothing to do with each other.
-      const fixed = w === FIXED, end = fixed ? last : count;
+      const fixed = w === FIXED || w === WALL, end = fixed ? last : count;
       for (let k = fixed ? first : i + 1; k < end; k++) {
         const j = fixed ? loose[k] : k;
         const gap = xs[j] - x - spanX - spansX[j];
-        if (gap > 22) break;
+        if (gap > SIGHT) break;
         const v = weight[j];
-        const range = w !== ACTIVE && v !== ACTIVE ? close : 22;
+        const range = w !== ACTIVE && v !== ACTIVE ? close : w === WALL || v === WALL ? WALL_SIGHT : SIGHT;
         if (gap > range) continue;
         const lateral = Math.abs(z - zs[j]) - spanZ - spansZ[j];
         if (lateral > range) continue;

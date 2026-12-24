@@ -1,7 +1,7 @@
 // People on foot: those who cross at the lights, and those who go in and out of
 // a shop.
 import { Cast } from '@/lib/street/physics';
-import { cycleLane, visit, zebra, type Junction, type Visit } from '@/lib/street/traffic';
+import { CROSS, WEST, cycleLane, visit, zebra, type Junction, type Visit } from '@/lib/street/traffic';
 import { random, roll, smooth } from './temper';
 
 function walkerPlan(key: number, i: number) {
@@ -24,9 +24,9 @@ export function clearTime(key: number, side: number) {
 
 // How far off somebody comes from, and goes on to, along the pavement. On the
 // market's side they walk past all the shops, where the camera in the doorway
-// loses them. That takes longer than one round of the lights, so two waves are on
-// their way at a time.
-const FAR = 24, SHOPS = 38;
+// loses them, and whoever turns onto the bridge walks most of the way over it. That
+// takes longer than one round of the lights, so two waves are on their way at a time.
+const FAR = 24, SHOPS = 38, OVER = 36;
 const WAVE = 60, LEAD = 40, GONE = 54;
 
 // The two who cross one arm of a junction on one green light, and whoever goes
@@ -45,19 +45,24 @@ function party(key: number, side: number, arm: number) {
 }
 const parties: ReturnType<typeof party>[] = [];
 
+// Across Lyngbyvej one waits on the pavement at one end, and at the other on the
+// corner of the bridge, close to the edge of the road.
+const PAVEMENT = 8, CORNER = 2.3;
+// How far from the middle of the road over the bridge its pavements are: above the
+// motorway between the riders and the railing, and further out behind the lamps.
+const BRIDGE = 9.8, WESTWARDS = 10, EASTWARDS = 10.15;
+const cosCross = Math.cos(CROSS), sinCross = Math.sin(CROSS), cosWest = Math.cos(WEST);
+
 // Where one of them is, `s` along the crossing. One for everybody, like the one
 // in ./stream.
 const walk = { side: 1, slope: 0, arm: 0, dir: 1, curb: 0, offset: 0, sway: 0, room: 0, bend: false };
 const here = { x: 0, z: 0 };
-// The pavement on the far side of the cycle track, clear of the lamp posts and the
-// house fronts, and round the price board of the petrol station.
-function pavement(side: number, z: number, keep: number) {
-  const track = cycleLane(z, side);
-  const x = track - side * Math.max(1.66, Math.min(2.45, 1.93 - side * keep));
-  return side < 0 ? Math.min(x, 56.72 + 0.5 * Math.max(0, Math.abs(z - 15.9) - 1.3)) : x;
-}
+// The pavement of Lyngbyvej, on the far side of the cycle track and clear of the
+// lamp posts and the house fronts.
+const pavement = (side: number, z: number, keep: number) =>
+  cycleLane(z, side) - side * Math.max(1.66, Math.min(2.45, 1.93 - side * keep));
 function step(j: Junction, s: number) {
-  const { arm, dir } = walk, end = Math.sign(s);
+  const { arm, dir } = walk, { side } = j, end = Math.sign(s);
   // Split around oncoming walkers, then choose the continuation
   // along the shopfront or the pavement parallel to the cycle path.
   const keep = walk.offset + walk.room * 0.28 + 0.09 * Math.sin(s * 0.54 + walk.sway);
@@ -65,19 +70,29 @@ function step(j: Junction, s: number) {
   const beyond = Math.abs(s) - walk.curb;
   const out = walk.bend ? roll(beyond + radius, 2 * radius) : 0;
   const along = dir * (s - end * out);
-  zebra(j, arm, along, dir * keep + (arm || -j.side) * out, here);
   if (arm) {
-    // On the bridge side there is a parapet, on the other a cycle track.
-    const outer = dir * end === -j.side, way = arm * end;
-    const line = outer ? pavement(j.side, here.z, way * keep) : j.x + j.side * 6.85 + way * keep * 0.6;
-    here.x += (line - here.x) * smooth(beyond / 3);
-  } else if (walk.bend) {
-    // Along the road over the bridge, between the riders and the lamp posts to the
-    // east, and behind the posts to the west.
-    const on = smooth(beyond / 6);
+    const over = dir * end === side;
+    zebra(j, arm, along - side * (PAVEMENT - CORNER) / 2, over ? 0 : dir * keep + arm * out, here);
+    // From the pavement one goes on past the junction, and from the corner over the
+    // bridge: first up to it, and then along it.
+    if (!over) here.x += (pavement(side, here.z, arm * end * keep) - here.x) * smooth(beyond / 3);
+    else {
+      const leg = Math.abs(j.arms[arm < 0 ? 0 : 1]) - BRIDGE / cosCross;
+      const on = roll(out - leg + 0.5, 1), first = smooth((beyond + radius) / (2 * radius)), second = smooth(out - leg + 0.5);
+      // Everybody keeps to the right, and on the bridge there is little room.
+      const apart = keep + (Math.min(keep, 0.34) - keep) * first;
+      here.x += side * cosCross * on + (first * (1 - second) * arm * end - second * dir * sinCross) * apart;
+      here.z += side * sinCross * on - arm * (out - on) + ((1 - first) * dir + second * dir * cosCross) * apart;
+    }
+    return here;
+  }
+  zebra(j, arm, along, dir * keep - side * out, here);
+  if (walk.bend) {
+    // Along the road that leads to the bridge, on its pavement.
+    const on = smooth(beyond / 6), line = side > 0 ? WESTWARDS / cosWest : EASTWARDS / cosCross;
     here.x -= dir * keep * on;
-    here.z += dir * end * (j.side < 0 ? 0.25 : 1.35) * on - j.side * out * j.slope;
-  } else here.x += pavement(j.side, here.z, dir * keep) - (j.walkX + dir * keep);
+    here.z += dir * end * (line - walk.curb - radius) * on - side * out * j.slope - side * end * Math.min(keep, 0.25) * on;
+  } else here.x += (pavement(side, here.z, dir * keep) - here.x) * smooth((beyond - 1) / 7);
   return here;
 }
 
@@ -97,7 +112,7 @@ function crowd(seed: number, j: Junction, arm: number, wave: number, phase: numb
   let group = parties[slot];
   if (group?.key !== key) group = parties[slot] = party(key, j.side, arm);
   const { walkers, comes, pair, friend } = group;
-  const curb = arm ? 7.18 : j.reach + 1.93;
+  const curb = arm ? (PAVEMENT + CORNER) / 2 : j.reach + 1.93;
   const [first, second] = walkers;
   const left = -curb + first.speed * (roll(phase - first.start, 0.65) - roll(first.start - first.wait - phase, 0.65));
   const right = -curb + second.speed * (roll(phase - second.start, 0.65) - roll(second.start - second.wait - phase, 0.65));
@@ -110,7 +125,8 @@ function crowd(seed: number, j: Junction, arm: number, wave: number, phase: numb
     const dir = (walk.dir = i ? 1 : -1);
     const bend = !!arm || plan.turn;
     const shops = j.side > 0 && (arm ? arm < 0 : !bend) && dir * d < 0;
-    if (!comes[i] || Math.abs(d) - curb > (shops ? SHOPS : FAR)) continue;
+    const over = arm && dir * Math.sign(d) === j.side;
+    if (!comes[i] || Math.abs(d) - curb > (shops ? SHOPS : over ? OVER : FAR)) continue;
     const giveWay = (walk.room = smooth((4 - Math.abs(d + (i ? left : right))) / 3));
     walk.offset = plan.offset;
     walk.sway = plan.wait;

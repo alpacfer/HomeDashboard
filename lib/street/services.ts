@@ -4,7 +4,9 @@
 import { blank, type Body, type Impact } from './physics';
 import { localPose } from './platform';
 import { createCall, createIncident, helper, type Call, type Cleanup, type Incident, type Load, type Pickup, type Service } from './services/jobs';
-import { ashore, along, distance2, dual, nearestLane, position, routeTo, type Road, type Route } from './services/routes';
+import {
+  along, ashore, distance2, dual, nearestLane, position, routeTo, stayAshore, type Road, type Route,
+} from './services/routes';
 import { EAST, type Pose } from './traffic';
 
 export type { Service } from './services/jobs';
@@ -136,6 +138,7 @@ export class Services {
           mechanic.angle = Math.atan2(dz, dx);
           mechanic.x += dx * step / gap;
           mechanic.z += dz * step / gap;
+          stayAshore(mechanic, 3.6 * dt);
         }
         if (helping && gap < 0.25) {
           mechanic.angle = goal.angle;
@@ -146,7 +149,7 @@ export class Services {
         if (!helping && !car.disabled && gap < 0.5) job.mechanic = undefined;
       }
       if (!car.disabled) {
-        if (Math.abs(car.z) > 250 || Math.abs(car.x - 24) > 250) {
+        if (Math.abs(car.z) > 250 || Math.abs(car.x - EAST / 2) > 250) {
           this.incidents.delete(key);
           this.retired.add(key);
           continue;
@@ -218,6 +221,7 @@ export class Services {
         if (gap > 0.01) {
           medic.x += dx * step / gap;
           medic.z += dz * step / gap;
+          stayAshore(medic, 3.9 * dt);
           medic.angle = Math.atan2(dz, dx);
         }
       }
@@ -232,7 +236,7 @@ export class Services {
   private send(role: Service, target: Body, t: number, bodies: Body[]) {
     if (this.calls.has(role) || t < this.cooldown[role] || target.service) return;
     const route = routeTo(target);
-    if (!route || Math.abs(target.z) > 143 || Math.abs(target.x - 24) > 126) return;
+    if (!route || Math.abs(target.z) > 143 || Math.abs(target.x - EAST / 2) > 126) return;
     const point = { x: target.x, z: target.z, angle: target.angle };
     let lane = dual(route) ? (role === 'ambulance' ? 0 : 3.5) : 1.75;
     if (role === 'tow') {
@@ -276,7 +280,7 @@ export class Services {
     const west = load.x < EAST / 2;
     const centre = west ? 0 : EAST;
     const side = west ? 1 : -1;
-    const x = centre + side * ((load.x - centre) * side > -2 ? 3.8 : -10);
+    const x = centre + side * ((load.x - centre) * side > -2 ? 1.75 : -10);
     const home = { x, z: load.z, angle: x < load.x ? 0 : Math.PI };
     const worker = helper('porter:' + load.key, home, 0.46, 0.55);
     this.cleanup.set(load.key, { worker, load, home, since: t });
@@ -313,7 +317,7 @@ export class Services {
       const seen = this.missing[i], { body } = seen;
       if (!seen.due) continue;
       seen.due = false;
-      if (Math.abs(body.z) < 225 && Math.abs(body.x - 24) < 225 &&
+      if (Math.abs(body.z) < 225 && Math.abs(body.x - EAST / 2) < 225 &&
           !this.incidents.has(body.key) && !this.retired.has(body.key)) this.retain(body, this.last, 0);
     }
     this.waiting = 0;
@@ -429,10 +433,11 @@ export class Services {
       if (!car.disabled) continue;
       if (job.severe && !job.mechanic && age < 45) this.send('tow', car, t, bodies);
       if (!job.mechanic && (!job.severe || age >= 45)) {
-        const side = car.x < 24 ? -1 : 1;
+        const side = car.x < EAST / 2 ? -1 : 1;
         const home = job.route && dual(job.route)
           ? { x: (side < 0 ? 0 : EAST) + side * 9, z: car.z + 3, angle: 0 }
           : ashore({ x: car.x - 7 * Math.sin(car.angle), z: car.z + 7 * Math.cos(car.angle), angle: car.angle });
+        stayAshore(home);
         job.home = home;
         job.mechanic = helper('mechanic:' + car.key, home, 0.46, 0.52);
       }
@@ -559,7 +564,7 @@ export class Services {
           call.changeAfter = t + 3;
         }
       }
-      if (call.phase === 'leave' && (Math.abs(unit.z) > 260 || Math.abs(unit.x - 24) > 255)) {
+      if (call.phase === 'leave' && (Math.abs(unit.z) > 260 || Math.abs(unit.x - EAST / 2) > 255)) {
         this.calls.delete(role);
         this.cooldown[role] = t + 8;
       }

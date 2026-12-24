@@ -9,6 +9,7 @@
 // All of it at once is several frames' worth of work. So the view has two of
 // these: one on screen, and one that is made a part at a time for the next cut.
 import type { Light } from '@/lib/shared/light';
+import { flat } from '@/lib/street/land';
 import {
   Exposed, lampReflections, paintSurfaces, type Air, type Climate, type SurfaceMaps, type WeatherBuffer,
 } from '@/lib/street/weather';
@@ -45,11 +46,11 @@ export const settled = ({ wet, cover }: Climate) => wet > 0 || cover > 0;
 const nowhere = new Float32Array(0);
 
 // A raster as the weather wants it. In a dry street nothing asks for shelter.
-export function weatherBuffer(raster: Raster, { air, climate, shelter }: Scene): WeatherBuffer {
+export function weatherBuffer(raster: Raster, { mesh, air, climate, shelter }: Scene): WeatherBuffer {
   const { lens, pixels, depth, materials, hazeStart } = raster;
   const { width, height, focal, sideRay, zoom, camera, cp, sp } = lens;
   return {
-    pixels, depth, material: materials, width, height, focal, sideRay, zoom, camera, cp, sp, climate,
+    pixels, depth, material: materials, width, height, focal, sideRay, zoom, camera, cp, sp, climate, land: mesh.land,
     sky: { ...air, start: hazeStart }, shelter: settled(climate) || climate.rain || climate.snow ? shelter.whole : nowhere,
   };
 }
@@ -156,12 +157,12 @@ export class Shot {
   }
 
   // Put the sky and the light on some rows of the block, or on all of them.
-  shine({ light, air, sky, lamps, shadows }: Scene, from = 0, to = this.bare.lens.height) {
+  shine({ mesh, light, air, sky, lamps, shadows }: Scene, from = 0, to = this.bare.lens.height) {
     const { lit } = this, { lens, pixels, depth } = this.bare, { width } = lens;
     lit.set(pixels.subarray(from * width, to * width), from * width);
     sky.paint(lit, depth, air, light, this.origin, from, to, lens);
     if (light === 'night') {
-      lampPools(lens, lit, depth, lamps.pools, undefined, from, to);
+      lampPools(lens, lit, depth, lamps.pools, mesh.land ?? flat, undefined, from, to);
       lampGlows(lens, lit, depth, this.glows, undefined, from, to);
     } else if (air.sun > 0) sunlight(lens, lit, depth, shadows.whole, air.sun, undefined, from, to);
   }

@@ -6,10 +6,12 @@ loads the app from a Render free-plan service.
 
 The street plan uses [map data © OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
 under the ODbL. The [square and surrounding blocks](https://www.openstreetmap.org/#map=18/55.7379/12.5391)
-are modelled in local metres. Aerial and Street View references informed
-the junctions and façades. Dimensions and bus bays are approximate, and
-the outer rows of houses are illustrative. The display requests no imagery
-or map tiles.
+are modelled in local metres: the junctions, the outlines of the buildings and
+the hedges are those of the map. The corner block, its car park and the pizzeria
+were measured in street-level pictures as well, to within about half a metre,
+and the trees placed by eye to about two. The ground slopes as it does there
+([terrain © Mapterhorn](https://mapterhorn.com/attribution)). The outer rows of
+houses are simplified. The display requests no imagery or map tiles.
 
 Cars, cyclists and walkers follow simulated signals. The 184 and 150S use the two
 Lyngbyvej stops and the 164 towards Vangede uses Ellegårdsvej. A bus waits
@@ -26,8 +28,9 @@ the scene. Snow settles on roofs and verges, and puddles reflect traffic
 and lamps. The coverage is simulated and resets when the display reloads.
 
 The shops have sliding glass doors. Each balcony has a hinged glazed
-door beside a fixed window. Cars turn into the rear lot, park in a free
-bay and reverse out. Others stop at the Circle K and Shell pumps before
+door beside a fixed window. Cars reach the car park behind the block by its
+driveway in Kongelysvej, park in a free bay, reverse out and leave the same
+way. Others stop at the Circle K and Shell pumps before
 rejoining Kildegårdsvej.
 
 The camera mixes flyovers, fixed views and CCTV angles with first-person

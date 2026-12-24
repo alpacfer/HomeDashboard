@@ -1,21 +1,25 @@
 import { drivePose, type Ride } from './chassis';
 import { entrances, fronts, stations, type Plot } from './plan';
-import { CROSS, norm, signals, streetLights, roadPose, type Bus, type Pose } from './traffic';
+import { bayZ, lanes, lotObstacles, parkingBay } from './plan/lot';
+import { CROSS, WEST_STOP, norm, signals, streetLights, roadPose, type Bus, type Pose } from './traffic';
 
 import { interpolate, search, type Gate, type State } from './routing';
 
 const posts = [...streetLights, ...signals];
-const shell = stations[1],
-  pumpZ = shell.z - 10 - shell.canopy * 0.31 + 2.42;
+const shell = stations[1];
+const pumpZ = shell.z - shell.forecourt[1] - shell.canopy * 0.31 + 2.42;
 type District = { destination: 'parking' | 'circle' | 'shell'; paint: number; first: number; last: number };
-type Drive = District & { path: State[]; reverse?: [number, number] };
+// `reverse` is when it backs out of its bay, and `nose` which way along the aisle
+// it then points: 1 is towards Lyngbyvej. It ends on a sample of `profile`.
+type Drive = District & { path: State[]; nose: 1 | -1; reverse?: [number, number] };
+// Where a car from Circle K is up to speed again, 54 seconds into its minute.
+const MERGED = 47.5;
 const districts: District[] = [
-  { destination: 'parking', paint: 0, first: 0, last: 102 },
-  { destination: 'circle', paint: 1, first: 0, last: 85 },
+  { destination: 'parking', paint: 0, first: 0, last: 115 },
+  { destination: 'circle', paint: 1, first: 0, last: 86 },
   { destination: 'shell', paint: 2, first: 13, last: 107 },
 ];
 const homeEntrances = entrances.parking.map(u => fronts.parking.at(u));
-export const parkingBay = (index: number) => -42 + 2.8 * index + 1.35;
 
 // Road entries and occupied space are map constraints. Sample across the
 // available width and vary approach speed, turn-in point and steering.
@@ -43,37 +47,51 @@ function* planDrive(area: District, minute: number, key: number): Generator<void
   const home = area.destination === 'parking';
   if (home) {
     for (const p of posts) if (Math.abs(p.x) < 10) obstacles.push([p.x, p.z, 0.36, 0.36, p.angle, 0, 0]);
-    const bay = parkingBay(minute & 1 ? 8 : 4);
-    for (let j = 0; j < 11; j++) if (j % 4) obstacles.push([parkingBay(j), -63.5, 4.2, 1.8, Math.PI / 2, 0, 0]);
-    // Solid kerb except for the driveway, with room for two-way traffic.
-    obstacles.push([-8, -84, 1, 18, 0, 0, 0], [-8, -59, 1, 18, 0, 0, 0]);
-    reserve(0, -3.55, -267, 0, 9);
-    open(19, -3.55, -96, 0, 9, 0.28);
-    open(22, -3.55, -77, 0, 4, 0.24, 0.83);
-    open(24.5, -9, -71.5, -3.8, 0, 0.71);
-    open(minute & 1 ? 25.8 : 29, bay + 5, -71.5, -3, 0, 0.87, 0.78);
-    // The nose swings out to the left, where the next car stands.
-    open(minute & 1 ? 30.8 : 32, bay + 0.15, -66.5, 0, 2, 0, 0.22);
-    reserve(35, bay, -63.5, 0, 0);
-    reserve(48.75, bay, -63.5, 0, 0);
-    reserve(50.5, bay, -66.5, 0, -2.6);
-    open(53.15, bay - 4.2, -71.5, -2.65, 0, 0, 0.14);
-    reserve(53.75, bay - 5, -71.5, 0, 0);
-    open(54.75, bay - 4, -71.5, 2, 0, 0, 0.12);
-    open(60.25, -9, -71.5, 4, 0, 0.76);
-    open(62.75, -3.55, -66, 0, 4, 0.23, 0.65);
-    open(68, -3.55, -40, 0, 9, 0.22);
-    reserve(102, -3.55, 266, 0, 9);
+    const odd = minute & 1, bay = parkingBay(odd ? 8 : 4), gate = -31.4;
+    obstacles.push(...lotObstacles);
+    // Down Lyngbyvej, right into Kongelysvej on the last of the green, and left
+    // over the pavement. One bay is straight ahead and the other round a bend.
+    reserve(0, -3.55, -256.5, 0, 12.5);
+    open(8.6, -3.55, -149, 0, 12.5, 0.2);
+    open(14, -3.55, -104, 0, 4.2, 0.2);
+    open(16.2, -10.5, lanes.in, -4.2, 0, 0.2);
+    open(19.6, -24.5, lanes.in, -4, 0, 0.2);
+    open(22.5, gate, -89.2, 0, 3.4, 0.3);
+    if (odd) open(25.2, -27, -82.8, 2.6, 1.9, 0.2);
+    // Straight behind the bay in good time: there is a hand's breadth on each side.
+    open(odd ? 27.8 : 26.8, bay, -77, 0, 2.5, 0, 0.2);
+    reserve(32, bay, bayZ, 0, 0);
+    reserve(48.75, bay, bayZ, 0, 0);
+    // Back out with the nose to the driveway, which is east of one and west of
+    // the other.
+    const nose = odd ? -1 : 1;
+    reserve(51.2, bay, -75.3, 0, -2.4);
+    open(53.7, bay - nose * 4.1, -78.2, nose * -2.2, 0, 0, 0.12);
+    reserve(54.5, bay - nose * 4.9, -78.2, 0, 0);
+    open(55.9, bay - nose * 3.7, -78.2, nose * 2, 0, 0, 0.12);
+    if (odd) open(58.1, -25.2, -78.2, -3.2, 0, 0.2);
+    const out = odd ? 61 : 58.9;
+    open(out, gate + 0.2, -83.8, 0, -3.1, 0.2);
+    open(out + 1.7, gate + 0.2, -88.9, 0, -3, 0.2);
+    open(out + 4.9, -24.6, lanes.out, 3.6, 0, 0.15);
+    // The first car at the light goes on a short green of its own.
+    reserve(out + 9.5, lanes.line, lanes.out, 0, 0);
+    reserve(74.2, lanes.line, lanes.out, 0, 0);
+    open(76.6, -10.4, -94.3, 4.4, 0.3, 0.2);
+    open(78.7, -3.55, -86.6, 0, 5.2, 0.2);
+    open(82.1, -3.55, -60, 0, 10, 0.2);
+    reserve(115, -3.55, 269, 0, 10);
   } else {
     const circle = area.destination === 'circle';
     const station = stations[circle ? 0 : 1];
-    const { x, z, canopy, width, depth } = station;
+    const { x, z, canopy, width, depth, forecourt, sign } = station;
     const side = circle ? 1 : -1;
+    const middle = x + side * forecourt[0], islands = z + side * forecourt[1];
     for (const direction of [-1, 1]) {
       const offset = direction * canopy * 0.31;
       obstacles.push([
-        x + (circle ? offset : -6),
-        z + side * 10 + (circle ? 0 : offset),
+        middle + (circle ? offset : 0),
+        islands + (circle ? 0 : offset),
         1.54,
         4.8,
         circle ? 0 : Math.PI / 2,
@@ -83,7 +101,7 @@ function* planDrive(area: District, minute: number, key: number): Generator<void
     }
     obstacles.push(
       [x, z - (side * depth) / 2, width, depth, 0, 0, 0],
-      [x - side * 10, z + side * (circle ? 20 : 17), 2.7, 0.64, 0, 0, 0],
+      [x + side * sign[0], z + side * sign[1], 2.7, 0.64, 0, 0, 0],
     );
     // Forecourt gates use coordinates along the east bridge. Transform
     // nearby signal posts into that same frame before searching.
@@ -95,43 +113,45 @@ function* planDrive(area: District, minute: number, key: number): Generator<void
       if (u > 40 && Math.abs(v) < 25) obstacles.push([u, v, 0.52, 0.52, pole.angle - CROSS, 0, 0]);
     }
     if (circle) {
-      const pump = x + canopy * 0.31 - 2.42;
-      reserve(0, 275, -5.3, -9.6, 0);
-      open(18, 102.2, -5.3, -9.6, 0, 0.3);
-      open(22, 79, -5.3, -4, 0, 0.25, 0.8);
-      open(24.6, pump, -11.6, 0, -4, 1.32);
-      open(27, pump, -21, 0, -3.4, 0.32);
-      reserve(30.5, pump, z + 10, 0, 0);
-      reserve(38, pump, z + 10, 0, 0);
-      open(41, pump, -30, 0, -2.2, 0.12, 0.15);
-      open(43.6, x, z + 3.5, -2.7, 0, 0.63);
-      open(46, 2 * x - pump + 0.91, -30, 0, 2.7, 0.21, 0.13);
-      open(50, 2 * x - pump, -11, 0, 5.6, 3.8);
+      // In between the islands, round the front of the shop and out past the
+      // eastern one, back to the kerb well before the stop line.
+      const pump = middle + canopy * 0.31 - 2.42, exit = pump + 10.2;
+      reserve(0, 268, -5.3, -9.6, 0);
+      open(18, 95.2, -5.3, -9.6, 0, 0.3);
+      open(22, pump + 5.7, -5.3, -4, 0, 0.25, 0.8);
+      open(24.6, pump, -11.6, 0, -4, 1.1);
+      open(27, pump, -22, 0, -3.4, 0.32);
+      reserve(30.5, pump, islands, 0, 0);
+      reserve(38, pump, islands, 0, 0);
+      open(41, pump, islands - 3.9, 0, -2.9, 0.12, 0.15);
+      open(43.6, (pump + exit) / 2, z + 4.1, 3.6, 0, 0.3);
+      open(46, exit, islands - 3.4, 0, 3.2, 0.21, 0.13);
+      open(50, exit, -12, 0, 5.6, 2.4);
       for (const offset of [-3.6, -2.8, 2.8, 3.6])
-        gates[gates.length - 1].push([50, 2 * x - pump + offset, -11, 0, 5.6]);
-      open(51.8, 60, -5.3, -6.3, 0, 0.21, 1.35);
-      reserve(54, 38, -5.3, -9.8, 0);
-      reserve(85, -265.8, -5.3, -9.8, 0);
+        gates[gates.length - 1].push([50, exit + offset, -12, 0, 5.6]);
+      open(51.8, exit - 7.5, -5.3, -6.3, 0, 0.21, 1.35);
+      reserve(54, MERGED, -5.3, -9.8, 0);
+      reserve(86, MERGED - 32 * 9.8, -5.3, -9.8, 0);
     } else {
       const pump = pumpZ;
-      reserve(13, -265, 5.3, 10, 0);
-      open(46, 65, 5.3, 10, 0, 0.23);
-      open(49, 86, 5.3, 4, 0, 0.23, 0.85);
-      open(51.4, 92, 11.3, 0, 4, 1.17);
-      open(52.3, 92, 14.4, 0, 3.3, 1.13);
-      open(55, 97.7, pump, 3, 0, 0.27);
-      reserve(58, x - 6, pump, 0, 0);
-      reserve(82, x - 6, pump, 0, 0);
-      open(85, 108, pump, 3.6, 0, 0.27);
-      open(87.5, 114, 14, 0, -3.8, 1.18);
-      open(88.2, 114, 11.3, 0, -4, 1.12);
-      open(90.6, 120, 5.3, 4, 0, 0.24, 0.77);
-      open(94, 145, 5.3, 10, 0, 0.22);
-      reserve(107, 275, 5.3, 10, 0);
+      reserve(13, -272.4, 5.3, 10, 0);
+      open(46, 57.6, 5.3, 10, 0, 0.23);
+      open(49, 78.6, 5.3, 4, 0, 0.23, 0.85);
+      open(51.4, 84.6, 11.3, 0, 4, 1.17);
+      open(52.3, 84.6, 14.4, 0, 3.3, 1.13);
+      open(55, 90.3, pump, 3, 0, 0.27);
+      reserve(58, middle, pump, 0, 0);
+      reserve(82, middle, pump, 0, 0);
+      open(85, 100.6, pump, 3.6, 0, 0.27);
+      open(87.5, 106.6, 14, 0, -3.8, 1.18);
+      open(88.2, 106.6, 11.3, 0, -4, 1.12);
+      open(90.6, 112.6, 5.3, 4, 0, 0.24, 0.77);
+      open(94, 137.6, 5.3, 10, 0, 0.22);
+      reserve(107, 267.6, 5.3, 10, 0);
     }
   }
   const path = yield* search(gates, obstacles, key);
-  return path ? { ...area, path, reverse: home ? [48.75, 53.75] : undefined } : null;
+  return path ? { ...area, path, nose: minute & 1 ? -1 : 1, reverse: home ? [48.75, 54.5] : undefined } : null;
 }
 function sample(drive: Drive, time: number): Pose {
   const { path, reverse } = drive;
@@ -142,7 +162,7 @@ function sample(drive: Drive, time: number): Pose {
   // Hold the final heading at zero velocity, including the gear change.
   let angle = Math.atan2(dz, dx) + (reversing ? Math.PI : 0);
   if (Math.hypot(dx, dz) < 1e-6) {
-    if (reverse) angle = time >= reverse[1] ? 0 : Math.PI / 2;
+    if (reverse) angle = time < reverse[1] ? Math.PI / 2 : time < reverse[1] + 2 && drive.nose < 0 ? Math.PI : 0;
     else angle = drive.destination === 'circle' ? -Math.PI / 2 : 0;
   }
   if (drive.destination === 'parking') return { x: px, z: pz, angle };
@@ -161,7 +181,7 @@ function visitPlan(destination: Drive['destination'], minute: number, seed: numb
     circle = destination === 'circle';
   const character = (Math.imul(minute + seed, 1664525) + (home ? 37 : circle ? 91 : 187)) >>> 0;
   const pace = Math.sin(character * 0.036);
-  const arrival = home ? 35 : circle ? 30.5 : 58;
+  const arrival = home ? 32 : circle ? 30.5 : 58;
   const departure = home ? 48.75 : circle ? 38 : 82;
   const early = circle ? 1.22 + 0.21 * pace : 0.54 * pace;
   const late = circle ? 1.09 - 0.18 * pace : 0.36 * Math.cos(character);
@@ -179,7 +199,7 @@ function routePoint(drive: Drive, time: number, plan: ReturnType<typeof visitPla
   const to = (time - finish) / 4;
   // Each driver eases off at a different point before steering in.
   // Ease back to the common speed before the tight turn itself.
-  const bend = drive.destination === 'parking' ? 23.5 : drive.destination === 'circle' ? 23 : 50.5;
+  const bend = drive.destination === 'parking' ? 15 : drive.destination === 'circle' ? 23 : 50.5;
   const approachShift = 0.46 * pace * ease((time - bend + 3) / 3) * (1 - ease((time - bend) / 3));
   const clock =
     time < start ? time + early * ease(from) + approachShift : time <= finish ? arrival : time - late * (1 - ease(to));
@@ -238,13 +258,13 @@ function* profile(drive: Drive, n: number, seed: number) {
   const path = (metres: number) => {
     const { s, distance, back } = now;
     if (s >= end && metres < out) {
-      spot.x = xs[turned] + metres - out;
+      spot.x = xs[turned] + drive.nose * (metres - out);
       spot.z = zs[turned];
       return spot;
     }
     const target = s + (back ? -1 : 1) * (metres - distance);
     if (back && target >= end) {
-      spot.x = xs[turned] - (target - end);
+      spot.x = xs[turned] - drive.nose * (target - end);
       spot.z = zs[turned];
       return spot;
     }
@@ -324,7 +344,8 @@ const roundStop = (z: number) => {
     if (bus.direction !== 'south') continue;
     change = Math.max(change, ease((44 - Math.abs(bus.z - z - 4)) / 26));
   }
-  spot.x = -3.55 + 3.45 * change * ease((z + 28) / 28);
+  // Back in its own lane where the street ends, for the bus is gone from there on.
+  spot.x = -3.55 + 3.45 * change * ease((z + 28) / 28) * ease((222 - z) / 24);
   spot.z = z;
   return spot;
 };
@@ -333,30 +354,13 @@ function passing(d: number) {
   for (let i = 0; i < ahead.length; i++) {
     const bus = ahead[i];
     if (bus.direction !== 'west' || bus.travel === undefined) continue;
-    const gap = 26 + bus.travel - d;
+    const gap = bus.travel - WEST_STOP - d;
     change = Math.max(change, ease((36 - Math.abs(gap - 3)) / 22));
   }
-  return change * ease((d + 57) / 15);
+  return change * ease((d + MERGED) / 10);
 }
 const deck: Pose = { x: 0, z: 0, angle: 0 };
 const roundWestbound = (d: number) => roadPose(-d, -5.3 + 3.22 * passing(d), false, deck);
-
-// Hold inside the driveway until the tail of a bus clears the cycle track.
-// Ease back up to road speed before joining the through lane.
-const setOff = (t: number) => (t < 0 ? 0 : t < 1.6 ? (t * t) / 3.2 : t - 0.8);
-function heldBack(time: number, buses: readonly Bus[]) {
-  let clock = time;
-  for (let i = 0; i < buses.length; i++) {
-    const bus = buses[i];
-    if (bus.direction !== 'south' || bus.z > 36) continue;
-    const crossing = time - (bus.z + 71.5) / 8;
-    if (crossing < 58 || crossing > 66) continue;
-    const release = crossing + 1.05;
-    const hold = 59.85 + setOff(time - release) - setOff(59.85 - time);
-    clock = Math.min(clock, hold + (time - hold) * ease((time - release - 4) / 8));
-  }
-  return clock;
-}
 
 // Its key and that of its driver, when it came, and by how many seconds it is late.
 type Visitor = Moving & {
@@ -400,11 +404,9 @@ export function visitors(
       car.key = trip.car;
       car.owner = trip.owner;
       car.late = late;
-      const clock = drive.destination === 'parking' && time > 57 && time < 79 ? heldBack(time, buses) : time;
-      trip.pose(clock, paint, car);
+      trip.pose(time, paint, car);
       const { ride } = car;
-      if (clock !== time) ride.speed *= Math.min(1, Math.abs(clock - 59.85) / 0.8);
-      if (drive.destination === 'parking' && car.z > -28 && time > 68) {
+      if (drive.destination === 'parking' && car.z > -28) {
         const { distance } = ride;
         if (roundStop(car.z).x > -3.55) {
           drivePose(paint, roundStop, car.z, ride.speed, 0, false, car);
@@ -414,7 +416,7 @@ export function visitors(
       // A returning customer joins westbound traffic. Start moving into
       // the through lane well before the back of a stopped or slower 164.
       if (drive.destination === 'circle' && time >= 51.6) {
-        const s = 9.8 * (time - 54) - 38;
+        const s = 9.8 * (time - 54) - MERGED;
         const { distance } = ride;
         if (passing(s) > 0) {
           drivePose(paint, roundWestbound, s, 9.8, 0, false, car);
@@ -534,13 +536,10 @@ export function errand(car: Visitor, seconds: number, seed = 0, out = createStop
     const end = car.x - entrance.x;
     const run = 0.5 * duration - 0.48;
     const corner = 2.3 + 0.1 * pace;
-    mark(corner, 2.85, -1.37);
-    // On the shorter walk use the spare time to check the phone outside.
-    if (Math.abs(end + 1.37) < 2) {
-      mark(run - 1.75, 2.85, -1.37);
-      mark(run - 1.43, 3.32, end);
-    } else mark(run - 1.75, 2.85, end);
-    mark(run, 6.85, end);
+    mark(corner, 2.5, -1.37);
+    // Along the front of the car, then over the path to the door.
+    mark(run - 3.4, 2.5, end);
+    mark(run, 8.7, end);
     opening = ease((edge - run + 1.18) / 0.67);
     inside = edge >= run - 0.12;
     facing = 0;

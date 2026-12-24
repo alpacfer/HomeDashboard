@@ -26,7 +26,8 @@ export function fuelStations(east: Model, night: boolean, assets?: Actor[]) {
     p.wall(6.92, 0.1, 0.12, 4.45, 3.12, metal);
     for (let k = 0; k < 4; k++) p.wall(7, 0.5 + k * 0.73, 0.15, 4.25, 0.44, glass, reflection);
     p.wall(7.2, 3.2, 0.16, 3.87, 0.5, white, letters('BILVASK'), true);
-    const forecourt = p.at(i ? 6 : 0, 0, 10, i ? turn : 0);
+    const [across, ahead] = station.forecourt;
+    const forecourt = p.at(across, 0, ahead, i ? turn : 0);
     forecourt.box(-canopy / 2, 4.4, -5, canopy, 0.86, 10, brand);
     forecourt.box(-canopy / 2 - 0.02, 4.51, -5.02, canopy + 0.04, 0.29, 10.04, i ? 0xbb3224 : white);
     forecourt.floor(-canopy / 2 + 0.2, 5.27, -4.8, canopy - 0.4, 9.6, 0xc0b8ae, paving);
@@ -45,7 +46,7 @@ export function fuelStations(east: Model, night: boolean, assets?: Actor[]) {
       for (let k = 0; k < 3; k++) p.box(j + 0.04, 0.3 + k * 0.43, 1.69, 1.22, 0.21, 0.03, k === 1 ? brand : white);
     }
     for (const j of [-14, -11]) p.floor(j, 0.12, 3, 0.11, 5, white);
-    const sign = p.at(-10, 0, i ? 17 : 20);
+    const sign = p.at(station.sign[0], 0, station.sign[1]);
     obstacle(assets, sign.at(0, 0, 0.24), 2.52, 0.48);
     sign.box(-1.26, 0.1, 0, 2.52, 5.7, 0.48, metal);
     sign.box(-1.33, 4.21, -0.08, 2.66, 1.66, 0.64, brand);
