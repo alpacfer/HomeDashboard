@@ -146,10 +146,39 @@ export const junctions = crossings.map(({ north, side, walk, arms }) => {
 });
 export const junctionAt = (side: number, north = false) => junctions[(north ? 2 : 0) + (side === 1 ? 0 : 1)];
 export type Junction = (typeof junctions)[number];
+// The raised islands between the two directions of the bridges, each along the
+// middle line of its deck: the refuges of the outer zebras, the median, and the
+// one of the northern bridge. The model and the paths of cars use the same ones.
+// `at` is the chainage of the middle, on the northern bridge if `far`.
+export const islands = [
+  ...junctions.filter((j) => !j.north).map((j) => {
+    const x = j.walkX - j.side * 1.25;
+    return { at: x / Math.cos(Math.atan(j.slope)), far: false, length: 5.7, width: 1.2 };
+  }),
+  { at: EAST / Math.cos(CROSS) / 2, far: false, length: 26, width: 1 },
+  { at: EAST / 2, far: true, length: 21, width: 1.32 },
+].map((o) => ({ ...o, ...roadPose(o.at, 0, o.far) }));
+// How far from the middle line a car drives at this chainage if it would otherwise
+// keep `lane` metres from it. Beside an island, and between those of the southern
+// bridge, that is at least half a car and a hand's breadth more than the island
+// takes. It is eased in and out over fourteen metres.
+const reserved = [false, true].map((far) => {
+  const own = islands.filter((o) => o.far === far);
+  return {
+    from: Math.min(...own.map((o) => o.at - o.length / 2)), to: Math.max(...own.map((o) => o.at + o.length / 2)),
+    least: Math.max(...own.map((o) => o.width / 2)) + 1.13,
+  };
+});
+export function keepRight(distance: number, lane: number, far = false) {
+  const { from, to, least } = reserved[far ? 1 : 0];
+  const u = Math.min(1, (15 - Math.max(from - distance, distance - to)) / 14);
+  return u > 0 && lane < least ? lane + (least - lane) * u * u * (3 - 2 * u) : lane;
+}
 export const streetLights = [1, -1].flatMap((side) => {
   const x = side === 1 ? 0 : EAST;
   const lights: Pose[] = [];
-  for (const z of [-182, -147, -118, -78, -52, -28, 23, 45, 88, 112, 143, 177]) {
+  // Baldrianvej comes out into Lyngbyvej at 47, so the lamp there stands before it.
+  for (const z of [-182, -147, -118, -78, -52, -28, 23, side === 1 ? 39 : 45, 88, 112, 143, 177]) {
     if (Math.abs(z - x * SKEW) < 20 || Math.abs(z - (side === 1 ? STOPS.south.z : STOPS.north.z)) < 18) continue;
     lights.push({ x: x - side * 7.42, z, angle: side === 1 ? 0 : Math.PI });
   }
@@ -164,9 +193,11 @@ export const streetLights = [1, -1].flatMap((side) => {
 export const signals = junctions.flatMap((j) =>
   [-1, 1].flatMap((sign) => {
     const { x, z, side, slope, north, arms } = j;
-    const dx = sign * (sign === -side ? 7.53 : 5.72);
+    // Behind the cycle track on one side of Lyngbyvej, and on the other on the corner
+    // of the bridge, short of the railing above the motorway.
+    const kerb = sign === -side, dx = sign * (kerb ? 7.53 : 3.2);
     return [
-      { j, deck: false, x: x + dx, z: z + dx * slope + arms[side === 1 ? 0 : 1] - side * 2.35, angle: side === 1 ? Math.PI : 0 },
+      { j, deck: false, x: x + dx, z: z + dx * slope + arms[side === 1 ? 0 : 1] - side * (kerb ? 2.35 : 1.6), angle: side === 1 ? Math.PI : 0 },
       {
         j,
         deck: true,

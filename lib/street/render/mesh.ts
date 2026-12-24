@@ -14,10 +14,17 @@ export type Texture = {
   coarse?: Uint8Array;
   // Weathers like its surface, but is not the ground that actors stand on.
   overlay?: boolean;
+  // The same words again and again, each with less to read than the one before
+  // it. The first that has a pixel for all its rows and columns is drawn, or else
+  // the last. `pixels` is the first of them.
+  words?: readonly Lettering[];
 };
+export type Lettering = { rows: number; columns: number; pixels: Uint8Array };
 export type Face = { outward?: boolean; points: Vertex[]; texture: Texture; colour: number; shade: number; surface: number };
-// A mesh with `land` is built on it: a height is then one above the ground there.
-export type Mesh = Face[] & { lights?: Point[]; distant?: Mesh; land?: Land };
+// `beams`, on a vehicle with its headlights on, is how far ahead of its middle
+// they are. A mesh with `land` is built on it: a height is then one above the
+// ground there.
+export type Mesh = Face[] & { lights?: Point[]; distant?: Mesh; beams?: number; land?: Land };
 export const solid: Texture = { pixels: new Uint8Array(128 * 128).fill(16), size: 1 };
 
 export function texture(size: number, sample: (x: number, y: number) => number, surface = 0): Texture {

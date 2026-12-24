@@ -68,6 +68,9 @@ export function bodyShape(index: number) {
     hinge: compact ? 0.68 : 0.79,
   };
 }
+// The same paint in the shade, for the lines between the panels.
+const shaded = (colour: number) =>
+  [16, 8, 0].reduce((sum, bit) => sum + (Math.round(((colour >> bit) & 255) * 0.55) << bit), 0);
 type Shape = ReturnType<typeof bodyShape>;
 type Axles = ReturnType<typeof chassis>;
 
@@ -130,6 +133,7 @@ function flank(
   const { police, van, colour, sport, estate, suv, tail, nose, belt, height, rear, front, tint, hinge } = shape;
   const { front: frontAxle, rear: rearAxle, radius } = axles;
   const arch = radius + 0.1;
+  const seam = shaded(colour);
   // Fit the pillar to the actual glass slope. A vertical box sticking
   // through the upper window used to leave a black block on both sides.
   const pane = (a: number, b: number, c: number, d: number, shade: number) => {
@@ -150,19 +154,13 @@ function flank(
   if (driverOpen) pane(hinge, 1.42, front, Math.min(front - 0.07, hinge - 0.12), tint);
   else {
     pane(-0.35, 1.42, front, -0.35, tint);
-    for (const x of [-0.35, hinge]) m.wall(x, 0.36, side * 0.875, 0.018, belt - 0.36, metal);
+    for (const x of [-0.35, hinge]) m.wire([x, 0.36, side * 0.885], [x, belt - 0.02, side * 0.885], seam);
     m.box(hinge - 0.095, belt - 0.015, side * 0.94 - 0.058, 0.16, 0.091, 0.116, colour);
   }
-  m.box(
-    -rearAxle + arch,
-    0.285,
-    side * 0.875 - 0.012,
-    frontAxle + rearAxle - 2 * arch,
-    0.072,
-    0.024,
-    suv ? dark : metal,
-  );
-  if (!driverOpen) m.box(-0.28, belt - 0.12, side * 0.883 - 0.012, 0.185, 0.04, 0.024, metal);
+  // Seams, sills and handles are thinner than a pixel from across the street: a
+  // wire is always one, where a thin box came out as dashes.
+  m.wire([-rearAxle + arch, 0.3, side * 0.885], [frontAxle - arch, 0.3, side * 0.885], dark);
+  if (!driverOpen) m.wire([-0.28, belt - 0.1, side * 0.89], [-0.1, belt - 0.1, side * 0.89], seam);
   if (estate || suv) m.box(rear + 0.12, height, side * 0.58 - 0.03, front - rear - 0.24, 0.065, 0.06, metal);
   if (police) {
     const p = m.at(0, 0, side * 0.895, side > 0 ? 0 : PI);
@@ -208,9 +206,11 @@ function roofAndEnds(m: Model, shape: Shape) {
   );
   m.floor(rear, height, -0.72, front - rear, 1.44, compact ? white : colour);
   m.box(tail - 0.035, 0.405, -0.24, 0.04, 0.12, 0.48, white);
-  m.box(nose, 0.42, -0.38, 0.025, 0.124, 0.76, metal);
+  // The grille, and a dark bumper at either end.
+  m.box(nose, 0.46, -0.38, 0.025, 0.14, 0.76, dark);
+  m.at(nose + 0.018, 0, 0, -turn).wall(-0.85, 0.27, 0, 1.7, 0.13, metal);
   const hatch = m.at(tail, 0, 0, turn);
-  hatch.wall(-0.85, 0.27, 0.018, 1.7, 0.095, metal);
+  hatch.wall(-0.85, 0.27, 0.018, 1.7, 0.13, metal);
   hatch.wall(-0.29, 0.38, 0.016, 0.58, 0.18, dark);
   if (van) {
     hatch.wall(-0.019, 0.59, 0.01, 0.038, 1.44, metal);

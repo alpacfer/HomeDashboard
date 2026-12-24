@@ -41,6 +41,7 @@ export type Call = Route & {
   speed: number;
   work: number;
   stalled: number;
+  best: number;
   changeAfter: number;
   wreck?: Body;
   loaded?: number;
@@ -56,6 +57,7 @@ export function helper(key: string, at: Pose, length: number, width: number, own
   body.z = at.z;
   body.angle = at.angle;
   body.ownerOf = ownerOf;
+  body.led = true;
   return body;
 }
 // A car that lasts longer than a frame, with wheels of its own.
@@ -97,7 +99,7 @@ export function createCall(
   unit.ride!.distance = progress;
   return {
     road, dir, role, key, target: target.key, started: t, phase: 'respond', point, unit, spare, lane, steerTo: lane,
-    progress, speed, work: 0, stalled: 0, changeAfter: t, wreck: role === 'tow' ? target : undefined,
+    progress, speed, work: 0, stalled: 0, best: -Infinity, changeAfter: t, wreck: role === 'tow' ? target : undefined,
     loaded: undefined, medic: undefined, returning: undefined, side: undefined,
   };
 }

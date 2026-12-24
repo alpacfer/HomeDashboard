@@ -337,8 +337,8 @@ test('lamp light written out for speed gives the colours that streetColour does'
     const row = Math.floor(i / width), d = 1 / depth[i], vy = (row + 0.5 - height / 2) / focal, side = sideRay[i % width];
     const forward = cp - sp * vy, y = camera.height + d * (-sp - cp * vy);
     const u = (camera.x + d * (side * camera.c - forward * camera.s)) * 2 + 512.5, v = (camera.z - d * (side * camera.s + forward * camera.c)) * 2 + 512.5;
-    const inside = depth[i] >= 0.006 && y >= -0.001 && y <= 6 && u >= 0 && v >= 0 && u < 1024 && v < 1024;
-    const k = inside ? (pools[Math.floor(v) * 1024 + Math.floor(u)] / 255) * (1 - y / 6) * Math.min(1, (170 - d) / 85) : 0;
+    const inside = depth[i] >= 0.006 && y >= -0.1 && y <= 6 && u >= 0 && v >= 0 && u < 1024 && v < 1024;
+    const k = inside ? (pools[Math.floor(v) * 1024 + Math.floor(u)] / 255) * Math.min(1, 1 - y / 6) * Math.min(1, (170 - d) / 85) : 0;
     const r = dark[i] & 255, g = (dark[i] >> 8) & 255, b = (dark[i] >> 16) & 255;
     assert.equal(lit[i], k ? streetColour(r + (r * 1.6 + 29) * k, g + (g * 0.86 + 20) * k, b + 10 * k) : dark[i], 'pixel ' + i);
     if (lit[i] !== dark[i]) changed++;

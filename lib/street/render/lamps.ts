@@ -70,11 +70,12 @@ export function lampPools(
       if (u < 0 || v < 0 || u >= POOLS || v >= POOLS) continue;
       const strength = pools[(v | 0) * POOLS + (u | 0)];
       if (!strength) continue;
-      // Above the road, though not to the centimetre.
+      // Above the road, though not to the centimetre. The lawns are at nought, give or
+      // take a rounding error.
       const y = height + d * up - climb * (wz < TOP ? wz : TOP) - (wx < CREASE ? fall * (wx - CREASE) : 0);
-      if (y < -0.001 || y > 6) continue;
+      if (y < -0.1 || y > 6) continue;
       const p = pixels[i] | 0, r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255;
-      const k = share[strength] * (1 - y / 6) * (d > 85 ? (170 - d) / 85 : 1);
+      const k = share[strength] * (y > 0 ? 1 - y / 6 : 1) * (d > 85 ? (170 - d) / 85 : 1);
       // `streetColour`, written out: a big lorry close by is thirty thousand pixels,
       // and to hand each its three fractions costs more than all the rest.
       const red = (r + (r * 1.6 + 29) * k + 4) | 0, green = (g + (g * 0.86 + 20) * k + 4) | 0, blue = (b + 10 * k + 4) | 0;

@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StreetPhysics } from '../lib/street/physics.ts';
 import { branch, follow, motorway, shopper, stream, walkersAt } from '../lib/street/agents.ts';
-import { junctions, northSignal, signal, EAST, SKEW, NORTH } from '../lib/street/traffic.ts';
+import {
+  bridgeLane, chainage, islands, junctions, northSignal, signal, streetLights, EAST, SKEW, NORTH,
+} from '../lib/street/traffic.ts';
 
 test('drivers match a slower leader and steer away from a nearby bus', () => {
   assert.equal(follow(12, 30, 6, 4), 12);
@@ -144,4 +146,91 @@ test('motorway includes each car body, police, vans, freight and ambulances and 
   }
   assert.deepEqual(paints, new Set(Array.from({ length: 18 }, (_, i) => i)));
   assert.ok(family && senior);
+});
+
+test('no journey over a bridge touches an island, not even with a corner of the car', () => {
+  for (const seed of [0, 8, 58, 177]) for (let i = 0; i < 480 * 5; i++) {
+    const t = i / 5, cars = [];
+    for (const side of [1, -1]) {
+      cars.push(...stream(t, seed, side, true, false, []), ...stream(t, seed, side, true, false, [], true));
+      const extra = branch(t, seed, side);
+      if (extra) cars.push(extra);
+    }
+    for (const a of cars) for (const o of islands) {
+      const c = Math.cos(o.angle), s = Math.sin(o.angle), dx = a.x - o.x, dz = a.z - o.z;
+      const u = Math.abs(Math.cos(a.angle - o.angle)), v = Math.abs(Math.sin(a.angle - o.angle));
+      const along = Math.abs(dx * c + dz * s) - o.length / 2 - (u * 4.24 + v * 1.86) / 2;
+      const beside = Math.abs(dz * c - dx * s) - o.width / 2 - (v * 4.24 + u * 1.86) / 2;
+      assert.ok(along > 0 || beside > -0.02, `${a.key} at ${t}: ${beside}`);
+    }
+  }
+});
+
+test('whoever has crossed walks on along the pavement for a while, and nobody jumps', () => {
+  let left = 0;
+  for (const j of junctions.filter((o) => !o.north)) for (const arm of [-1, 0, 1]) {
+    const last = new Map();
+    for (let i = 0; i < 300 * 10; i++) {
+      const now = new Map(walkersAt(i / 10, 5, j, arm).map((a) => [a.key, { x: a.x, z: a.z }]));
+      assert.ok(now.size <= 6);
+      for (const [key, p] of last) {
+        const q = now.get(key);
+        if (q) assert.ok(Math.hypot(q.x - p.x, q.z - p.z) < 0.45, key + ' jumps at ' + i / 10);
+        // Gone, but only well away from the crossing.
+        else {
+          left++;
+          assert.ok(Math.hypot(p.x - j.x, p.z - j.z) > 24, `${key} vanishes ${Math.hypot(p.x - j.x, p.z - j.z)} m away`);
+        }
+      }
+      last.clear();
+      for (const [key, p] of now) last.set(key, p);
+    }
+  }
+  assert.ok(left > 20);
+});
+
+test('whoever turns along the road over the bridge keeps off the cycle track, and out of the lamp posts', () => {
+  let seen = 0;
+  for (const j of junctions.filter((o) => !o.north)) for (let i = 0; i < 900 * 2; i++) for (const a of walkersAt(i / 2, 5, j, 0)) {
+    const { along, off } = chainage(a.x, a.z), middle = chainage(j.walkX, j.mid).along;
+    if (j.side * (middle - along) < 11 || Math.abs(off) > 12) continue;
+    seen++;
+    const lane = bridgeLane(along, Math.sign(off)), track = chainage(lane.x, lane.z).off;
+    assert.ok(Math.abs(off) - Math.abs(track) > 1.1, `${a.key} rides along at ${along}, ${off}`);
+    assert.ok(Math.abs(off) < 10.65, `${a.key} is off the pavement at ${along}, ${off}`);
+    for (const post of streetLights) assert.ok(Math.hypot(post.x - a.x, post.z - a.z) > 0.35, `${a.key} walks through a post at ${along}, ${off}`);
+  }
+  assert.ok(seen > 100);
+});
+
+test('the timetable of a car waits while the driver is held up, and lets go of one that is stuck', () => {
+  const at = (t, late) => stream(t, 0, 1, false, false, [], false, { late: () => late, chooseExit: (_, _key, turn) => turn }).find((a) => a.id === 'driver1');
+  const t = 130;
+  assert.ok(at(t, 0) && at(t, 5));
+  const { x, z } = at(t - 5, 0), later = at(t, 5);
+  assert.ok(Math.hypot(later.x - x, later.z - z) < 1e-9);
+  assert.equal(at(t, -Infinity), undefined);
+});
+
+test('nobody waits for a leader they may have passed, or is pushed back by one who is ahead of time', () => {
+  // The first of each wave is `late` seconds late, everybody else is on time.
+  const leads = (key) => (Number(key.split(':')[1]) - 331) % 7919 === 0;
+  const goals = (t, late) => {
+    const planner = { late: (key) => leads(key) ? late : 0, chooseExit: (_, _key, turn) => turn };
+    return new Map(stream(t, 0, 1, false, false, [], false, planner).map((a) => [a.key, a.z]));
+  };
+  let followers = 0;
+  for (let t = 100; t < 160; t += 0.5) {
+    const plain = goals(t, 0);
+    for (const late of [6, -6]) {
+      const now = goals(t, late), next = goals(t + 0.5, late);
+      for (const [key, z] of now) {
+        if (leads(key) || !plain.has(key) || !next.has(key)) continue;
+        followers++;
+        assert.ok(next.get(key) >= z - 1e-6, `${key} goes back at ${t} with a leader ${late} s late`);
+        assert.ok(z > plain.get(key) - 1, `${key} waits at ${t} for a leader ${late} s late`);
+      }
+    }
+  }
+  assert.ok(followers > 100);
 });

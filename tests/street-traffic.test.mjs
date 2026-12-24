@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bridgeCar,
+  islands,
+  keepRight,
   northSignal,
   NORTH,
   NORTH_BENDS,
@@ -228,4 +230,23 @@ test('a pose that is filled in is the same as a new one', () => {
       assert.equal(roadPose(s, 1.75, north, out), out);
       assert.deepEqual(out, roadPose(s, 1.75, north));
     }
+});
+
+test('the lane widens beside every island, smoothly, and is itself again further on', () => {
+  for (const o of islands) {
+    const p = roadPose(o.at, 0, o.far);
+    assert.deepEqual([o.x, o.z, o.angle], [p.x, p.z, p.angle]);
+    // Half a car, and a hand's breadth, from end to end.
+    for (let u = -o.length / 2; u <= o.length / 2; u += 0.5)
+      assert.ok(keepRight(o.at + u, 1.4, o.far) >= o.width / 2 + 0.93 + 0.15);
+  }
+  for (const far of [false, true]) {
+    assert.equal(keepRight(-60, 1.4, far), 1.4);
+    assert.equal(keepRight(120, 1.4, far), 1.4);
+    for (let d = -60, last = 1.4; d < 120; d += 0.25) {
+      const lane = keepRight(d, 1.4, far);
+      assert.ok(Math.abs(lane - last) < 0.03, 'a kink at ' + d);
+      last = lane;
+    }
+  }
 });

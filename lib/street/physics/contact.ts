@@ -71,9 +71,11 @@ export function collide(
       if (!contact(a, b)) continue;
       const { depth, nx, nz } = touch;
       overlap = true;
+      // Nobody on foot moves a car by leaning on it.
+      const leans = a.kind === 'walker' ? b.kind === 'car' : b.kind === 'walker' && a.kind === 'car';
       const total = a.massInv + b.massInv,
-        fa = a.massInv / total,
-        fb = b.massInv / total;
+        fa = leans ? Number(a.kind === 'walker') : a.massInv / total,
+        fb = leans ? 1 - fa : b.massInv / total;
       a.x -= nx * depth * fa;
       a.z -= nz * depth * fa;
       b.x += nx * depth * fb;
@@ -87,6 +89,9 @@ export function collide(
       b.vx += nx * impulse * fb;
       b.vz += nz * impulse * fb;
       if (riders || speed < 0.36) continue;
+      // Walking into something is not a crash. Being walked into neither.
+      if ((a.kind === 'walker' && b.vx * nx + b.vz * nz > -0.8) ||
+          (b.kind === 'walker' && a.vx * nx + a.vz * nz < 0.8)) continue;
       const pole = a.kind === 'pole' ? a : b.kind === 'pole' ? b : undefined;
       if (pole && speed > 5 && pole.brokenUntil <= time) {
         pole.brokenUntil = time + 48;

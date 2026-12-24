@@ -34,7 +34,9 @@
     "probe": "node --import tsx scripts/probe-forecast.mjs",
     "probe:transit": "node --import tsx scripts/probe-transit.mjs",
     "audit": "node scripts/audit-ui.mjs",
-    "street:scan": "node --import tsx scripts/street-scan.mjs"
+    "street:scan": "node --import tsx scripts/street-scan.mjs",
+    "street:motion": "node --import tsx scripts/street-motion.mjs",
+    "street:models": "node --import tsx scripts/street-models.mjs"
   },
   "dependencies": {
     "next": "16.5.1",

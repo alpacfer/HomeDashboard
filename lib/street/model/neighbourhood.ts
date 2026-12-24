@@ -22,6 +22,7 @@ import { fuelStations } from './fuel';
 import { streetLamps } from './furniture';
 import { hedgeRows, plantTrees, shrubBeds } from './greenery';
 import { roads } from './roads';
+import { roadSigns } from './signs';
 import { pizzeria } from './pizzeria';
 
 // The forecourts reach the kerb of Lyngbyvej too, and cross the pavement of
@@ -71,7 +72,7 @@ export function neighbourhood(night: boolean, assets?: Actor[]) {
   const mesh: Mesh = [];
   mesh.land = land;
   const m = new Model(mesh);
-  roads(m, assets);
+  roads(m, night, assets);
   district(m, night, assets);
   for (const f of [market, ...Object.values(fronts)]) {
     const centre = f.at(f.length / 2, -0.21);
@@ -82,5 +83,6 @@ export function neighbourhood(night: boolean, assets?: Actor[]) {
   carPark(m, assets);
   plantTrees(m);
   streetLamps(m, night, assets);
+  roadSigns(m, assets);
   return mesh;
 }

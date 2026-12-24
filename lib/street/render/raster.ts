@@ -6,7 +6,7 @@
 import { streetColour } from '@/lib/shared/tv-art';
 import type { Air } from '@/lib/street/weather';
 import { NEAR, type Lens } from './lens';
-import { solid, type Face } from './mesh';
+import { solid, type Face, type Lettering } from './mesh';
 
 // Marks the pixels of an actor among the surface IDs of the block, none of
 // which collect rain or snow. Read it into a local before a loop over pixels:
@@ -144,7 +144,8 @@ export class Raster {
   polygon(first: number, n: number, face: Face, surface: number) {
     const ramp = this.shades.of(inkOf(face.colour)), { texture } = face;
     if (n === 2) return this.wire(first, first + 1, ramp, surface);
-    const texels = this.lens.zoom === 2 && texture.coarse ? texture.coarse : texture.pixels;
+    const texels = texture.words && n === 4 ? legible(first, texture.words) :
+      this.lens.zoom === 2 && texture.coarse ? texture.coarse : texture.pixels;
     if (texels === solid.pixels) {
       const level = Math.min(31, 16 * face.shade + 0.5) | 0;
       ring[0] = first;
@@ -345,6 +346,18 @@ export class Raster {
       }
     }
   }
+}
+
+// Which lettering a sign has room for on the screen, give or take a column. Seven
+// rows of letters on five rows of pixels are neither letters nor a sign. The side
+// that is further off decides, because that is where columns go missing.
+function legible(first: number, words: readonly Lettering[]) {
+  const { x, y } = slots, b = first + 1, c = first + 2, d = first + 3;
+  const across = Math.min(Math.hypot(x[b] - x[first], y[b] - y[first]), Math.hypot(x[c] - x[d], y[c] - y[d]));
+  const down = Math.min(Math.hypot(x[d] - x[first], y[d] - y[first]), Math.hypot(x[c] - x[b], y[c] - y[b]));
+  let i = 0;
+  while (i < words.length - 1 && (across < words[i].columns * 0.94 || down < words[i].rows * 0.86)) i++;
+  return words[i].pixels;
 }
 
 // Cut off what is nearer than NEAR. From the first slots to CLIPPED.

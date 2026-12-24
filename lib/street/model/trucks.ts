@@ -73,7 +73,8 @@ export function ambulance(m: Model, close: boolean) {
 export const ambulanceBody = model(m => ambulance(m, true));
 
 export function commercial(m: Model) {
-  m.box(-4.38, 0.48, -1.1, 8.73, 0.49, 2.2, metal);
+  m.box(-4.38, 0.48, -1.1, 8.5, 0.49, 2.2, metal);
+  m.box(4.32, 0.44, -1.12, 0.09, 0.3, 2.24, metal);
   m.box(-4.38, 0.84, -1.18, 6.48, 2.74, 2.36, 0xe9e3ce, ribbed);
   m.box(2.1, 0.54, -1.14, 2.25, 1.96, 2.28, 0xb74732, enamel);
   m.box(4.35, 1.43, -1.04, 0.03, 0.88, 2.08, glass, reflection);
@@ -110,7 +111,7 @@ function bus(m: Model, line: string) {
   m.floor(-6.3, 0.068, -1.53, 12.5, 3, 0x35313a);
   m.box(-6, 0.29, -1.26, 12, 2.92, 2.52, gold);
   m.box(-5.95, 1.23, -1.29, 11.9, 1.66, 2.58, dark);
-  m.box(-6.017, 0.32, -1.29, 12.034, 0.21, 2.58, line === '150S' ? 0x2674bc : metal);
+  m.box(-6.017, 0.27, -1.29, 12.034, 0.27, 2.58, line === '150S' ? 0x2674bc : metal);
   m.box(-4, 3.21, -0.91, 6, 0.25, 1.82, white);
   for (const side of [-1, 1]) {
     const sideWall = m.at(0, 0, side * 1.3, side === 1 ? 0 : PI);
@@ -133,6 +134,8 @@ function bus(m: Model, line: string) {
   }
 }
 export const buses = new Map(['184', '150S', '164'].map((line) => [line, model((m) => bus(m, line))]));
+for (const mesh of [ambulanceBody, recoveryTruck]) mesh.beams = 3.1;
+for (const mesh of buses.values()) mesh.beams = 6;
 
 // Half of a bus door. The frame slides two of them apart in each doorway.
 export const busLeaf = model((m) => {

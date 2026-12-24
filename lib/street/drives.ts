@@ -303,7 +303,7 @@ function* planTrip(area: District, n: number, seed: number) {
   return drive && (yield* profile(drive, n, seed));
 }
 type Pilot = ReturnType<typeof profile> extends Generator<void, infer T> ? T : never;
-type Trip = { n: number; seed: number; work?: ReturnType<typeof planTrip>; pose?: Pilot | null };
+type Trip = { n: number; seed: number; car: string; owner: string; work?: ReturnType<typeof planTrip>; pose?: Pilot | null };
 // Two overlapping minutes and the one being planned, three destinations each.
 // A slot is reused every third minute, which bounds storage across sleeps.
 const trips: Trip[] = [];
@@ -311,7 +311,8 @@ function tripAt(area: District, n: number, seed: number) {
   const slot = 3 * (((n % 3) + 3) % 3) + area.paint;
   const trip = trips[slot];
   if (trip?.n === n && trip.seed === seed) return trip;
-  return (trips[slot] = { n, seed, work: planTrip(area, n, seed) } as Trip);
+  const car = area.destination + n;
+  return (trips[slot] = { n, seed, car, owner: 'owner' + car, work: planTrip(area, n, seed) });
 }
 function advance(trip: Trip, steps: number) {
   for (; trip.work && steps > 0; steps--) {
@@ -361,30 +362,48 @@ function passing(d: number) {
 const deck: Pose = { x: 0, z: 0, angle: 0 };
 const roundWestbound = (d: number) => roadPose(-d, -5.3 + 3.22 * passing(d), false, deck);
 
-type Visitor = Moving & { paint: number; destination: District['destination']; minute: number };
-const createVisitor = (): Visitor => ({ ...createMoving(), paint: 0, destination: 'parking', minute: 0 });
+// Its key and that of its driver, when it came, and by how many seconds it is late.
+type Visitor = Moving & {
+  paint: number; destination: District['destination']; minute: number; key: string; owner: string; late: number;
+};
+const createVisitor = (): Visitor => ({
+  ...createMoving(), paint: 0, destination: 'parking', minute: 0, key: '', owner: '', late: 0,
+});
+
+// For how many seconds a visitor puts up with standing still. Longer than those on
+// the road: in a car park nobody gets anywhere without a journey to follow.
+const PATIENCE = 60;
 
 // The cars that call at the car park and the fuel stations. The records in
-// `out`, if there are any, are filled in again for this moment.
-export function visitors(seconds: number, seed = 0, buses: readonly Bus[] = [], out: Visitor[] = []) {
+// `out`, if there are any, are filled in again for this moment. Somebody who was held
+// up on the way has a timetable that waits for them, as on the bridges. Without that
+// it would drive on alone, and they would cut across the yards to catch up.
+export function visitors(
+  seconds: number, seed = 0, buses: readonly Bus[] = [], out: Visitor[] = [],
+  planner?: { late(key: string, patience: number): number },
+) {
   const minute = Math.floor(seconds / 60);
   let count = 0;
   ahead = buses;
   // Consecutive trips can be on opposite ends of the road at once.
   for (let n = minute - 1; n <= minute; n++) {
-    const time = seconds - 60 * n;
     for (let k = 0; k < districts.length; k++) {
-      const drive = districts[k];
-      if (time < drive.first || time > drive.last) continue;
+      const drive = districts[k], elapsed = seconds - 60 * n;
+      if (elapsed < drive.first) continue;
       const paint = (((n * 5 + drive.paint * 3 + 6) % 14) + 14) % 14;
       // Plan the rest now on the first frame, or after the clock jumped.
       const trip = tripAt(drive, n, seed);
+      const held = planner ? planner.late(trip.car, PATIENCE) : 0, late = Math.max(0, held), time = elapsed - late;
+      if (time > drive.last || held === -Infinity) continue;
       if (trip.work) advance(trip, Infinity);
       if (!trip.pose) continue;
       const car = (out[count++] ??= createVisitor());
       car.paint = paint;
       car.destination = drive.destination;
       car.minute = n;
+      car.key = trip.car;
+      car.owner = trip.owner;
+      car.late = late;
       trip.pose(time, paint, car);
       const { ride } = car;
       if (drive.destination === 'parking' && car.z > -28) {
@@ -461,6 +480,8 @@ export function walkRoute(
 type Owner = Pose & { step: number; paint: number; crouch: number };
 export type StopAction = {
   braking: boolean;
+  // The driver is out of the car, or in the shop.
+  away: boolean;
   door: number;
   fuel: number;
   opening: number;
@@ -469,7 +490,7 @@ export type StopAction = {
   owner: Owner;
 };
 export const createStop = (): StopAction => ({
-  braking: false, door: 0, fuel: 0, opening: 0, driver: undefined,
+  braking: false, away: false, door: 0, fuel: 0, opening: 0, driver: undefined,
   owner: { x: 0, z: 0, angle: 0, step: 0, paint: 0, crouch: 0 },
 });
 // The errand being walked, written down afresh for each: the hours of it depend
@@ -484,12 +505,13 @@ function mark(time: number, x: number, z: number) {
 }
 export function errand(car: Visitor, seconds: number, seed = 0, out = createStop()): StopAction {
   const { arrival, departure, early, late, character, pace } = visitPlan(car.destination, car.minute, seed);
-  const clock = seconds - car.minute * 60;
+  const clock = seconds - car.minute * 60 - car.late;
   const elapsed = clock - arrival + early,
     left = departure + late - clock;
   out.braking = elapsed >= -2.6 && elapsed < 0.44;
   out.door = out.fuel = out.opening = 0;
   out.driver = undefined;
+  out.away = false;
   if (elapsed < 0 || left < 0) return out;
   const home = car.destination === 'parking',
     circle = car.destination === 'circle';
@@ -498,6 +520,7 @@ export function errand(car: Visitor, seconds: number, seed = 0, out = createStop
   const edge = Math.min(elapsed, left);
   out.door = ease((edge - 0.1) / 0.38) * (1 - ease((edge - 0.91) / 0.45));
   if (edge < 0.46) return out;
+  out.away = true;
   const duration = elapsed + left;
   let opening = 0,
     inside = false,

@@ -24,6 +24,39 @@ npm run check:rules           the AGENTS.md rules a script can check
 /?perf=1                      the street with its frame rate and the device written over it
 ```
 
+## Measuring how the street moves
+
+`npm run street:scan` below finds what is in the wrong place. `npm run
+street:motion` finds what is in the right place and gets there wrongly: feet that
+slide, somebody who trembles, a car that stops dead in one frame. It plays the
+simulation in Node, a process for each seed, and compares every road user with
+the frame before, in about five seconds.
+
+```sh
+npm run street:motion                                   # counts, and a few cases of each fault
+npm run street:motion -- --save before.json             # then change something
+npm run street:motion -- --compare before.json
+npm run street:motion -- --census --seconds 7200 --seeds 0,58,7 --time 06:30
+```
+
+Most counts are frames, so one case of a second counts thirty. A few are right:
+somebody who is hit does jump. Compare with the numbers before, not with zero.
+
+**`--census` after any change to how cars drive or queue.** It counts the cars
+and lists every jam: when it began and ended, how many it held, and who stood
+longest. Jams belong to the street, and every one must clear by itself, because
+nobody reloads the display. It exits 1 when somebody has stood in one place for
+ten minutes, and says what share of the time was jammed: a street that is
+always jammed has stopped being one.
+
+## Looking at the street's models
+
+`npm run street:models -- signals` stands every state of a model on flat ground,
+near, far and turned, at the size the page draws it, and writes one PNG. `views 0
+7` draws the street itself from the cameras of `camera/director.ts` with those
+numbers. Take one by day and one with `--light night`: a post that is right near
+by can be under a pixel wide where the camera usually is.
+
 ## Finding street simulation bugs
 
 `npm run street:scan` runs the real simulation in Node from tick zero with

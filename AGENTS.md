@@ -131,6 +131,8 @@ npm run motion -- --scene leave --offline        # how evenly the canvas paints
 npm run strip -- --pose vault          # the level frame by frame, as one PNG; no browser, no server
 npm run bench                          # the street's cost a frame, and whether its pictures changed
 npm run same -- --save before.json     # fingerprint what all three pages draw; --compare after a refactor
+npm run street:motion                  # how people and cars move: trembling, sliding, sudden stops; seconds, no server
+npm run street:models -- signals       # the street's models near, far and turned, as one PNG; no server
 npm run bench:page                     # the page in a Chrome slowed 20 times; needs a built site
 npm run probe                          # ask every forecast provider as the browser would
 npm run probe:transit                  # ask every departure provider as the route would

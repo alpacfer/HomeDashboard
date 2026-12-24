@@ -8,7 +8,7 @@
 
 import { ROAD, GRASS, ROOF, PAVEMENT, FOLIAGE } from '@/lib/street/weather';
 import { texture, solid, type Texture } from '@/lib/street/render';
-import { createFrame, drawText, FONT_TEXT, textWidth } from '@/lib/shared/pixel';
+import { createFrame, drawText, FONT_SMALL, FONT_TEXT, textWidth } from '@/lib/shared/pixel';
 
 export const PI = Math.PI,
   turn = PI / 2;
@@ -36,7 +36,7 @@ asphalt.coarse = solid.pixels;
 export const roofFelt = { ...asphalt, surface: ROOF };
 export const awning = { ...solid, surface: ROOF };
 // Laid over the bridge deck: rain and snow settle on it, wheels ride the deck.
-export const crossing = { ...solid, surface: ROAD, overlay: true };
+export const crossing = { ...asphalt, overlay: true };
 export const lawn = texture(6, (x, y) => 12 + noise() * 6 + Math.sin(x * 0.2) * Math.cos(y * 0.25) * 2, GRASS);
 export const paving = texture(5, (x, y) => (x % 16 === 0 || y % 16 === 0 ? 10 : 14 + noise() * 4), PAVEMENT);
 paving.coarse = texture(5, (x, y) => (x % 32 < 2 || y % 32 < 2 ? 14 : 16)).pixels;
@@ -68,15 +68,25 @@ export const leaves = (() => {
 export const enamel = texture(3, (x, y) => 14 + Math.floor((128 - y) / 42) + (y < 13 ? 2 : 0));
 export const ribbed = texture(1.6, (x) => (x % 10 < 2 ? 12 : 16));
 
+// The ribs of a lorry are narrower than a pixel from across the street, and then
+// come and go as it drives by. A few wide seams do not.
+ribbed.coarse = texture(1.6, (x) => (x % 64 < 11 ? 14 : 16)).pixels;
+
+// Words on a sign. In seven rows of pixels, in five, and as a bar for each word
+// where there is no room for either.
 const signs = new Map<string, Texture>();
 export function letters(text: string) {
   const cached = signs.get(text);
   if (cached) return cached;
-  const frame = createFrame(textWidth(FONT_TEXT, text), 7);
-  drawText(frame, FONT_TEXT, text, 0, 0, [255, 255, 255]);
-  const result = texture(1, (x, y) =>
-    frame.data[4 * (((y * 7) >> 7) * frame.width + ((x * frame.width) >> 7))] ? 16 : 0,
-  );
+  const words = [FONT_TEXT, FONT_SMALL].map((font) => {
+    const rows = font.height, columns = textWidth(font, text), frame = createFrame(columns, rows);
+    drawText(frame, font, text, 0, 0, [255, 255, 255]);
+    return { rows, columns, pixels: written((col, row) => frame.data[4 * (row * columns + col)] > 0, columns, rows) };
+  });
+  const bar = written((col, row) => row > 0 && row < 4 && text[col] !== ' ', text.length, 5);
+  const result = { pixels: words[0].pixels, size: 1, words: [...words, { rows: 0, columns: 0, pixels: bar }] };
   signs.set(text, result);
   return result;
 }
+const written = (ink: (col: number, row: number) => boolean, columns: number, rows: number) =>
+  texture(1, (x, y) => (ink((x * columns) >> 7, (y * rows) >> 7) ? 16 : 0)).pixels;
