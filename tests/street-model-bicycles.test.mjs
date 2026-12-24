@@ -5,12 +5,13 @@ import { worn } from '../lib/street/render/mesh.ts';
 import { asBicycle, parkedBike, riders } from '../lib/street/model/bicycles.ts';
 import { cyclists } from '../lib/street/model/people/cyclists.ts';
 import { DYES } from '../lib/street/model/people/shape.ts';
+import { CYCLISTS } from '../lib/street/who.ts';
 
 const drawn = (mesh) => mesh.map(({ points, colour }) => points.flat().map((n) => n.toFixed(4)) + ' ' + worn(mesh, colour)).join('|');
 
 test('every rider is somebody else, with a picture for each of the 16 positions of the pedals', () => {
   assert.equal(riders.length, cyclists.length);
-  assert.ok(riders.length >= 6);
+  assert.equal(riders.length, CYCLISTS);
   for (const [i, poses] of riders.entries()) {
     assert.equal(poses.length, 16);
     assert.equal(new Set(poses.map(drawn)).size, 16);

@@ -19,13 +19,10 @@ import { worn } from '@/lib/street/render/mesh';
 import { LOOKS, POSES, POSE, isChild, isSenior, loadOf } from '@/lib/street/who';
 import type { Actor } from './actor';
 import { figure } from './people/figure';
-import { cloth, looks } from './people/looks';
+import { looks } from './people/looks';
 import { stanceOf } from './people/stance';
 
 export { pizzaBox } from './people/carry';
-export const jackets = [
-  cloth.red, cloth.teal, cloth.orange, cloth.olive, cloth.pink, cloth.navy, cloth.cream, cloth.green, cloth.brown, cloth.blue, cloth.camel, cloth.charcoal,
-];
 
 // Somebody drawn into something else, in colours of their own. `pushing` puts both
 // hands on whatever is ahead of them.

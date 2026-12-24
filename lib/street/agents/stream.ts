@@ -8,6 +8,7 @@ import { Cast, type StreetPhysics } from '@/lib/street/physics';
 import {
   CROSS, EAST, SKEW, SIGNAL_OFFSET, STOPS, WEST, bridgeLane, cycleLane, junctionAt, keepRight, roadPose, type Bus, type Pose,
 } from '@/lib/street/traffic';
+import { CYCLISTS } from '@/lib/street/who';
 import { follow, random, roll, smooth, temperament } from './temper';
 import { clearTime } from './walkers';
 
@@ -165,7 +166,7 @@ function draw(
     bias: (random(k + 6) - 0.5) * (bike ? 0.44 : 0.75),
     drift: bike ? 0.095 : style.drift,
     stride: bike ? 4 : reckless ? 6 : 10,
-    paint: Math.floor(random(k + 7) * (bike ? 6 : 16)),
+    paint: Math.floor(random(k + 7) * (bike ? CYCLISTS : 16)),
     turns: bike && !across && i === 0 && random(k + 8) < 0.44,
     reach: 2.4 + random(k + 9) * 0.82,
     // The two exits as a rider sees them on the approach.

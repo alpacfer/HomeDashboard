@@ -7,6 +7,8 @@
 
 // The adults come first, the last of them old, and the children after them.
 export const LOOKS = 64;
+// And how many cyclists there are, who are numbered apart.
+export const CYCLISTS = 24;
 const SENIORS = 48, CHILDREN = 56;
 export const isSenior = (who: number) => who >= SENIORS && who < CHILDREN;
 export const isChild = (who: number) => who >= CHILDREN;
