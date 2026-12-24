@@ -57,8 +57,8 @@ for (const [i, mesh] of [...cars, ...brakingCars, ...motorwayCars].entries())
   mesh.beams = i === 48 ? 4.35 : i === 49 ? 3.09 : bodyShape(i % 16).nose;
 // How long each is, and where along it the driver's door hangs.
 const lengths = distantCars.map((_, i) => (bodyShape(i).compact ? 3.62 : 4.24));
-const hinges = paints.map((_, i) => bodyShape(i).hinge);
-const openCars = paints.map((_, i) => model((m) => car(m, i, false, true, true)));
+const hinges = distantCars.map((_, i) => bodyShape(i).hinge);
+const openCars = distantCars.map((_, i) => model((m) => car(m, i, false, true, true)));
 // A four-metre car beyond 36 m spans about 21 scene pixels. Reuse
 // the motorway silhouettes for parked cars and distant moving cars.
 for (const [i, mesh] of distantCars.entries()) mesh.distant = motorwayCars[i];

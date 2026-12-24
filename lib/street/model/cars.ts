@@ -240,9 +240,9 @@ export function car(m: Model, index: number, braking = false, moving = false, op
 }
 
 // The driver's door of each car, hung from its front edge.
-export const doors = paints.map((colour, index) =>
+export const doors = Array.from({ length: 16 }, (_, index) =>
   model((m) => {
-    const { hinge, height, belt, front, tint } = bodyShape(index);
+    const { hinge, height, belt, front, tint, colour } = bodyShape(index);
     const left = -hinge - 0.35,
       top = Math.min(front - 0.07, hinge - 0.12) - hinge;
     m.box(left, 0.356, -0.034, -left, belt - 0.356, 0.084, colour, enamel);
