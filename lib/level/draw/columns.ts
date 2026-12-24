@@ -178,7 +178,6 @@ export const columnLight = (x: number): Light => {
   return LIGHT_ORDER[cols.lightShare[i] > 0.5 ? cols.lightRight[i] : cols.lightLeft[i]];
 };
 
-
 // A backdrop does not change where the ground does. Every layer of it is a
 // strip of its own, going by at its own pace, and the change from one
 // backdrop to the next is a place on that strip: a far one seen coming from

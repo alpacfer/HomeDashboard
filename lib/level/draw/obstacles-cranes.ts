@@ -15,7 +15,6 @@ export const CRANES = {
   hook: { street: drawHook },
 } satisfies Drawings;
 
-// A crane is painted in a ramp, lit side first: the light chord, the body and the shade.
 // The trolley that runs along a jib's bottom chord, on two wheels.
 function trolleyAt(frame: Frame, x: number, y: number) {
   fillRect(frame, x - 5, y, x + 6, y + 4, P.ink);
@@ -26,6 +25,7 @@ function trolleyAt(frame: Frame, x: number, y: number) {
 // A lattice tower from `top` down to the ground at `bottom`, `x` its left
 // chord: two chords, a strut every panel and a brace across it, and the sky
 // through the rest. A flat strip of paint reads as a pole, not a crane.
+// Its ramp is lit side first: the light chord, the body and the shade.
 function craneMast(frame: Frame, x: number, top: number, bottom: number, [light, body, shade]: Ramp) {
   fillRect(frame, x - 1, top, x + 1, bottom, P.ink);
   fillRect(frame, x + 7, top, x + 9, bottom, P.ink);
