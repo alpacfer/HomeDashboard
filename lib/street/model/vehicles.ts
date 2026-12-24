@@ -8,11 +8,12 @@
 // decides how often each drives by.
 
 import { chassis, steer, spring } from '@/lib/street/chassis';
-import { Model, type Instance } from '@/lib/street/render';
+import { Model } from '@/lib/street/render';
 import type { Pose } from '@/lib/street/traffic';
 import { PI, turn, white, dark, glass, lamp } from './materials';
 import { model } from './shapes';
 import { type Actor, asset } from './actor';
+import { Parts } from './parts';
 import { paints, bodyShape, car, doors, wheels } from './cars';
 import { ambulance, commercial } from './trucks';
 
@@ -101,49 +102,78 @@ const flightShadow = model(m => {
 });
 const underbody = model((m) => m.floor(-1.54, 0.008, -0.74, 3.12, 1.48, 0x403b43));
 
+// The wheels of a car by its paint, the last of them those of no car at all.
+const wheelsOf = paints.concat(0, 0).map((_, i) => wheels.get(chassis(i).radius)!);
+// What is under one wheel, and the way the car goes over it.
+const track = { x: 0, z: 0, c: 1, s: 0, ground: (() => 0) as Parameters<NonNullable<Actor['assemble']>>[0] };
+const under = (d: number) => track.ground(track.x - track.c * d, track.z - track.s * d);
+
 // What a car is made of where it stands: a body on its springs over four wheels.
 // One function for every car, which reads all it needs from the car itself.
 const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, ground, near) {
-  const paint = this.paint!, ride = this.ride!;
+  const { x, z, angle } = this, paint = this.paint!, ride = this.ride!;
   const lift = this.lift ?? 0, incline = this.incline ?? 0;
-  const body = this.reaction && !this.open ? brakingCars[paint] : this.mesh;
-  if (!near)
-    return [{ x: this.x, z: this.z, angle: this.angle, y: ground(this.x, this.z) + lift, pitch: incline, mesh: distantCars[paint] }];
-  const { front, rear, radius, track } = chassis(paint);
-  const wheel = wheels.get(radius)!;
-  const c = Math.cos(this.angle),
-    s = Math.sin(this.angle);
-  const parts: Instance[] = [];
-  if (lift > 0.18) parts.push({
-    x: this.x, z: this.z, y: ground(this.x, this.z), angle: this.angle, mesh: flightShadow,
-  });
+  const parts = (this.parts ??= new Parts()).clear();
+  if (!near) {
+    const whole = parts.add(distantCars[paint]);
+    whole.x = x;
+    whole.z = z;
+    whole.y = ground(x, z) + lift;
+    whole.angle = angle;
+    whole.pitch = incline;
+    return parts.close();
+  }
+  const { front, rear, radius, track: half } = chassis(paint);
+  const { tyre, spokes } = wheelsOf[paint];
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  if (lift > 0.18) {
+    const shadow = parts.add(flightShadow);
+    shadow.x = x;
+    shadow.z = z;
+    shadow.y = ground(x, z);
+    shadow.angle = angle;
+  }
+  track.c = c;
+  track.s = s;
+  track.ground = ground;
   let sum = 0,
     longitudinal = 0,
     lateral = 0,
     lowest = Infinity;
-  for (const axle of [-rear, front])
-    for (const side of [-1, 1]) {
-      const zOffset = track * side;
-      const x = this.x + c * axle - s * zOffset,
-        z = this.z + s * axle + c * zOffset;
-      const h = ground(x, z);
-      lowest = Math.min(lowest, h);
-      const angle = this.angle + (side < 0 ? PI : 0) + (axle > 0 ? steer(ride, front + rear, zOffset) : 0);
-      const hub = { x, y: h + radius + lift + axle * incline, z, angle };
-      parts.push({ ...hub, mesh: wheel.tyre });
-      parts.push({ ...hub, mesh: wheel.spokes, spin: (-side * ride.distance) / radius });
-      const sprung = spring(h, ride.speed, (d) => ground(x - c * d, z - s * d));
-      sum += sprung;
-      longitudinal += axle > 0 ? sprung : -sprung;
-      lateral += side * sprung;
+  for (let corner = 0; corner < 4; corner++) {
+    const axle = corner < 2 ? -rear : front, side = corner & 1 ? 1 : -1;
+    const zOffset = half * side;
+    const wheelX = x + c * axle - s * zOffset,
+      wheelZ = z + s * axle + c * zOffset;
+    const h = ground(wheelX, wheelZ);
+    lowest = Math.min(lowest, h);
+    const heading = angle + (side < 0 ? PI : 0) + (axle > 0 ? steer(ride, front + rear, zOffset) : 0);
+    for (let i = 0; i < 2; i++) {
+      const part = parts.add(i ? spokes : tyre);
+      part.x = wheelX;
+      part.z = wheelZ;
+      part.y = h + radius + lift + axle * incline;
+      part.angle = heading;
+      if (i) part.spin = (-side * ride.distance) / radius;
     }
-  const pitch = ride.pitch + incline + longitudinal / (2 * (front + rear));
-  const roll = ride.roll + lateral / (4 * track);
-  parts.push(
-    { x: this.x, z: this.z, y: lowest + lift, pitch: incline, angle: this.angle, mesh: underbody },
-    { x: this.x, z: this.z, y: sum / 4 + lift, angle: this.angle, mesh: body, pitch, roll },
-  );
-  return parts;
+    track.x = wheelX;
+    track.z = wheelZ;
+    const sprung = spring(h, ride.speed, under);
+    sum += sprung;
+    longitudinal += axle > 0 ? sprung : -sprung;
+    lateral += side * sprung;
+  }
+  for (let i = 0; i < 2; i++) {
+    const part = parts.add(i ? (this.reaction && !this.open ? brakingCars[paint] : this.mesh) : underbody);
+    part.x = x;
+    part.z = z;
+    part.y = (i ? sum / 4 : lowest) + lift;
+    part.angle = angle;
+    part.pitch = i ? ride.pitch + incline + longitudinal / (2 * (front + rear)) : incline;
+    part.roll = i ? ride.roll + lateral / (4 * half) : 0;
+  }
+  return parts.close();
 };
 
 // Makes a car of an actor whose journey has said where it is, how it rides, and

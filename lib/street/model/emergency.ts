@@ -9,30 +9,42 @@ import { castOf, type Body, type Cast } from '@/lib/street/physics';
 import { localPose } from '@/lib/street/platform';
 import type { Pose } from '@/lib/street/traffic';
 import { steer } from '@/lib/street/chassis';
-import type { Instance, Mesh } from '@/lib/street/render';
+import type { Mesh } from '@/lib/street/render';
 import { PI, white, metal, dark } from './materials';
 import { model } from './shapes';
 import type { Actor } from './actor';
+import { Parts } from './parts';
 import { jump, crate } from './furniture';
 import { pedestrian } from './people';
 import { wheels } from './cars';
 import { ambulanceBody, recoveryTruck } from './trucks';
 import { motorwayCars, distantCars, asCar } from './vehicles';
 
+const hub: Pose = { x: 0, z: 0, angle: 0 };
+const ambulanceWheels = wheels.get(0.44)!;
 const assembleAmbulance: NonNullable<Actor['assemble']> = function (this: Actor, ground, near) {
-  const { x, z, angle, ride } = this;
-  const y = ground(x,z);
-  if (!near) return [{ x, y, z, angle, mesh: motorwayCars[17] }];
-  const rim = wheels.get(0.44)!;
-  const parts: Instance[] = [{ x, y, z, angle, mesh: ambulanceBody }];
-  for (const axle of [-1.92, 2.23]) for (const side of [-1, 1]) {
-    const hub = localPose(this, axle, side * 0.98, (side < 0 ? PI : 0) +
-      (axle > 0 ? steer(ride!, 4.15, side * 0.98) : 0));
-    const height = ground(hub.x, hub.z) + 0.44;
-    parts.push({ ...hub, y: height, mesh: rim.tyre },
-      { ...hub, y: height, mesh: rim.spokes, spin: -side * ride!.distance / 0.44 });
+  const { x, z, angle } = this, ride = this.ride!;
+  const parts = (this.parts ??= new Parts()).clear();
+  const body = parts.add(near ? ambulanceBody : motorwayCars[17]);
+  body.x = x;
+  body.z = z;
+  body.y = ground(x, z);
+  body.angle = angle;
+  if (!near) return parts.close();
+  for (let corner = 0; corner < 4; corner++) {
+    const axle = corner < 2 ? -1.92 : 2.23, side = corner & 1 ? 1 : -1;
+    localPose(this, axle, side * 0.98, (side < 0 ? PI : 0) + (axle > 0 ? steer(ride, 4.15, side * 0.98) : 0), hub);
+    const y = ground(hub.x, hub.z) + 0.44;
+    for (let i = 0; i < 2; i++) {
+      const part = parts.add(i ? ambulanceWheels.spokes : ambulanceWheels.tyre);
+      part.x = hub.x;
+      part.z = hub.z;
+      part.y = y;
+      part.angle = hub.angle;
+      if (i) part.spin = -side * ride.distance / 0.44;
+    }
   }
-  return parts;
+  return parts.close();
 };
 
 // Blue for police and ambulance, amber for recovery, each lit on either side.

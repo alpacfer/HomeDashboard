@@ -131,6 +131,17 @@ export type ObjectState = State & {
   right: boolean;
 };
 export type Impact = { angle: number; x: number; z: number; speed: number; time: number; a: string; b: string };
+// What holds for everybody in the step that is being taken. `StreetPhysics.step`
+// fills it in first and nothing is read from it afterwards. One place for all of
+// them, because a number handed to a function on every call is allocated.
+export const now = {
+  time: 0,
+  // Seconds since the last step, and what is left of a shock after them.
+  dt: 0,
+  decay: 1,
+  // How well tyres hold: 1 when it is dry.
+  grip: 1,
+};
 export const clamp = (v: number, max: number) => Math.min(max, Math.max(-max, v));
 export const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 

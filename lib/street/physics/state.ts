@@ -1,6 +1,7 @@
 // A record from one frame to the next: how it starts, what is read into it
 // before anything moves, and what is written back to the body afterwards.
-import { clamp, extent, wrap, type Body, type ObjectState } from './body';
+import { norm } from '@/lib/street/traffic';
+import { clamp, extent, now, wrap, type Body, type ObjectState } from './body';
 
 // How easily each gives way when pushed. Nothing moves a 0.
 const weights = { car: 1, parked: 0.23, bike: 3, walker: 4, bus: 0, pole: 0, wall: 0, crate: 5 };
@@ -19,7 +20,7 @@ export function createState(body: Body): ObjectState {
     reckless: false, outlook: 0, stream: key.startsWith('stream:'),
     vx: c * (body.ride?.speed ?? 0), vz: s * (body.ride?.speed ?? 0),
     airborne: false, lift: 0, vertical: 0, incline: 0, brokenUntil: -Infinity, independent: false, evade: 0, siren: 0,
-    massInv: weights[kind], radius: Math.hypot(body.length, body.width) / 2,
+    massInv: weights[kind], radius: norm(body.length, body.width) / 2,
     spanX: 0, spanZ: 0, shock: 0, alarm: 0, yielding: 0, kickX: 0, kickZ: 0, spin: 0, yaw: 0,
     dx: 0, dz: 0, routeTurn: 0, risk: 0, avoidX: 0, avoidZ: 0, left: false, right: false,
     nerve, thinkAt: (id & 255) / 1280, lane: 0, delay: 0, fear: 0, watch: 0, social: 0, sidestep: 0,
@@ -32,7 +33,8 @@ export function createState(body: Body): ObjectState {
 }
 
 // Everything that is measured afresh each frame, and what wears off with time.
-export function refresh(o: ObjectState, dt: number, decay: number, states: Map<string, ObjectState>) {
+export function refresh(o: ObjectState, states: Map<string, ObjectState>) {
+  const { dt, decay } = now;
   const { body, kind } = o, { x, z, angle } = body;
   o.length = body.length;
   o.width = body.width;
@@ -93,9 +95,10 @@ export function refresh(o: ObjectState, dt: number, decay: number, states: Map<s
 }
 
 // What the body shows of all this: its place, its wheels and its lean.
-export function report(movers: ObjectState[], time: number, dt: number) {
-  for (const o of movers) {
-    const a = o.body;
+export function report(movers: ObjectState[]) {
+  const { time, dt } = now;
+  for (let i = 0; i < movers.length; i++) {
+    const o = movers[i], a = o.body;
     a.x = o.x;
     a.z = o.z;
     a.angle = o.angle;

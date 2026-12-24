@@ -34,13 +34,14 @@ export class Sweep {
   arrange(states: Map<string, ObjectState>, frame: number) {
     const { objects, arrivals } = this;
     let n = 0;
-    for (const o of objects) {
+    for (let i = 0; i < objects.length; i++) {
+      const o = objects[i];
       if (o.frame === frame) objects[n++] = o;
       else if (states.get(o.key) === o) states.delete(o.key);
     }
-    objects.length = n;
-    for (const o of arrivals) objects.push(o);
-    arrivals.length = 0;
+    for (let i = 0; i < arrivals.length; i++) objects[n++] = arrivals[i];
+    if (arrivals.length) arrivals.length = 0;
+    if (objects.length !== n) objects.length = n;
     for (let i = 1; i < objects.length; i++) {
       const o = objects[i];
       let j = i;
@@ -54,7 +55,7 @@ export class Sweep {
   // read from flat arrays and the bodies only after that.
   sweep(dt: number) {
     const { objects, movers, pairs } = this;
-    movers.length = pairs.length = 0;
+    let moving = 0, touching = 0;
     const count = objects.length;
     if (this.weight.length < count) {
       this.xs = new Float64Array(count * 2);
@@ -74,8 +75,9 @@ export class Sweep {
       spansZ[i] = o.spanZ;
       weight[i] = !o.massInv ? FIXED : o.kind === 'parked' ? PARKED : ACTIVE;
       if (o.massInv) loose[last++] = i;
-      if (!o.still) movers.push(o);
+      if (!o.still) movers[moving++] = o;
     }
+    movers.length = moving;
     const close = 1 + dt * 40;
     let first = 0;
     for (let i = 0; i < count; i++) {
@@ -96,8 +98,12 @@ export class Sweep {
         if (a.ownerOf === b.key || b.ownerOf === a.key) continue;
         if (w === ACTIVE && !a.airborne) notice(a, b);
         if (v === ACTIVE && !b.airborne) notice(b, a);
-        if (gap <= close && lateral <= close && collides(a.kind, b.kind)) pairs.push(a, b);
+        if (gap <= close && lateral <= close && collides(a.kind, b.kind)) {
+          pairs[touching++] = a;
+          pairs[touching++] = b;
+        }
       }
     }
+    pairs.length = touching;
   }
 }

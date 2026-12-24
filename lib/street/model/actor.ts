@@ -5,6 +5,7 @@
 
 import type { Body } from '@/lib/street/physics';
 import type { Instance, Mesh, Model } from '@/lib/street/render';
+import type { Parts } from './parts';
 
 // Every field here is one in lib/street/physics/cast.ts too, where actors are
 // made and cleared.
@@ -25,6 +26,8 @@ export type Actor = Instance & Partial<Body> & {
   open?: boolean;
   rider?: number;
   cargo?: Mesh[];
+  // What `assemble` last put together. It stays with the actor, whoever that is next.
+  parts?: Parts;
   // Somebody needs it beyond the next frame, so it is not used again.
   kept?: boolean;
 };

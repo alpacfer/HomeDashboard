@@ -321,17 +321,17 @@ export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, 
   return cast.close();
 }
 
-// The solver writes to its bodies, so an asset takes part as a copy. A wall
-// or a post that nothing has hit keeps the one it had: a hundred of them a
-// frame are most of the scene. Parked cars can be pushed and start again
-// from their bay every time.
+// The solver writes to its bodies, so an asset takes part as a copy. One that
+// nothing has hit keeps the copy it had: a hundred of them a frame are most of
+// the scene. Whatever was pushed starts again from its place every time.
 const copies = new WeakMap<Actor[], (Actor & Body)[]>();
 function fixturesOf(assets: Actor[]) {
   let fixtures = copies.get(assets);
   if (!fixtures) copies.set(assets, (fixtures = []));
   for (let i = 0; i < assets.length; i++) {
-    const last = fixtures[i];
-    if (!last || last.kind === 'parked' || last.shock || last.broken) fixtures[i] = copyActor(assets[i], last);
+    const last = fixtures[i], asset = assets[i];
+    if (!last || last.shock || last.broken || last.pivot !== undefined || last.x !== asset.x || last.z !== asset.z ||
+        last.angle !== asset.angle) fixtures[i] = copyActor(asset, last);
   }
   return fixtures;
 }

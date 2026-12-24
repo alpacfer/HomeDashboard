@@ -2,11 +2,20 @@
 // to point the wheel. Each step below may change the plan the last one left.
 import { originX, originZ, type StreetEvents } from '@/lib/street/events';
 import { chassis } from '@/lib/street/chassis';
-import { clamp, wrap, type ObjectState } from './body';
+import { clamp, now, wrap, type ObjectState } from './body';
 
 // What this one is about to do. One object for everybody, filled in afresh for
 // each: numbers handed from one function to the next would all be allocated.
-const plan = {
+export const plan = {
+  // From `react`: the velocity it settled on before it is known what the wheels
+  // allow, how far the journey is ahead of the body, and how much of that to make
+  // up in a second. Lateral error and avoidance request steering, never a velocity
+  // perpendicular to the tyres.
+  x: 0,
+  z: 0,
+  errorX: 0,
+  errorZ: 0,
+  correction: 0,
   // The heading of the journey here, and the speed it asks for along it.
   c: 1,
   s: 0,
@@ -23,14 +32,9 @@ const plan = {
   dodge: 0,
 };
 
-// \`x\` and \`z\` are the velocity that \`react\` settled on, before it is known
-// what the wheels allow. Lateral error and avoidance request steering, never a
-// velocity perpendicular to the tyres.
-export function drive(
-  o: ObjectState, x: number, z: number, errorX: number, errorZ: number, correction: number,
-  dt: number, grip: number, events: StreetEvents,
-) {
-  const a = o.body;
+// Everything below reads and changes the plan, of which `react` wrote the start.
+export function drive(o: ObjectState, events: StreetEvents) {
+  const a = o.body, { x, z, errorX, errorZ } = plan;
   const c = Math.cos(o.goal.angle),
     s = Math.sin(o.goal.angle);
   plan.c = c;
@@ -42,21 +46,21 @@ export function drive(
   plan.direction = a.cruise !== undefined ? 1 : Math.sign(plan.demand || a.ride?.speed || plan.current || 1);
   plan.dodge = a.reaction === 'dodge' ? o.avoidZ * o.c - o.avoidX * o.s : 0;
   plan.target = x * c + z * s;
-  if (o.kind === 'bike') holdSide(o, dt);
-  keepPace(o, correction);
+  if (o.kind === 'bike') holdSide(o);
+  keepPace(o);
   if (o.stream) improvise(o, events);
   giveWay(o);
-  lookForWayOut(o, dt);
-  if (o.recovery) goRound(o, dt);
+  lookForWayOut(o);
+  if (o.recovery) goRound(o);
   if (a.pushed) rollBack(o);
-  roll(o, dt, grip);
+  roll(o);
 }
 
 // Keep a chosen side across brief gaps in the collision prediction.
 // Brake if it closes instead of weaving between two obstacles.
-function holdSide(o: ObjectState, dt: number) {
+function holdSide(o: ObjectState) {
   let { dodge } = plan;
-  o.dodgeHold = Math.max(0, o.dodgeHold - dt);
+  o.dodgeHold = Math.max(0, o.dodgeHold - now.dt);
   if (dodge && !o.dodgeHold) o.dodgeSide = Math.sign(dodge);
   if (dodge && dodge * o.dodgeSide > 0) o.dodgeHold = 0.55;
   if (o.dodgeHold) dodge = (o.dodgeSide > 0 ? o.right : o.left) ? 0 : o.dodgeSide;
@@ -65,8 +69,8 @@ function holdSide(o: ObjectState, dt: number) {
 
 // The speed of the journey, less what it takes to swerve, more what it takes
 // to catch up.
-function keepPace(o: ObjectState, correction: number) {
-  const { demand, ahead, current, direction, dodge } = plan, bike = o.kind === 'bike';
+function keepPace(o: ObjectState) {
+  const { correction, demand, ahead, current, direction, dodge } = plan, bike = o.kind === 'bike';
   let { target } = plan;
   if (dodge) {
     target =
@@ -145,12 +149,12 @@ function giveWay(o: ObjectState) {
 // An actual blockage, not a red light, must persist before backing.
 // Re-check the rear on every step, then steer around the original
 // obstacle until the rear axle has cleared it.
-function lookForWayOut(o: ObjectState, dt: number) {
+function lookForWayOut(o: ObjectState) {
   const { s, demand, current } = plan;
   const a = o.body, bike = o.kind === 'bike';
   const wantsOut = !a.pushed && ((a.cruise ?? demand) > 0.6 || (o.shock > 0.008 && demand >= 0));
   if (!o.recovery && wantsOut && o.frontGap < (bike ? 1.45 : 3.1) && Math.abs(current) < 0.9) {
-    o.trapped += dt;
+    o.trapped += now.dt;
     if (o.frontGap < 0.6) plan.target = 0;
     const patience = !bike && (a.cruise !== undefined || o.stream) ? 3 + 2 * (1 - o.nerve) : 1.1;
     const displaced = Math.abs(a.laneError ?? 0) > 1.2;
@@ -189,7 +193,8 @@ function lookForWayOut(o: ObjectState, dt: number) {
 }
 
 // Follow the way out: back until there is room, then past the obstacle.
-function goRound(o: ObjectState, dt: number) {
+function goRound(o: ObjectState) {
+  const { dt } = now;
   const { current } = plan;
   const a = o.body, bike = o.kind === 'bike', escape = o.recovery;
   if (escape && o.alarm) o.recovery = undefined;
@@ -232,7 +237,8 @@ function rollBack(o: ObjectState) {
 }
 
 // Roll the rear axle along the arc.
-function roll(o: ObjectState, dt: number, grip: number) {
+function roll(o: ObjectState) {
+  const { dt, grip } = now;
   const { c, s, aside, current, target, direction, dodge } = plan;
   const a = o.body, bike = o.kind === 'bike';
   const limit = bike ? 9 : o.reckless ? 6.4 : 13;

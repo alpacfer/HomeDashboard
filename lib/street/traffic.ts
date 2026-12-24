@@ -194,34 +194,61 @@ export function cyclist(t: number, side: number, across: boolean, rank: number) 
   };
 }
 
+// The boards of the street, in the order they are read.
+const boardsHere = (['north', 'south', 'west'] as const).flatMap((direction) =>
+  (direction === 'west' ? ['164'] : ['184', '150S']).map((line) => ({ line, direction, key: boardKey(line, direction) })));
+// The departures that `streetBuses` is working on, the first to leave first. The
+// first `called` records are those of this call, and the rest wait to be used.
+type Trip = Pick<Bus, 'line' | 'direction' | 'due' | 'realtime'> & { cancelled: boolean };
+const calls: Trip[] = [];
+let called = 0;
+function call(line: string, direction: Direction, due: number, realtime: boolean, cancelled: boolean) {
+  for (let i = 0; i < called; i++) {
+    const last = calls[i];
+    if (last.due === due && last.line === line && last.direction === direction) return;
+  }
+  const trip = (calls[called] ??= { line, direction, due, realtime, cancelled });
+  trip.line = line;
+  trip.direction = direction;
+  trip.due = due;
+  trip.realtime = realtime;
+  trip.cancelled = cancelled;
+  let at = called++;
+  for (; at > 0 && calls[at - 1].due > due; at--) calls[at] = calls[at - 1];
+  calls[at] = trip;
+}
+const lastDeparture: Record<Direction, number> = { north: 0, south: 0, west: 0 };
+const deck: Pose = { x: 0, z: 0, angle: 0 };
+
 // Expected at the platform is the departure instant. The feed has no GPS.
 // Allow at least twelve seconds at the kerb, then accelerate away. The route can drop
 // a just-departed trip on refresh, so keep only those already driving away.
+//
+// `previous` is what this returned last time, so the buses are new ones every time.
 export function streetBuses(data: TransitData | null, now: number, previous: Bus[] = [], seconds?: number): Bus[] {
   if (data?.status !== 'ready' || now - data.generatedAt > BOARD_EXPIRED_MS) return [];
   const buses: Bus[] = [];
-  const seen = new Set<string>();
-  const calls: Pick<Bus, 'line' | 'direction' | 'due' | 'realtime'>[] = [];
-  const place = (line: string, direction: Direction, due: number, realtime: boolean, cancelled: boolean) => {
-    const age = (now - due) / 1000;
-    if (age < -114 || age > (seconds === undefined ? 19 : 46)) return;
-    const key = line + direction + due;
-    if (seen.has(key)) return;
-    seen.add(key);
-    if (cancelled) return;
-    calls.push({ line, direction, due, realtime });
-  };
-  for (const direction of ['north', 'south', 'west'] as const) {
-    for (const line of direction === 'west' ? ['164'] : ['184', '150S']) {
-      for (const d of data.boards[boardKey(line, direction)] ?? [])
-        place(line, direction, d.expected, d.realtime, d.cancelled);
+  const oldest = seconds === undefined ? 19 : 46;
+  const near = (due: number) => (now - due) / 1000 >= -114 && (now - due) / 1000 <= oldest;
+  called = 0;
+  for (let i = 0; i < boardsHere.length; i++) {
+    const { line, direction, key } = boardsHere[i], board = data.boards[key];
+    if (!board) continue;
+    for (let k = 0; k < board.length; k++) {
+      const d = board[k];
+      if (near(d.expected)) call(line, direction, d.expected, d.realtime, d.cancelled);
     }
   }
-  for (const bus of previous) if (bus.due < now) place(bus.line, bus.direction, bus.due, bus.realtime, false);
+  for (let i = 0; i < previous.length; i++) {
+    const bus = previous[i];
+    if (bus.due < now && near(bus.due)) call(bus.line, bus.direction, bus.due, bus.realtime, false);
+  }
   // The board stays authoritative. Only the animation waits for the
   // previous vehicle to clear the berth and for passengers to transfer.
-  const lastDeparture: Partial<Record<Direction, number>> = {};
-  for (const { line, direction, due, realtime } of calls.sort((a, b) => a.due - b.due)) {
+  lastDeparture.north = lastDeparture.south = lastDeparture.west = -Infinity;
+  for (let i = 0; i < called; i++) {
+    const { line, direction, due, realtime, cancelled } = calls[i];
+    if (cancelled) continue;
     const stop = STOPS[direction];
     // Work back from the posted time. If a red would make that impossible,
     // use the previous green and spend the extra time at the platform. A
@@ -238,7 +265,7 @@ export function streetBuses(data: TransitData | null, now: number, previous: Bus
     // kerb-lane drivers reach the right turn and block the approach.
     const plannedDwell = 12 + Math.max(0, entry - (across ? 7 : 2));
     const arrival = due - plannedDwell * 1000;
-    const berth = Math.max(arrival, (lastDeparture[direction] ?? -Infinity) + 6000);
+    const berth = Math.max(arrival, lastDeparture[direction] + 6000);
     const departure = Math.max(due, berth + 12000);
     lastDeparture[direction] = departure;
     const age = (now - departure) / 1000;
@@ -266,7 +293,7 @@ export function streetBuses(data: TransitData | null, now: number, previous: Bus
       const f = Math.min(1, (berth - now) / 6000);
       travel = Math.min(travel, -13 * f * f * (3 - 2 * f));
     }
-    const west = roadPose(-26 - travel, -5.7);
+    const west = roadPose(-26 - travel, -5.7, false, deck);
     buses.push({
       line,
       direction,
@@ -282,7 +309,6 @@ export function streetBuses(data: TransitData | null, now: number, previous: Bus
   }
   // When two lines bunch up at the same mast, queue the later one behind
   // the first instead of drawing two buses in exactly the same space.
-  buses.sort((a, b) => a.due - b.due);
   for (let i = 1; i < buses.length; i++) {
     const b = buses[i],
       dx = Math.cos(b.angle),

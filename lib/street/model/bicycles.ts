@@ -4,10 +4,12 @@
 
 import { localPose } from '@/lib/street/platform';
 import { pedal, steer } from '@/lib/street/chassis';
-import { Model, type Instance, type Mesh, type Point } from '@/lib/street/render';
+import { Model, type Mesh, type Point } from '@/lib/street/render';
+import type { Pose } from '@/lib/street/traffic';
 import { PI, white, metal, dark, gold } from './materials';
 import { model, limb } from './shapes';
 import type { Actor } from './actor';
+import { Parts } from './parts';
 import { jackets } from './people';
 
 function bar(m: Model, x: number, y: number, u: number, v: number, z: number, r: number, colour: number) {
@@ -147,35 +149,47 @@ const bikeShadow = model((m) => m.floor(-0.83, 0.006, -0.072, 1.66, 0.144, 0x434
 
 // What a bicycle is made of where it stands: the frame with whoever is on it,
 // what it carries, and two wheels.
+const rear: Pose = { x: 0, z: 0, angle: 0 }, front: Pose = { x: 0, z: 0, angle: 0 };
 const assembleBike: NonNullable<Actor['assemble']> = function (this: Actor, ground, near) {
-  const { x, z, angle, ride, rider: style } = this;
+  const { ride, rider: style, cargo } = this;
+  const parts = (this.parts ??= new Parts()).clear();
   const roll = ride?.roll ?? 0;
-  const turn = ride ? steer(ride, 1.1, 0) : 0;
-  const rear = localPose(this, -0.54, 0);
-  const front = localPose(localPose(this, 0.36, 0, turn), 0.2, 0);
-  const parts: Instance[] = [];
+  localPose(this, -0.54, 0, 0, rear);
+  localPose(localPose(this, 0.36, 0, ride ? steer(ride, 1.1, 0) : 0, front), 0.2, 0, 0, front);
   const back = ground(rear.x, rear.z),
     nose = ground(front.x, front.z);
-  const height = back + ((nose - back) * 0.54) / 1.1;
-  const frame = { x, z, angle, y: height, roll, pitch: (nose - back) / 1.1, pivot: 0 };
+  const height = back + ((nose - back) * 0.54) / 1.1, pitch = (nose - back) / 1.1;
   const rider =
     style !== undefined && ride && this.reaction
       ? riders[style][ride.speed < 0.4 ? 0 : Math.floor((ride.distance * 16) / 4.8) & 15]
       : this.mesh;
-  parts.push({ ...frame, mesh: bikeShadow, roll: 0 }, { ...frame, mesh: rider });
-  for (const load of this.cargo ?? []) parts.push({ ...frame, mesh: load });
-  for (const axle of [rear, front]) {
-    const hub = {
-      ...localPose(axle, 0, -0.35 * Math.sin(roll)),
-      y: (axle === front ? nose : back) + 0.35 * Math.cos(roll),
-      roll,
-      pivot: 0,
-    };
-    parts.push({ ...hub, mesh: cycleRim });
-    if (near) parts.push({ ...hub, mesh: spokes, spin: -(ride?.distance ?? 0) / 0.35 });
-    if (axle === front) parts.push({ ...hub, mesh: fork });
+  for (let i = 0; i < 2 + (cargo ? cargo.length : 0); i++) {
+    const part = parts.add(i === 0 ? bikeShadow : i === 1 ? rider : cargo![i - 2]);
+    part.x = this.x;
+    part.z = this.z;
+    part.y = height;
+    part.angle = this.angle;
+    part.pitch = pitch;
+    part.roll = i ? roll : 0;
+    part.pivot = 0;
   }
-  return parts;
+  const aside = -0.35 * Math.sin(roll), up = 0.35 * Math.cos(roll);
+  for (let axle = 0; axle < 2; axle++) {
+    const hub = axle ? front : rear, y = (axle ? nose : back) + up;
+    localPose(hub, 0, aside, 0, hub);
+    for (let i = 0; i < 2 + axle; i++) {
+      if (i === 1 && !near) continue;
+      const part = parts.add(i === 0 ? cycleRim : i === 1 ? spokes : fork);
+      part.x = hub.x;
+      part.z = hub.z;
+      part.y = y;
+      part.angle = hub.angle;
+      part.roll = roll;
+      part.pivot = 0;
+      if (i === 1) part.spin = -(ride?.distance ?? 0) / 0.35;
+    }
+  }
+  return parts.close();
 };
 
 // Makes a bicycle of an actor whose journey has said where it is and how it

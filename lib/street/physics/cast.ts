@@ -19,7 +19,8 @@ import type { Body, Kind } from './body';
 const nothing: Actor['mesh'] = [];
 
 // Every field an actor can have, always in this order. `blank` below has to
-// clear each of them, and tests/street-physics.test.mjs checks that it does.
+// clear each of them, and tests/street-physics.test.mjs checks that it does. Only
+// `parts` stays: it is room to work in, and says nothing about whose it was.
 export function createActor(): Actor {
   return {
     mesh: nothing, x: 0, y: 0, z: 0, angle: 0,
@@ -28,7 +29,7 @@ export function createActor(): Actor {
     paint: undefined, style: undefined, ride: undefined, passLane: undefined,
     ownerOf: undefined, parentKey: undefined, idle: undefined,
     step: undefined, child: undefined, braking: undefined, turning: undefined, action: undefined,
-    open: undefined, rider: undefined, cargo: undefined,
+    open: undefined, rider: undefined, cargo: undefined, parts: undefined,
     reaction: undefined, intent: undefined, shock: undefined, impactSpeed: undefined,
     lift: undefined, incline: undefined, broken: undefined, bulb: undefined, circuit: undefined,
     service: undefined, urgent: undefined, pursuit: undefined, cruise: undefined,
