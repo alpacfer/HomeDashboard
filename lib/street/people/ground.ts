@@ -2,6 +2,7 @@
 // benches and parked cars of the block, filed by the square they are in, so that
 // whoever takes a step looks at the few beside them and not at two hundred.
 import type { Body } from '@/lib/street/physics';
+import { signals } from '@/lib/street/traffic';
 
 // A rectangle on the ground: its middle, the way it lies, and half its length and width.
 export type Block = { x: number; z: number; c: number; s: number; length: number; width: number };
@@ -20,6 +21,9 @@ export function away(b: Block, x: number, z: number) {
   return Math.sqrt(u * u + v * v);
 }
 
+// The posts of the traffic lights are none of the fixtures, because their lamps change.
+const posts = signals.map(({ x, z, angle }) => ({ x, z, angle, length: 0.18, width: 0.18 }));
+
 const none: readonly Block[] = [];
 export class Ground {
   private cells = new Map<number, Block[]>();
@@ -33,20 +37,23 @@ export class Ground {
     this.first = fixtures[0];
     this.cells = new Map();
     for (let i = 0; i < fixtures.length; i++) {
-      const { x, z, angle, length, width, kind } = fixtures[i];
-      if (kind !== 'wall' && kind !== 'pole' && kind !== 'parked') continue;
-      const block = { x, z, c: Math.cos(angle), s: Math.sin(angle), length: length / 2, width: width / 2 };
-      const spanX = Math.abs(block.c) * block.length + Math.abs(block.s) * block.width + REACH;
-      const spanZ = Math.abs(block.s) * block.length + Math.abs(block.c) * block.width + REACH;
-      for (let u = x - spanX; u < x + spanX + CELL; u += CELL) for (let v = z - spanZ; v < z + spanZ + CELL; v += CELL) {
-        const cell = cellOf(u, v);
-        if (cell < 0) continue;
-        const cx = (Math.floor(u / CELL) + 0.5) * CELL, cz = (Math.floor(v / CELL) + 0.5) * CELL;
-        if (away(block, cx, cz) > CELL * 0.71 + REACH) continue;
-        const list = this.cells.get(cell);
-        if (!list) this.cells.set(cell, [block]);
-        else if (!list.includes(block)) list.push(block);
-      }
+      const { kind } = fixtures[i];
+      if (kind === 'wall' || kind === 'pole' || kind === 'parked') this.file(fixtures[i]);
+    }
+    for (const post of posts) this.file(post);
+  }
+  private file({ x, z, angle, length, width }: Pick<Body, 'x' | 'z' | 'angle' | 'length' | 'width'>) {
+    const block = { x, z, c: Math.cos(angle), s: Math.sin(angle), length: length / 2, width: width / 2 };
+    const spanX = Math.abs(block.c) * block.length + Math.abs(block.s) * block.width + REACH;
+    const spanZ = Math.abs(block.s) * block.length + Math.abs(block.c) * block.width + REACH;
+    for (let u = x - spanX; u < x + spanX + CELL; u += CELL) for (let v = z - spanZ; v < z + spanZ + CELL; v += CELL) {
+      const cell = cellOf(u, v);
+      if (cell < 0) continue;
+      const cx = (Math.floor(u / CELL) + 0.5) * CELL, cz = (Math.floor(v / CELL) + 0.5) * CELL;
+      if (away(block, cx, cz) > CELL * 0.71 + REACH) continue;
+      const list = this.cells.get(cell);
+      if (!list) this.cells.set(cell, [block]);
+      else if (!list.includes(block)) list.push(block);
     }
   }
 

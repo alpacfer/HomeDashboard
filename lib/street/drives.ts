@@ -528,16 +528,17 @@ export function errand(car: Visitor, seconds: number, seed = 0, out = createStop
     fuel = false,
     bag = false,
     facing = 0;
-  // Out of the seat, and round the door.
+  // Out of the seat, and round the door: in a car park halfway to the next car.
+  const beside = home ? -1.27 : -1.37;
   errands.count = 0;
   mark(0.46, 0.12, -0.65);
-  mark(1.02, 0.06, -1.37);
+  mark(1.02, 0.06, beside);
   if (home) {
     const entrance = homeEntrances[car.minute & 1 ? 0 : 1];
     const end = car.x - entrance.x;
     const run = 0.5 * duration - 0.48;
     const corner = 2.3 + 0.1 * pace;
-    mark(corner, 2.5, -1.37);
+    mark(corner, 2.5, beside);
     // Along the front of the car, then over the path to the door.
     mark(run - 3.4, 2.5, end);
     mark(run, 8.7, end);
@@ -560,14 +561,14 @@ export function errand(car: Visitor, seconds: number, seed = 0, out = createStop
     if (shopping) {
       // Walk around the end of the second island and past the displays.
       const doorZ = shell.z - pumpZ;
-      mark(fillEnd + 2.55, 3.35, -1.36);
-      mark(fillEnd + 6.32, 3.35, doorZ - 2.5);
+      mark(fillEnd + 2.55, 3.5, -1.36);
+      mark(fillEnd + 6.32, 3.5, doorZ - 2.5);
       mark(fillEnd + 7.82, 6, doorZ - 2.5);
       mark(fillEnd + 9.32, 6, doorZ + 0.55);
       mark(duration - 9.08, 6, doorZ + 0.55);
       mark(duration - 7.44, 6, doorZ - 2.5);
-      mark(duration - 6.02, 3.35, doorZ - 2.5);
-      mark(duration - 2.45, 3.35, -1.36);
+      mark(duration - 6.02, 3.5, doorZ - 2.5);
+      mark(duration - 2.45, 3.5, -1.36);
     }
     mark(duration - 1.02, 0.06, -1.37);
     mark(duration - 0.46, 0.12, -0.65);

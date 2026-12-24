@@ -77,12 +77,13 @@ function kerb(p: Person, scene: Scene) {
 
 // Whether they can cross the next leg now, as far as they can see from the kerb.
 export function mayCross(p: Person, scene: Scene) {
+  if (p.held) return false;
   const link = legOf(p)!, from = p.route[p.leg], pace = Math.max(1.35, p.pace);
   if (link.lights && (link.lights.north || !(link.lights.side > 0 ? scene.darkWest : scene.darkEast))) {
     const left = green(link.lights, scene.lights);
     // It takes a moment to see that it is green, and some do not wait for that.
     if (left > 0) return left < 7.4 - p.nerve * 1.1 || p.nerve > 0.7;
-    return p.nerve > 0.86 && scene.time - p.since > 9 && clear(link, from, 1.7, scene.vehicles, 4);
+    return p.nerve > 0.86 && p.follower < 0 && p.leader < 0 && scene.time - p.since > 9 && clear(link, from, 1.7, scene.vehicles, 4);
   }
   return clear(link, from, pace, scene.vehicles, scene.time - p.since > 25 ? 0.7 : 1.3 + 0.7 * (1 - p.nerve));
 }

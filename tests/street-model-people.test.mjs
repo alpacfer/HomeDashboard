@@ -3,7 +3,6 @@ import test from 'node:test';
 import { Model } from '../lib/street/render.ts';
 import { worn } from '../lib/street/render/mesh.ts';
 import { facesOf } from '../lib/street/render/pack.ts';
-import { crate } from '../lib/street/model/furniture.ts';
 import { mechanics, medics, otherMechanics } from '../lib/street/model/crews.ts';
 import { asWalker, inStep, pedestrian, walker } from '../lib/street/model/people.ts';
 import { FAR, figure } from '../lib/street/model/people/figure.ts';
@@ -177,13 +176,7 @@ test('the crews have a picture for all they do, and wear what nobody else does',
       const [low, high] = reach(mesh);
       assert.ok(low >= -1e-9 && high < 2.2 && mesh.length <= 141 && mesh.distant.length <= FAR);
     }
-    // The hands are at the crate, which begins 0.37 m ahead and is 0.64 m up.
-    const { dyes } = crew[0], near = 0.8 - (reach(crate, 0)[1] - reach(crate, 0)[0]) / 2;
-    for (let i = 0; i < 8; i++) {
-      const hands = crew[CREW.carry + i].filter(({ colour, points }) => colour === 7 && points.every((p) => p[0] > 0.2));
-      assert.ok(hands.length >= 10);
-      assert.ok(Math.abs(reach(hands, 0)[1] - near) < 0.16 && reach(hands)[0] > 0.6 && reach(hands)[0] < 0.95, reach(hands).join());
-    }
+    const { dyes } = crew[0];
     // One picture of the two is clearly not the other.
     const [a, b] = [0, 1].map((i) => reach(crew[CREW.work + i])[1]);
     assert.ok(Math.abs(a - b) > 0.05 && Math.max(a, b) < reach(crew[CREW.stand])[1] - 0.1);

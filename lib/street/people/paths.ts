@@ -32,11 +32,11 @@ const places = {
   e12: [47.8, 11.8], e13: [47.9, 47.8], e14: [47.8, 62], e15: [47.8, 125], e16: [47.8, 196],
 
   // Kongelysvej, both sides, and the bridge of the north with its four corners.
-  k0: far(-196, -5.9), k1: far(-60, -5.9), kh: [-53, -103.3], k2: [-46, -102.5], kg: [-19, -102.34], k3: [-12.8, -102.7], k4: [-12.8, -90], k5: [-26.6, -90],
+  k0: far(-196, -5.9), k1: far(-60, -5.9), kh: [-53, -103.3], k2: [-46, -102.5], kg: [-18.3, -102.05], kp: [-14.6, -104.1], k3: [-12.8, -102.7], k4: [-12.8, -90], kq: [-14.6, -88.5], k5: [-26.6, -90],
   k6: [-36, -90], k7: far(-54, 5.9), k8: far(-196, 5.9),
   n0: [3, -108.2], n1: [3.2, -102.9], n2: [36, -102.9], n3: [36, -109.2], n4: [3, -84.4], n5: [3.2, -90.2],
   n6: [36, -90.2], n7: [36, -86.3],
-  g0: [49.5, -103], g1: [49.5, -90.6], g2: [112, -103], g3: [112, -90.7], g4: far(196, -6.7), g5: far(196, 6.7),
+  g0: [49.5, -103], g1: [49.5, -90.6], gp: [51.4, -104.5], gq: [51.4, -88.9], gr: [55.5, -90.6], g2: [112, -103], g3: [112, -90.7], g4: far(196, -6.7), g5: far(196, 6.7),
 
   // The bridge of the square and its corners.
   c0: [3, -13.2], c1: [3, -9.4], c2: south(36, -9.7), c3: [35.7, 4.8], c4: [3, 16.6], c5: [3, 13],
@@ -45,7 +45,7 @@ const places = {
   m0: south(23, -9.75), m1: south(23, 9.75),
 
   // Ellegårdsvej on the side of the shops, and across it.
-  a0: [-12.4, -16.1], a1: [-17.6, -20.8], a2: [-24.6, -23.6], a3: [-33, -26.9], a4: [-43.4, -30.9], a5: [-50.2, -33.2],
+  a0: [-12.4, -16.1], ap: [-13, -19], a1: [-17.6, -20.8], a2: [-24.6, -23.6], a3: [-33, -26.9], a4: [-43.4, -30.9], a5: [-50.2, -33.2],
   b0: [-12.4, 5.3], b1: [-20, 1.6], b2: [-27.6, -2], b3: south(-46, 10.1), b4: south(-72, 9.95), b5: south(-120, 9.95),
   b6: south(-196, 9.95),
 
@@ -62,8 +62,8 @@ const places = {
   z0: [-8.35, 93.9], z1: [-9.75, 93.9], d0: [-24, 42.6], d1: [-41.6, 41.2], d2: [-110, 19.6], d3: [-196, -8],
 
   // Kildegårdsvej: its two sides, and the forecourts of the two stations.
-  h0: [52.7, 20.2], h1: south(104, -10.35), h2: south(150, -10.35), h3: south(196, -10.35),
-  j0: [52.7, 43.4], j1: south(84, 10.35), j2: south(150, 10.35), j3: south(196, 10.35),
+  h0: [52.7, 20.2], h4: [54.2, 22.4], h5: south(66, -10.35), h1: south(104, -10.35), h2: south(150, -10.35), h3: south(196, -10.35),
+  j0: [52.7, 43.4], j4: [54, 45.4], j5: south(66, 10.35), j1: south(84, 10.35), j2: south(150, 10.35), j3: south(196, 10.35),
   f0: [53.6, -4.8], f1: [63, -4.8], f2: [53.6, 10], f3: [60.2, 57], f4: [61.4, 71.4],
 } satisfies Record<string, Place>;
 export type Name = keyof typeof places;
@@ -103,24 +103,25 @@ lay('walk', 0.3, 'e4 e5 e6');
 lay('walk', ROOM, 'e6 e7 e8 e9');
 lay('walk', 0.1, 'e9 e10');
 lay('walk', ROOM, 'e10 e11 e12 h0');
-lay('walk', 0.25, 'h0 h1 h2 h3');
-lay('walk', 0.25, 'j3 j2 j1 j0');
+// Round the posts of the traffic lights.
+lay('walk', 0.25, 'h0 h4 h5 h1 h2 h3');
+lay('walk', 0.25, 'j3 j2 j1 j5 j4 j0');
 lay('walk', ROOM, 'j0 e13 e14 e15 e16');
 lay('walk', 0.05, 'k0 k1 kh k2');
 // Past the gym, whose corner stands on the pavement.
 lay('walk', 0.2, 'k2 kg');
-lay('walk', 0.08, 'kg k3');
+lay('walk', 0.08, 'kg kp k3');
 lay('walk', 0.35, 'k3 w3');
-lay('walk', ROOM, 'w4 k4 k5');
+lay('walk', ROOM, 'w4 k4 kq k5');
 lay('road', ROOM, 'k5 k6');
 lay('walk', 0.35, 'k6 k7 k8');
 lay('walk', 0.25, 'n0 n1 n2 n3');
 lay('walk', ROOM, 'n4 n5 n6 n7');
-lay('walk', ROOM, 'e3 g0 g2 g4');
-lay('walk', 0.12, 'e4 g1 g3 g5');
+lay('walk', ROOM, 'e3 g0 gp g2 g4');
+lay('walk', 0.12, 'e4 g1 gq gr g3 g5');
 lay('walk', 0.2, 'c0 c1 m0 c2 c3');
 lay('walk', 0.2, 'c4 c5 m1 c6 c7');
-lay('walk', 0.7, 'w13 a0 a1 a2 a3');
+lay('walk', 0.7, 'w13 a0 ap a1 a2 a3');
 lay('walk', 0.55, 'a3 a4 a5');
 lay('walk', 0.7, 'w13 a1');
 lay('walk', 0.2, 'w15 b0 b1');

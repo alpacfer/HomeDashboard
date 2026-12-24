@@ -2,35 +2,50 @@
 // stop for a chat, those who stay to look at what has happened, and those it has
 // happened to.
 import type { ObjectState } from '@/lib/street/physics';
-import { POSE } from '@/lib/street/who';
+import { POSE, isChild } from '@/lib/street/who';
 import { letBe } from './fetch';
-import { DO, type Person } from './person';
+import { DO, outdoors, type Person } from './person';
 import type { Scene } from './scene';
 import { headFor, legOf, pavement, remaining } from './way';
 
 // How much of their pace somebody takes, so that a pair stays together: the one in
 // front dawdles, and the one behind steps on it.
 export function together(p: Person, people: readonly Person[], dt: number) {
-  const share = shareOf(p, people);
-  // After a while they do not wait any longer: the other one knows the way too.
-  p.waited = share < 0.1 ? p.waited + dt : Math.max(0, p.waited - dt * 0.4);
-  return share < 0.1 && p.waited > PATIENCE ? 0.6 : share;
+  const other = people[p.leader >= 0 ? p.leader : p.follower];
+  if (!other) return 1;
+  const share = shareOf(p, other);
+  // After a while they do not wait any longer: the other one knows the way too. Unless
+  // it is a child, who does not go on alone, and is not left behind.
+  p.waited = share < 0.1 ? p.waited + dt : Math.max(0, p.waited - dt);
+  return share < 0.1 && !isChild(p.who) && p.waited > (isChild(other.who) ? PATIENCE * 5 : PATIENCE) ? 0.6 : share;
 }
 const PATIENCE = 9;
-function shareOf(p: Person, people: readonly Person[]) {
-  const other = people[p.leader >= 0 ? p.leader : p.follower];
-  if (!other || other.goal < 0) return 1;
+function shareOf(p: Person, other: Person) {
+  if (other.goal < 0) return 1;
   const busy = other.state === DO.leave || other.state === DO.rise || other.state === DO.kerb;
+  // Beside whoever has stopped for something.
+  if (other.state === DO.chat || other.state === DO.watch || other.state === DO.aside || other.state === DO.hurt || other.state === DO.over)
+    return Math.hypot(other.x - p.x, other.z - p.z) < 2.2 || remaining(other) > remaining(p) ? 0 : 1;
   if (other.state !== DO.walk && !busy) return 1;
   const ahead = remaining(other) - remaining(p);
   if (other.state === DO.kerb || other.state === DO.leave) return ahead > 1.5 ? 0 : 1;
   return Math.max(ahead > 7 ? 0 : 0.35, Math.min(1.3, 1 - (ahead - (p.leader < 0 ? 0.4 : 0)) * 0.22));
 }
 
+// Whether somebody at a kerb has to wait for the other: a child for whoever it is with,
+// who goes first, and they for the child.
+export function waitsFor(p: Person, people: readonly Person[], time: number) {
+  const other = people[p.leader >= 0 ? p.leader : p.follower];
+  if (!other || !outdoors(other) || other.goal !== p.goal) return false;
+  const behind = remaining(other) - remaining(p);
+  if (p.leader >= 0) return other.state !== DO.walk ? behind > -4 : behind > 1;
+  return behind > 3.5 && behind < 30 && (p.state !== DO.kerb || time - p.since < 40);
+}
+
 // Room to stand and talk: on a pavement, not in the road, and not in a crossing.
 const mayStop = (p: Person) => {
   const link = legOf(p);
-  return p.state === DO.walk && !!link && link.way === 'walk' && link.room >= 0.3 && p.leg + 1 < p.count && Math.abs(p.speed) > 0.2;
+  return p.state === DO.walk && p.leader < 0 && !!link && link.way === 'walk' && link.room >= 0.3 && p.leg + 1 < p.count && Math.abs(p.speed) > 0.2;
 };
 const NEAR = 2.6, APART = 0.95;
 export function meet(people: readonly Person[], { time, wet, random }: Scene) {
@@ -39,7 +54,7 @@ export function meet(people: readonly Person[], { time, wet, random }: Scene) {
     if (!mayStop(a) || a.sociable > time) continue;
     for (let k = i + 1; k < people.length; k++) {
       const b = people[k];
-      if (b.sociable > time || a.leader === k || b.leader === i || !mayStop(b)) continue;
+      if (b.sociable > time || !mayStop(b)) continue;
       const dx = b.x - a.x, dz = b.z - a.z, gap = Math.hypot(dx, dz);
       if (gap > NEAR || gap < 0.6) continue;
       // They have to see each other: neither has the other behind them.

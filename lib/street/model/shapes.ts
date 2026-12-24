@@ -11,13 +11,13 @@ export function model(draw: (m: Model) => void) {
 }
 
 // `crown` is how wide it is. An old tree has a second ring of leaves lower down, and
-// a trunk to match.
-export function tree(m: Model, h: number, colour: number, crown = h * 0.86) {
+// a trunk to match. `low` is where the leaves begin.
+export function tree(m: Model, h: number, colour: number, crown = h * 0.86, low = h * 0.21) {
   const old = crown > 9, trunk = old ? 0.75 : 0.32, half = crown / 2;
   m.box(-trunk / 2, 0, -trunk / 2, trunk, h * 0.65, trunk, 0x574032);
   m.floor(-half * 0.77, 0.13, -half * 0.79, crown * 0.81, crown * 0.71, 0x48472f, { ...leaves, size: crown * 0.81 });
   for (let i = 0; i < 3; i++) {
-    m.at(0, 0, 0, (i * PI) / 3).wall(-half, h * 0.21, 0, crown, h * 0.8, colour, leaves, true);
+    m.at(0, 0, 0, (i * PI) / 3).wall(-half, low, 0, crown, h * 1.01 - low, colour, leaves, true);
     if (old) m.at(0, 0, 0, ((i + 0.5) * PI) / 3).wall(-half * 0.86, h * 0.16, 0.4, crown * 0.86, h * 0.62, colour, leaves, true);
   }
 }

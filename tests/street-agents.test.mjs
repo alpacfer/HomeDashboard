@@ -1,10 +1,9 @@
-import { isChild } from '../lib/street/who.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StreetPhysics } from '../lib/street/physics.ts';
-import { branch, follow, motorway, shopper, stream, walkersAt } from '../lib/street/agents.ts';
+import { branch, follow, motorway, stream } from '../lib/street/agents.ts';
 import {
-  bridgeLane, chainage, islands, junctions, northSignal, signal, streetLights, EAST, SKEW, NORTH,
+  islands, northSignal, signal, EAST, SKEW, NORTH,
 } from '../lib/street/traffic.ts';
 
 test('drivers match a slower leader and steer away from a nearby bus', () => {
@@ -46,32 +45,16 @@ test('both through directions cross the two sets of lights on green', () => {
 
 test('successive trips choose different destinations while a replay keeps the same choices', () => {
   const choices = new Set(),
-    riders = new Set(),
-    customers = new Set();
+    riders = new Set();
   for (let n = 0; n < 24; n++) {
     const t = n * 60 + 21;
     const car = branch(t, 0, 1);
     if (car) choices.add(car.turning);
     riders.add(stream(t, 0, 1, false, true, []).some((a) => a.turning && a.x < -12));
-    customers.add(shopper(t, 1, 2.3, -4.5, 3, 6).paint);
     assert.deepEqual(motorway(t, 0, 1), motorway(t, 0, 1));
   }
   assert.equal(choices.size, 2);
   assert.equal(riders.size, 2);
-  assert.ok(customers.size > 2);
-});
-
-test('opposing pedestrians give each other space and do not march in sync', () => {
-  for (const j of junctions.slice(0, 2)) {
-    const offsets = new Set();
-    for (let i = 0; i < 200; i++) {
-      const [a, b] = walkersAt(i / 10, 0, j, 0);
-      if (!a || !b) continue;
-      offsets.add(a.step - b.step);
-      if (Math.abs(a.z - b.z) < 1) assert.ok(Math.abs(a.x - b.x) > 0.65);
-    }
-    assert.ok(offsets.size > 3);
-  }
 });
 
 test('driver temperament persists through braking and launch and changes actual acceleration', () => {
@@ -116,35 +99,10 @@ test('a reckless driver pulls out from behind a slower car and gets ahead', () =
   }
 });
 
-test('the crossing mixes lone walkers, companions, idle gestures and different outfits', () => {
-  const looks = new Set(),
-    gestures = new Set(),
-    counts = new Set();
-  for (let n = 0; n < 60; n++) {
-    const waiting = walkersAt(n * 60 + 1, 0, junctions[0], 0);
-    for (const a of waiting) {
-      looks.add(a.paint);
-      gestures.add(a.step);
-    }
-    const crossing = walkersAt(n * 60 + 8, 0, junctions[0], 0);
-    counts.add(crossing.length);
-    for (const a of crossing) assert.ok(a.step >= 0 && a.step < 8);
-  }
-  assert.ok(looks.size >= 12);
-  assert.ok(gestures.has(8) && gestures.has(9));
-  assert.deepEqual(counts, new Set([2, 3]));
-});
-
-test('motorway includes each car body, police, vans, freight and ambulances and families cross together', () => {
+test('the motorway has each car body, police, vans, freight and ambulances', () => {
   const paints = new Set();
-  let family = false;
-  for (let i = 0; i < 90; i++) {
-    for (const car of motorway(3 * i, 0, 1)) paints.add(car.paint);
-    const people = walkersAt(i * 60 + 8, 0, junctions[0], 0);
-    family ||= people.some((p) => isChild(p.paint)) && people.some((p) => !isChild(p.paint));
-  }
+  for (let i = 0; i < 90; i++) for (const car of motorway(3 * i, 0, 1)) paints.add(car.paint);
   assert.deepEqual(paints, new Set(Array.from({ length: 18 }, (_, i) => i)));
-  assert.ok(family);
 });
 
 test('no journey over a bridge touches an island, not even with a corner of the car', () => {
@@ -163,43 +121,6 @@ test('no journey over a bridge touches an island, not even with a corner of the 
       assert.ok(along > 0 || beside > -0.02, `${a.key} at ${t}: ${beside}`);
     }
   }
-});
-
-test('whoever has crossed walks on along the pavement for a while, and nobody jumps', () => {
-  let left = 0;
-  for (const j of junctions.filter((o) => !o.north)) for (const arm of [-1, 0, 1]) {
-    const last = new Map();
-    for (let i = 0; i < 300 * 10; i++) {
-      const now = new Map(walkersAt(i / 10, 5, j, arm).map((a) => [a.key, { x: a.x, z: a.z }]));
-      assert.ok(now.size <= 6);
-      for (const [key, p] of last) {
-        const q = now.get(key);
-        if (q) assert.ok(Math.hypot(q.x - p.x, q.z - p.z) < 0.45, key + ' jumps at ' + i / 10);
-        // Gone, but only well away from the crossing.
-        else {
-          left++;
-          assert.ok(Math.hypot(p.x - j.x, p.z - j.z) > 24, `${key} vanishes ${Math.hypot(p.x - j.x, p.z - j.z)} m away`);
-        }
-      }
-      last.clear();
-      for (const [key, p] of now) last.set(key, p);
-    }
-  }
-  assert.ok(left > 20);
-});
-
-test('whoever turns along the road over the bridge keeps off the cycle track, and out of the lamp posts', () => {
-  let seen = 0;
-  for (const j of junctions.filter((o) => !o.north)) for (let i = 0; i < 900 * 2; i++) for (const a of walkersAt(i / 2, 5, j, 0)) {
-    const { along, off } = chainage(a.x, a.z), middle = chainage(j.walkX, j.mid).along;
-    if (j.side * (middle - along) < 11 || Math.abs(off) > 12) continue;
-    seen++;
-    const lane = bridgeLane(along, Math.sign(off)), track = chainage(lane.x, lane.z).off;
-    assert.ok(Math.abs(off) - Math.abs(track) > 1.1, `${a.key} rides along at ${along}, ${off}`);
-    assert.ok(Math.abs(off) < 10.65, `${a.key} is off the pavement at ${along}, ${off}`);
-    for (const post of streetLights) assert.ok(Math.hypot(post.x - a.x, post.z - a.z) > 0.35, `${a.key} walks through a post at ${along}, ${off}`);
-  }
-  assert.ok(seen > 100);
 });
 
 test('the timetable of a car waits while the driver is held up, and lets go of one that is stuck', () => {

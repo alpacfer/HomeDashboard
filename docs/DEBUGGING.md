@@ -71,8 +71,9 @@ npm run street:scan -- --seconds 60 --fail invalid,duplicate,identity
 ```
 
 Open the printed HTML file locally. Choose **Visible transitions** for people
-popping in or out, or **Everything** to include possible door, crew, crowd
-and recovery interactions. Search for an actor or a case such as `#47`.
+popping in or out, or **Everything** to include those at a door, on a bus, at the
+far end of a road or beside the vehicle they belong to, and recovery interactions.
+Somebody on foot who comes or goes anywhere else has no label, and is a fault. Search for an actor or a case such as `#47`.
 Each row shows the location, oriented footprints and replay command.
 Replay integrates the same history at the recorded rate, even after 90
 seconds. The PNG uses a fixed close-up one tick before, at the peak and

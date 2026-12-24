@@ -25,16 +25,17 @@ export const hedges: readonly Hedge[] = [
   { height: 1.8, width: 1.1, line: [[84, 32], [100, 43], [112, 51]] },
 ];
 
-// How wide the crown is, and how high the tree.
-export type Tree = readonly [x: number, z: number, crown: number, height: number];
+// How wide the crown is, how high the tree, and for one that hangs over a pavement, from
+// how far up it has leaves.
+export type Tree = readonly [x: number, z: number, crown: number, height: number, clear?: number];
 export const trees: readonly Tree[] = [
   // The two old ones by Kongelysvej, whose crowns have grown into one, the third
   // across the driveway and the two young ones in the grass by Lyngbyvej.
   [-24.4, -85, 13, 15.5],
   [-17.2, -84.6, 13, 14.5],
   [-41.6, -86, 10, 12.5],
-  [-9.6, -76.2, 5.4, 7],
-  [-9.4, -70.8, 5.2, 6.4],
+  [-9.6, -76.2, 5.4, 7, 2.25],
+  [-9.4, -70.8, 5.2, 6.4, 2.25],
   // The garden beyond the yard, and along the flats in Kongelysvej.
   [-70.5, -52, 8, 9],
   [-72, -43.5, 6.5, 7],
@@ -47,7 +48,7 @@ export const trees: readonly Tree[] = [
   [-38, 13, 8, 9],
   [-37, 21, 13, 13],
   [-42.5, 33, 11, 10],
-  [-50, 35.5, 5, 6],
+  [-50, 35.5, 5, 6, 2],
   // On the corner of Baldrianvej and round the car park of the pizzeria.
   [-29.5, 54, 5.5, 7],
   [-15.6, 55.5, 5.5, 6.5],

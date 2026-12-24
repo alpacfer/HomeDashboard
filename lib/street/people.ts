@@ -22,7 +22,7 @@
 import type { StreetPhysics } from './physics';
 import type { Bus } from './traffic';
 import { SIGNAL_OFFSET } from './traffic';
-import { converse, gape, meet, recover, struck, together } from './people/company';
+import { converse, gape, meet, recover, struck, together, waitsFor } from './people/company';
 import { buses, claim, departed, doors, face, lead, letGo } from './people/doors';
 import { beside, census, choose, enjoy, tire } from './people/errands';
 import { LADEN, askAround, begin, fetch, letBe, shelf, spillAt } from './people/fetch';
@@ -126,6 +126,7 @@ export class People {
       }
       if (leg < 0) {
         p.state = home(p);
+        p.goal = p.home;
         out--;
         continue;
       }
@@ -181,9 +182,31 @@ export class People {
       if (setOut(p, p.load ? shelf(p) : spillAt(load.x).index, scene, at)) return;
       letBe(p, scene);
     }
+    p.pose = POSE.stand;
+    const other = this.list[p.follower];
+    // First of all to whoever they have lost on the way.
+    if (other && this.join(p, other, at)) return;
     census(this.list, scene);
     for (let i = 0; i < 4; i++) if (setOut(p, choose(p, scene, p.follower < 0 ? 1 : 2), scene, at)) break;
-    p.pose = POSE.stand;
+    if (!other) return;
+    if (other.state === DO.visit && other.pose === POSE.sit) other.until = Math.min(other.until, scene.time);
+    else if (other.state === DO.visit || other.state === DO.walk || other.state === DO.kerb || other.state === DO.queue) this.accompany(other, p);
+  }
+  // After the other one, who went in somewhere else, or out of town.
+  private join(p: Person, other: Person, at: number) {
+    const { scene } = this;
+    if (other.state === DO.away) {
+      let edge = -1, least = Infinity;
+      for (let i = places.length - edges.length; i < places.length; i++) {
+        const far = Math.hypot(places[i].x - p.x, places[i].z - p.z);
+        if (far >= least || i === p.last) continue;
+        least = far;
+        edge = i;
+      }
+      return setOut(p, edge, scene, at);
+    }
+    const inside = other.state === DO.inside || other.state === DO.enter || (p.leader >= 0 && other.state === DO.queue);
+    return inside && other.goal !== p.last && setOut(p, other.goal, scene, at);
   }
 
   // At the place itself. A shop is gone into, a bench is sat on.
@@ -306,6 +329,7 @@ export class People {
       letBe(p, scene);
       if (p.state === DO.walk || p.state === DO.fetch) this.decide(p);
     }
+    if (p.state === DO.walk || p.state === DO.kerb) p.held = waitsFor(p, list, time);
     switch (p.state) {
       case DO.walk: {
         if (!p.task && gape(p, scene.vehicles, scene)) return;
@@ -459,14 +483,15 @@ export class People {
     if (place) enjoy(p, place);
     if (p.leader < 0) {
       this.decide(p);
-      const other = this.list[p.follower];
-      if (other && (other.state === DO.visit || other.state === DO.walk || other.state === DO.queue)) this.accompany(other, p);
       return;
     }
     const leader = this.list[p.leader];
     if (leader.state === DO.walk && leader.goal >= 0) this.accompany(p, leader);
     else {
+      p.last = p.goal;
+      if (this.join(p, leader, nearestTo(p))) return;
       p.state = DO.visit;
+      p.pose = POSE.stand;
       p.until = this.scene.time + 1;
     }
   }
@@ -474,12 +499,12 @@ export class People {
   // Out of the door again, when it is time and the door is free.
   private comeOut(p: Person) {
     const { scene, list } = this, { time } = scene;
-    const leader = list[p.leader];
-    if (leader ? leader.state === DO.inside || leader.state === DO.away : p.until > time && !p.task) return;
+    const leader = list[p.leader], place = places[p.goal];
+    // Whoever came with somebody is fetched.
+    if (leader ? !outdoors(leader) || Math.hypot(leader.x - place.x, leader.z - place.z) > 6 : p.until > time && !p.task) return;
     const atHome = p.goal === p.home;
     if (!leader && atHome && p.index !== this.called && !p.task) return;
     if (!claim(p, scene)) return;
-    const place = places[p.goal];
     p.x = place.inX;
     p.z = place.inZ;
     p.facing = Math.atan2(place.z - place.inZ, place.x - place.inX);
@@ -491,7 +516,11 @@ export class People {
   // Back from out of town, along one of the roads.
   private comeBack(p: Person) {
     const { scene, list } = this, leader = list[p.leader];
-    if (leader ? leader.state !== DO.walk : p.until > scene.time || p.index !== this.called) return;
+    // A child comes back with whoever it went with.
+    if (leader) {
+      const from = places[leader.last];
+      if (leader.state !== DO.walk || from?.kind !== 'edge' || Math.hypot(leader.x - from.x, leader.z - from.z) > 3) return;
+    } else if (p.until > scene.time || p.index !== this.called) return;
     if (!leader) {
       const edge = places.length - 1 - Math.floor(scene.random() * edges.length);
       p.goal = edge;

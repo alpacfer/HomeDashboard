@@ -80,6 +80,8 @@ export type Person = Stepper & {
   nearAt: number;
   // For how long they have been waiting for whoever they walk with.
   waited: number;
+  // Whether they stay on this side of a road until the other one is there too.
+  held: boolean;
   // Not before then do they stop for a chat, or to look at something.
   sociable: number;
   level: number;
@@ -107,7 +109,7 @@ export function createPerson(index: number, who: number, random: () => number): 
     leader: -1, follower: -1, friend: -1, circle: 0,
     pace: isSenior(who) ? 0.92 + random() * 0.16 : isChild(who) ? 1.32 : 1.18 + random() * 0.42,
     lane: 0.2 + random() * 0.75, nerve: random(), taste: random() * 9, need, rate, load: POSE.walk, pose: POSE.stand,
-    aimX: 1, aimZ: 0, speed: 0, facing: 0, thinkAt: 0, stuck: 0, tries: 0, slim: 0, turnAt: 0, near: Infinity, nearAt: 0, waited: 0, sociable: random() * 40, level: 0.15,
+    aimX: 1, aimZ: 0, speed: 0, facing: 0, thinkAt: 0, stuck: 0, tries: 0, slim: 0, turnAt: 0, near: Infinity, nearAt: 0, waited: 0, held: false, sociable: random() * 40, level: 0.15,
     task: undefined, phase: 0, shy: 0,
   };
 }

@@ -1,26 +1,52 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { platform } from '../lib/street/platform.ts';
+import { ENTRY, EXIT, localPose, platform } from '../lib/street/platform.ts';
+import { People } from '../lib/street/people.ts';
+import { DO, guided } from '../lib/street/people/person.ts';
 import { STOPS, streetBuses } from '../lib/street/traffic.ts';
 import { traffic } from '../lib/street/model.ts';
 import { overlaps } from '../lib/street/plan.ts';
 import { demoTransitData } from '../lib/data/transit-demo.ts';
 
-test('passengers wait for a docked bus, alight, board and clear the doors before departure', () => {
+test('only a bus that stands at its stop opens its doors, and they are shut before it goes', () => {
   for (const [direction, stop] of Object.entries(STOPS)) {
     const bus = { ...stop, direction, line: '164', due: 30000, dwell: 12 };
-    const queue = platform(bus, 15000);
-    assert.equal(queue.opening, 0);
-    assert.ok(queue.people.length >= 2 && queue.people.every((p) => p.action === 'wait'));
-    assert.equal(platform({ ...bus, x: bus.x + 13 }, 19000).opening, 0);
-    const arrival = platform(bus, 19000);
-    assert.equal(arrival.opening, 1);
-    assert.ok(arrival.people.some((p) => p.action === 'exit'));
-    assert.ok(platform(bus, 22000).people.some((p) => p.action === 'board'));
-    const leave = platform(bus, 29999);
-    assert.equal(leave.opening, 0);
-    assert.ok(leave.people.every((p) => p.action === 'exit'));
+    assert.equal(platform(bus, 17900).opening, 0);
+    const there = platform(bus, 19000);
+    assert.deepEqual([there.opening, there.docked, there.until], [1, true, 11]);
+    const behind = platform({ ...bus, x: bus.x + 13 }, 19000);
+    assert.deepEqual([behind.opening, behind.docked], [0, false]);
+    assert.equal(platform(bus, 29999).opening, 0);
   }
+});
+
+test('people get off a bus and on it, one after the other, and are never left on the step', () => {
+  const people = new People(0), bus = { ...STOPS.south, direction: 'south', line: '164', dwell: 12, speed: 0 };
+  const door = (x) => localPose(bus, x, 0.72);
+  let off = 0, on = 0;
+  const last = new Map();
+  for (let i = 0; i < 700 * 15; i++) {
+    const t = i / 15, due = Math.ceil(t / 60) * 60;
+    people.step(t, due - t < 12 ? [{ ...bus, due: due * 1000 }] : [], t * 1000);
+    const through = { [DO.board]: 0, [DO.alight]: 0 };
+    for (const p of people.list) {
+      const before = last.get(p.index);
+      if (p.state === DO.alight && before !== DO.alight) {
+        off++;
+        const { x, z } = door(EXIT);
+        assert.ok(Math.hypot(p.x - x, p.z - z) < 0.1);
+      }
+      if (p.state === DO.away && before === DO.board) {
+        on++;
+        const { x, z } = door(ENTRY);
+        assert.ok(Math.hypot(p.x - x, p.z - z) < 1.6, `${Math.hypot(p.x - x, p.z - z)} m from the door`);
+      }
+      if (guided(p) && p.state in through) assert.ok(++through[p.state] <= 2, 'they push');
+      last.set(p.index, p.state);
+    }
+    if (due - t > 13 && due - t < 47) assert.equal(through[DO.board], 0, 'on the step of a bus that has gone');
+  }
+  assert.ok(off > 4 && on > 2, `${off} got off and ${on} on`);
 });
 
 test('surface cars clear buses when multiple lines arrive together', () => {

@@ -1,6 +1,6 @@
 // Where people go, and what for: the shops, the doors of the houses, the benches,
 // the windows and the view from the bridge, the bus stops, and the far ends of the
-// street. What somebody makes of it is ./mind.ts.
+// street. What somebody makes of it is ./errands.ts.
 import { block, entrances, fronts, opposite, shops, visits } from '@/lib/street/plan';
 import { pizzaDoor, pizzaHome, pizzaTables } from '@/lib/street/pizza';
 import { localPose } from '@/lib/street/platform';
@@ -72,7 +72,7 @@ door('circle', shopAt(stations), 2.1, { food: 0.6, goods: 0.4 }, [10, 16], { giv
 door('shell', shopAt(stations + 1), 1.35, { food: 0.5, goods: 0.4 }, [10, 16], { gives: POSE.bag, visit: stations + 1, y: 0.17, ...via('f4') });
 door('pizza', { x: pizzaDoor.x, z: pizzaDoor.z, angle: -Math.PI / 2 }, 1.45, { food: 1.1, fun: 0.2 }, [9, 14], { gives: POSE.box, y: 0.17, ...via('z1') });
 
-// The doors of the flats, where people live. `homes` in ./doors draws their leaves.
+// The doors of the flats, where people live. lib/street/model/crowd.ts draws their leaves.
 const HOME = { rest: 1.1 }, STAY: [number, number] = [24, 60];
 const stair = (front: typeof fronts.parking, u: number) => ({ ...front.at(u), angle: front.angle });
 for (const u of entrances.parking) door('home', stair(fronts.parking, u), 1.7, HOME, STAY, { home: true, y: 0.2, ...via(u < 15 ? 'p0' : 'p1') });
@@ -128,12 +128,13 @@ export const DOOR = 4.94;
 const waiting: Record<Direction, { lane: number; seats: readonly number[]; node: Name }> = {
   south: { lane: 2.35, seats: [4.7, 3.9, 2.2], node: 's1' },
   north: { lane: 2.35, seats: [6.9, 6.1, 4.4], node: 't0' },
-  west: { lane: 3.5, seats: [], node: 'a4' },
+  west: { lane: 3.05, seats: [], node: 'a4' },
 };
 for (const direction of ['south', 'north', 'west'] as const) {
   const stop = STOPS[direction], { lane, seats, node } = waiting[direction], pole = { x: 0, z: 0, angle: 0 };
   for (let i = 0; i < 6; i++) {
-    const p = localPose(stop, 4.1 - i * 0.95, lane + (i & 1 ? 0.3 : 0), -Math.PI / 2, { ...pole });
+    // Clear of the end of the shelter and of the post.
+    const p = localPose(stop, 4.1 - i * 0.95 - (i > 3 ? 0.6 : 0), lane + (i === 3 || i === 5 ? 0.3 : 0), -Math.PI / 2, { ...pole });
     put('stop', 'stop', p, { away: 1 }, [40, 60], { stop: direction, pose: i & 1 ? POSE.phone : POSE.stand, ...via(node) });
   }
   for (const u of seats) {

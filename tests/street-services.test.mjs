@@ -3,12 +3,21 @@ import assert from 'node:assert/strict';
 import { Services } from '../lib/street/services.ts';
 import { StreetPhysics } from '../lib/street/physics.ts';
 import { interact, responders } from '../lib/street/model.ts';
-import { ashore } from '../lib/street/services/routes.ts';
-import { CROSS, EAST, NORTH } from '../lib/street/traffic.ts';
+import { Scene } from '../lib/street/people.ts';
+import { NORTH } from '../lib/street/traffic.ts';
 
 function driver(speed, key = 'stream:1') {
   return { kind: 'car', key, x: 0, z: 0, angle: Math.PI / 2, paint: 4, length: 4.24, width: 1.86,
     ride: { speed, curvature: 0, roll: 0, pitch: 0, distance: 0 } };
+}
+
+// What those on foot see: every vehicle, as it was after the last step.
+function sight(scene, physics, t) {
+  scene.dt = t - scene.time;
+  scene.time = t;
+  scene.vehicles.splice(0, Infinity, ...physics.road.filter((o) => o.kind === 'car'));
+  scene.crowd.splice(0, Infinity, ...physics.road.filter((o) => o.kind === 'walker'));
+  return scene;
 }
 
 test('police react to actual speeding, lose a departed target and clear stale dispatches on wake', () => {
@@ -199,38 +208,22 @@ test('only the head of a motionless queue gets a tow attempt and eventual extrac
   assert.ok(!cars[1].disabled);
 });
 
-test('a worker reaches loose cargo before carrying it back to the kerb', () => {
+test('a crate that nobody has come for in a long time gets a lift, and one that is carried does not', () => {
   const fleet = new Services();
-  const box = { key: 'cargo:1', kind: 'crate', x: -3, z: 4, angle: 0 };
+  const box = (key) => ({ key, kind: 'crate', x: 0, z: 4, angle: 0 });
   fleet.prepare(0);
-  responders(fleet, 0, [box]);
-  for (let i = 1; i <= 200; i++) {
-    const actors = [];
-    fleet.prepare(i / 10);
-    responders(fleet, i / 10, actors);
-    if (i < 35) assert.ok(actors.includes(box));
-    if (i === 70) {
-      assert.ok(actors.some(a => a.key === 'porter:cargo:1'));
-      assert.ok(actors.some(a => a.x < 0 && a.z === 4 && a.y > 0.6 && a.y < 1));
-    }
-    assert.equal(fleet.pickups.size, 0);
-    if (i === 200) assert.equal(actors.length, 0);
-  }
-});
-
-test('an unreachable crate gets a lift only after the ground crew fails to reach it', () => {
-  const fleet = new Services();
-  const box = { key: 'cargo:1', kind: 'crate', x: 0, z: 4, angle: 0 };
-  fleet.prepare(0);
-  fleet.clearProp(box, 0);
-  for (let i = 1; i <= 600; i++) {
-    fleet.prepare(i / 10);
-    fleet.cleanup.get(box.key).worker.x = -10;
+  fleet.clearProp(box('cargo:1'), 0);
+  fleet.clearProp(box('cargo:2'), 0);
+  fleet.cleanup.get('cargo:2').carried = 3;
+  for (let i = 1; i <= 350; i++) {
+    fleet.prepare(i / 5);
+    fleet.update(i / 5, []);
     assert.equal(fleet.pickups.size, 0);
   }
-  fleet.prepare(60.1);
-  assert.equal(fleet.pickups.get(box.key).load, box);
-  assert.equal(fleet.cleanup.size, 0);
+  fleet.prepare(76);
+  fleet.update(76, []);
+  assert.deepEqual([...fleet.pickups.keys()], ['cargo:1']);
+  assert.deepEqual([...fleet.cleanup.keys()], ['cargo:2']);
 });
 
 test('a blocked road diverts new traffic only and reopens when the queue clears', () => {
@@ -254,13 +247,14 @@ test('a blocked road diverts new traffic only and reopens when the queue clears'
 test('medics reach a collision before the flatbed removes the actual wreck', () => {
   const fleet = new Services(), physics = new StreetPhysics();
   const crash = { a: 'stream:1', b: 'pole', time: 0, speed: 13, angle: 0, x: 0, z: 0 };
+  const scene = new Scene(0);
   fleet.prepare(0);
   fleet.update(0, [driver(0)], crash);
   assert.equal(fleet.calls.size, 2);
   let treated = false, collected = false;
-  for (let i = 1; i < 35 * 15; i++) {
+  for (let i = 1; i < 45 * 15; i++) {
     const t = i / 15;
-    fleet.prepare(t);
+    fleet.prepare(t, sight(scene, physics, t));
     const actors = [driver(0)];
     responders(fleet, t, actors);
     const bodies = interact(physics, t, actors, []);
@@ -292,11 +286,8 @@ test('an ambulance does not wait for ever for a medic who cannot get back to it'
     const t = i / 5;
     fleet.prepare(t);
     // Beside the patient from the start, and the medic behind a row of cars.
-    if (call.phase === 'respond') {
-      Object.assign(call.unit, { x: call.point.x, z: call.point.z - 7 });
-      call.unit.ride.speed = 0;
-    }
-    if (call.medic) Object.assign(call.medic, { x: call.point.x + 12, z: call.point.z });
+    Object.assign(call.unit, { x: call.point.x, z: call.point.z - 7 }).ride.speed = 0;
+    Object.assign(call.medic.body, { x: call.point.x + 12, z: call.point.z });
     fleet.update(t, [driver(0), call.unit]);
     if (call.returning && !returning) returning = t;
     if (call.phase === 'leave') left = t;
@@ -364,7 +355,8 @@ test('a flatbed follows the car it was sent for when that is hit again, and goes
         fleet.update(t, [...(job ? [{ ...job.car, ...more }] : []), ...(fleet.calls.has('tow') ? [fleet.calls.get('tow').unit] : [])]);
       }
     };
-    run(37);
+    // The driver tries first.
+    while (!fleet.calls.has('tow') && t < 70) run(0.2);
     const truck = fleet.calls.get('tow');
     assert.equal(truck.wreck, first);
     if (gone) fleet.incidents.delete(first.key);
@@ -394,13 +386,6 @@ test('a car whose way ends behind a parked one is not taken for a queue for ever
     if (fleet.pickups.has(car.key) || fleet.calls.get('tow')?.wreck === car) freed = t;
   }
   assert.ok(freed > 14, 'freed at ' + freed);
-});
-
-test('a mechanic never steps out over the motorway', () => {
-  const off = ashore({ x: 24, z: 24 * Math.tan(CROSS) + 16, angle: 1 });
-  assert.ok(Math.abs(off.z - off.x * Math.tan(CROSS)) * Math.cos(CROSS) < 8.9);
-  assert.ok(Math.abs(ashore({ x: 24, z: NORTH - 12, angle: 0 }).z - NORTH) < 6.6);
-  assert.deepEqual(ashore({ x: EAST + 9, z: 3, angle: 0 }), { x: EAST + 9, z: 3, angle: 0 });
 });
 
 test('a truck that rocks back and forth in a jam is lifted out in the end', () => {

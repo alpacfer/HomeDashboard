@@ -1,11 +1,15 @@
 // Independent post-solver checks. No solver contact flags or camera culling.
-import { entrances, fronts, visits } from '../../lib/street/plan.ts';
-import { pizzaDoor, pizzaHome, pizzaRack } from '../../lib/street/pizza.ts';
+import { places } from '../../lib/street/people.ts';
+import { visits } from '../../lib/street/plan.ts';
+import { pizzaDoor, pizzaRack } from '../../lib/street/pizza.ts';
 import { ENTRY, EXIT } from '../../lib/street/platform.ts';
 import { CROSS, CUT, NORTH } from '../../lib/street/traffic.ts';
 
-const doors = [...visits.filter(v => !v.bay), pizzaDoor, pizzaHome, pizzaRack,
-  ...entrances.parking.map(u => fronts.parking.at(u))];
+// Where somebody may come from or go to: the inside of a door, and the far end of a road.
+const doors = [...visits.filter(v => !v.bay), pizzaDoor, pizzaRack,
+  ...places.filter(p => p.kind === 'door').map(p => ({ x: p.inX, z: p.inZ }))];
+const ends = places.filter(p => p.kind === 'edge');
+const seats = places.filter(p => p.inX !== p.x || p.inZ !== p.z).filter(p => p.kind !== 'door');
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const fixed = a => a.kind === 'wall' || a.kind === 'pole';
 const height = { wall: 8, pole: 8, crate: 0.85, car: 1.65, parked: 1.65, walker: 1.75, bus: 3.3, bike: 1.8 };
@@ -57,7 +61,7 @@ function sweptDepth(a, b, p, q) {
 }
 
 function atBusDoor(person, bus) {
-  if (bus?.kind !== 'bus' || !person.key.startsWith(bus.key + ':')) return false;
+  if (person.kind !== 'walker' || bus.kind !== 'bus') return false;
   const dx = person.x-bus.x, dz = person.z-bus.z;
   const along = dx*bus.c + dz*bus.s, side = dz*bus.c - dx*bus.s;
   return side > 0.5 && side < 2 && Math.min(Math.abs(along-ENTRY), Math.abs(along-EXIT)) < 0.85;
@@ -67,11 +71,11 @@ function transition(a, frame, transfers) {
   if (transfers.has(a.key)) return 'handoff';
   if (Math.abs(a.x-CUT.middle) > 195 || Math.abs(a.z) > 185 || Math.hypot(a.x-CUT.middle,a.z) > 210) return 'boundary';
   if (a.kind === 'walker') {
-    if (atBusDoor(a, frame.get(a.key.slice(0, a.key.lastIndexOf(':'))))) return 'bus door';
+    for (const bus of frame.values()) if (atBusDoor(a, bus)) return 'bus door';
+    if (ends.some(e => distance(a,e) < 3)) return 'end of the road';
     const owner = frame.get(a.ownerOf);
     if (owner && distance(a, owner) < owner.radius + 0.6) return 'owner';
     if (doors.some(d => distance(a,d) < 1.3)) return 'door or rack';
-    if (/^(mechanic|medic|porter):/.test(a.key)) return 'crew';
   }
   return '';
 }
@@ -147,6 +151,7 @@ export class Inspector {
           : a.ownerOf === b.key || b.ownerOf === a.key ? 'owner'
           : walker && (a.kind === 'wall' || b.kind === 'wall') &&
             doors.some(d => distance(walker,d) < 1.3) ? 'near doorway'
+          : walker && seats.some(s => Math.hypot(walker.x-s.inX, walker.z-s.inZ) < 0.7) ? 'seat'
           : a.kind === 'walker' && b.kind === 'walker' ? 'crowd' : '';
         if (depth > 0.08) record('overlap',a,b,depth,context);
         else if (depth <= 0) {

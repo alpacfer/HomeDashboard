@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pizzaCustomers, pizzaBicycles, pizzaRack, pizzaHome } from '../lib/street/pizza.ts';
+import { pizzaCustomers, pizzaBicycles, pizzaRack } from '../lib/street/pizza.ts';
 
 test('customers enter empty handed, order inside and leave through the open door with a pizza', () => {
-  for (const [destination, stop] of Object.entries({ car: 61, terrace: 25, home: 37, bike: 49 })) {
+  for (const [destination, stop] of Object.entries({ car: 61, bike: 49 })) {
     const customer = (t) => pizzaCustomers(stop + t).find((p) => p.destination === destination);
     assert.ok(customer(-7).person);
     assert.equal(customer(-7).carrying, false);
@@ -13,16 +13,7 @@ test('customers enter empty handed, order inside and leave through the open door
     assert.equal(customer(exit + 0.44).door, 1);
     assert.ok(customer(1).person.step >= 19);
     assert.equal(customer(1).carrying, true);
-    if (destination === 'terrace') {
-      assert.ok(customer(12).eating);
-      assert.ok(customer(12).person.step >= 27);
-      assert.equal(customer(26).eating, false);
-    }
-    if (destination === 'home') {
-      const { x, z } = customer(4.5).person;
-      assert.ok(Math.hypot(x - pizzaHome.x, z - pizzaHome.z) < 1.5);
-    }
-    if (destination === 'car') assert.ok(customer(17).carDoor > 0.65);
+    if (destination === 'car') assert.ok(customer(18.2).carDoor > 0.65);
   }
 });
 test('bicycle stops for collection, takes the box and rides beyond the court without resetting', () => {

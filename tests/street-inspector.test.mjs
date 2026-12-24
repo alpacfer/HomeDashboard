@@ -36,10 +36,10 @@ test('swept checks catch a skipped pole but ignore a separated deck and a telepo
   }
 });
 
-test('a bus door only accounts for its own passenger, and a tow can retire a car one tick early', () => {
+test('a bus door only accounts for whoever is at it, and a tow can retire a car one tick early', () => {
   const scan = new Inspector(30);
   const bus = { ...body('bus:test','bus',0), length: 12, width: 2.7 };
-  scan.step([body('bus:test:1','walker',4.94,1.3), body('bus:other:2','walker',4.94,1.3),
+  scan.step([body('person:1','walker',4.94,1.3), body('person:2','walker',2.5,1.3),
     bus, body('car','car',12)],new Set(['car']));
   scan.step([bus]);
   const exits = scan.events.filter(e=>e.type==='vanish');

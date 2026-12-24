@@ -5,6 +5,7 @@ import { interact, neighbourhood, traffic } from '../lib/street/model.ts';
 import { roadPose, signals } from '../lib/street/traffic.ts';
 import { overlaps } from '../lib/street/plan.ts';
 import { bayZ, parkingBay } from '../lib/street/plan/lot.ts';
+import { loadOf } from '../lib/street/who.ts';
 
 const dimensions = {
   car: [4.24, 1.86],
@@ -103,9 +104,9 @@ test('the step that is shown follows the metres walked, and somebody held up sta
   for (let i = 0; i < 30 * 40; i++) {
     const t = i / 30;
     for (const a of interact(physics, t, traffic(t, [], false, 3, t * 1000, physics), assets)) {
-      if (a.look === undefined || !a.key?.startsWith('cross:')) continue;
+      if (!a.key?.startsWith('person:')) continue;
       const o = physics.states.get(a.key);
-      if (o.striding) steps.add(a.step & 7);
+      if (o.striding) steps.add((a.step - loadOf(a.step)) & 7);
       else if (a.step < 8) assert.fail(a.key + ' marches on the spot at ' + t);
       else still++;
     }
@@ -386,8 +387,8 @@ test('an actor that is used again has nothing left of its last use', () => {
   assert.deepEqual(Object.keys(used), Object.keys(fresh), 'the fields keep their order');
 });
 
-test('a frame made of used actors is the same as one made of new ones', () => {
-  const physics = new StreetPhysics();
+test('a frame made of used actors is the same as one made of clean ones', () => {
+  const physics = new StreetPhysics(), clean = new StreetPhysics();
   const ground = (x, z) => 0.02 * Math.sin(x) + 0.01 * Math.cos(z);
   const plain = (list) => list.map((a) => ({
     ...a, parts: undefined,
@@ -398,8 +399,9 @@ test('a frame made of used actors is the same as one made of new ones', () => {
     // Far enough apart for everybody to have become somebody else.
     const t = i * 13.7;
     const actors = traffic(t, [], i % 2 === 1, 3, t * 1000, physics);
-    assert.deepEqual(plain(actors), plain(traffic(t, [], i % 2 === 1, 3, t * 1000, new StreetPhysics())), 'at ' + t);
-    for (const a of actors)
+    assert.deepEqual(plain(actors), plain(traffic(t, [], i % 2 === 1, 3, t * 1000, clean)), 'at ' + t);
+    // The people who live here have a body of their own, which nobody else ever is.
+    for (const a of actors) if (!a.minded)
       Object.assign(a, {
         spin: 9, pitch: 9, roll: 9, pivot: 9, bulb: 9, broken: true, shock: 9, lift: 9, incline: 9, cable: a,
         disabled: true, service: 'tow', urgent: true, pursuit: 'x', cruise: 9, laneError: 9, pushed: true,
@@ -412,7 +414,7 @@ test('what stood in one frame can be read all through the next', () => {
   const physics = new StreetPhysics();
   let before = [], poses = [];
   for (let i = 0; i < 30; i++) {
-    const actors = traffic(i / 30, [], false, 0, 0, physics);
+    const actors = traffic(i / 30, [], false, 0, 0, physics).filter((a) => !a.minded);
     assert.deepEqual(before.map((a) => [a.key, a.x, a.z, a.angle]), poses);
     assert.ok(actors.every((a) => !before.includes(a)));
     before = [...actors];
