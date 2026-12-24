@@ -3,7 +3,7 @@
 import { PAVEMENT, ROAD } from '@/lib/street/weather';
 import { halfX, halfY, NEAR, planeX, planeY, type Lens } from './lens';
 import type { Face, Ground, Mesh } from './mesh';
-import { scratch, type Raster } from './raster';
+import { slots, type Raster } from './raster';
 
 // Index the actual driveable quads once. Street markings are paint, an
 // overlay lies on the road that counts, and the motorway has its own level
@@ -50,7 +50,7 @@ export function roadSurface(mesh: Mesh): Ground {
 // Neighbouring faces usually belong to the same building or prop. Bound
 // consecutive runs so entirely invisible groups can skip vertex transforms
 // without reordering coplanar details or changing the collision mesh.
-const GROUP = 16;
+export const GROUP = 16;
 export type Bound = { x: number; y: number; z: number; radius: number };
 export function blockBounds(mesh: Mesh) {
   const bounds: Bound[] = [];
@@ -86,24 +86,31 @@ export class Tiles {
     this.farthest = new Float32Array(this.across * Math.ceil(lens.height / 8));
   }
 
-  read(depth: Float32Array) {
+  // All of it, or some rows at a time from the top down. Until the last row is
+  // in, the tiles say nothing.
+  read(depth: Float32Array, from = 0, to = this.lens.height) {
     const { farthest, across } = this, { width } = this.lens;
-    farthest.fill(Infinity);
-    for (let i = 0; i < depth.length; i++) {
-      const tile = (((i / width) | 0) >> 3) * across + ((i % width) >> 3);
-      if (depth[i] < farthest[tile]) farthest[tile] = depth[i];
-    }
+    if (from === 0) farthest.fill(Infinity);
+    for (let row = from; row < to; row++)
+      for (let col = 0, i = row * width, first = (row >> 3) * across; col < width; col++, i++) {
+        const tile = first + (col >> 3);
+        if (depth[i] < farthest[tile]) farthest[tile] = depth[i];
+      }
   }
 }
 
-// Straight into the frame. The view keeps a copy for the rest of the shot.
-export function drawBlock(raster: Raster, mesh: Mesh, bounds: Bound[]) {
+// Straight into a raster, of which the view keeps a copy for the rest of the shot.
+// All of it, or some faces at a time in the order of the mesh, starting from 0,
+// which clears the raster, and in whole GROUPs.
+export function drawBlock(raster: Raster, mesh: Mesh, bounds: Bound[], from = 0, to = mesh.length) {
   const { width: WIDTH, height: HEIGHT, focal: FOCAL, camera, cp, sp } = raster.lens;
-  const { x, z, height, c, s } = camera, points = scratch;
-  raster.depth.fill(0);
-  raster.materials.fill(0);
+  const { x, z, height, c, s } = camera, corner = slots;
+  if (from === 0) {
+    raster.depth.fill(0);
+    raster.materials.fill(0);
+  }
   let inside = false;
-  for (let index = 0; index < mesh.length; index++) {
+  for (let index = from; index < to; index++) {
     if (index % GROUP === 0) {
       const group = bounds[index / GROUP];
       const dx = group.x - x, dy = group.y - height, dz = group.z - z;
@@ -127,17 +134,16 @@ export function drawBlock(raster: Raster, mesh: Mesh, bounds: Bound[]) {
       near = false;
     const count = face.points.length;
     for (let i = 0; i < count; i++) {
-      const p = face.points[i],
-        q = points[i];
+      const p = face.points[i];
       const dx = p[0] - x,
         dy = p[1] - height,
         dz = p[2] - z;
       const forward = -s * dx - c * dz;
-      const u = (q[0] = c * dx - s * dz),
-        v = (q[1] = -(sp * forward + cp * dy)),
-        d = (q[2] = cp * forward - sp * dy);
-      q[3] = p[3];
-      q[4] = p[4];
+      const u = (corner.x[i] = c * dx - s * dz),
+        v = (corner.y[i] = -(sp * forward + cp * dy)),
+        d = (corner.w[i] = cp * forward - sp * dy);
+      corner.u[i] = p[3];
+      corner.v[i] = p[4];
       if (d < NEAR) near = true;
       // Once no plane excludes the whole face, only near clipping matters.
       if (!mask) continue;

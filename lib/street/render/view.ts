@@ -14,14 +14,15 @@ import {
 } from '@/lib/street/weather';
 import type { ForecastView } from '@/lib/data/forecast-view';
 import type { Light } from '@/lib/shared/light';
-import { covered, drawActors, type Stage } from './actors';
+import { Cast, covered, drawActor, gather, type Stage } from './actors';
 import { blockBounds, drawBlock, roadSurface, Tiles, type Bound } from './block';
 import { findGlows, glowsChanged, lampGlows, lampPools, Lamps, type Glow } from './lamps';
 import { HEIGHT, Lens, WIDTH, type Camera } from './lens';
 import type { Ground, Instance, Mesh } from './mesh';
-import { ACTOR, Raster } from './raster';
+import { ACTOR, Raster, Shades } from './raster';
 import { heightMap, sameShape, sunlight } from './shadows';
 import { bearings, Sky } from './sky';
+import { StillLayer } from './still';
 
 export class StreetView implements Stage {
   // The camera holds still for a whole shot, so everything but the actors and
@@ -31,7 +32,8 @@ export class StreetView implements Stage {
   //   lit        bare, with the sky behind it and the sun or the lamps on it
   //   weathered  lit, with wet asphalt, puddles and snow
   // A frame starts as a copy of lit or weathered. Actors go on top, and only
-  // the pixels they cover are lit again.
+  // the pixels they cover are lit again. Those that stand still have a layer of
+  // their own, ./still, which any of the three can lie under.
   private previous?: Camera;
   private readonly bare: Uint32Array;
   private readonly bareDepth: Float32Array;
@@ -48,10 +50,13 @@ export class StreetView implements Stage {
   readonly raster: Raster;
   private readonly sky: Sky;
   private readonly tiles: Tiles;
+  private readonly cast = new Cast();
+  private readonly still = new StillLayer();
   private readonly lamps = new Lamps();
   private glows: Glow[] = [];
   private light: Light = 'day';
   private air = atmosphere('partly', 'day');
+  private readonly shades = new Shades(this.air);
   private weather = new GroundWeather();
   private maps?: SurfaceMaps;
   // The block, and what is worked out once from its mesh.
@@ -63,7 +68,7 @@ export class StreetView implements Stage {
 
   constructor(zoom: 1 | 2 = 1) {
     const lens = (this.lens = new Lens(zoom));
-    this.raster = new Raster(lens, new Uint32Array(this.frame.data.buffer), this.air);
+    this.raster = new Raster(lens, new Uint32Array(this.frame.data.buffer), this.shades);
     this.sky = new Sky(lens);
     this.tiles = new Tiles(lens);
     const size = lens.width * lens.height;
@@ -89,7 +94,7 @@ export class StreetView implements Stage {
       this.air = atmosphere(climate.kind, light);
       this.previous = undefined;
       this.sky.forget();
-      raster.recolour(this.air);
+      this.shades.recolour(this.air);
     }
     if (this.block !== mesh) {
       this.previous = undefined;
@@ -110,9 +115,10 @@ export class StreetView implements Stage {
       raster.hazeStart = this.air.start + Math.max(0, camera.height - 8) * this.air.cloud * 0.78;
       this.keepBlock(mesh);
       this.exposed?.forget();
+      this.still.forget();
     }
 
-    const night = light === 'night', sunny = !night && this.air.sun > 0;
+    const night = light === 'night';
     const drift = seconds * (climate.wx * 0.00034 + climate.wz * 0.00017);
     const origin = night ? 0 : Math.round((camera.angle + drift) * bearings);
     const relit = (night && this.lamps.update(mesh, actors)) || cut;
@@ -149,20 +155,21 @@ export class StreetView implements Stage {
     const { rounds } = this;
     if (rounds.next(buffer, this.exposed, relit)) this.weatherBlock(buffer, rounds.from, rounds.to, rounds.step);
 
+    const { cast, still } = this;
+    gather(this, actors, cast);
+    if (still.follow(cast, seconds)) still.make(this, this.shades, cast, this.bareDepth, this.bareMaterials);
     pixels.set(settled ? this.weathered! : this.lit);
-    depth.set(this.bareDepth);
-    materials.set(this.bareMaterials);
-    drawActors(this, actors);
+    if (still.size) raster.reset(still.depth, still.materials);
+    else raster.reset(this.bareDepth, this.bareMaterials);
+    for (let i = 0; i < cast.count; i++) if (!still.holds(i)) drawActor(this, raster, cast, i);
     if (night && glowsChanged(this.glows, depth)) {
       this.lightBlock(origin);
       if (settled) this.weatherBlock(buffer);
       const block = settled ? this.weathered! : this.lit, actor = ACTOR;
       for (let i = 0; i < block.length; i++) if (materials[i] !== actor) pixels[i] = block[i];
     }
-    if (night) {
-      lampPools(lens, pixels, depth, this.lamps.pools, materials);
-      lampGlows(lens, pixels, depth, this.glows, materials);
-    } else if (sunny) sunlight(lens, pixels, depth, this.shadows, this.air.sun, materials);
+    this.lightActors(raster);
+    if (still.size) still.lay(pixels, materials, this.lightActors);
     if (falling) precipitation(buffer, this.maps!);
     if (zoom === 2 && this.doubled) this.doublePixels();
     return this.frame;
@@ -178,8 +185,18 @@ export class StreetView implements Stage {
     this.tiles.read(depth);
   }
 
+  // The light of the moment on the actors in a raster.
+  private readonly lightActors = (raster: Raster) => {
+    const { lens, pixels, depth } = raster;
+    if (this.light === 'night') {
+      lampPools(lens, pixels, depth, this.lamps.pools, raster);
+      lampGlows(lens, pixels, depth, this.glows, raster);
+    } else if (this.air.sun > 0) sunlight(lens, pixels, depth, this.shadows, this.air.sun, raster);
+  };
+
   private lightBlock(origin: number) {
     const { lens, lit, bareDepth } = this;
+    this.still.stale = true;
     lit.set(this.bare);
     this.paintSky(lit, origin);
     if (this.light === 'night') {
