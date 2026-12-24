@@ -11,8 +11,8 @@ export const NEARLY = 600;
 // split. The list only gets shorter: tests/limits.test.mjs fails on one that is
 // under the limit by now, so none can stay here once it is done.
 export const SPLITTING = [
-  'lib/level/art.ts', 'lib/level/draw.ts', 'lib/level/obstacles.ts', 'lib/level/world.ts',
-  'lib/street/model.ts', 'lib/street/physics.ts', 'lib/street/render.ts',
+  'lib/level/draw.ts', 'lib/level/obstacles.ts',
+  'lib/street/physics.ts', 'lib/street/render.ts',
 ];
 
 const RULES = ['max-lines', 'no-restricted-imports'];
