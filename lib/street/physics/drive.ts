@@ -64,6 +64,11 @@ export function drive(o: ObjectState, events: StreetEvents) {
   giveWay(o);
   queueUp(o);
   lookForWayOut(o);
+  // With nobody at the wheel it stays where it is, whatever it was in the middle of.
+  if (a.cruise === 0 && !a.service) {
+    o.recovery = undefined;
+    plan.target = 0;
+  }
   if (o.recovery) goRound(o);
   if (plan.target > 0 && plan.line < Infinity) plan.target = Math.min(plan.target, Math.sqrt(7 * plan.line));
   if (a.pushed) rollBack(o);

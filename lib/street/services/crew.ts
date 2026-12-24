@@ -3,7 +3,7 @@
 // of the door of a vehicle, find their way round cars and people as everybody does
 // (lib/street/people), and get back in when they are done.
 import { createBody, type Body } from '@/lib/street/physics';
-import { APART, face, headFor, lead, look, roomAt, type Around, type Walker } from '@/lib/street/people';
+import { APART, carryOn, face, headFor, lead, look, roomAt, type Around, type Walker } from '@/lib/street/people';
 import { localPose } from '@/lib/street/platform';
 import type { Pose } from '@/lib/street/traffic';
 
@@ -94,6 +94,8 @@ export function tend(h: Hand, vehicle: Body, goal: Pose | undefined, scene: Arou
   if (h.state === SEATED) {
     swing(h, false, dt);
     if (!goal) return true;
+    // Not before it stands still.
+    if (Math.abs(vehicle.ride?.speed ?? 0) > 0.3) return false;
     // By the driver's door, or by the other if there is no getting out of that one.
     h.by = safe(atDoor(vehicle, -1), vehicle, scene) ? -1 : safe(atDoor(vehicle, 1), vehicle, scene) ? 1 : 0;
     if (!h.by || !dt) return false;
@@ -195,11 +197,18 @@ function walk(h: Hand, to: Pose, scene: Around) {
 
 function show(h: Hand, guided: boolean, dt: number) {
   const { body } = h, moves = !guided && h.speed > 0;
-  if (guided && !body.guided && h.state !== OUT && h.state !== AFOOT) h.facing = body.angle;
+  if (guided && !body.guided && dt && h.state !== OUT && h.state !== AFOOT) {
+    h.facing = body.angle;
+    carryOn(h, dt);
+  }
   body.guided = guided;
   body.x = h.x + (moves ? h.aimX * h.speed * dt : 0);
   body.z = h.z + (moves ? h.aimZ * h.speed * dt : 0);
   body.angle = moves ? (h.facing = Math.atan2(h.aimZ, h.aimX)) : h.facing;
+  if (!guided) return;
+  h.aimX = Math.cos(h.facing);
+  h.aimZ = Math.sin(h.facing);
+  h.thinkAt = 0;
 }
 
 // The places to work on a car: at the bonnet, over the wing on their own side of it, or

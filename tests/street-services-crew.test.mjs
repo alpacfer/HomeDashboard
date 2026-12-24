@@ -69,3 +69,15 @@ test('nobody opens the door in front of a car that goes by, or where there is no
   assert.ok(!seated(hand));
   assert.equal(hand.does, DOES.nothing);
 });
+
+test('nobody gets out while the car still rolls', () => {
+  const car = vehicle(0, 0, { ride: { speed: 2 } }), scene = new Scene(0), hand = createHand('mechanic:car', 'car');
+  scene.dt = 1 / 30;
+  scene.vehicles.push(car);
+  const goal = { x: 3, z: 0, angle: 0 };
+  tend(hand, car, goal, scene);
+  assert.ok(seated(hand));
+  car.ride.speed = 0;
+  tend(hand, car, goal, scene);
+  assert.ok(!seated(hand));
+});

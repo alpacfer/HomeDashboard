@@ -11,9 +11,9 @@ import { isChild } from '../lib/street/who.ts';
 
 const RATE = 15;
 // The people by themselves, on an empty street where everybody gets where they mean to.
-function* alone(seconds, { seed = 0, night = false, wet = false, from = 0, people = new People(seed) } = {}) {
-  for (let i = 0; i <= seconds * RATE; i++) {
-    const t = from + i / RATE;
+function* alone(seconds, { seed = 0, night = false, wet = false, from = 0, rate = RATE, people = new People(seed) } = {}) {
+  for (let i = 0; i <= seconds * rate; i++) {
+    const t = from + i / rate;
     people.step(t, [], t * 1000, undefined, night, wet);
     yield { t, people, list: people.list };
   }
@@ -130,5 +130,24 @@ test('after a jump of the clock everybody goes on from where they were', () => {
     for (const { list } of alone(20, { people, from })) moved = list.filter((p, i) => Math.hypot(p.x - at[i][0], p.z - at[i][1]) > 4).length;
     assert.ok(moved > 6, moved + ' went on');
     before = people.list.map(({ x, z, state }) => [x, z, state]);
+  }
+});
+
+test('hours later there are as many about as at first, and nobody has got stuck', () => {
+  for (const seed of [0, 11]) {
+    const since = new Map();
+    let sum = 0, frames = 0;
+    for (const { t, list } of alone(3 * 3600, { seed, rate: 10 })) {
+      if (t > 3 * 3600 - 900) {
+        frames++;
+        sum += list.filter(outdoors).length;
+      }
+      for (const p of list) {
+        const last = since.get(p.index);
+        if (!last || last.state !== p.state || Math.hypot(last.x - p.x, last.z - p.z) > 1) since.set(p.index, { state: p.state, x: p.x, z: p.z, t });
+        else if (outdoors(p)) assert.ok(t - last.t < 100, `${seed}@${t.toFixed(0)} person ${p.index} stands at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} for ever in state ${p.state}`);
+      }
+    }
+    assert.ok(sum / frames > 20, `${sum / frames} about`);
   }
 });

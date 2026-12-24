@@ -16,21 +16,29 @@ export function face(p: Pick<Person, 'facing'>, angle: number, dt: number) {
   p.facing += Math.max(-most, Math.min(most, off * Math.min(1, 9 * dt)));
   return off;
 }
+// Whoever is led from now on does not stop dead for it: they are led on at their pace.
+export function carryOn(p: Pick<Person, 'x' | 'z' | 'vx' | 'vz' | 'speed'>, dt: number) {
+  const speed = Math.hypot(p.vx, p.vz), share = Math.min(1, 1.6 / Math.max(0.01, speed));
+  p.x += p.vx * share * dt;
+  p.z += p.vz * share * dt;
+  p.speed = speed * share;
+}
 // Takes somebody straight to a point, turning as they go. Returns whether they are there.
 export function lead(p: Pick<Person, 'x' | 'z' | 'facing' | 'speed'>, x: number, z: number, pace: number, dt: number, facing?: number) {
   const dx = x - p.x, dz = z - p.z, gap = Math.hypot(dx, dz);
-  // Nobody is at full pace at once, or stops from it.
-  p.speed = Math.min(pace, p.speed + 4.5 * dt, 0.25 + Math.sqrt(6 * gap));
-  const most = p.speed * dt;
   // They turn first, and then go.
-  const off = face(p, facing ?? (gap > 0.02 ? Math.atan2(dz, dx) : p.facing), dt), share = Math.max(0, Math.cos(off));
+  const off = face(p, facing ?? (gap > 0.02 ? Math.atan2(dz, dx) : p.facing), dt), share = Math.max(0, Math.min(1, 2.5 * Math.cos(off) - 1.5));
+  // Nobody is at full pace at once, or stops from it.
+  const wish = Math.min(pace * share, 0.25 + Math.sqrt(6 * gap));
+  p.speed = Math.max(Math.min(wish, p.speed + 4.5 * dt), p.speed - 9 * dt);
+  const most = p.speed * dt;
   if (gap <= most) {
     p.x = x;
     p.z = z;
     return true;
   }
-  p.x += (dx / gap) * most * share;
-  p.z += (dz / gap) * most * share;
+  p.x += (dx / gap) * most;
+  p.z += (dz / gap) * most;
   return false;
 }
 
@@ -43,7 +51,7 @@ export function doors(people: readonly Person[], { busy, openings, dt }: Scene) 
     const place = places[p.goal];
     if (p.state === DO.queue && busy[p.goal] !== p.index) continue;
     const reach = Math.hypot(place.x - place.inX, place.z - place.inZ);
-    if (Math.hypot(p.x - place.inX, p.z - place.inZ) < reach + 0.5)
+    if (Math.hypot(p.x - place.inX, p.z - place.inZ) < reach + 0.7)
       openings[p.goal] = Math.min(1, openings[p.goal] + dt * 4.4);
   }
   // Whoever has gone elsewhere does not keep a door.

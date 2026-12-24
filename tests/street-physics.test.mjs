@@ -477,3 +477,21 @@ test('visitors get between two parked cars, and round the pumps', () => {
   // The pumps are far behind by then, and the car is on the bridge again.
   assert.ok(at(58, 'circle0').x < 60);
 });
+
+test('a car whose driver has got out stays where it is, even halfway round an obstacle', () => {
+  const run = (leaves) => {
+    const physics = new StreetPhysics();
+    let car, from;
+    for (let i = 0; i < 20 * 30; i++) {
+      const x = car?.x ?? 0, z = car?.z ?? 0, moving = car?.ride.speed ?? 0;
+      if (from === undefined && i > 90 && moving > 0.4) from = { i, x, z };
+      const out = leaves && from;
+      car = { ...actor('own', 'car', x + (out ? 0 : 8 / 30), z, car?.angle ?? 0), cruise: out ? 0 : 8, ride: { speed: moving, distance: 0, pitch: 0, roll: 0, curvature: 0 } };
+      physics.step(i / 30, [car, actor('post', 'parked', 5.4, 0.9)]);
+      if (from && i > from.i + 60) return Math.hypot(car.x - from.x, car.z - from.z);
+    }
+    return NaN;
+  };
+  assert.ok(run(false) > 1.5, 'goes round it: ' + run(false));
+  assert.ok(run(true) < 0.3, 'rolls on: ' + run(true));
+});

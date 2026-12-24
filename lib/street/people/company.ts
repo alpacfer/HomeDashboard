@@ -17,7 +17,7 @@ export function together(p: Person, people: readonly Person[], dt: number) {
   // After a while they do not wait any longer: the other one knows the way too. Unless
   // it is a child, who does not go on alone, and is not left behind.
   p.waited = share < 0.1 ? p.waited + dt : Math.max(0, p.waited - dt);
-  return share < 0.1 && !isChild(p.who) && p.waited > (isChild(other.who) ? PATIENCE * 5 : PATIENCE) ? 0.6 : share;
+  return share < 0.1 && !isChild(p.who) && p.waited > (isChild(other.who) ? PATIENCE * 9 : PATIENCE) ? 0.6 : share;
 }
 const PATIENCE = 9;
 function shareOf(p: Person, other: Person) {

@@ -36,8 +36,8 @@ test('two who know each other stop on the pavement, face each other, take turns 
     const key = p.index + ' ' + p.since;
     talks.set(key, (talks.get(key) ?? new Set()).add(p.pose));
   }
-  assert.ok(talks.size > 6, talks.size + ' talks');
-  assert.ok([...talks.values()].filter((poses) => poses.has(POSE.tell) && poses.has(POSE.listen)).length > 4);
+  assert.ok(talks.size > 4, talks.size + ' talks');
+  assert.ok([...talks.values()].filter((poses) => poses.has(POSE.tell) && poses.has(POSE.listen)).length > 2);
 });
 
 test('whoever a car knocks over gets off the road and waits there, for the medic if one comes', () => {

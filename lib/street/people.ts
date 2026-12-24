@@ -23,7 +23,7 @@ import type { StreetPhysics } from './physics';
 import type { Bus } from './traffic';
 import { SIGNAL_OFFSET } from './traffic';
 import { converse, gape, meet, recover, struck, together, waitsFor } from './people/company';
-import { buses, claim, departed, doors, face, lead, letGo } from './people/doors';
+import { buses, carryOn, claim, departed, doors, face, lead, letGo } from './people/doors';
 import { beside, census, choose, enjoy, tire } from './people/errands';
 import { LADEN, askAround, begin, fetch, letBe, shelf, spillAt } from './people/fetch';
 import { edges, nodes } from './people/paths';
@@ -36,7 +36,7 @@ import { POSE, childOf } from './who';
 export { homes, places } from './people/places';
 export type { Person } from './people/person';
 // How to get somewhere on foot, for those who come to help.
-export { face, lead } from './people/doors';
+export { carryOn, face, lead } from './people/doors';
 export { Scene } from './people/scene';
 export { APART, look, roomAt } from './people/steer';
 export { besides, headFor, type Around, type Walker } from './people/way';
@@ -206,7 +206,7 @@ export class People {
       return setOut(p, edge, scene, at);
     }
     const inside = other.state === DO.inside || other.state === DO.enter || (p.leader >= 0 && other.state === DO.queue);
-    return inside && other.goal !== p.last && setOut(p, other.goal, scene, at);
+    return inside && (p.leader >= 0 || other.goal !== p.last) && setOut(p, other.goal, scene, at);
   }
 
   // At the place itself. A shop is gone into, a bench is sat on.
@@ -314,6 +314,8 @@ export class People {
       const p = list[i];
       if (outdoors(p) || p.leader >= 0 || (p.until > scene.time && out > this.quota - 4)) continue;
       if (p.follower >= 0 && outdoors(list[p.follower])) continue;
+      // One door that is taken keeps nobody else in.
+      if (p.state === DO.inside && scene.busy[p.goal] >= 0) continue;
       if (!next || p.until < next.until) next = p;
     }
     if (next) next.until = Math.min(next.until, scene.time);
@@ -402,15 +404,29 @@ export class People {
         return;
       case DO.queue: {
         p.pose = POSE.stand;
+        if (time - p.since > 14) {
+          // Enough of that. A child has nowhere else to go, and tries again.
+          letGo(p, scene);
+          p.since = time;
+          this.decide(p);
+          return;
+        }
         if (time - p.since > 0.25 && claim(p, scene)) {
-          p.speed = 0;
-          if (scene.openings[p.goal] > 0.6) p.state = DO.enter;
+          // Up to it first, if they waited beside it.
+          if (Math.hypot(place.x - p.x, place.z - p.z) > 0.45 && p.stuck < 1.4) {
+            headFor(p, place.x, place.z, 0.9, scene);
+            return;
+          }
+          // They stop and turn to it, and go in when it is open.
+          p.speed = Math.max(0, p.speed - 6 * dt);
+          if (p.speed) return;
+          const off = face(p, Math.atan2(place.inZ - p.z, place.inX - p.x), dt);
+          if (scene.openings[p.goal] > 0.6 && Math.abs(off) < 0.7) p.state = DO.enter;
           return;
         }
         // Out of the way of whoever comes out, beside the door.
         const beside = p.hand * 1.05, off = headFor(p, place.x - Math.sin(place.angle) * beside - Math.cos(place.angle) * 0.35, place.z + Math.cos(place.angle) * beside - Math.sin(place.angle) * 0.35, 0.9, scene);
         if (off < 0.25) p.speed = p.stuck = 0;
-        if (time - p.since > 14) this.decide(p);
         return;
       }
       case DO.enter:
@@ -428,7 +444,9 @@ export class People {
         return;
       case DO.leave:
         if (scene.openings[p.goal] < 0.5) return;
-        if (!lead(p, place.x, place.z, Math.min(1.25, p.pace), dt)) return;
+        // Out and on, without a stop outside.
+        lead(p, place.x + 0.5 * (place.x - place.inX), place.z + 0.5 * (place.z - place.inZ), Math.min(1.25, p.pace), dt);
+        if (Math.hypot(p.x - place.inX, p.z - place.inZ) < Math.hypot(place.x - place.inX, place.z - place.inZ)) return;
         letGo(p, scene);
         this.next(p);
         return;
@@ -500,8 +518,8 @@ export class People {
   private comeOut(p: Person) {
     const { scene, list } = this, { time } = scene;
     const leader = list[p.leader], place = places[p.goal];
-    // Whoever came with somebody is fetched.
-    if (leader ? !outdoors(leader) || Math.hypot(leader.x - place.x, leader.z - place.z) > 6 : p.until > time && !p.task) return;
+    // Whoever came with somebody is fetched, when they go on from there.
+    if (leader ? !outdoors(leader) || leader.goal === p.goal || Math.hypot(leader.x - place.x, leader.z - place.z) > 6 : p.until > time && !p.task) return;
     const atHome = p.goal === p.home;
     if (!leader && atHome && p.index !== this.called && !p.task) return;
     if (!claim(p, scene)) return;
@@ -544,7 +562,10 @@ export class People {
     const { body } = p, { dt, wet, time } = this.scene;
     const led = guided(p), place = places[p.goal];
     // From here on it is up to them which way they look, from the way they do now.
-    if (led && !body.guided && dt && p.state !== DO.leave && p.state !== DO.alight) p.facing = body.angle;
+    if (led && !body.guided && dt && p.state !== DO.leave && p.state !== DO.alight) {
+      p.facing = body.angle;
+      carryOn(p, dt);
+    }
     body.pitch = body.roll = body.pivot = undefined;
     body.guided = led;
     const moves = !led && (p.state === DO.walk || p.state === DO.kerb || p.state === DO.queue || p.state === DO.aside || p.state === DO.fetch || p.state === DO.hurt || p.state === DO.board || p.state === DO.chat) && p.speed > 0;
@@ -552,6 +573,7 @@ export class People {
     body.z = p.z + (moves ? p.aimZ * p.speed * dt : 0);
     body.angle = led || !moves ? p.facing : Math.atan2(p.aimZ, p.aimX);
     if (moves) p.facing = body.angle;
+    else if (led) onwards(p);
     // Under an umbrella, unless both hands are full.
     const load = p.load || (wet && !p.task ? POSE.umbrella : POSE.walk);
     body.step = p.pose === POSE.eat ? POSE.eat + Math.round(3 * swing((Math.cos(time * 2.35 + p.taste) + 0.4) * 0.82))
@@ -562,6 +584,12 @@ export class People {
     p.level += Math.max(-0.6 * dt, Math.min(0.6 * dt, floor - p.level));
     body.y = p.level + hop;
   }
+}
+// Whoever was led somewhere goes on from there the way they look.
+function onwards(p: Person) {
+  p.aimX = Math.cos(p.facing);
+  p.aimZ = Math.sin(p.facing);
+  p.thinkAt = 0;
 }
 const home = (p: Person) => (places[p.home].kind === 'edge' ? DO.away : DO.inside);
 const busAt = (trips: readonly Bus[], direction: Bus['direction']) => {
