@@ -47,13 +47,17 @@ const covers = (entry, file) => file === entry || file.startsWith(entry.endsWith
 
 // The module a test is named after: `weather` is in lib/data/ or lib/shared/, or
 // it is a tool in scripts/. `street-weather` is lib/street/weather.ts and
-// `street` is the page's own lib/street/street.ts. A name with a page in front
-// needs no module, so `level-bag` belongs to the level all the same.
+// `street` is the page's own lib/street/street.ts. More words may follow, to say
+// which part: `street-weather-rounds` is the weather's too. A name with a page in
+// front needs no module, so `level-bag` belongs to the level all the same.
 function testedModule(name, exists) {
   const plain = ['lib/shared/' + name + '.ts', 'lib/data/' + name + '.ts', 'scripts/lib/' + name + '.mjs', 'scripts/hooks/' + name + '.mjs'].find(exists);
   if (plain) return plain;
   const [, page, rest] = /^(street|level|tv)(?:-(.+))?$/.exec(name) ?? [];
-  return page ? 'lib/' + page + '/' + (rest ?? page) + '.ts' : null;
+  if (!page) return null;
+  const words = (rest ?? page).split('-'), at = count => 'lib/' + page + '/' + words.slice(0, count).join('-') + '.ts';
+  const known = words.map((_, i) => at(words.length - i)).find(exists);
+  return known ?? at(words.length);
 }
 
 /**

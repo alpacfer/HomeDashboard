@@ -89,6 +89,7 @@ test('a test belongs with its module, and a shared file to nobody', () => {
   const agents = file => rowsFor(file, table).map(row => row.agent);
   assert.deepEqual(agents('lib/street/render/rain.ts'), ['street-picture']);
   assert.deepEqual(agents('tests/street-weather.test.mjs'), ['street-picture']);
+  assert.deepEqual(agents('tests/street-weather-rounds.test.mjs'), ['street-picture']);
   assert.deepEqual(agents('tests/weather.test.mjs'), ['data']);
   assert.deepEqual(agents('tests/tv-scenes.test.mjs'), ['home-tv']);
   assert.deepEqual(agents('tests/tv-art.test.mjs'), [null]);
