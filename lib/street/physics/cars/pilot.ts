@@ -263,8 +263,6 @@ function idle(o: ObjectState, d: Driver) {
 
 function decide(d: Driver, events: StreetEvents) {
   const v = Math.abs(d.speed), { time } = now;
-  // Once for each of them is enough. The rest of the queue has to get on as well.
-  if (d.merging.who?.driver?.emerges && d.stood > 6) d.enough = time + 60;
   if (d.dazed > 0) {
     d.waits = true;
     return v > 0.05 ? -6 : -1;
@@ -278,7 +276,18 @@ function decide(d: Driver, events: StreetEvents) {
   const closer = d.siren > 0 ? Math.min(1, 0.55 * d.gap) : 0;
   let wish = follow(d, Math.max(0.3, d.ahead.gap - coach + closer), d.ahead.speed);
   // Let somebody in: easy on the pedal, but no more than that, and not for ever.
-  if (d.merging.gap < 25 && d.polite > 0.3 && d.stood < 8 && d.stuck < 12 && time > d.enough) wish = Math.min(wish, Math.max(-1.2, follow(d, d.merging.gap + 1, d.merging.speed)));
+  const other = d.merging.who?.driver, out = !!other?.emerges;
+  if (d.merging.gap < 25 && d.polite > 0.3 && (out || d.stood < 8) && d.stuck < (out ? 60 : 12) && time > d.enough) {
+    wish = Math.min(wish, Math.max(-1.2, follow(d, d.merging.gap + (out ? 0 : 1), d.merging.speed)));
+    // Out of a yard they need a gap, and while the light is red there is none to give. So it
+    // counts only while they could go. After that the rest of the queue has to get on.
+    if (out && !other.full) d.gave += now.dt;
+    if (d.gave > 7) {
+      d.enough = time + 60;
+      d.gave = 0;
+    }
+  }
+  else d.gave = 0;
   // Head on: both stop, and whoever is on the wrong side goes back in.
   if (d.oncoming.gap < 60) wish = Math.min(wish, stop(d, (d.oncoming.gap - 2) / 2, wish));
   const line = light(d, events), halt = Math.min(d.halt, line);

@@ -55,9 +55,11 @@ export function nextLeg(d: Driver) {
 // them. If one of those stands where the queue has to go that keeps the driveway taken,
 // nobody would ever move again. So after a minute or so they have had enough and drive on.
 const PATIENT = 45;
+// Before a car that stands right across the way in they stop well short of the line.
+const NEAR = 8;
 export function fedUp(d: Driver) {
   const gate = d.way.gates[d.gate];
-  return !!d.legs && d.leg === 0 && !d.broken && gate?.way === free && gate.hold - d.at - d.nose < 4 && !d.going &&
+  return !!d.legs && d.leg === 0 && !d.broken && gate?.way === free && gate.hold - d.at - d.nose < NEAR && !d.going &&
     d.stood > PATIENT * (2 - d.nerve);
 }
 

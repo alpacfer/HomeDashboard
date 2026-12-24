@@ -158,6 +158,25 @@ test('a polite driver in a queue lets somebody out of a yard, and only once', ()
   assert.ok(rude.when > kind.when, 'whoever does not care drives up first');
 });
 
+test('the polite do not count the time in which there was no gap to give', () => {
+  const road = new Road(), queue = straight({ lanes: 1 }), first = road.add(queue, { at: 100, mood: calm });
+  // At a red light the first of them stands right before the yard, for longer than anybody
+  // holds back, and the next one is polite. Those behind are not.
+  first.call = { at: 100, since: 0, until: 45, stay: 45 };
+  const next = road.add(queue, { at: 88, mood: { ...calm, polite: 0.8 } });
+  for (const at of [79, 71, 63, 55]) road.add(queue, { at, mood: { ...calm, polite: 0 } });
+  const points = [];
+  for (let z = 0; z < 32; z++) points.push([101, 2030 - z]);
+  for (let x = 1; x < 90; x++) points.push([101 + x, 1999]);
+  const way = lay(points, 5), at = 30, line = at - 2.6;
+  way.gates.push({ line, hold: line, clear: at + 3, turn: 1, way: free, side: 1, foes: [{ at, x: 101, z: 2000, c: 1, s: 0, bikes: false }] });
+  const out = road.add(way, { mood: calm });
+  out.at = line - out.nose - 0.3;
+  road.run(120, () => out.at > at + 8);
+  assert.ok(out.at > at + 8, 'is still in the yard after two minutes');
+  assert.ok(next.at < 101, 'and the polite one has let them go first');
+});
+
 test('on a lane that ends they go back to the one that leads on', () => {
   const road = new Road(), d = road.add(straight({ lanes: 1, over: true }), { at: 60, lane: -LANE, mood: calm });
   road.run(25, () => d.at > 130);

@@ -61,8 +61,9 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
     // lane of the others.
     merging: nobody(), facing: nobody(),
     // Whether they have stood at the mouth of a side road for a while, wanting to come out,
-    // and until when they have let in enough of those themselves.
-    emerges: false, enough: -Infinity,
+    // for how long they have kept a gap open for one of those, and until when they have
+    // done enough of that themselves.
+    emerges: false, gave: 0, enough: -Infinity,
     leftAhead: nobody(), leftBehind: nobody(), rightAhead: nobody(), rightBehind: nobody(), behind: nobody(),
     // The end of the queue on the far side of the junction, how much of the room before it
     // is spoken for, who is the last in it, and whether there is too little left.

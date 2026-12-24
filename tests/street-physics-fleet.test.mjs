@@ -106,9 +106,10 @@ test('a visitor who cannot take the turn drives on, and does not go through with
 });
 
 test('a visitor who stands before a driveway that is taken has enough of it in the end, and drives on', () => {
-  for (const place of ['parking', 'circle', 'shell']) {
+  // Right at the line, or as far from it as a car across the way in keeps them.
+  for (const place of ['parking', 'circle', 'shell']) for (const short of [1, 5]) {
     const { ways } = yardOf(place, 1), [way] = ways, d = createDriver(place + 1, chassis(0), way, 1, 0);
-    const turn = way.gates.findIndex((g) => g.way === free), at = way.gates[turn].hold - d.nose - 1, p = { ...read(way, at) };
+    const turn = way.gates.findIndex((g) => g.way === free), at = way.gates[turn].hold - d.nose - short, p = { ...read(way, at) };
     const stand = (stood) => {
       onto(d, way, at, 0);
       const x = p.x + d.make.rear * p.c, z = p.z + d.make.rear * p.s;
