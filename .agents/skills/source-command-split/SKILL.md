@@ -37,6 +37,12 @@ allows, all launched in one message. Each brief holds:
 - Checks to run.
 - Report: as `AGENTS.md` lists it.
 
+If the area agents are not on offer (the desktop app reads them from the main
+folder, which may be on an older commit), use `general-purpose` with
+`isolation: "worktree"`, and open the brief with "You are the `<area>` agent:
+read `.claude/agents/<area>.md` in your worktree and follow it". No hook knows
+its area then, so step 3 below is what catches a stray file.
+
 An agent that cannot have a worktree of its own (Codex has none for its
 subagents) is not launched. Do the parts one after another instead.
 

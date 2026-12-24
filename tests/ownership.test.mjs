@@ -99,8 +99,8 @@ test('a test belongs with its module, and a shared file to nobody', () => {
 });
 
 // The hooks, run as Claude Code runs them: JSON on stdin, exit 2 to refuse.
-const hook = (name, input) => spawnSync(process.execPath, [path.join(ROOT, 'scripts/hooks', name)], {
-  input: JSON.stringify({ cwd: ROOT, ...input }), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT },
+const hook = (name, input, project = ROOT) => spawnSync(process.execPath, [path.join(ROOT, 'scripts/hooks', name)], {
+  input: JSON.stringify({ cwd: project, ...input }), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: project },
 });
 
 test('the guards refuse an area agent the files of another area, by either road', () => {
@@ -151,7 +151,7 @@ let base;
 before(() => { base = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'homedashboard-ownership-'))); });
 after(() => rmSync(base, { recursive: true, force: true }));
 
-test('a merge is read from git, and a branch left out of it is named', () => {
+test('a merge and an owner are read from the right checkout', () => {
   const git = (...args) => {
     const result = spawnSync('git', ['-C', base, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
@@ -177,6 +177,17 @@ test('a merge is read from git, and a branch left out of it is named', () => {
   put('tests/pixel.test.mjs', "test('kept', f);\ntest('retired', f);\n");
   only(mergeProblems(readMerge(base, start, ['one', 'two'])), /test back after one removed it: "retired"/);
   assert.throws(() => readMerge(base, start, ['nobody']));
+  // The hooks run from the main folder, and an agent's worktree can be on a
+  // commit where the same file has another owner. The file's own table counts.
+  const tree = path.join(base, '.claude/worktrees/one');
+  git('worktree', 'add', '-q', '--detach', tree, start);
+  const table = readFileSync(path.join(tree, 'AGENTS.md'), 'utf8');
+  writeFileSync(path.join(tree, 'AGENTS.md'), table.replace('`lib/street-render.ts`, ', '').replace('| `level` | ', '| `level` | `lib/street-render.ts`, '));
+  for (const [root, agent, status] of [[base, 'level', 2], [base, 'street-picture', 0], [tree, 'level', 0], [tree, 'street-picture', 2]]) {
+    const file = path.join(root, 'lib/street-render.ts');
+    assert.equal(hook('guard-generated.mjs', { agent_type: agent, tool_input: { file_path: file } }, base).status, status, agent + ' ' + root);
+    assert.equal(hook('guard-bash.mjs', { agent_type: agent, cwd: root, tool_input: { command: 'echo x > lib/street-render.ts' } }, base).status, status, agent + ' in the shell, ' + root);
+  }
 });
 
 test('a rehearsal reads the decision off what a session does, not off what it says', () => {

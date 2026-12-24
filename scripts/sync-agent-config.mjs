@@ -17,6 +17,7 @@
 // derived files differ from what this would write, and names this command.
 // Plain Node, no dependencies.
 
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,7 +77,7 @@ export async function staleDerivedFiles() {
   const wanted = await derivedFiles();
   for (const name of await readdir(path.join(ROOT, '.agents/skills')).catch(() => [])) {
     const file = '.agents/skills/' + name + '/SKILL.md';
-    if (name.startsWith('source-command-') && !wanted.has(file)) stale.push(file);
+    if (name.startsWith('source-command-') && !wanted.has(file) && existsSync(path.join(ROOT, file))) stale.push(file);
   }
   return stale;
 }

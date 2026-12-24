@@ -23,13 +23,16 @@ const file = path.resolve(input.cwd ?? root, target);
 // Measured from the checkout the file is in. From the main folder a worktree's
 // lockfile is .claude/worktrees/<name>/package-lock.json, which matches nothing
 // in the list, so an agent in a worktree was never stopped.
-const relative = locate(file, root)?.relative ?? path.relative(root, file).split(path.sep).join('/');
+const located = locate(file, root);
+const relative = located?.relative ?? path.relative(root, file).split(path.sep).join('/');
 const reason = protectedReason(relative);
 if (reason) {
   console.error('Blocked: ' + relative + ' is ' + reason + ' If Alejandro explicitly asked for a hand edit here, say so and do it through Bash.');
   process.exit(2);
 }
-const foreign = input.agent_type && foreignReason(input.agent_type, relative, areasOf(root));
+// The table of the checkout the file is in: the project folder may be on another
+// commit, where the same file has another name or another owner.
+const foreign = input.agent_type && foreignReason(input.agent_type, relative, areasOf(located?.root ?? root));
 if (foreign) {
   console.error('Blocked: ' + relative + ' is ' + foreign);
   process.exit(2);

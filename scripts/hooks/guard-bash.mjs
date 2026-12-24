@@ -105,7 +105,6 @@ const readings = token => {
   const located = bare && locate(path.resolve(input.cwd ?? root, bare), root)?.relative;
   return located && located !== written ? [written, located] : [written];
 };
-const areas = input.agent_type ? areasOf(root) : [];
 const WRITES = /\bsed\s+-[a-zA-Z]*i|>{1,2}\s*|\btee\s+(-a\s+)?|\b(cp|mv)\s+(?:-[a-zA-Z]+\s+)*\S+\s+/g;
 for (const write of command.matchAll(WRITES)) {
   // The rest of this command segment. A redirect, tee, cp or mv names its
@@ -119,10 +118,9 @@ for (const write of command.matchAll(WRITES)) {
       if (pattern.test(relative)) refuse(relative + ' is ' + reason + ' A shell write goes around the Edit guard, not around the rule.');
     }
     // An area agent and another area's file, as in guard-generated.mjs.
-    for (const relative of areas.length ? readings(target) : []) {
-      const foreign = foreignReason(input.agent_type, relative, areas);
-      if (foreign) { console.error('Blocked: ' + relative + ' is ' + foreign); process.exit(2); }
-    }
+    const located = input.agent_type && locate(path.resolve(input.cwd ?? root, target.replace(/^["']|["']$/g, '')), root);
+    const foreign = located && foreignReason(input.agent_type, located.relative, areasOf(located.root));
+    if (foreign) { console.error('Blocked: ' + located.relative + ' is ' + foreign); process.exit(2); }
   }
 }
 

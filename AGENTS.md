@@ -109,6 +109,9 @@ the same change; `npm run check:rules` fails until it does.
   serves the main folder, not your worktree.
 - `guard-bash.mjs` does not expand variables, so it refuses `rm -r "$DIR/x"` even
   on a temp folder. Write the path out, or use a new folder name each time.
+- In the desktop app a worktree session runs the hooks, commands and area agents
+  of the main folder. A change to `.claude/` or `scripts/hooks/` works once the
+  main folder has it.
 - `npm run worktrees` says who is working where, on which port, and which
   worktrees hold nothing `main` lacks.
 
@@ -279,8 +282,7 @@ These run without being asked, so a violation is reported before review:
 - `.claude/settings.json` hooks: `scripts/hooks/split-reminder.mjs` puts the
   decision to split beside every request; `scripts/hooks/guard-generated.mjs`
   refuses edits to generated files and names the regenerating command, and
-  refuses an area agent another area's files, as `guard-bash.mjs` does in the
-  shell;
+  refuses an area agent another area's files, as the next one does in the shell;
   `scripts/hooks/guard-bash.mjs` refuses the shell commands that throw work
   away (a forced push, `git reset --hard`, `git checkout --`, `git restore`,
   `git clean`, `rm -r` outside the temp directory, `screenshots/`, `.next/`
