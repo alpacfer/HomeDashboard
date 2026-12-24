@@ -8,7 +8,7 @@ import type { Services } from '@/lib/street/services';
 import { castOf, type Body, type Cast } from '@/lib/street/physics';
 import { localPose } from '@/lib/street/platform';
 import type { Pose } from '@/lib/street/traffic';
-import { steer } from '@/lib/street/chassis';
+import { AMBULANCE, POLICE, makes, steer } from '@/lib/street/chassis';
 import type { Mesh } from '@/lib/street/render';
 import { PI, white, metal, dark } from './materials';
 import { model } from './shapes';
@@ -16,16 +16,16 @@ import type { Actor } from './actor';
 import { Parts } from './parts';
 import { jump, crate } from './furniture';
 import { pedestrian } from './people';
-import { wheels } from './cars';
 import { ambulanceBody, recoveryTruck } from './trucks';
+import { rims } from './cars';
 import { motorwayCars, distantCars, asCar } from './vehicles';
 
 const hub: Pose = { x: 0, z: 0, angle: 0 };
-const ambulanceWheels = wheels.get(0.44)!;
+const ambulanceWheels = rims(AMBULANCE);
 const assembleAmbulance: NonNullable<Actor['assemble']> = function (this: Actor, ground, near) {
   const { x, z, angle } = this, ride = this.ride!;
   const parts = (this.parts ??= new Parts()).clear();
-  const body = parts.add(near ? ambulanceBody : motorwayCars[17]);
+  const body = parts.add(near ? ambulanceBody : motorwayCars[AMBULANCE]);
   body.x = x;
   body.z = z;
   body.y = ground(x, z);
@@ -135,7 +135,7 @@ function pickups(services: Services, cast: Cast, seconds: number) {
       continue;
     }
     stand(cast, load, small ? crate : load.service === 'tow' ? recoveryTruck :
-      load.service === 'ambulance' ? motorwayCars[17] : distantCars[load.paint!], y);
+      load.service === 'ambulance' ? motorwayCars[AMBULANCE] : distantCars[load.paint!], y);
     if (loaded !== undefined) localPose(load, -0.95, 0, 0, stand(cast, load, distantCars[loaded], y + 0.83));
   }
 }
@@ -203,9 +203,17 @@ function dispatched(services: Services, seconds: number, cast: Cast) {
     }
     const police = role === 'police', tow = role === 'tow';
     if (role === 'ambulance') (unit as Actor).assemble = assembleAmbulance;
-    crew(cast, unit, police ? distantCars[14] : tow ? recoveryTruck : motorwayCars[17]);
-    mount(cast, unit, beacons[Number(tow)][Math.floor(seconds * 5) & 1], police ? 0 : tow ? 1.94 : 1.73,
-      police ? 1.49 : tow ? 2.29 : 2.58);
+    if (police) {
+      // They drive a car like any other, with wheels that turn and lamps that brake.
+      // How big it is on the road stays as whoever sent it out has said.
+      const { length, width } = unit;
+      asCar(unit as Actor);
+      unit.length = length;
+      unit.width = width;
+    }
+    crew(cast, unit, police ? (unit as Actor).mesh : tow ? recoveryTruck : motorwayCars[AMBULANCE]);
+    mount(cast, unit, beacons[Number(tow)][Math.floor(seconds * 5) & 1], police ? -0.15 : tow ? 1.94 : 1.73,
+      police ? makes[POLICE].height : tow ? 2.29 : 2.58);
     if (call.loaded !== undefined) mount(cast, unit, distantCars[call.loaded], -0.95, 0.83);
     if (call.medic && call.phase === 'attend') {
       const walking = call.returning || call.work === 0;

@@ -12,7 +12,8 @@ import * as furniture from '../lib/street/model/furniture.ts';
 import { walker } from '../lib/street/model/people.ts';
 import { bollard, kinds, roadSigns, sign } from '../lib/street/model/signs.ts';
 import { buses } from '../lib/street/model/trucks.ts';
-import { asCar, motorwayCars } from '../lib/street/model/vehicles.ts';
+import { asCar, blinkers, distantCars, doorPanel, motorwayCars } from '../lib/street/model/vehicles.ts';
+import { makes } from '../lib/street/chassis.ts';
 import { Street, streetDemo } from '../lib/street/street.ts';
 import { demoTransitData } from '../lib/data/transit-demo.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
@@ -25,7 +26,7 @@ const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   seed: { type: 'string', default: '0' }, columns: { type: 'string', default: '2' }, half: { type: 'boolean' },
   out: { type: 'string' }, help: { type: 'boolean' },
 } });
-const quarter = Math.PI / 2;
+const [name, ...rest] = positionals, quarter = Math.PI / 2;
 const put = (mesh, x, z = 0, angle = 0) => ({ mesh, x, y: 0, z, angle });
 const ride = () => ({ speed: 0, distance: 0, curvature: 0, pitch: 0, roll: 0 });
 const wheeled = (paint, x, angle, more) => {
@@ -40,14 +41,44 @@ const cyclist = (rider, step, x, angle) => {
 };
 const row = (list, gap, make) => list.map((item, i) => make(item, (i - (list.length - 1) / 2) * gap, i));
 const from = (x, height, z, look) => [x, z, height, 0, 0, look];
+// The vehicles in rows, by the order of lib/street/chassis/makes.ts, without the two
+// that are only on the motorway.
+const every = makes.filter((m) => m.style !== 'freight' && m.style !== 'ambulance').map((m) => m.paint);
+// A camera here has two numbers more: the rows of the picture that are worth keeping.
+const rows = (count, [camera, crop], gap, angle, list = every, more, blinks) =>
+  Array.from({ length: Math.ceil(list.length / count) }, (_, i) => list.slice(i * count, i * count + count)).map((paints) =>
+    [camera, row(paints, gap, (p, x) => {
+      const a = wheeled(p, x, angle, more);
+      return blinks === undefined ? [a] : [a, put(blinkers(a, blinks), x, 0, angle)];
+    }).flat(), undefined, crop]);
+const close = [from(0, 3.4, 10, 0.9), [96, 256]], level = [from(0, 1.5, 17, 1), [100, 220]], mixed = [1, 18, 25, 10, 27, 32, 15, 39, 41, 0];
+const garage = {
+  front: () => rows(4, close, 3.9, 0.75),
+  back: () => rows(4, close, 3.9, 0.75 + Math.PI),
+  side: () => rows(4, level, 5.6, 0),
+  ahead: () => rows(9, level, 2.9, -quarter),
+  behind: () => rows(9, level, 2.9, quarter),
+  above: () => rows(9, [from(0, 13, 18, 0), [100, 260]], 3.7, 0.9),
+  far: () => rows(11, [from(0, 7, 43.5, 0), [140, 220]], 5.5, 0.6),
+  road: () => rows(11, [from(0, 13, 30, 0), [130, 230]], 4.6, 0.6).map(([camera, cars, , crop]) => [camera, cars.map(({ paint, x }) => put(motorwayCars[paint], x, 0, 0.6)), undefined, crop]),
+  brake: () => rows(5, close, 3.3, 0.6 + Math.PI, mixed, { braking: true }),
+  reverse: () => rows(5, close, 3.3, 0.6 + Math.PI, mixed, { ride: { ...ride(), speed: -1 } }),
+  blink: () => [...rows(5, close, 3.3, 0.6 + Math.PI, mixed, {}, 0), ...rows(5, close, 3.3, 0.6, mixed, {}, 1)],
+  door: () => [0.5, 0.5 + Math.PI].flatMap((angle) => [[1, 5, 6, 7], [4, 10, 2, 3]].map((paints) => [from(0, 2.8, 8.5, 0.8), row(paints, 4, (p, x) => {
+    const a = { paint: p, x, y: 0, z: 0, angle, ride: ride() }, panel = {};
+    asCar(a, true);
+    doorPanel(panel, a, p, 1);
+    return [a, panel];
+  }).flat()])),
+  parked: () => [mixed.slice(0, 5), mixed.slice(5)].map((list) => [close[0], row(list, 3.3, (p, x) => put(distantCars[p], x, 0, 0.75)), undefined, close[1]]),
+};
 // What a sheet holds: a camera, the actors, and what is drawn into the block.
 const sheets = {
-  cars: () => [
-    ...[[0, 1, 2, 3], [4, 5, 6, 7], [14, 15, 10, 12]].map((paints) => [from(0, 3, 9.5, 0.6), row(paints, 4.4, (p, x) => wheeled(p, x, 0.6))]),
-    [from(0, 3, 9.5, 0.6), row([0, 1, 4, 14], 4.4, (p, x) => wheeled(p, x, 0.6 + Math.PI, { braking: true, turning: true }))],
-    [from(0, 1.4, 7, 0.8), [wheeled(1, -2.4, quarter + 0.2), wheeled(4, 2.4, 0.2 - quarter)]],
-    [from(0, 5, 26, 0.6), row([0, 1, 2, 3, 4, 5, 6, 7], 4.6, (p, x) => wheeled(p, x, 0.6))],
-  ],
+  // Every vehicle there is: `cars` for all of it, or `cars back` for one part.
+  cars: () => (rest.length ? rest : Object.keys(garage)).flatMap((part) => {
+    if (!garage[part]) throw Error('No such part: ' + part + '. There are ' + Object.keys(garage).join(', '));
+    return garage[part]();
+  }),
   trucks: () => [...[...buses.values()].slice(0, 2).map((bus, i) => [from(0, 3.4, 14, 1.2), [put(bus, 0, 0, 0.5 + i * Math.PI)]]),
     [from(0, 7, 14, 1), row([16, 17], 9, (i, x) => put(motorwayCars[i], x, 0, 0.9))],
     [from(0, 6, 30, 1), row([16, 17, 0, 3], 7, (i, x) => put(motorwayCars[i], x, 0, 0.7))]],
@@ -88,6 +119,7 @@ const sheets = {
 };
 if (values.help || !positionals.length) {
   console.log(`npm run street:models -- <${Object.keys(sheets).join('|')}> [options]
+npm run street:models -- cars back brake   some of: ${Object.keys(garage).join(', ')}
 npm run street:models -- views 0 7 "[9,1,5.5,-14,-23,3.8]"   the street itself, from
                      cameras of camera/director.ts by number, or [x, z, height, look x, look z, look height]
   --light day        day, night, dawn or dusk
@@ -100,7 +132,7 @@ npm run street:models -- views 0 7 "[9,1,5.5,-14,-23,3.8]"   the street itself, 
 No network or server.`);
   process.exit(0);
 }
-const [name, ...rest] = positionals, { light } = values, zoom = values.half ? 2 : 1, columns = Number(values.columns);
+const { light } = values, zoom = values.half ? 2 : 1, columns = Number(values.columns);
 const epoch = Date.parse('2026-12-19T14:30:25Z'), instant = new Date(epoch);
 const weather = forecastView(demoWeatherHours(instant, values.weather), instant);
 const aim = ([x, z, height, tx, tz, ty]) => {
@@ -119,19 +151,23 @@ function street() {
 }
 function flat() {
   if (!sheets[name]) throw Error('No such sheet: ' + name);
-  return sheets[name]().map(([camera, actors, draw]) => {
+  return sheets[name]().map(([camera, actors, draw, crop]) => {
     const block = [];
     new Model(block).floor(-60, 0, -60, 120, 120, 0x777078);
     draw?.(new Model(block));
-    return [camera, actors, block, 1];
+    return [camera, actors, block, 1, crop];
   });
 }
-const pictures = name === 'views' ? street() : flat(), W = 640, H = 360;
-const sheet = createFrame(W * columns, H * Math.ceil(pictures.length / columns)), target = new Uint32Array(sheet.data.buffer);
-pictures.forEach(([camera, actors, block, seconds], k) => {
+const pictures = name === 'views' ? street() : flat(), W = 640, H = 360, tops = [0];
+for (let i = 0; i < pictures.length; i += columns) {
+  const heights = pictures.slice(i, i + columns).map(([, , , , [top, end] = [0, H]]) => end - top);
+  tops.push(tops.at(-1) + Math.max(...heights));
+}
+const sheet = createFrame(W * columns, tops.at(-1)), target = new Uint32Array(sheet.data.buffer);
+pictures.forEach(([camera, actors, block, seconds, [top, end] = [0, H]], k) => {
   const frame = new StreetView(zoom).draw(aim(camera), light, block, actors, weather, seconds);
-  const pixels = new Uint32Array(frame.data.buffer), corner = Math.floor(k / columns) * H * W * columns + (k % columns) * W;
-  for (let y = 0; y < H; y++) target.set(pixels.subarray(y * W, y * W + W), corner + y * W * columns);
+  const pixels = new Uint32Array(frame.data.buffer), corner = tops[Math.floor(k / columns)] * W * columns + (k % columns) * W;
+  for (let y = top; y < end; y++) target.set(pixels.subarray(y * W, y * W + W), corner + (y - top) * W * columns);
 });
 const out = values.out ?? 'screenshots/street-models.png';
 mkdirSync(dirname(out), { recursive: true });

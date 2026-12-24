@@ -8,79 +8,78 @@
 import { AMBULANCE, FREIGHT, VAN, chassis, makes, steer, spring } from '@/lib/street/chassis';
 import { Model, type Mesh } from '@/lib/street/render';
 import type { Pose } from '@/lib/street/traffic';
-import { PI, turn, dark, glass, lamp } from './materials';
+import { PI } from './materials';
 import { model } from './shapes';
 import { type Actor, asset } from './actor';
 import { Parts } from './parts';
-import { bodyShape, car, doors, wheels } from './cars';
-import { ambulance, commercial } from './trucks';
+import { car, door, far, hingeOf, lamps, lit, occupant, rims } from './cars';
+
+// One mesh for each make, built when somebody first asks for it: there are eight
+// kinds of them for forty-six makes, and most streets see half. From then on it is an
+// ordinary entry of the list.
+function each(build: (paint: number) => Mesh): readonly Mesh[] {
+  const list: Mesh[] = [];
+  makes.forEach((_, paint) => Object.defineProperty(list, paint, {
+    configurable: true,
+    enumerable: true,
+    get() {
+      const value = build(paint);
+      Object.defineProperty(list, paint, { value, enumerable: true });
+      return value;
+    },
+  }));
+  return list;
+}
+// How far ahead of its middle the headlights are.
+const beams = (paint: number) => (paint === FREIGHT ? 4.35 : paint === AMBULANCE ? 3.09 : makes[paint].length / 2 - 0.05);
 
 // From bridge height, silhouettes and lamp colours do most of the work.
 // One rigid instance per vehicle, no suspension, tyre meshes or ground queries.
-export const motorwayCars = makes.map(({ style, colour }, i) =>
-  model((m) => {
-    if (i === AMBULANCE) return ambulance(m, false);
-    if (i === FREIGHT) return commercial(m);
-    const { van, estate, height, tail: rear, nose } = bodyShape(i);
-    const back = van ? rear : estate ? -1.78 : -1.22;
-    m.box(rear, 0.22, -0.87, nose - rear, 0.65, 1.74, colour);
-    m.box(back, 0.87, -0.76, 0.84 - back, height - 0.87, 1.52, glass);
-    m.floor(back, height + 0.01, -0.76, 0.6 - back, 1.52, colour);
-    if (style === 'police') m.box(-0.2, height + 0.02, -0.53, 0.22, 0.13, 1.06, 0x13796ff);
-    for (const side of [-1, 1]) {
-      const flank = m.at(0, 0, side * 0.88, side > 0 ? 0 : PI);
-      for (const axle of [rear + 0.65, nose - 0.71]) {
-        const x = side * axle;
-        // A single convex face keeps the motorway batch inexpensive.
-        flank.face([[x-0.31,0.17,0],[x-0.14,0,0],[x+0.14,0,0],[x+0.31,0.17,0],
-          [x+0.31,0.42,0],[x+0.14,0.59,0],[x-0.14,0.59,0],[x-0.31,0.42,0]],dark);
-      }
-      m.at(nose + 0.01, 0, side * 0.59, -turn).wall(-0.17, 0.58, 0, 0.34, 0.15, lamp);
-      m.at(rear - 0.01, 0, side * 0.59, turn).wall(-0.17, 0.53, 0, 0.34, 0.18, 0x1de3928);
-    }
-  }),
-);
-
-export const distantCars = makes.map((_, i) => model((m) => car(m, i)));
-const brakingCars = makes.map((_, i) => model((m) => car(m, i, true, true)));
-const cars = makes.map((_, i) => model((m) => car(m, i, false, true)));
-// The same cars with nobody in them. Whoever drives has the headlights on.
-const emptyCars = cars.map((mesh) => [...mesh] as Mesh);
-for (const list of [cars, brakingCars, motorwayCars])
-  for (const [i, mesh] of list.entries()) mesh.beams = i === FREIGHT ? 4.35 : i === AMBULANCE ? 3.09 : bodyShape(i).nose;
-// How long each is, and where along it the driver's door hangs.
-const hinges = makes.map((_, i) => bodyShape(i).hinge);
-const openCars = makes.map((_, i) => model((m) => car(m, i, false, true, true)));
-// A four-metre car beyond 36 m spans about 21 scene pixels. Reuse
-// the motorway silhouettes for parked cars and distant moving cars.
-for (const [i, mesh] of distantCars.entries()) mesh.distant = motorwayCars[i];
+export const motorwayCars = each((paint) => Object.assign(model((m) => far(m, paint)), { beams: beams(paint) }));
+// All in one with its wheels, for what is parked, carried or far away. A four-metre car
+// beyond 36 m spans about 21 scene pixels on a smaller picture, where the motorway
+// silhouettes do for it.
+export const distantCars = each((paint) =>
+  Object.assign(model((m) => car(m, paint, { near: false, open: false })), { distant: motorwayCars[paint] }));
+// The same on its way somewhere, with its lamps on, and those near by, whose wheels
+// are parts of their own. Nobody sits in the last two.
+const passingCars = each((paint) => Object.assign(lit(distantCars[paint]), { distant: motorwayCars[paint] }));
+const emptyCars = each((paint) => model((m) => car(m, paint, { near: true, open: false })));
+const cars = each((paint) => {
+  const mesh = lit(emptyCars[paint]);
+  occupant(new Model(mesh), paint);
+  return Object.assign(mesh, { beams: beams(paint) });
+});
+const openCars = each((paint) => model((m) => car(m, paint, { near: true, open: true })));
 
 // The driver's door, hung on a car that is built open. `a` is the door.
+const doors = each((paint) => model((m) => door(m, paint)));
+const hinges = makes.map((_, paint) => hingeOf(paint));
 export function doorPanel(a: Actor, p: Pose, paint: number, opening: number) {
   const hinge = hinges[paint],
     c = Math.cos(p.angle),
     s = Math.sin(p.angle);
   a.mesh = doors[paint];
-  a.x = p.x + hinge * c + 0.87 * s;
-  a.z = p.z + hinge * s - 0.87 * c;
+  a.x = p.x + hinge.x * c + hinge.z * s;
+  a.z = p.z + hinge.x * s - hinge.z * c;
   a.angle = p.angle + opening;
   a.y = 0.08;
 }
 
-// The indicators of each car, round the corner beside its lamps, so that they show
-// from the side as well: those on the left, all four, and those on the right.
-const indicators = (sides: number[]) => makes.map((_, i) => model((m) => {
-  const { nose, tail, belt } = bodyShape(i);
-  for (const side of sides) for (const x of [nose - 0.17, tail - 0.045])
-    m.box(x, belt - 0.265, side * 0.85 - 0.065, 0.215, 0.18, 0.13, 0x1ffac27);
-}));
+// The indicators of each car: those on the left, all four, and those on the right.
+const indicators = (sides: number[]) => each((paint) => model((m) => lamps(m, paint, sides)));
 export const turnSignals: readonly (readonly Mesh[])[] = [indicators([-1]), indicators([-1, 1]), indicators([1])];
-// What blinks on this vehicle: -1 on its left, 1 on its right and 0 all round.
-export const blinkers = ({ paint }: Actor, side: -1 | 0 | 1) => turnSignals[side + 1][paint ?? VAN];
+// What blinks on this vehicle: -1 on its left, 1 on its right and 0 all round. The big
+// rescue units go under the number of the van, which is a metre shorter.
+export const blinkers = ({ paint = VAN, length = 0 }: Actor, side: -1 | 0 | 1) =>
+  turnSignals[side + 1][paint === VAN && length > 5.5 ? AMBULANCE : paint];
+// Laid over the body while they are on.
+const brakes = each((paint) => model((m) => lamps(m, paint, 'brake')));
+const reversing = each((paint) => model((m) => lamps(m, paint, 'reverse')));
 
 // A car standing in a bay. With a list of assets it can be pushed.
 export function parkedCar(assets: Actor[] | undefined, m: Model, paint: number) {
-  if (!assets) return car(m, paint);
+  if (!assets) return car(m, paint, { near: false, open: false });
   const { length, width } = makes[paint];
   asset(assets, m, 'parked', length, width, distantCars[paint]);
 }
@@ -91,10 +90,13 @@ const flightShadow = model(m => {
   m.floor(-1.75, 0.008, -0.78, 3.5, 1.56, 0x554f59);
   m.floor(-1.45, 0.01, -0.63, 2.9, 1.26, 0x46424c);
 });
-const underbody = model((m) => m.floor(-1.54, 0.008, -0.74, 3.12, 1.48, 0x403b43));
+const underbody = each((paint) => model((m) => {
+  const { length, width } = makes[paint];
+  m.floor(0.4 - length / 2, 0.008, 0.12 - width / 2, length - 0.8, width - 0.24, 0x403b43);
+}));
 
-// The wheels of each.
-const wheelsOf = distantCars.map((_, i) => wheels.get(chassis(i).radius)!);
+// The wheels of each, once one of them has been near.
+const wheels: ReturnType<typeof rims>[] = [];
 // What is under one wheel, and the way the car goes over it.
 const track = { x: 0, z: 0, c: 1, s: 0, ground: (() => 0) as Parameters<NonNullable<Actor['assemble']>>[0] };
 const under = (d: number) => track.ground(track.x - track.c * d, track.z - track.s * d);
@@ -106,7 +108,7 @@ const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, groun
   const lift = this.lift ?? 0, incline = this.incline ?? 0;
   const parts = (this.parts ??= new Parts()).clear();
   if (!near) {
-    const whole = parts.add(distantCars[paint]);
+    const whole = parts.add((this.mesh === cars[paint] ? passingCars : distantCars)[paint]);
     whole.x = x;
     whole.z = z;
     whole.y = ground(x, z) + lift;
@@ -115,7 +117,7 @@ const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, groun
     return parts.close();
   }
   const { front, rear, radius, track: half } = chassis(paint);
-  const { tyre, spokes } = wheelsOf[paint];
+  const { tyre, spokes } = (wheels[paint] ??= rims(paint));
   const c = Math.cos(angle),
     s = Math.sin(angle);
   if (lift > 0.18) {
@@ -156,10 +158,11 @@ const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, groun
     lateral += side * sprung;
   }
   // What its driver really does shows at the back, not what the journey had planned.
-  const driven = this.mesh === cars[paint] || this.mesh === brakingCars[paint];
-  const body = driven ? (this.braking ? brakingCars : cars)[paint] : this.mesh;
-  for (let i = 0; i < 2; i++) {
-    const part = parts.add(i ? body : underbody);
+  const driven = this.mesh === cars[paint];
+  const signals = !driven ? 0 : (this.braking ? 1 : 0) + (ride.speed < -0.15 ? 2 : 0);
+  for (let i = 0; i < 4; i++) {
+    if (i > 1 && !(signals & (i - 1))) continue;
+    const part = parts.add(i === 0 ? underbody[paint] : i === 1 ? this.mesh : i === 2 ? brakes[paint] : reversing[paint]);
     part.x = x;
     part.z = z;
     part.y = (i ? sum / 4 : lowest) + lift;
@@ -174,7 +177,7 @@ const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, groun
 // its paint. `empty` when its driver has left it.
 export function asCar(a: Actor, open = false, empty = false) {
   const paint = a.paint!;
-  a.mesh = (open ? openCars : empty ? emptyCars : a.braking ? brakingCars : cars)[paint];
+  a.mesh = (open ? openCars : empty ? emptyCars : cars)[paint];
   a.y = 0.105;
   a.kind = 'car';
   a.key ??= a.id ?? 'pizza-parked';

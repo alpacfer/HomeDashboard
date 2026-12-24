@@ -7,7 +7,7 @@ import { ENTRY, EXIT } from '@/lib/street/platform';
 import { Model, type Point } from '@/lib/street/render';
 import { PI, turn, white, metal, dark, glass, gold, lamp, reflection, enamel, ribbed, letters } from './materials';
 import { model } from './shapes';
-import { wheel } from './cars';
+import { wheel } from './cars/wheels';
 
 const green = 0x087151;
 // Handles, mirrors, chevrons and arches, only worth drawing close by.
@@ -72,7 +72,8 @@ export function ambulance(m: Model, close: boolean) {
 }
 export const ambulanceBody = model(m => ambulance(m, true));
 
-export function commercial(m: Model) {
+// `close` leaves out the wheels that turn, at the axles of its make.
+export function commercial(m: Model, close = false) {
   m.box(-4.38, 0.48, -1.1, 8.5, 0.49, 2.2, metal);
   m.box(4.32, 0.44, -1.12, 0.09, 0.3, 2.24, metal);
   m.box(-4.38, 0.84, -1.18, 6.48, 2.74, 2.36, 0xe9e3ce, ribbed);
@@ -83,7 +84,7 @@ export function commercial(m: Model) {
     const p = m.at(0, 0, side * 1.193, side > 0 ? 0 : PI);
     const mid = -1.14 * side;
     p.wall(side * 3.225 - 0.98, 1.49, -0.04, 1.96, 0.78, glass, reflection);
-    for (const x of [3.41,-3.33,-2.13]) wheel(m,x,side*1.15,0.46);
+    for (const x of close ? [-1.35] : [3.1, -2.5, -1.35]) wheel(m, x, side * 1.15, 0.46);
     m.box(4.35, 0.87, side * 0.91 - 0.17, 0.05, 0.19, 0.34, lamp);
     m.box(-4.43, 0.87, side * 0.91 - 0.17, 0.05, 0.19, 0.34, 0x1de3928);
     p.wall(mid - 3.1, 1.22, 0, 6.2, 0.16, 0xb64c38);

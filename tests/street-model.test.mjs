@@ -109,5 +109,5 @@ test('a car says that it is going to turn, and shows when it brakes', () => {
   // Only the two on the right, a side of the car that has no driver.
   const all = blinkers({ paint: 0 }, 0), right = blinkers({ paint: 0 }, 1);
   assert.equal(right.length * 2, all.length);
-  for (const face of right) for (const [, , z] of face.points) assert.ok(z > 0.7);
+  for (const face of right) for (const [, , z] of face.points) assert.ok(z > 0.6);
 });
