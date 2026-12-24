@@ -1,5 +1,5 @@
 // The level's obstacles, drawn. Pure: they paint into a frame. Where a thing
-// moves, where it is comes from lib/level/world.ts, so a test can ask the same
+// moves, where it is comes from lib/level/world/, so a test can ask the same
 // question.
 //
 // This file is the way in, and the drawing is in lib/level/draw/, by what an

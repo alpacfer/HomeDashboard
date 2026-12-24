@@ -10,7 +10,7 @@ Draw for the fox on the main dashboard (`/`), not for a standalone sprite sheet.
 
 ## Turn the shape into a material
 
-Use named colours from [the shared palette](../lib/shared/tv-art.ts). For recolourable sprites, follow `RAMPS` in [lib/level/art.ts](../lib/level/art.ts): `a` = shade, `b` = base, `c` = light. Keep the main face one broad colour. Light the top and left edge, show a narrower darker right face and place the deepest shade beneath overhangs or inside recesses.
+Use named colours from [the shared palette](../lib/shared/tv-art.ts). For recolourable sprites, follow `RAMPS` in [lib/level/art/things.ts](../lib/level/art/things.ts): `a` = shade, `b` = base, `c` = light. Keep the main face one broad colour. Light the top and left edge, show a narrower darker right face and place the deepest shade beneath overhangs or inside recesses.
 
 | Surface | A useful ramp | Where to spend detail |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Texture belongs in connected clusters. If single bright pixels compete with the 
 
 ## Put it in the renderer
 
-- **Small fixed sprite:** use the ASCII rows and legend pattern in `lib/level/art.ts`. A dot is transparent. The sprite helper can add the outer outline; don't draw a second one by hand.
+- **Small fixed sprite:** use the ASCII rows and legend pattern in `lib/level/art/creatures.ts` or `lib/level/art/furniture.ts`. A dot is transparent. The sprite helper can add the outer outline; don't draw a second one by hand.
 - **Large or moving structure:** draw in local whole-pixel coordinates relative to the anchor, as in `lib/level/wardrobe.ts`. The [pixel helpers](../lib/shared/pixel.ts) draw directly into the framebuffer. Rectangle bounds are half-open: `fillRect(frame, x, y, x + 3, y + 1, colour)` draws a three-pixel highlight.
 - **Animation:** change only the pieces that move. For a wardrobe, keep the casing still, swing or close the door, hide the outfit swap, then reveal the new silhouette. Check [the scene renderer](../lib/level/draw.ts) for what belongs behind or in front of the fox. Keep random choices out of the paint step so textures don't flicker between frames.
 

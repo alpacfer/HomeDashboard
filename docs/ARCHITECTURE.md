@@ -113,7 +113,8 @@ ramp, bus or incident at a cut. The camera transform stays constant
 throughout each shot so the background cache can be reused. The earlier
 moving views are available in diagnostic captures only.
 `lib/street/model.ts` builds the block and reusable
-meshes for vehicles, people, bicycles and moving door panels.
+meshes for vehicles, people, bicycles and moving door panels; the top of the
+file says which part in `lib/street/model/` holds what.
 `lib/street/render.ts` clips, projects and depth-tests textured triangles
 in software and bakes a shadow map or a night lighting map when the block
 changes. Bounding spheres let the camera skip consecutive groups of static
@@ -277,7 +278,7 @@ Home TV replaced a dashboard of DOM panels in October 2026: a painted clock with
 | --- | --- | --- |
 | Anything Home TV draws | `lib/tv/scenes.ts`, which says which file in `lib/tv/scenes/` holds what | `tests/tv-scenes.test.mjs`, `npm run audit`, [HOME_TV.md](HOME_TV.md) |
 | What is on air, what Ramona says, LEAVE NOW | `lib/tv/script.ts` | `tests/tv-script.test.mjs` |
-| Anything the level at `/level` shows, generates or draws | `lib/level/facts.ts`, `lib/level/world.ts`, `lib/level/art.ts`, `lib/level/draw.ts`, `lib/level/obstacles.ts`, `lib/level/events.ts` | their tests in `tests/`, `npm run motion`, [LEVEL.md](LEVEL.md) |
+| Anything the level at `/level` shows, generates or draws | `lib/level/facts.ts`, `lib/level/world.ts`, `lib/level/art.ts`, `lib/level/draw.ts`, `lib/level/events.ts`, each with its parts in the folder of the same name | their tests in `tests/`, `npm run motion`, [LEVEL.md](LEVEL.md) |
 | The palette, Ramona, the icons | `lib/shared/tv-art.ts` | `tests/tv-art.test.mjs` |
 | Fonts, shapes, sprites, text wrapping | `lib/shared/pixel.ts` | `tests/pixel.test.mjs` |
 | The frame rate, the scale, the canvas | `components/home-tv.tsx`, `app/globals.css` | `npm run motion`, `npm run audit`, `DEPLOYMENT.md` |
@@ -300,6 +301,26 @@ Home TV replaced a dashboard of DOM panels in October 2026: a painted clock with
 | Metadata or the favicon | `app/layout.tsx`, `public/` | production build |
 
 Prefer pure functions for parsing, selection, time conversion, validation, and drawing. Keep browser effects, timers, fetches, and the canvas in `components/` or route handlers. If a new external response is introduced, validate its boundary before it enters React state and add a fixture-level test for malformed data.
+
+## Adding things
+
+Every one of these is one new entry in one list, and the type checker or a test
+names the place that was forgotten.
+
+| To add | Write it in | Then |
+| --- | --- | --- |
+| A camera view of the street | a line in `viewpoints`, `lib/street/camera/director.ts` | look at it by day, by night and in rain: every layer is kept per shot |
+| A vehicle | its shape in `lib/street/model/trucks.ts` or `lib/street/model/cars.ts` | list it in `lib/street/model/vehicles.ts`, and let `lib/street/agents.ts` or `lib/street/drives.ts` send it out |
+| A building or a shop | a new file in `lib/street/model/`, from the pieces in `building.ts` | its place in `lib/street/plan.ts`, and a call in `lib/street/model/neighbourhood.ts` |
+| Something a person carries or does | `lib/street/model/people.ts`: a step in `stance`, drawn in `freeArm` | `lib/street/agents.ts` decides who |
+| A way road users react | a field in `lib/street/physics/body.ts`, its first value and its fading in `state.ts` | set it in `notice.ts`; act on it in `react.ts` (people) or in a step of `drive.ts`, where the order of the steps matters |
+| Light on the street | a pass like `sunlight` in `lib/street/render/` | call it twice in `lib/street/render/view.ts`: over the kept block, and over the actors alone |
+| Weather on the ground | `paintSurfaces` in `lib/street/weather.ts` | anything new it depends on must make the kept ground be painted again |
+| An obstacle in the level | its entry in `lib/level/world/obstacles-*.ts`, and its name at the end of `FEATURES` in `lib/level/world/obstacles.ts` | its drawing in the `lib/level/draw/obstacles-*.ts` it fits, in the list at the top; its name in `NEWER` in `tests/level-bag.test.mjs` |
+| Something on a bus in the level | its kind in `BoardingProp` (`lib/level/world/boarding.ts`) or `RoofProp` (`lib/level/world/roof.ts`) | its drawing in `lib/level/draw/bus-roof.ts` or `bus-boarding.ts` |
+| Something that crosses the level's sky | `ANY_DAY` in `lib/level/draw/visitors.ts` | `VISITORS` one higher in `lib/level/world/events.ts`; it does not compile until the two agree |
+| A creature, some furniture, an outfit | the list in `lib/level/art/creatures.ts`, `furniture.ts` or `clothes.ts` | [ASSET_GUIDE.md](ASSET_GUIDE.md) |
+| A scene of Home TV | a file in `lib/tv/scenes/` | `onAir` in `lib/tv/script.ts`, [HOME_TV.md](HOME_TV.md) |
 
 ## Verification workflow
 

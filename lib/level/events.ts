@@ -3,8 +3,8 @@
  * a cuckoo on the hour, a building that goes up a floor an hour, a garden that
  * grows through the day), on a clear cold night (the northern lights), and
  * rarely (a rival raccoon, a conga line, a giant behind the hills, a golden
- * minute, a meteor shower). Pure: it paints into a frame for level-draw.ts.
- * Which rare thing happens, and when, is decided in level-world.ts.
+ * minute, a meteor shower). Pure: it paints into a frame for ./draw.
+ * Which rare thing happens, and when, is decided in ./world/events.ts.
  */
 
 import { thingSprite } from './art';

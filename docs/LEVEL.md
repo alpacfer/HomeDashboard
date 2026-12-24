@@ -30,7 +30,7 @@ that: at full size they crowded the level and the footer had to turn pages.
 
 ## The loop
 
-`CYCLE_SECONDS` in `lib/level/world.ts` is ninety. It was sixty until the
+`CYCLE_SECONDS` in `lib/level/world/sizes.ts` is ninety. It was sixty until the
 level grew set pieces (December 2026): Alejandro allowed a loop of one to two
 minutes, and the extra half minute goes to the bag. The running order is fixed
 and the last stretch takes whatever time the others left, so the loop keeps
@@ -68,7 +68,7 @@ the footer, which is enough for a train that is either coming or not.
 Besides what the level reads out, the live data decides how it looks:
 
 - **Her clothes follow the weather now** (`outfitOf` in `lib/level/facts.ts`,
-  `WARDROBE` in `lib/level/art.ts`). Most days here are wet, cold, grey or all
+  `WARDROBE` in `lib/level/art/clothes.ts`). Most days here are wet, cold, grey or all
   three, so most of the wardrobe is for those: drizzle (a hood or a bucket
   hat), rain (a sou'wester in four colours, or a hood), a downpour (the same,
   with drips running off the brim), sleet, snow (a trapper hat with snow on
@@ -167,7 +167,7 @@ share the level's existing step and draw loop. Their paths and art are in
 
 Each bus is three parts, each rolled on its own: how she gets on, what happens
 on the roof while it drives, and how she gets off. `ENTRIES`, `MOMENTS`,
-`EXITS` and `RIDERS` in `lib/level/world.ts` name them; `?wish=` asks for any
+`EXITS` and `RIDERS` in `lib/level/world/` (`boarding.ts`, `roof.ts`) name them; `?wish=` asks for any
 of them by name (see Looking at it).
 
 **On**, from the stop:
@@ -233,7 +233,7 @@ over the deck with the livery swept back from it, the departures in the deck
 windows and passengers in the windows that have none, glass doors that fold
 open whenever it stands, and a cab with a driver. The driver is drawn at
 random for each bus from six kinds (a person, a bear, a cat, a frog, a
-rabbit, a duck) in ten looks (`DRIVERS` in `lib/level/art.ts`), every one
+rabbit, a duck) in ten looks (`DRIVERS` in `lib/level/art/people.ts`), every one
 of them in the cap, an arm out to the wheel over the dashboard; they are
 jogged up by the road as it drives, blink, and wave while it stands. The
 passengers are drawn the same way, from the side (`PASSENGERS`: eighteen of
@@ -247,7 +247,7 @@ arches, standing on the road with their tops behind the skirt so they never
 cover a time, finish it.
 
 **A bus is named the same way wherever it is named** (`drawHeadsign` in
-`lib/level/draw.ts`): its number in ink in a box of its line's colour, a white
+`lib/level/draw/words.ts`): its number in ink in a box of its line's colour, a white
 arrow, and where it is going in amber. The bus's blind, the board on the
 shelter and the sign over the coins all say it so, the stop's flag carries the
 number, and the footer has the colour beside the name. The colours are
@@ -257,7 +257,7 @@ departure is written in: a green number is never read as on time.
 ## The hours
 
 What a forecast hour is made of follows its weather. `HOURS` in
-`lib/level/world.ts` names each, and `?wish=` asks for one by name; a wish the
+`lib/level/world/hours.ts` names each, and `?wish=` asks for one by name; a wish the
 hour's weather does not allow is not granted, so a pond never freezes on a hot
 day.
 
@@ -319,9 +319,9 @@ pace, a thing to ride. The runner follows that script. A jump's arc is
 `y0 + (y1 - y0) p - 4 h p (1 - p)`, so its height is chosen where the piece is
 made, to clear the corner it leaves or the corner it reaches.
 
-**A vault** (`vault` in `lib/level/world.ts`) is how she clears anything she
+**A vault** (`vault` in `lib/level/world/pieces.ts`) is how she clears anything she
 can put a paw on: all the street furniture, low and tall, but not a creature,
-a snowman or the cactus (`thingGrip` in `lib/level/art.ts`), which are still
+a snowman or the cactus (`thingGrip` in `lib/level/art/things.ts`), which are still
 jumped. Its arc is not a jump's. It rises to the height of the thing itself
 and no higher, holds there while her paws are on it, lifts three pixels as she
 pushes off, and comes down; `pathY` is the one place the shape is written. So
@@ -353,7 +353,7 @@ tall, at the bus's pace): thirteen pixels tall, at 1.7 times her pace, with
 two lilac afterimages behind her. Whatever she dashes under has its underside
 `DUCK_CLEAR` (17) above her ground, which clears the dash and would hit her
 standing. Something that comes at her is placed by how far she still has to
-go, not by the clock (`thingX` in `lib/level/world.ts`), so it meets her
+go, not by the clock (`thingX` in `lib/level/world/moving.ts`), so it meets her
 exactly where its move was laid down.
 
 The test plays an hour of the demo data and seven minutes of each awkward case
@@ -367,7 +367,7 @@ to going only upward, and a roll to the ground and to a long drop.
 
 ## The bag
 
-Forty-nine obstacles in `FEATURES`. The first twenty-one: a gap, something low in the way (jumped if
+Fifty-one obstacles in `FEATURES` (`lib/level/world/obstacles.ts`). The first twenty-one: a gap, something low in the way (jumped if
 it is a creature, vaulted if it is furniture), something tall to vault, two
 or three hurdles vaulted one after the other, a creature or two to land on, a ledge of one or two
 tiers to climb, run along and step off, a wall to go up the face of and leap from, two
@@ -425,9 +425,9 @@ ride, in the harbour; an avalanche waited out on a rock, a ski jump, and a
 chairlift up the valley, in the mountains. Its chairs come out of the lower
 station at fixed intervals and travel on one cable into the upper station.
 
-Everything they draw is in `lib/level/obstacles.ts`, which level-draw.ts calls
-for every prop of these kinds; where something moves, where it is comes from
-`lib/level/world.ts`, so the tests ask the same question. The pipe, the mine
+Everything they draw is in `lib/level/draw/obstacles-*.ts`, by what an obstacle
+does with her, and joined with every other prop in `lib/level/draw/props.ts`; where something moves, where it is comes from
+`lib/level/world/obstacles-*.ts`, so the tests ask the same question. The pipe, the mine
 cart and the mouse's wall are drawn a second time over her (`FRONT_KINDS`):
 she goes into them. The test lays each down on its own for thirty seeds and
 holds it to the same rules as the hour-long play, and to the time it says it
@@ -446,12 +446,12 @@ reach is worked out from what she leaves and what she lands on (`across`,
 one from sixty seeds against the seconds it says it takes, so a roll can never
 make one impossible.
 
-Each also rolls its skin: a paint (`PAINT` in `lib/level/obstacles.ts`, eight
+Each also rolls its skin: a paint (`PAINT` in `lib/level/draw/paints.ts`, eight
 ramps, for cranes, pipes, carts, flags, caps and the like), a material
 (`MATERIALS`, six: brown brick, grey stone, sandstone, mossy stone, red brick and
 purple brick, for walls, ledges, chimneys and gatehouses), a roof
-(`ROOFS` in `lib/level/draw.ts`) or a tree (`TREES`). `PAINTS`, `TINTS`,
-`ROOF_TINTS` and `TREE_LOOKS` in `lib/level/world.ts` are how many there are
+(`ROOFS` in `lib/level/draw/ground-skins.ts`) or a tree (`TREES`). `PAINTS`, `TINTS`,
+`ROOF_TINTS` and `TREE_LOOKS` in `lib/level/world/` are how many there are
 to roll, and a test holds the two files to the same count.
 
 Last, the level remembers what it laid. `lookOf` fingerprints what an
@@ -462,7 +462,7 @@ plays twenty minutes from three seeds and fails if anything is laid looking
 as it did less than ten minutes before; `npm run strip -- --gallery
 --variants pipe` shows one obstacle as six seeds lay it.
 
-What stands in the way is drawn from `lib/level/art.ts`: seven creatures, five
+What stands in the way is drawn from `lib/level/art/` (`creatures.ts`, `furniture.ts`): seven creatures, five
 flyers (a crow, a gull, a bat, a bee, an owl), seven low pieces of street
 furniture, five tall ones and a snowman. Each is drawn once in three letters
 of shading and recoloured through ten ramps of the palette, so a level rolls
@@ -473,7 +473,7 @@ size its jump can clear.
 ## The backdrop and the sky
 
 Every section rolls its own backdrop, never the one before it (`THEMES` in
-`lib/level/world.ts`). The bag's ground goes with it: grass, autumn leaves,
+`lib/level/world/sections.ts`). The bag's ground goes with it: grass, autumn leaves,
 cobbles or sand. Each is five strips, farthest first, and everything in them
 is two tones, a body and where the light catches it:
 
@@ -538,7 +538,7 @@ ghost bus, the nisse's sleigh or a witch (`GHOST_BUS`, `SLEIGH`, `WITCH`).
 Some of the level is the clock's, not the section's (`LevelFacts.clock`, the
 Copenhagen minute of the day, from `wallMinute` in `lib/level/facts.ts`), and
 some is rare. All of it is drawn by `lib/level/events.ts`; what happens when
-is decided in `lib/level/world.ts`.
+is decided in `lib/level/world/events.ts`.
 
 - **On the hour** a cuckoo clock hangs under the header for the minute, its
   bird coming out as many times as the hour, and every creature on screen
@@ -616,7 +616,7 @@ is decided in `lib/level/world.ts`.
 ## Her habits, and what she finds
 
 She stops on the flat after an obstacle now and then, for a habit
-(`HABITS` in `lib/level/world.ts`): a long yawn with her arms up before
+(`HABITS` in `lib/level/world/events.ts`): a long yawn with her arms up before
 seven in the morning and after ten at night, a sneeze at 3 °C or colder, a
 shake from nose to tail when it is raining, and, rarely and at any hour, a
 paw waved at the sofa with a heart over her head (`habitsFor`). Each is a
@@ -640,7 +640,7 @@ brings one up every time it can.
   `tests/level-draw.test.mjs` fails a frame with any other or an unpainted pixel.
 - **One outline.** Everything she can touch, and every sign, post and frame,
   has the same one-pixel ink outline the creatures have (`boxed` and `post` in
-  `lib/level/draw.ts`). So has any side of the ground that stands clear. The
+  `lib/level/draw/shapes.ts`). So has any side of the ground that stands clear. The
   backdrop has none: that is how the two are told apart.
 - **Nothing changes while it is looked at.** No dither that crawls, no house
   that grows as it passes, nobody seen through a bus. An edge is drawn in
@@ -667,7 +667,7 @@ brings one up every time it can.
   pixels and is zero whenever she is simply running.
 - **One grid for every drawing of her.** Each pose is placed on the standing
   fox's 16 x 22 grid, feet on row 21 and her middle at column 8, and carries
-  its own offset (`placed` in `lib/level/art.ts`), so the drawing code sets
+  its own offset (`placed` in `lib/level/art/fox.ts`), so the drawing code sets
   every one of them down at the same corner.
 
 ## How it runs
@@ -675,11 +675,11 @@ brings one up every time it can.
 | Piece | Where |
 | --- | --- |
 | What the level shows, from the live data | `lib/level/facts.ts` |
-| The generator and the runner | `lib/level/world.ts` |
-| The fox, the creatures, the furniture | `lib/level/art.ts` |
-| Every pixel | `lib/level/draw.ts` |
+| The generator and the runner | `lib/level/world.ts`, which says what each file in `lib/level/world/` holds |
+| The fox, the creatures, the furniture | `lib/level/art.ts` and `lib/level/art/` |
+| Every pixel | `lib/level/draw.ts` and `lib/level/draw/` |
 | The canvas, the animation frame, the hooks | `components/level-game.tsx` |
-| The page | `app/page.tsx` |
+| The page | `app/level/page.tsx` |
 
 `components/level-game.tsx` steps the level in fixed thirtieths of a second
 from one animation frame, cancelled in the effect's cleanup, and draws nothing
@@ -695,7 +695,7 @@ seconds later the still from five seconds on.
 This is more work for the Fire TV Stick than Home TV: four times the pixels,
 thirty frames a second instead of eight. It was built that way on purpose, to
 be tried on the device. If it does not hold thirty there, `STEP_SECONDS` and
-`SPEED` in `lib/level/world.ts` are the two numbers to change together.
+`SPEED` in `lib/level/world/sizes.ts` are the two numbers to change together.
 
 ## Looking at it
 

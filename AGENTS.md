@@ -222,7 +222,7 @@ A page's folder never imports another page's, and `lib/data/` and `lib/shared/`
 never import a page. What two pages need moves down to one of those two.
 
 Cross-directory imports use the `@/` alias (`@/lib/data/weather`). Relative
-imports are for siblings only.
+imports are for siblings, and for a module's own folder of parts.
 
 ## Files stay small
 
