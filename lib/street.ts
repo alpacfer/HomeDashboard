@@ -1,5 +1,5 @@
 import { copenhagenClock } from './copenhagen';
-import { StreetDirector, cameraDetails, streetCamera, platformCamera, impactCamera } from './street-camera';
+import { StreetDirector, barSway, cameraDetails, streetCamera, platformCamera, impactCamera } from './street-camera';
 import { createFrame, sprite, drawSprite, drawText, fillRect, FONT_TEXT, textWidth, type Frame, type Rgb } from './pixel';
 import { conditionIcon, ICONS, PALETTE as P } from './tv-art';
 import { type ForecastView, type Light } from './tv-script';
@@ -207,7 +207,7 @@ export class Street {
   private readonly world: Frame;
   private glass?: Frame;
   private shown = '';
-  private read?: Pick<StreetState, 'now' | 'light' | 'weather' | 'transit'> & { overlay: Overlay };
+  private read?: Pick<StreetState, 'now' | 'light' | 'weather' | 'transit'> & { overlay: Overlay; sway: number };
   private physics = new StreetPhysics();
   private services = new Services();
   private assets: Actor[] = [];
@@ -272,8 +272,8 @@ export class Street {
   paint(state: Omit<StreetState, 'trips'>, reduced: boolean, simulated?: () => void) {
     const prepared = this.prepare(state, reduced);
     this.view.doubled = false;
-    const { overlay, night } = this.film(prepared, reduced, simulated);
-    return { world: this.world, instruments: this.legend(prepared, overlay, night) };
+    const { overlay, seconds, night } = this.film(prepared, reduced, simulated);
+    return { world: this.world, instruments: this.legend(prepared, overlay, seconds, night) };
   }
   // Forget what the instruments last showed, after the browser has lost it.
   refresh() {
@@ -282,18 +282,19 @@ export class Street {
   }
   // Null while the layer on screen is still right. Read once a second and when
   // an input changes: the clock, a departure and a turned page can wait for
-  // the second, and the director's own overlays are still.
-  private legend(state: StreetState, overlay: Overlay, night: boolean) {
+  // the second. Of the director's own overlays only the handlebars move.
+  private legend(state: StreetState, overlay: Overlay, seconds: number, night: boolean) {
+    const sway = overlay === 'bars' ? barSway(seconds) : 0;
     const { now, light, weather, transit } = state, last = this.read;
     if (last && Math.floor(now / 1000) === Math.floor(last.now / 1000) && light === last.light &&
-        weather === last.weather && transit === last.transit && overlay === last.overlay) return null;
-    this.read = { now, light, weather, transit, overlay };
-    const content = reading(state), key = JSON.stringify([content, overlay, night]);
+        weather === last.weather && transit === last.transit && overlay === last.overlay && sway === last.sway) return null;
+    this.read = { now, light, weather, transit, overlay, sway };
+    const content = reading(state), key = JSON.stringify([content, overlay, sway, night]);
     if (key === this.shown) return null;
     this.shown = key;
     const f = (this.glass ??= createFrame(WIDTH, HEIGHT));
     f.data.fill(0);
-    cameraDetails(f, overlay, state.seconds, night);
+    cameraDetails(f, overlay, seconds, night);
     instruments(f, content);
     return f;
   }

@@ -506,6 +506,8 @@ export function streetCamera(seconds: number, actors: Actor[], seed = 0): Framin
 
 // Draw foreground details in screen space, clear of the timetable. The
 // camera is inside the subject, so its exterior mesh is omitted for this cut.
+// How far the handlebars have swung, in pixels. Nothing else here moves.
+export const barSway = (seconds: number) => Math.round(2 * Math.sin(seconds * 5));
 export function cameraDetails(f: Frame, overlay: Framing['overlay'], seconds: number, night: boolean) {
   if (!overlay) return;
   if (overlay === 'cam1' || overlay === 'cam2') {
@@ -590,7 +592,7 @@ export function cameraDetails(f: Frame, overlay: Framing['overlay'], seconds: nu
     }
     return;
   }
-  const sway = Math.round(2 * Math.sin(seconds * 5));
+  const sway = barSway(seconds);
   const steel = night ? P.grey : P.silver;
   for (const side of [-1, 1]) {
     const x = (u: number) => 320 + side * u + sway;

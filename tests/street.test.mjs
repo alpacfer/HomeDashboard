@@ -23,8 +23,14 @@ test('stationary street cache matches fresh geometry as actors move, light chang
 });
 
 test('the two layers of the page make the finished picture of the tools', () => {
-  for (const [light, full] of [['day', false], ['night', false], ['dusk', true]]) {
+  for (const [light, full, overlay] of [['day', false], ['night', false], ['dusk', true], ['day', false, 'bars'], ['night', false, 'wheel'], ['day', false, 'cam1']]) {
     const page = new Street(0, full), whole = new Street(0, full);
+    // The views from a saddle, a driver's seat and a camera on a pole have
+    // something of their own over the street. The handlebars sway.
+    if (overlay) for (const { director } of [page, whole]) {
+      const frame = director.frame.bind(director);
+      director.frame = (...shot) => ({ ...frame(...shot), overlay });
+    }
     let glass;
     for (let i = 0; i < 40; i++) {
       const at = { ...state, light, seconds: i / 5, now: now + i * 200, time: now + i * 200 };
