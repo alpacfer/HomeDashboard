@@ -1,0 +1,35 @@
+// What weather can settle on, and what a pass over the picture is given.
+import type { orbit } from '@/lib/street/render';
+import type { Air } from './air';
+import type { Climate } from './climate';
+
+type Camera = ReturnType<typeof orbit>;
+export const ROAD = 1,
+  PAVEMENT = 2,
+  GRASS = 3,
+  ROOF = 4,
+  FOLIAGE = 5;
+
+export type WeatherBuffer = {
+  pixels: Uint32Array;
+  depth: Float32Array;
+  material: Uint8Array;
+  width: number;
+  height: number;
+  focal: number;
+  sideRay?: Float64Array;
+  zoom?: 1 | 2;
+  camera: Camera;
+  cp: number;
+  sp: number;
+  sky: Air;
+  climate: Climate;
+  shelter: Float32Array;
+};
+export const SHELTER_SCALE = 3,
+  MAP_SIZE = 1024;
+export function overhead(map: Float32Array, x: number, z: number) {
+  const u = x * SHELTER_SCALE + MAP_SIZE / 2,
+    v = z * SHELTER_SCALE + MAP_SIZE / 2;
+  return u < 0 || u >= MAP_SIZE || v < 0 || v >= MAP_SIZE ? -10 : map[(v | 0) * MAP_SIZE + (u | 0)];
+}

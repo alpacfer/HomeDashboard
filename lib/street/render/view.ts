@@ -8,6 +8,7 @@ import {
   lampReflections,
   paintSurfaces,
   precipitation,
+  Rounds,
   SurfaceMaps,
   type WeatherBuffer,
 } from '@/lib/street/weather';
@@ -38,7 +39,7 @@ export class StreetView implements Stage {
   private readonly lit: Uint32Array;
   private weathered?: Uint32Array;
   private exposed?: Exposed;
-  private coat = '';
+  private readonly rounds = new Rounds();
   private origin = 0;
   readonly frame: Frame = createFrame(WIDTH, HEIGHT);
   // Off, a 320 x 180 world is left as drawn, packed at the start of the buffer.
@@ -145,11 +146,8 @@ export class StreetView implements Stage {
       sky: { ...this.air, start: raster.hazeStart },
       shelter: this.shelter,
     };
-    // Ripples move nine times a second, and only in the rain.
-    const pulse = climate.wet && climate.rain ? Math.floor(seconds * 9) : 0;
-    const coat = [climate.wet, climate.cover, climate.rain, pulse].join();
-    if (settled && (relit || coat !== this.coat)) this.weatherBlock(buffer);
-    this.coat = coat;
+    const { rounds } = this;
+    if (rounds.next(buffer, this.exposed, relit)) this.weatherBlock(buffer, rounds.from, rounds.to, rounds.step);
 
     pixels.set(settled ? this.weathered! : this.lit);
     depth.set(this.bareDepth);
@@ -193,14 +191,19 @@ export class StreetView implements Stage {
     }
   }
 
-  private weatherBlock(frame: WeatherBuffer) {
-    const pixels = (this.weathered ??= new Uint32Array(this.lit.length));
-    this.exposed ??= new Exposed(this.lens.width, this.lens.height);
-    pixels.set(this.lit);
+  // All of the ground, or the rows `Rounds` asks for, from what the light left.
+  private weatherBlock(frame: WeatherBuffer, from = 0, to = frame.height, step = 1) {
+    const { width, height } = frame, { lit } = this;
+    const pixels = (this.weathered ??= new Uint32Array(lit.length));
+    this.exposed ??= new Exposed(width, height);
+    if (step === 1) pixels.set(lit.subarray(from * width, to * width), from * width);
+    else
+      for (let row = from; row < to; row += step)
+        for (let i = row * width, end = i + width; i < end; i++) pixels[i] = lit[i];
     const buffer = { ...frame, pixels, depth: this.bareDepth, material: this.bareMaterials };
-    paintSurfaces(buffer, this.maps!, this.exposed);
+    paintSurfaces(buffer, this.maps!, this.exposed, from, to, step);
     if (this.light === 'night' && frame.climate.wet && this.lamps.active.length)
-      lampReflections(buffer, this.maps!, this.lamps.active);
+      lampReflections(buffer, this.maps!, this.lamps.active, from, to, step);
   }
 
   private paintSky(pixels: Uint32Array, origin: number) {
