@@ -1,5 +1,6 @@
 import { StreetMeter, perfText, type Device } from '@/lib/street/perf';
 import type { StreetCadence } from '@/lib/street/pace';
+import type { Frame } from '@/lib/shared/pixel';
 
 // The ?perf=1 panel of the street page: what the device is and how it copes,
 // written over the picture to be read from the sofa. The page imports this file
@@ -36,11 +37,11 @@ export function openPerf(beside: HTMLElement, cadence: StreetCadence) {
   let simulated = 0, shown = -Infinity;
   return {
     simulated() { simulated = performance.now(); },
-    frame(stamp: number, began: number, drawn: number, done: number) {
+    frame(stamp: number, began: number, drawn: number, done: number, world: Frame) {
       meter.add(stamp, began, simulated, drawn, done);
       if (stamp - shown < 1000) return;
       shown = stamp;
-      panel.textContent = perfText(meter.read(), { rate: cadence.rate, hertz: cadence.hertz }, device);
+      panel.textContent = perfText(meter.read(), { rate: cadence.rate, hertz: cadence.hertz }, device, world);
     },
     close() { panel.remove(); },
   };

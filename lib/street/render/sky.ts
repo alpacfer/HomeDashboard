@@ -52,13 +52,17 @@ function skyStrip({ horizon, top, cloud }: Air) {
 
 export class Sky {
   private strip?: Uint32Array;
-  // How far each column of the picture is from the middle one in the panorama.
-  private readonly column: Int16Array;
+  // How far each column of the picture is from the middle one in the panorama,
+  // by the width of the picture.
+  private readonly columns = new Map<number, Int16Array>();
 
-  constructor(private readonly lens: Lens) {
-    this.column = Int16Array.from({ length: lens.width }, (_, i) =>
-      Math.round(bearings * Math.atan((i - lens.width / 2) / lens.focal)),
-    );
+  private column({ width, focal }: Lens) {
+    let column = this.columns.get(width);
+    if (!column) {
+      column = Int16Array.from({ length: width }, (_, i) => Math.round(bearings * Math.atan((i - width / 2) / focal)));
+      this.columns.set(width, column);
+    }
+    return column;
   }
 
   // The clouds of another forecast, or another time of day.
@@ -67,13 +71,12 @@ export class Sky {
   }
 
   // Wherever `depth` holds nothing: a gradient and stars at night, a strip of the
-  // drifting panorama by day, and the sun or the moon. All rows or some of them,
-  // and as seen from this view's camera or from another of the same size.
+  // drifting panorama by day, and the sun or the moon. All rows or some of them.
   paint(
     pixels: Uint32Array, depth: Float32Array, air: Air, light: Light, origin: number,
-    from = 0, to = this.lens.height, lens = this.lens,
+    from: number, to: number, lens: Lens,
   ) {
-    const { width: WIDTH, height: HEIGHT, focal: FOCAL, zoom, camera } = lens, { column } = this;
+    const { width: WIDTH, height: HEIGHT, focal: FOCAL, zoom, camera } = lens, column = this.column(lens);
     const { top, horizon, sun } = air;
     const skyline = HEIGHT / 2 - FOCAL * Math.tan(camera.pitch);
     if (light === 'night') {

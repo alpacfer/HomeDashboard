@@ -26,7 +26,7 @@ export function streetFrame(options) {
   const time = instant.getTime();
   const weather = forecastView(demoWeatherHours(instant, flags.condition), instant);
   const transit = streetDemo(demoTransitData(time - (seconds % 120) * 1000));
-  const street = new Street(options.streetSeed ?? 0, url.searchParams.get('quality') === 'full', url.searchParams.get('camera') === 'diagnostic');
+  const street = new Street(options.streetSeed ?? 0, flags.quality !== 'half', url.searchParams.get('camera') === 'diagnostic');
   // Run in at the same cadence as the display to capture local reactions.
   if (!options.reducedMotion) {
     for (let i = Math.min(2700, Math.floor(seconds * 30)); i > 0; i--) {

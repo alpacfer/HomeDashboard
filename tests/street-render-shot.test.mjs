@@ -17,8 +17,10 @@ const differ = (a, b) => a.reduce((n, colour, i) => n + (colour !== b[i]), 0);
 
 // Plays a view at 30 frames a second. `cut` asks for another camera until it is
 // ready, as the street does, and says how many frames that took.
-function player(light = 'day', forecast = null) {
-  const view = new StreetView(2);
+function player(light = 'day', forecast = null, zoom = 2) {
+  const view = new StreetView(zoom);
+  // The page's own pixels where the size changes, the tools' everywhere else.
+  view.doubled = zoom === 2;
   let seconds = 1, camera = here;
   const turn = (to) => (forecast = to);
   const show = (actors = [], as = light) => {
@@ -28,7 +30,8 @@ function player(light = 'day', forecast = null) {
   };
   // The same moment by a view that has nothing to go on from.
   const fresh = (actors = [], as = light) => {
-    const other = new StreetView(2);
+    const other = new StreetView(view.lens.zoom);
+    other.doubled = view.doubled;
     other.draw(camera, as, as === 'night' ? night : day, actors, forecast, seconds);
     return world(other);
   };
@@ -125,6 +128,49 @@ test('what changes while a shot is made does not leave the old state in it', () 
   }
   other.cut(elsewhere);
   assert.equal(differ(other.show(), other.fresh()), 0);
+});
+
+test('a smaller picture is made beside the one on screen, and a larger one waits for the cut', () => {
+  for (const [light, forecast] of [['day', null], ['night', weather('heavy-rain')], ['day', weather('snow')]]) {
+    const { view, show, fresh, cut } = player(light, forecast, 1);
+    // What is on screen, whichever of the two sizes it has.
+    const seen = (pixels) => pixels.slice(0, view.lens.width * view.lens.height);
+    const same = (label) => assert.equal(differ(seen(show()), seen(fresh())), 0, light + ' ' + label);
+    // Ripples go round the ground in three frames.
+    const settle = () => { for (let i = 0; i < 4; i++) show(); };
+    settle();
+    view.wanted = 2;
+    const { shadows, maps } = view.scene;
+    const frames = cut(here, () => {
+      show();
+      assert.equal(view.lens.width, 640, 'changed before it was ready');
+    });
+    assert.ok(frames > 9 && frames < 20, frames + ' frames');
+    show();
+    assert.equal(view.lens.width, 320);
+    if (!forecast) same('small');
+    // Nothing that is known of the block was thrown away.
+    assert.equal(view.scene.shadows, shadows);
+    assert.equal(view.scene.maps, maps);
+    view.wanted = 1;
+    assert.equal(cut(here), 0);
+    settle();
+    assert.equal(view.lens.width, 320, 'changed in the middle of a shot');
+    assert.ok(cut(there) > 9);
+    show();
+    assert.equal(view.lens.width, 640);
+    if (!forecast) same('large');
+  }
+});
+
+test('another size is there at once when the view has nothing to go on from', () => {
+  const view = new StreetView(1);
+  view.draw(here, 'day', day, [], null, 1);
+  view.wanted = 2;
+  assert.equal(view.ready(there, 90), true);
+  const pixels = view.draw(there, 'day', day, [], null, 90).data;
+  assert.equal(view.lens.width, 320);
+  assert.deepEqual(pixels, new StreetView(2).draw(there, 'day', day, [], null, 90).data);
 });
 
 test('a shot is taken at once when there is nothing on screen to go on from', () => {

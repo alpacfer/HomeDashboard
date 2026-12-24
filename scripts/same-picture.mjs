@@ -10,11 +10,11 @@
 //   --compare <file>   Set this run against a saved one. Exits 1 on a difference.
 //   --only <page>      street, level or tv. Default: all three, side by side.
 //
-// What is played: the street under eight skies, from two seeds, past the minute
-// where the visiting cars change; the level with every obstacle, bus, hour, week
-// and event it can be asked for, on a dozen dates of the year; every scene of
-// Home TV in every light. About half a minute. It measures no speed: that is
-// `npm run bench`.
+// What is played: the street under eight skies, from two seeds and in both its
+// sizes, past the minute where the visiting cars change; the level with every
+// obstacle, bus, hour, week and event it can be asked for, on a dozen dates of
+// the year; every scene of Home TV in every light. About half a minute. It
+// measures no speed: that is `npm run bench`.
 
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -45,7 +45,7 @@ const PAGES = {
     const skies = [['clear', 'day'], ['partly', 'dusk'], ['fog', 'dawn'], ['overcast', 'night'], ['heavy-rain', 'night'], ['drizzle', 'day'], ['snow', 'day'], ['sleet', 'night']];
     for (const [index, [kind, light]] of skies.entries()) {
       const weather = forecastView(demoWeatherHours(new Date(NOON), kind), new Date(NOON));
-      const street = new Street(index % 2 ? 177 : 0), prints = runs[kind + '/' + light] = [];
+      const street = new Street(index % 2 ? 177 : 0, index % 4 < 2), prints = runs[kind + '/' + light] = [];
       for (let i = 0; i < 660; i++) {
         const seconds = i / 10, now = NOON + i * 100;
         const at = { seconds, now, time: now, weather, transit, light };

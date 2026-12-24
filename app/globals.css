@@ -12,9 +12,10 @@
 html,body { margin:0; height:100%; background:var(--ground); overflow:hidden; }
 .tv { height:100vh; }
 .tv-screen,.street-instruments { display:block; width:100vw; height:100vh; image-rendering:crisp-edges; image-rendering:pixelated; }
-/* The street page is two canvases. The street is 320 × 180, repainted every
-   frame. The clock, the weather and the bus board are 640 × 360 on a clear
-   layer over it, repainted only when they change (lib/street/street.ts). */
+/* The street page is two canvases. The street is 640 × 360, or 320 × 180 while
+   the device cannot keep up, repainted every frame. The clock, the weather and
+   the bus board are 640 × 360 on a clear layer over it, repainted only when
+   they change (lib/street/street.ts). */
 .street-instruments { position:absolute; left:0; top:0; }
 /* ?perf=1, clear of the clock and the board, in letters to read from the sofa. */
 .street-perf { position:absolute; left:24px; top:20px; margin:0; padding:12px 18px; background:#000c; color:#fff; font:bold 24px/1.35 monospace; white-space:pre-wrap; max-width:860px; }

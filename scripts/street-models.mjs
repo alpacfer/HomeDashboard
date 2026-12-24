@@ -22,7 +22,7 @@ import { png } from './lib/png.mjs';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   light: { type: 'string', default: 'day' }, weather: { type: 'string', default: 'clear' }, seconds: { type: 'string', default: '40' },
-  seed: { type: 'string', default: '0' }, columns: { type: 'string', default: '2' }, full: { type: 'boolean' },
+  seed: { type: 'string', default: '0' }, columns: { type: 'string', default: '2' }, half: { type: 'boolean' },
   out: { type: 'string' }, help: { type: 'boolean' },
 } });
 const quarter = Math.PI / 2;
@@ -95,12 +95,12 @@ npm run street:models -- views 0 7 "[9,1,5.5,-14,-23,3.8]"   the street itself, 
   --seconds 40       for views: how long the street has run
   --seed 0
   --columns 2
-  --full             640 x 360, not the 320 x 180 of the page
+  --half             320 x 180, as on a device that falls behind
   --out file.png     defaults to screenshots/street-models.png
 No network or server.`);
   process.exit(0);
 }
-const [name, ...rest] = positionals, { light } = values, zoom = values.full ? 1 : 2, columns = Number(values.columns);
+const [name, ...rest] = positionals, { light } = values, zoom = values.half ? 2 : 1, columns = Number(values.columns);
 const epoch = Date.parse('2026-12-19T14:30:25Z'), instant = new Date(epoch);
 const weather = forecastView(demoWeatherHours(instant, values.weather), instant);
 const aim = ([x, z, height, tx, tz, ty]) => {

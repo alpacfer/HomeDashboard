@@ -15,7 +15,7 @@
 //                      differs, naming the scene and the second: an
 //                      optimisation must leave every pixel alone.
 //   --only <text>      Only the scenes whose name contains this.
-//   --full             The 640 x 360 street of ?quality=full.
+//   --half             The 320 x 180 street of a device that falls behind.
 //   --json             The numbers as JSON.
 //
 // Run it with nothing else busy, and twice: the first differences are noise.
@@ -31,7 +31,7 @@ import { printHelp } from './lib/browser.mjs';
 
 const { values } = parseArgs({ options: {
   save: { type: 'string' }, compare: { type: 'string' }, only: { type: 'string', default: '' },
-  full: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+  half: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
 } });
 if (values.help) { await printHelp(import.meta.url); process.exit(0); }
 
@@ -43,7 +43,7 @@ const at = (sorted, share) => sorted[Math.min(sorted.length - 1, Math.floor(sort
 function measure(condition, light) {
   const weather = forecastView(demoWeatherHours(new Date(START), condition), new Date(START));
   const transit = streetDemo(demoTransitData(START));
-  const street = new Street(0, values.full);
+  const street = new Street(0, !values.half);
   let drawing = 0;
   const draw = street.view.draw.bind(street.view);
   street.view.draw = (...args) => {

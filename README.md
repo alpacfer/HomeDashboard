@@ -37,9 +37,9 @@ The camera mixes flyovers, fixed views and CCTV angles with first-person
 and following shots of cars, cyclists and pedestrians. Each session shuffles
 the shots around the signals and arrivals. The map credit collapses to a
 linked information icon beside the board after five seconds.
-The Fire TV view draws the street at 320 × 180 and the instruments at
-640 × 360. It targets 30 frames per second and adjusts to the device.
-Open `/?quality=full` for the original 640 × 360 street detail.
+The street and the instruments are drawn at 640 × 360, 30 frames per second.
+A device that cannot keep up gets the street at 320 × 180, and only then
+fewer frames. `/?quality=full` or `half` holds it at one of the two sizes.
 For a repeatable view with simulated data, see [Debugging](docs/DEBUGGING.md#street-view).
 
 ## Project map

@@ -34,7 +34,11 @@ loop, or anything that runs on the server.
    five-minute dev session will exhaust the stick's memory overnight.
 4. **Animation budget is small, and it is one slow core.** The street at `/` is
    drawn by the processor, not the graphics chip: 30 frames a second leaves
-   33 ms for the simulation, the drawing and the hand-over together. Measure
+   33 ms for the simulation, the drawing and the hand-over together. A device
+   that needs more first loses the larger picture, 640 x 360 for 320 x 180, and
+   then the rate (`StreetCadence` in `lib/street/pace.ts`). In dry weather the
+   two sizes cost nearly the same, because only what moves is drawn again; in
+   heavy rain at night the larger is twice the work. Measure
    with `npm run bench` before and after, and `npm run bench:page` for the whole
    page in a slowed-down Chrome. Garbage counts as work: what a frame throws
    away is collected later, in the middle of another frame. So does anything
@@ -168,8 +172,8 @@ write the version into the table above, and only then consider adding a `browser
 `package.json` to pin build output to that baseline.
 
 The only supported viewport is 1280 x 720 (16:9), which every canvas divides
-exactly: Home TV's 160 x 90 by eight, the street's 320 x 180 by four and its
-640 x 360 instruments by two. Legibility at TV viewing distance is a separate
+exactly: Home TV's 160 x 90 by eight, the street's 640 x 360 by two, and by four
+the 320 x 180 it falls back to. Legibility at TV viewing distance is a separate
 question from correctness: check the real screen, not just a resized desktop
 window.
 
