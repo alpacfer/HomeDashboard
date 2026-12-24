@@ -44,10 +44,11 @@ somebody who is hit does jump. Compare with the numbers before, not with zero.
 
 **`--census` after any change to how cars drive or queue.** It counts the cars
 and lists every jam: when it began and ended, how many it held, and who stood
-longest. Jams belong to the street, and every one must clear by itself, because
+longest. Cars parked in a bay or at a pump do not count. Jams belong to the street, and every one must clear by itself, because
 nobody reloads the display. It exits 1 when somebody has stood in one place for
 ten minutes, and says what share of the time was jammed: a street that is
-always jammed has stopped being one.
+always jammed has stopped being one. Play an hour from ten seeds or more: a knot
+that never comes undone may take forty minutes to happen, and one seed in ten.
 
 ## Looking at the street's models
 

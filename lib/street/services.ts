@@ -133,6 +133,12 @@ export class Services {
     }
     for (const job of this.jobs.values()) {
       const { car } = job;
+      if (car.gone && !job.leaving) {
+        // Rolled out of the picture, and whoever got out of it walks.
+        if (job.hand) this.home(job.hand);
+        this.jobs.delete(car.key);
+        continue;
+      }
       if (!job.severe || job.leaving || t < job.asks || !car.state) continue;
       job.asks = t + 4;
       const truck = this.truckFor(car);

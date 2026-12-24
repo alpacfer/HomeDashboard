@@ -43,10 +43,10 @@ export function mend(job: Job, t: number, dt: number) {
     // Somebody who cannot get to that door climbs in by another.
     const waited = t - job.done;
     if (!getIn(car, hand, dt, -1, waited > 12 ? 3 : 0.4) && waited < 20) return false;
-    if (comeBack(car)) return true;
+    if (comeBack(car, job.stranded)) return true;
     // It goes, but there is no road where it stands.
     job.done = Infinity;
-    job.severe = true;
+    job.severe = job.stranded = true;
     return false;
   }
   if (car.cable || (job.severe && job.work > 5)) {

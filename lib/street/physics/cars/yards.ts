@@ -16,7 +16,7 @@ export type Yard = { ways: readonly Way[]; stand: Pose };
 const SLOW = 4.6, BACK = 1.7, STEP = 0.5;
 const KERB = INNER + LANE, RIDERS = 7.9;
 // Somewhere without lights: whoever has the right of way may come at any time.
-const free: Approach = {
+export const free: Approach = {
   x: 0, z: 0, c: 1, s: 0, outC: 1, outS: 0, stop: 0, far: 0, deck: false, north: true, east: false, open: true,
   room: Infinity, taken: 0,
 };

@@ -7,10 +7,11 @@
 // ahead and one in the street beside is not.
 import type { StreetEvents } from '@/lib/street/events';
 import { originX, originZ } from '@/lib/street/events';
-import type { ObjectState } from '../body';
+import { now, type ObjectState } from '../body';
 import { chance, nextGate, type Driver, type Neighbour } from './driver';
 import { towards, veer } from './motion';
 import { LANE, locate, type Foe, type Gate } from './ways';
+import { free } from './yards';
 
 // Everybody on the road in this frame, and where, in flat arrays: each driver goes
 // through all of them, and most are too far away to matter.
@@ -44,10 +45,11 @@ export class Crowd {
   }
 }
 
+export const isFixed = (who: ObjectState | undefined) => who?.kind === 'wall' || who?.kind === 'pole';
 // Whether whoever stands there is going to stay. A queue moves on by itself.
 export function forGood(who: ObjectState | undefined) {
   if (!who || Math.abs(who.vx) + Math.abs(who.vz) > 0.4) return false;
-  if (who.kind === 'wall' || who.kind === 'pole') return true;
+  if (isFixed(who)) return true;
   if (who.disabled || who.kind === 'parked' || who.kind === 'crate') return true;
   const his = who.driver;
   if (!his) return who.kind === 'car' && !who.waits;
@@ -97,7 +99,8 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
   clearOf(d.rightAhead);
   clearOf(d.rightBehind);
   d.halt = d.beyond = Infinity;
-  d.held = undefined;
+  d.held = d.last = undefined;
+  posts = crowd.solid;
   d.on = d.by;
   d.by = 0;
   beside.gap = 24;
@@ -114,12 +117,15 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
     const p = locate(way, crowd.x[i], crowd.z[i], d.at + ahead);
     if (Math.abs(p.off) > 14) continue;
     place(d, b, p.at, p.off, front, rear, wide);
+    // In a slow queue there is room for somebody who has long wanted to come out of a yard.
+    if (b.driver?.emerges && speed < 5 && seen.gap > 2 && seen.gap < 14 && now.time > d.enough && seen.off > d.lane - 6 && seen.off < d.lane + 8) nearer(d.merging, seen.gap - 1, b);
     if (b.kind === 'walker') person(d, b, front, middle, o.length, guess);
     else if (seen.level * seen.level > 0.3 || Math.abs(b.vx) + Math.abs(b.vz) < 0.7) along(d, b, middle, gate, guess);
     else crosses(d, b, front, middle, o.length, 0.3);
     if (gate && gate.turn >= 0 && !gate.way.north && b.kind !== 'walker' && (events.dark(gate.side) || d.duty?.urgent || d.chased) && box(gate, b)) d.busy = true;
   }
   for (let i = 0; i < crowd.loud.length; i++) if (crowd.loud[i] !== o) hear(d, o, crowd.loud[i]);
+  d.emerges = gate?.way === free && (d.emerges || d.stood > 5) && gate.hold - front < 3;
   if (gate && gate.foes.length && gate.hold - front < 26 && front < gate.hold + 1.6 && !d.blind) {
     for (let k = 0; k < gate.foes.length; k++) {
       const who = comes(d, gate.foes[k], crowd, front);
@@ -132,6 +138,7 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
   // Whoever is off the beaten track looks out for what stands there.
   if (d.by || d.back > 0 || Math.abs(d.off - d.lane) > 1.2 || Math.abs(d.nudge) > 0.3 || (d.stuck > 1 && d.ahead.gap > 5)) feel(d, o, crowd.solid);
   if (events.ramp && d.nerve < 0.5 && dir > 0) ramp(d, front, events.ramp);
+  d.full = !!gate && !d.going && d.beyond - d.taken < gate.clear + d.nose + d.tail + 0.6;
   d.ringed = d.stood > 2 && ring(d);
 }
 
@@ -172,8 +179,13 @@ function along(d: Driver, b: ObjectState, middle: number, gate: Gate | undefined
     }
     if (gate && !opposed && clear < 0.5 && at - seen.half > gate.line - 1) {
       // Whoever goes slowly there will soon stand, a little further on.
-      if (seen.along < 4) d.beyond = Math.min(d.beyond, at - seen.half + 0.8 * Math.max(0, seen.along));
-      else if (at < gate.clear + 30) d.taken += 2 * seen.half + 2;
+      if (seen.along < 4) {
+        const end = at - seen.half + 0.8 * Math.max(0, seen.along);
+        if (end < d.beyond) {
+          d.beyond = end;
+          d.last = b;
+        }
+      } else if (at < gate.clear + 30) d.taken += 2 * seen.half + 2;
     }
   } else if (clear < 0.4) nearer(d.behind, back, b);
   if (opposed) {
@@ -206,12 +218,29 @@ function past(d: Driver, b: ObjectState, lane: number, room: number) {
   if (b.kind !== 'bus' && right < way.right[i] + LANE / 2 - own + kerb && right - middle < Math.abs(by)) by = right - middle;
   return Math.abs(by) > 1.8 ? NaN : by;
 }
+// Whether a post stands where somebody would drive who keeps so far to the side from here
+// to `until`.
+let posts: readonly ObjectState[] = [];
+export function posted(d: Driver, by: number, until: number) {
+  const { way, make } = d, o = d.state!, reach = until - d.at + 3;
+  for (let i = 0; i < posts.length; i++) {
+    const w = posts[i], dx = w.x - o.x, dz = w.z - o.z;
+    if (w.kind !== 'pole' || Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
+    const p = locate(way, w.x, w.z, d.at + (dx * o.c + dz * o.s) * way.gear);
+    if (p.at > d.at + make.rear && p.at < until && Math.abs(p.off - d.lane - d.bias - by) < make.width / 2 + w.width / 2 + 0.15) return true;
+  }
+  return false;
+}
 // The nearest of those who stand in the way is who matters.
 const beside = { gap: 24 };
 function squeeze(d: Driver, b: ObjectState, room: number) {
   const by = past(d, b, d.lane, room), n = by < 0 ? d.leftBehind : d.rightBehind;
   if (!by) return;
   beside.gap = seen.gap;
+  if (by && posted(d, by, seen.at + seen.half + 3)) {
+    d.by = 0;
+    return;
+  }
   // Not into those who drive beside, but whoever is out there already goes on.
   if (Math.abs(d.bias + by) + d.make.width / 2 > LANE / 2 + 0.2 && n.gap < 1.5) d.by = d.on;
   else d.by = by || 0;
@@ -242,10 +271,10 @@ function halt(d: Driver, gap: number, who: ObjectState) {
 
 // Whether everybody waits for the next one, and the last of them for this driver. Nobody
 // in such a ring gets anywhere until somebody makes room.
-const waitsFor = (d: Driver) => (d.halt < d.ahead.gap && d.held ? d.held : d.ahead.gap < 6 ? d.ahead.who : undefined);
+const waitsFor = (d: Driver) => (d.halt < d.ahead.gap && d.held ? d.held : d.ahead.gap < 6 ? d.ahead.who : d.full && d.waits ? d.last : undefined);
 function ring(d: Driver) {
   let at = waitsFor(d)?.driver;
-  for (let n = 0; at && n < 24; n++) {
+  for (let n = 0; at && n < 40; n++) {
     if (at === d) return true;
     if (Math.abs(at.speed) > 0.3) return false;
     at = waitsFor(at)?.driver;
@@ -273,10 +302,13 @@ function comes(d: Driver, foe: Foe, crowd: Crowd, front: number) {
   // Out of the way after this long, and in it after that.
   const pull = 1.9, gone = (Math.sqrt(speed * speed + 2 * pull * far) - speed) / pull;
   const there = (Math.sqrt(speed * speed + 2 * pull * near) - speed) / pull;
-  const margin = 1.5 - 1.2 * d.nerve;
+  // Nobody waits for the perfect gap for ever.
+  const margin = 1.5 - 1.2 * d.nerve - Math.min(1.2, Math.max(0, d.stood - 30) / 60);
   for (let i = 0; i < crowd.count; i++) {
     const b = crowd.who[i], bike = b.kind === 'bike';
     if ((foe.bikes ? !bike : b.kind !== 'car' && b.kind !== 'bus') || b.disabled || b === d.state) continue;
+    // They hold back, and look this way.
+    if (b.driver && b.driver.merging.who === d.state && b.driver.polite > 0.3 && now.time > b.driver.enough && b.driver.speed < 1.5) continue;
     const dx = foe.x - crowd.x[i], dz = foe.z - crowd.z[i], left = dx * foe.c + dz * foe.s;
     if (left > 62 || left < -b.length / 2 - 0.5 || Math.abs(dz * foe.c - dx * foe.s) > (bike ? 1.7 : 1.5)) continue;
     if (b.c * foe.c + b.s * foe.s < 0.7) continue;
@@ -315,10 +347,11 @@ function feel(d: Driver, o: ObjectState, solid: readonly ObjectState[]) {
   }
   close.length = n;
   if (!n) return;
-  const { way, make } = d, dir = d.back > 0 ? -1 : 1, half = make.width / 2 + 0.1, bend = veer(d, o.angle, dir);
-  const straight = dir * way.gear > 0 && o.c * way.c[at(d, 0)] + o.s * way.s[at(d, 0)] > 0.85;
+  // `dir` is which end of the car goes first, and `on` whether that is along the way.
+  const { way, make } = d, dir = towards(d), on = d.back <= 0, half = make.width / 2 + 0.1, bend = veer(d, o.angle, dir);
+  const straight = on && o.c * way.c[at(d, 0)] + o.s * way.s[at(d, 0)] > 0.85, bow = dir > 0 ? d.nose : d.tail;
   for (let ahead = 0.2; ahead < 4.6; ahead += 0.7) {
-    const a = dir * (make.length / 2 + ahead), i = at(d, d.nose + ahead), lies = sideways(d, d.nose + ahead);
+    const a = dir * (make.length / 2 + ahead), i = at(d, bow + ahead), lies = sideways(d, bow + ahead);
     for (let side = -1; side < 2; side += 2) {
       // Along the way, on the slant that takes them into their lane, or wherever the
       // wheel takes somebody who stands across it.
@@ -330,7 +363,7 @@ function feel(d: Driver, o: ObjectState, solid: readonly ObjectState[]) {
         if (Math.abs(dx * w.c + dz * w.s) > w.length / 2 || Math.abs(dz * w.c - dx * w.s) > w.width / 2) continue;
         seen.along = 0;
         // A post does not set off, so they drive up to it.
-        nearer(dir > 0 ? d.ahead : d.behind, ahead - 0.4 + (dir > 0 ? 0.6 * d.gap : 0), w);
+        nearer(on ? d.ahead : d.behind, ahead - 0.4 + (on ? 0.6 * d.gap : 0), w);
         return;
       }
     }

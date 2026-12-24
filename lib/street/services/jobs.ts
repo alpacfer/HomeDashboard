@@ -19,6 +19,8 @@ export const createJob = (car: Driver, since: number, severe: boolean, needs: nu
   // Since when they are done and on their way back to the door, and whether they go
   // with the truck.
   done: Infinity, leaving: false,
+  // Whether it stands somewhere that no road leads on from.
+  stranded: false,
   // The next time that somebody is sent for.
   asks: since + 4,
 });

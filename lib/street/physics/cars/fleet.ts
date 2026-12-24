@@ -60,7 +60,7 @@ export class Fleet {
     let n = 0;
     for (let i = 0; i < drivers.length; i++) {
       const d = drivers[i];
-      if (!d.gone && (d.broken || (d.legs && d.leg < d.legs.length - 1) || d.at < (d.way.count - 4) * d.way.step)) drivers[n++] = d;
+      if (!d.gone && ((d.legs && d.leg < d.legs.length - 1) || d.at < (d.way.count - 4) * d.way.step)) drivers[n++] = d;
       else d.gone = true;
     }
     drivers.length = n;
@@ -175,11 +175,12 @@ export function breakDown(d: Driver, hit = true) {
 }
 // Back in the seat after a breakdown, wherever the car stands now: on along their own
 // way if they are still on it, and else along the road that is there. Returns whether
-// there is one.
-export function comeBack(d: Driver) {
+// there is one. `anyhow` is for those who have waited for help in vain: back to their own
+// way from wherever that is.
+export function comeBack(d: Driver, anyhow = false) {
   const o = d.state;
   if (!o) return false;
-  if (!rejoin(d, d.way) && !settle(d, o.x, o.z, o.c, o.s, -0.3)) return false;
+  if (!rejoin(d, d.way) && !settle(d, o.x, o.z, o.c, o.s, -0.3) && !anyhow) return false;
   bind(d, o);
   d.broken = false;
   d.cable = undefined;

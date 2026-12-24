@@ -6,7 +6,7 @@ import { now } from '../body';
 import { chance, nextGate, type Driver, type Neighbour } from './driver';
 import { corridor } from './duty';
 import { follow } from './gap';
-import { forGood } from './sight';
+import { forGood, posted } from './sight';
 import { LANE } from './ways';
 
 // Whether there is a lane so far to the right of the way at this point of it.
@@ -105,11 +105,17 @@ function settle(d: Driver, way: number) {
 function overtakes(d: Driver) {
   const { way } = d, long = (d.ahead.who?.length ?? 4) + 16, step = 6;
   if (d.ahead.gap > 24 || d.ahead.gap < room(d)) return false;
+  // Nor to end up at a red light on the wrong side of the road, unless they have stood
+  // there for so long that they no longer care.
+  const gate = nextGate(d), left = gate ? gate.line - d.at - d.nose : Infinity;
+  if (left > -1 && left < d.ahead.gap + long - 6 && d.stood < 20) return false;
   const borrow = -LANE + 0.05;
   for (let ahead = 0; ahead < d.ahead.gap + long; ahead += step) {
     const i = Math.min(way.count - 1, Math.round((d.at + d.nose + ahead) / way.step));
     if (way.over[i] < LANE - 0.2) return false;
   }
+  // Not across the posts of a traffic island.
+  if (posted(d, -LANE / 2, d.at + d.nose + d.ahead.gap + long)) return false;
   // The time it takes, and somebody who comes meanwhile.
   const needs = (d.ahead.gap + long) / 5 + 1.5 - d.nerve;
   if (d.facing.gap < 14 + needs * (5 * 0.5 - d.facing.speed)) return false;

@@ -35,6 +35,8 @@ export class Road {
   // as somebody else says: what `others` returns for a moment.
   things = [];
   others = () => [];
+  // Posts and walls, the same objects every frame.
+  fixed = [];
 
   // `mood` is written over the character that the seed gives them.
   add(way, { key = 'car:' + this.physics.fleet.drivers.length, paint = 0, at = 5, lane = 0, speed = 0, seed = 7, mood = {} } = {}) {
@@ -59,7 +61,7 @@ export class Road {
         const make = chassis(a.paint);
         Object.assign(a, { kind: 'car', length: make.length, width: make.width });
       }
-      physics.step(this.time, [...bodies, ...this.things.map((o) => Object.assign(o, o.home)), ...this.others(this.time)], grip);
+      physics.step(this.time, [...bodies, ...this.things.map((o) => Object.assign(o, o.home)), ...this.others(this.time)], grip, this.fixed);
       this.time += 1 / this.hz;
       if (each(this.time)) return true;
     }

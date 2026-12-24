@@ -7,7 +7,8 @@ import type { Driver } from './driver';
 // intelligent driver model.
 export function follow(d: Driver, gap: number, speed: number) {
   const v = Math.abs(d.speed), free = d.pace > 0.1 ? v / d.pace : 9;
-  const open = v > d.pace ? -Math.min(d.gentle, (v - d.pace) * 1.1) : d.lively * (1 - free * free * free * free);
+  // Much too fast is a fright, and no longer a matter of taste.
+  const open = v > d.pace ? -Math.min(d.gentle * Math.max(1, 1.5 * free - 1), (v - d.pace) * 1.1) : d.lively * (1 - free * free * free * free);
   if (gap > 140) return open;
   const want = d.gap + Math.max(0, v * d.headway + (v * (v - speed)) / (2 * Math.sqrt(d.lively * d.gentle)));
   const press = want / Math.max(0.25, gap);

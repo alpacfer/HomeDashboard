@@ -40,7 +40,7 @@ export type Way = {
 // What a bend asks of the tyres at `pace`, in metres a second and second, and how
 // soon the brakes come on for it.
 export const LEANS = 3;
-const EASES = 1.7;
+export const EASES = 1.7;
 
 // A row of places turned into a way. `limit` is how fast one may go at each.
 export type Row = { x: number[]; z: number[]; limit: number[]; left: number[]; right: number[]; over: number[] };

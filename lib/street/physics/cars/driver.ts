@@ -60,10 +60,13 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
     // Somebody beside who wants to come in here, and the first who comes along the
     // lane of the others.
     merging: nobody(), facing: nobody(),
+    // Whether they have stood at the mouth of a side road for a while, wanting to come out,
+    // and until when they have let in enough of those themselves.
+    emerges: false, enough: -Infinity,
     leftAhead: nobody(), leftBehind: nobody(), rightAhead: nobody(), rightBehind: nobody(), behind: nobody(),
-    // The end of the queue on the far side of the junction, and how much of the room
-    // before it is spoken for.
-    beyond: Infinity, taken: 0,
+    // The end of the queue on the far side of the junction, how much of the room before it
+    // is spoken for, who is the last in it, and whether there is too little left.
+    beyond: Infinity, taken: 0, last: undefined as ObjectState | undefined, full: false,
     // How far to the side they get by whoever stands in the way, without leaving the lane.
     // And what that was at the last look.
     by: 0, on: 0,

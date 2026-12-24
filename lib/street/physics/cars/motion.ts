@@ -73,7 +73,7 @@ function steer(d: Driver, x: number, z: number, angle: number, dt: number) {
   const { bend } = read(way, d.at + way.gear * speed * 0.12);
   // Where the back axle is along the way, which a blow or a tight bend has changed.
   read(way, d.at);
-  d.at += clamp(way.gear * ((x - here.x) * here.c + (z - here.z) * here.s), 3);
+  d.at = Math.min(way.count * way.step, d.at + clamp(way.gear * ((x - here.x) * here.c + (z - here.z) * here.s), 3));
   read(way, d.at);
   const off = (z - here.z) * here.c - (x - here.x) * here.s;
   const askew = wrap(angle - Math.atan2(here.s, here.c));
