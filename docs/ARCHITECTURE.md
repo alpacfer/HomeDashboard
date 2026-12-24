@@ -2,7 +2,7 @@
 
 HomeDashboard is a client-rendered Next.js display that runs continuously on a 16:9 screen. The default view follows a camera through Kildegårds Plads. The browser owns the display state and the server keeps provider credentials private.
 
-It is deployed to a Render free-plan web service and viewed in the Silk browser on a Fire TV Stick HD. Both ends of that chain are resource-constrained and shape most design decisions here. Read [DEPLOYMENT.md](DEPLOYMENT.md) before changing anything that affects bundle size, memory, animation, or polling.
+It is deployed to a Render free-plan web service and viewed in the Silk browser on a Fire TV Stick (3rd Gen). Both ends of that chain are resource-constrained and shape most design decisions here. Read [DEPLOYMENT.md](DEPLOYMENT.md) before changing anything that affects bundle size, memory, animation, or polling.
 
 ## Routes and entry points
 

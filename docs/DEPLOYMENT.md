@@ -5,7 +5,7 @@ design questions. Read this before adding a dependency, an animation, a polling
 loop, or anything that runs on the server.
 
 ```text
-  Render free-plan web service  ──HTTPS──>  Fire TV Stick HD, Silk browser
+  Render free-plan web service  ──HTTPS──>  Fire TV Stick (3rd Gen), Silk
   512 MB RAM, shared CPU                    720p output, weak GPU, old Chromium
   sleeps when idle                          runs 24/7, never reloaded by hand
 ```
@@ -32,12 +32,16 @@ loop, or anything that runs on the server.
    reload. Every `setInterval`, `setTimeout` and event listener must be torn
    down in its effect cleanup. A leak that is invisible in a
    five-minute dev session will exhaust the stick's memory overnight.
-4. **Animation budget is small.** Home TV paints one 160 x 90 canvas eight
-   times a second (`FRAME_MS` in `lib/tv-scenes.ts`) from one `setInterval`,
-   with one `putImageData` a frame, and paints nothing while the page is
-   hidden. The scale-up to the screen is the compositor's, in CSS. That is the
-   whole budget: a scene that needs more frames, or a second canvas, needs a
-   measurement with `npm run motion` first. See [HOME_TV.md](HOME_TV.md).
+4. **Animation budget is small, and it is one slow core.** The street at `/` is
+   drawn by the processor, not the graphics chip: 30 frames a second leaves
+   33 ms for the simulation, the drawing and the hand-over together. Measure
+   with `npm run bench` before and after, and `npm run bench:page` for the whole
+   page in a slowed-down Chrome. Garbage counts as work: what a frame throws
+   away is collected later, in the middle of another frame. So does anything
+   done only now and then: planning, baking and parsing all land inside one
+   frame and are seen as a freeze. Home TV at `/tv` paints one 160 x 90 canvas
+   eight times a second (`FRAME_MS` in `lib/tv-scenes.ts`). See
+   [HOME_TV.md](HOME_TV.md).
 5. **Nothing may depend on interaction.** There is no pointer and no keyboard.
    `:hover` states, tooltips, and focus-only affordances are invisible to the
    only user this display has.
@@ -144,11 +148,15 @@ memory-hungry step in the project. If a build starts failing with an
 out-of-memory kill rather than a compile error, the cause is usually a newly
 added dependency rather than the application code.
 
-## Fire TV Stick HD
+## Fire TV Stick (3rd Gen)
 
 | Property | Value | How to confirm |
 | --- | --- | --- |
-| Output resolution | 1280 x 720 | Fire TV display settings. |
+| Model | AFTSSS, 2020, Fire OS 7 (Android 9) | Fire TV: Settings, My Fire TV, About. |
+| Processor | MediaTek MT8695D, four cores at 1.7 GHz | Published specification. |
+| Graphics | PowerVR GE8300, OpenGL ES 3.2 | Published specification. |
+| Memory | 1 GB, **not confirmed** from a source | About, or `navigator.deviceMemory` in Silk. |
+| Output resolution | 1280 x 720 as this project uses it; the stick can put out 1080p | Fire TV display settings. |
 | Browser | Amazon Silk, Chromium-based, lags mainline Chromium | Load the dashboard and read `navigator.userAgent`. |
 | Input | Remote only. No pointer, no hover, no keyboard. | — |
 
@@ -158,8 +166,9 @@ it blank. Read the user agent string on the device, write the version into the
 table above, and only then consider adding a `browserslist` key to
 `package.json` to pin build output to that baseline.
 
-The only supported viewport is 1280 x 720 (16:9), where the 160 x 90 canvas is
-scaled by exactly eight and fills the screen. Legibility at TV viewing distance is a separate
+The only supported viewport is 1280 x 720 (16:9), which every canvas divides
+exactly: Home TV's 160 x 90 by eight, the street's 320 x 180 by four and its
+640 x 360 instruments by two. Legibility at TV viewing distance is a separate
 question from correctness: check the real screen, not just a resized desktop
 window.
 

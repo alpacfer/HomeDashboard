@@ -20,8 +20,10 @@ Check for:
    imports.
 2. Timers, event listeners or observers created without a
    matching cleanup. The display runs for weeks without a reload.
-3. Animation on properties other than `transform` and `opacity`, or drawing
-   in the canvas faster than its eight frames a second.
+3. Animation on properties other than `transform` and `opacity`, more work or
+   more garbage a frame on the street (`npm run bench` against `main`), work
+   that lands in one frame now and then, or Home TV drawing faster than its
+   eight frames a second.
 4. Anything that depends on hover, pointer, or keyboard input.
 5. Work moved to the server that the browser could do itself.
 6. Layout that assumes a viewport other than 1280 x 720.

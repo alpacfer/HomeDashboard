@@ -1,8 +1,8 @@
 # HomeDashboard
 
 The main display follows street life in a low-poly model of Kildegårds Plads. It shows
-Copenhagen time, weather and local departures. The Fire TV Stick HD loads
-the app from a Render free-plan service.
+Copenhagen time, weather and local departures. The Fire TV Stick (3rd Gen)
+loads the app from a Render free-plan service.
 
 The street plan uses [map data © OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
 under the ODbL. The [square and surrounding blocks](https://www.openstreetmap.org/#map=18/55.7379/12.5391)
