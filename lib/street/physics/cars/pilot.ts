@@ -151,6 +151,7 @@ function hoot(d: Driver) {
 // somebody has to come and help.
 function unstick(d: Driver) {
   const { dt } = now, still = Math.abs(d.speed) < 0.25;
+  d.vain = still && d.pull > 0.4 ? d.vain + dt : 0;
   if (!still) {
     d.stuck = Math.max(0, d.stuck - 2 * dt);
     d.pleads = false;
@@ -163,7 +164,7 @@ function unstick(d: Driver) {
   const asked = !!his?.pleads && d.ahead.gap < 3;
   // In a ring the one with the least nerve gives way.
   // Against something that they had not seen.
-  const pushes = !blocked && !d.waits && d.pull > 0.4 && d.stuck > 1.6;
+  const pushes = d.vain > 1.3;
   const wants = pushes || (d.ringed ? d.stuck > 1 + 5 * d.nerve : blocked && d.ahead.gap < room(d) && d.stuck > 2 + 4 * (1 - d.nerve) && forGood(d.ahead.who));
   if ((!wants && !asked) || d.back > 0) {
     if (d.back <= 0) d.pleads = false;
@@ -180,7 +181,9 @@ function unstick(d: Driver) {
 function backing(d: Driver) {
   const v = Math.abs(d.speed), left = Math.min(d.back, d.behind.gap - 0.6);
   d.back -= v * now.dt;
-  if (left < 0.1 || d.behind.speed > 1.5) {
+  d.vain = v < 0.1 && d.pull > 0.4 ? d.vain + now.dt : 0;
+  if (left < 0.1 || d.behind.speed > 1.5 || d.vain > 1.3) {
+    d.vain = 0;
     d.back = v > 0.05 ? 0.01 : 0;
     return -2;
   }

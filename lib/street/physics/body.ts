@@ -115,7 +115,7 @@ export type ObjectState = State & {
   handlebar: number;
   dodgeSide: number;
   dodgeHold: number;
-  recovery: undefined | { reverse: boolean; side: number; remaining: number; reach: number; x: number; z: number };
+  recovery: undefined | { reverse: boolean; side: number; remaining: number; reach: number; x: number; z: number; wait: number };
   rearGap: number;
   frontGap: number;
   facing: boolean;

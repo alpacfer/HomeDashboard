@@ -138,7 +138,7 @@ export class Services {
       const truck = this.truckFor(car);
       if (truck?.phase === 'attend') continue;
       // Nobody gets there. It has to do without, somehow.
-      if (t - job.since > 90) {
+      if (t - job.since > (truck ? 130 : 90)) {
         job.severe = false;
         job.needs = job.work + 8;
       } else if (!truck) this.send('tow', physics, car.state, car, chance(car), t);

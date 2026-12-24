@@ -180,7 +180,7 @@ function lookForWayOut(o: ObjectState) {
   const asked = !a.pushed && !o.recovery && !!o.front?.pleads && Math.abs(current) < 0.9;
   o.pleads = asked && o.rearGap <= room;
   if (asked && o.rearGap > room) {
-    o.recovery = { reverse: true, side: 0, x: o.x, z: o.z, remaining: bike ? 1.6 : 3.5, reach: 1 };
+    o.recovery = { reverse: true, side: 0, x: o.x, z: o.z, remaining: bike ? 1.6 : 3.5, reach: 1, wait: 0 };
     return;
   }
   const wantsOut = !a.pushed && !o.waits && ((a.cruise ?? demand) > 0.6 || plan.ahead > 3 || (o.shock > 0.008 && demand >= 0));
@@ -218,10 +218,10 @@ function lookForWayOut(o: ObjectState) {
       }
       o.pleads = back && o.rearGap <= room && o.frontGap < 1.5;
       if (back && o.rearGap > room) {
-        o.recovery = { reverse: true, side: 0, x: o.x, z: o.z, remaining: (bike ? 2 : 4.5) - o.frontGap, reach: bike ? 1 : 8 };
+        o.recovery = { reverse: true, side: 0, x: o.x, z: o.z, remaining: (bike ? 2 : 4.5) - o.frontGap, reach: bike ? 1 : 8, wait: bike ? 2 + 3 * o.nerve : 0 };
       } else if ((o.exitLeft || o.exitRight) && (o.rearGap > (bike ? 0.85 : 1.55) || o.frontGap > (bike ? 1.2 : 2.2))) {
         o.recovery = { reverse: o.frontGap < (bike ? 1.2 : 3.3) && o.rearGap > (bike ? 0.85 : 1.55), side, x: o.x, z: o.z,
-          remaining: (bike ? 2 : 3.8) - o.frontGap, reach: (bike ? 5 : 11) + a.length };
+          remaining: (bike ? 2 : 3.8) - o.frontGap, reach: (bike ? 5 : 11) + a.length, wait: 0 };
         o.lane = 0;
         o.passing = undefined;
       }
@@ -247,6 +247,11 @@ function goRound(o: ObjectState) {
       escape.remaining -= Math.max(0, -current) * dt;
       a.intent = 'reverse';
       a.reaction = 'brake';
+    } else if (escape.wait > 0) {
+      // Room has been made for the others, and now they get the time to use it.
+      escape.wait -= dt;
+      plan.direction = 1;
+      plan.target = 0;
     } else {
       escape.reach -= Math.max(0, current) * dt;
       if (escape.reach <= 0) o.recovery = undefined;
