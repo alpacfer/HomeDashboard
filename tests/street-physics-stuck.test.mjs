@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LANE, pave } from '../lib/street/physics/cars/ways.ts';
+import { room } from '../lib/street/physics/cars/lanes.ts';
 import { isFixed } from '../lib/street/physics/cars/sight.ts';
 import { free } from '../lib/street/physics/cars/yards.ts';
 import { Road, abandoned, straight } from './helpers/road.mjs';
@@ -93,6 +94,29 @@ test('whoever lets somebody in who cannot get in makes room for them, and does n
     const { when } = island({ off: -1.4, aside, before, room: 1.2, share: 0.3 });
     assert.ok(when < 35, `post at ${aside}: by it after ${when} s`);
   }
+});
+
+test('a wall as long as the street is no reason to back all the way down it', () => {
+  const road = new Road(), d = road.add(straight({ lanes: 1, over: true }), { at: 200, mood: calm });
+  road.fixed.push({ key: 'wall', kind: 'wall', length: 0.4, width: 240, x: 200 + d.nose + 4.5, z: 2000, angle: 0 });
+  let least = 200;
+  road.run(90, () => void (least = Math.min(least, d.at)));
+  assert.ok(least > 185, `backs ${(200 - least).toFixed(0)} m`);
+  assert.ok(room({ make: d.make, ahead: { who: { width: 240 } } }) < 6);
+});
+
+test('who rolls back past the beginning of their way still knows where they are', () => {
+  const road = new Road(), d = road.add(straight({ lanes: 1 }), { at: 1.5, mood: calm });
+  d.back = 6;
+  let least = 0, behind = 0;
+  road.run(30, () => {
+    least = Math.min(least, d.at);
+    behind = Math.min(behind, d.state.x - d.make.length / 2);
+    return d.at > 60;
+  });
+  assert.ok(behind < -3, 'does roll back past it');
+  assert.ok(least > -0.3, `at ${least.toFixed(0)} on it`);
+  assert.ok(d.at > 60, `at ${d.at.toFixed(0)}`);
 });
 
 test('nobody makes way for a wreck by driving into the post of a traffic island, or into a bench', () => {
