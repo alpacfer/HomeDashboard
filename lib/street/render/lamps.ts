@@ -59,7 +59,8 @@ export function lampPools(
       if ((materials && materials[i] !== actor) || depth[i] < 0.006) continue;
       const d = 1 / depth[i],
         y = height + d * up;
-      if (y < 0 || y > 6) continue;
+      // The lawns are at nought, give or take a rounding error.
+      if (y < -0.1 || y > 6) continue;
       const side = sideRay[col];
       // Bias by half a cell before truncating positive map coordinates.
       const u = (x + d * (side * c - forward * s)) * POOL_SCALE + 512.5,
@@ -71,7 +72,7 @@ export function lampPools(
         r = p & 255,
         g = (p >> 8) & 255,
         b = (p >> 16) & 255;
-      const k = (strength / 255) * (1 - y / 6) * Math.min(1, (170 - d) / 85);
+      const k = (strength / 255) * Math.min(1, 1 - y / 6) * Math.min(1, (170 - d) / 85);
       pixels[i] = streetColour(r + (r * 1.6 + 29) * k, g + (g * 0.86 + 20) * k, b + 10 * k);
     }
   }

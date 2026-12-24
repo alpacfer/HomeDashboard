@@ -32,8 +32,7 @@ export function shelter(m: Model, poleOnly: boolean, night: boolean, assets?: Ac
   for (const x of [-2.36, 0.05]) m.box(x, 0.36, 1.85, 2.31, 1.98, 0.06, 0x7f99a2);
   for (const x of [-2.45, -0.04, 2.36]) m.box(x, 0.1, 1.8, 0.09, 2.34, 0.18, dark);
   for (const y of [0.28, 2.34]) m.box(-2.45, y, 1.82, 4.9, 0.08, 0.12, dark);
-  m.box(-2.55, 2.42, 0.25, 5.1, 0.14, 1.91, dark);
-  m.box(-2.58, 2.5, 0.22, 5.16, 0.05, 1.97, 0x8d929a);
+  m.box(-2.55, 2.42, 0.25, 5.1, 0.2, 1.91, 0x8d929a);
   m.box(-1.9, 0.54, 1.27, 3.4, 0.09, 0.51, 0xb78050);
   for (const x of [-1.6, 1.1]) m.box(x, 0.1, 1.42, 0.09, 0.44, 0.2, metal);
   // The poster, across the end that the buses leave by.
