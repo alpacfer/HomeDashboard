@@ -105,6 +105,8 @@ export function gull(space: Clearance, salt: number, to?: { x: number; z: number
     back = Math.atan2(haunts[best][1] - at.z, haunts[best][0] - at.x);
     at = { x: haunts[best][0], z: haunts[best][1] };
   }
+  // Nowhere to come from, so far out: then it does not fly at all.
+  if (marks.length < 2) return { name: 'gull', family: 'flight', length: 0, at: () => undefined };
   const way = airway(space, marks, 4), fly = pilot(way, 0.32), pace = 16 + 4 * part(salt, 7);
   const length = Math.min(17, way.all / pace - 0.6), start = way.all - length * pace;
   const one = flier(way, salt, pace), other = part(salt, 12) < 0.6 ? flier(way, salt + 1, pace) : undefined, hand = either(salt, 5);

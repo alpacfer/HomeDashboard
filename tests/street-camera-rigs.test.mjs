@@ -152,6 +152,11 @@ test('the camera flies above every roof behind a gull that stays in the picture,
   assert.ok(Math.max(...beats) > 0.6 && beats.filter((beat) => !beat).length > 20);
 });
 
+test('no gull flies to where there is nowhere to come from, and the camera takes another shot', () => {
+  const far = { x: 19, z: -260 };
+  for (const salt of [1, 7, 22, 91]) assert.equal(gull(space, salt, far).at(stage([], 0), 0, 0), undefined);
+});
+
 test('the way along the motorway goes under both bridges', () => {
   for (const salt of [2, 5, 9, 16]) {
     const rig = lowpass(salt), under = [NORTH, CUT.middle * SKEW], met = new Set();
