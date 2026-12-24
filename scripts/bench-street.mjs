@@ -3,8 +3,8 @@
 // `npm run bench` plays the same 65 seconds of the demo under several skies, in
 // Node, with no browser and no server, and reports for each: the usual and the
 // worst frame, how much of it is the simulation, and how much memory a frame
-// throws away. Sixty-five, because the visiting cars are planned on the minute
-// and a hitch there is invisible in a shorter run.
+// throws away. Sixty-five, because the visiting cars change over on the minute
+// and work that piles up there is invisible in a shorter run.
 //
 // The time is this computer's, which is many times faster than the TV, so read
 // it as before and after, never as a frame rate. `npm run bench:page` is the

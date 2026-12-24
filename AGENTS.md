@@ -72,7 +72,7 @@ Several agents work here at once. **One agent, one worktree, one set of files.**
   | --- | --- |
   | Street: movement | `lib/street-physics.ts`, `street-agents.ts`, `street-traffic.ts`, `street-drives.ts`, `street-routing.ts`, `street-services.ts`, `street-events.ts` |
   | Street: picture | `lib/street-render.ts`, `lib/street-weather.ts` |
-  | Street: page, instruments, pacing | `lib/street.ts`, `components/street-dashboard.tsx` |
+  | Street: page, instruments, pacing | `lib/street.ts`, `lib/street-pace.ts`, `lib/street-perf.ts`, `components/street-dashboard.tsx`, `components/street-perf.ts` |
   | The level | `lib/level-*.ts`, `components/level-game.tsx` |
   | Home TV | `lib/tv-*.ts`, `components/home-tv.tsx` |
   | Data | `components/use-*.ts`, `app/api/`, `lib/transit*.ts`, `lib/weather.ts`, `lib/*-forecast*.ts` |

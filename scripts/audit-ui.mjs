@@ -106,30 +106,48 @@ function parseArgs(argv) {
 const INSPECT = `(() => {
   const canvas = document.querySelector('.tv-screen');
   if (!canvas) return { missing: true };
-  const box = canvas.getBoundingClientRect();
-  const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-  const colours = {};
-  let transparent = 0;
-  for (let at = 0; at < data.length; at += 4) {
-    if (data[at + 3] !== 255) { transparent += 1; continue; }
-    const hex = ((data[at] << 16) | (data[at + 1] << 8) | data[at + 2]).toString(16).padStart(6, '0');
-    colours[hex] = (colours[hex] || 0) + 1;
-  }
-  return {
-    width: canvas.width, height: canvas.height,
-    box: { left: box.left, top: box.top, width: box.width, height: box.height },
-    viewport: { width: innerWidth, height: innerHeight },
-    rendering: getComputedStyle(canvas).imageRendering,
-    label: canvas.getAttribute('aria-label') || '',
-    transparent, colours,
+  const read = canvas => {
+    const box = canvas.getBoundingClientRect();
+    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    const colours = {};
+    let transparent = 0, tinted = 0;
+    for (let at = 0; at < data.length; at += 4) {
+      if (data[at + 3] !== 255) {
+        transparent += 1;
+        if (data[at + 3] && (data[at] || data[at + 1] || data[at + 2])) tinted += 1;
+        continue;
+      }
+      const hex = ((data[at] << 16) | (data[at + 1] << 8) | data[at + 2]).toString(16).padStart(6, '0');
+      colours[hex] = (colours[hex] || 0) + 1;
+    }
+    return {
+      width: canvas.width, height: canvas.height,
+      box: { left: box.left, top: box.top, width: box.width, height: box.height },
+      viewport: { width: innerWidth, height: innerHeight },
+      rendering: getComputedStyle(canvas).imageRendering,
+      label: canvas.getAttribute('aria-label') || '',
+      transparent, tinted, colours,
+    };
   };
+  const over = document.querySelector('.street-instruments');
+  return { ...read(canvas), over: over && read(over) };
 })()`;
 
 function judge(facts, colours, options) {
   const problems = [];
   const add = (level, kind, detail) => problems.push({ level, kind, detail });
   if (facts.missing) { add('error', 'missing', 'no .tv-screen canvas on the page'); return problems; }
-  const [canvasWidth, canvasHeight] = options.street ? [640, 360] : options.level ? [320, 180] : [160, 90];
+  // The street page is two canvases: the street, and the instruments on a
+  // clear layer over it. The layer may use the palette and the street's own
+  // five bits a channel, which is what the board's shade leaves of the glyph
+  // under it. Its half-clear pixels may only be black.
+  if (options.street && !facts.over) add('error', 'missing', 'no .street-instruments canvas on the page');
+  if (facts.over) {
+    for (const problem of judge(facts.over, colours, { ...options, street: false, level: false, layer: true })) {
+      problems.push({ ...problem, detail: 'instruments: ' + problem.detail });
+    }
+  }
+  const [canvasWidth, canvasHeight] = options.layer || options.full ? [640, 360] : options.level || options.street ? [320, 180] : [160, 90];
   if (facts.width !== canvasWidth || facts.height !== canvasHeight) {
     add('error', 'grid', 'the canvas is ' + facts.width + ' x ' + facts.height + ', expected ' + canvasWidth + ' x ' + canvasHeight);
   }
@@ -144,12 +162,15 @@ function judge(facts, colours, options) {
     add('error', 'fill', 'the canvas is ' + Math.round(facts.box.width) + ' x ' + Math.round(facts.box.height) + ' at ' + Math.round(facts.box.left) + ', ' + Math.round(facts.box.top) + ' in a ' + facts.viewport.width + ' x ' + facts.viewport.height + ' viewport, not the whole screen');
   }
   if (facts.rendering !== 'pixelated' && facts.rendering !== 'crisp-edges') add('error', 'smoothing', 'image-rendering is ' + facts.rendering + ', so the scale-up blurs every pixel');
-  if (facts.transparent) add('error', 'unpainted', facts.transparent + ' pixels were never painted; a canvas shows the last scene through them');
+  if (options.layer) {
+    if (facts.tinted) add('error', 'palette', facts.tinted + ' half-clear pixels are not plain black shading');
+  } else if (facts.transparent) add('error', 'unpainted', facts.transparent + ' pixels were never painted; a canvas shows the last scene through them');
   const off = Object.keys(facts.colours).filter(hex =>
-    !colours.includes(hex) && !(options.street && (Number.parseInt(hex,16) & 0x070707) === 0));
+    !colours.includes(hex) && !((options.street || options.layer) && (Number.parseInt(hex,16) & 0x070707) === 0));
   if (off.length) add('error', 'palette', off.length + ' colours off the palette: ' + off.slice(0, 6).map(hex => '#' + hex + ' (' + facts.colours[hex] + ' px)').join(', '));
   const used = Object.keys(facts.colours).length;
-  if (used < 6) add('error', 'blank', 'only ' + used + ' colours on screen; the scene did not draw');
+  if (used < (options.layer ? 3 : 6)) add('error', 'blank', 'only ' + used + ' colours on screen; the scene did not draw');
+  if (options.layer) return problems;
   if (options.level || options.street ? !facts.label.trim() : !facts.label.startsWith('Home TV')) add('warning', 'label', 'the canvas has no spoken summary for a screen reader');
   add('note', 'colours', used + ' of ' + (colours.length + (options.street ? 32768 : 0)) + ' palette colours in use');
   return problems;
@@ -180,7 +201,7 @@ async function main() {
       const url = pageUrl({ url: options.url, ...state.args });
       const { send, evaluate, logged } = await openPage(devtools, { url, width, height, reducedMotion: !!state.reducedMotion, wait: options.wait ?? 2500 });
       const route = new URL(url).pathname;
-      const problems = judge(await evaluate(INSPECT), colours, { width, height, level: route === '/level', street: route === '/' });
+      const problems = judge(await evaluate(INSPECT), colours, { width, height, level: route === '/level', street: route === '/', full: route === '/' && new URL(url).searchParams.get('quality') === 'full' });
       for (const entry of logged) {
         if (state.expected?.test(entry.text)) problems.push({ level: 'note', kind: 'console', detail: 'expected: ' + entry.text });
         else if (entry.level === 'error' || entry.level === 'exception') problems.push({ level: 'error', kind: 'console', detail: entry.text });
