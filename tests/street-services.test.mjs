@@ -144,8 +144,8 @@ test('whoever drives as one should not is stopped and spoken to, and is wiser af
   assert.ok(d.nerve < before && d.chased === 0);
 });
 
-test('a medic comes to somebody who was hurt, by ambulance, and goes back to it', () => {
-  let call, seen = 0, away = 0;
+test('a medic comes to the driver of a wreck, who waits for them, and goes back to the ambulance', () => {
+  let call, car, seen = 0, away = 0, least = Infinity;
   const watch = watchful();
   live(2, 200, (fleet, t, street, i) => {
     watch(street, t);
@@ -154,20 +154,45 @@ test('a medic comes to somebody who was hurt, by ambulance, and goes back to it'
       if (t < 6 || i % 15) return false;
       const d = passing(fleet);
       if (!d) return false;
+      d.state.body.impactSpeed = 9;
       physics.impact = { angle: 0, x: d.state.x, z: d.state.z, speed: 9, time: t, a: d.key, b: 'nobody' };
       services.next = 0;
       services.update(t, physics);
       call = [...services.calls.values()].find((c) => c.role === 'ambulance');
-      if (call) assert.ok(call.unit.duty.urgent && garage.ambulance.includes(call.unit.paint));
+      if (!call) return false;
+      car = d;
+      assert.equal(call.target, d);
+      assert.ok(call.unit.duty.urgent && garage.ambulance.includes(call.unit.paint));
       return false;
     }
-    if (call.crew && call.work > 0) seen = Math.max(seen, call.work);
+    const { hand } = services.jobs.get(car.key) ?? {};
+    if (!call.returning && call.phase !== 'leave') assert.ok(car.broken, 'they do not drive off before that');
+    if (call.crew?.does) {
+      seen = Math.max(seen, call.work);
+      least = Math.min(least, Math.hypot(call.crew.body.x - (hand?.x ?? car.state.x), call.crew.body.z - (hand?.z ?? car.state.z)));
+    }
     if (call.phase === 'leave') away ||= t;
     return away && call.unit.speed > 2;
   });
   assert.ok(call, 'one is sent for');
-  assert.ok(away, 'and it does not stay for ever');
-  assert.ok(seen > 0 && !call.unit.duty.urgent);
+  assert.ok(seen > 5 && least < 2, `seen to for ${seen} s, from ${least} m`);
+  assert.ok(away && !call.unit.duty.urgent, 'and it does not stay for ever');
+});
+
+test('nobody sends for an ambulance when a cyclist touches a post or a medic is bumped into', () => {
+  live(2, 12, (fleet, t, street) => {
+    const { services, physics } = street, { count, who } = fleet.crowd;
+    if (t < 6) return false;
+    const rider = who.slice(0, count).find((o) => o.kind === 'bike');
+    if (!rider) return false;
+    for (const key of [rider.key, 'medic:ambulance:1']) {
+      physics.impact = { angle: 0, x: rider.x, z: rider.z, speed: 5, time: t, a: key, b: 'asset:1' };
+      services.next = services.lastImpact = 0;
+      services.update(t, physics);
+      assert.ok(![...services.calls.values()].some((c) => c.role === 'ambulance'));
+    }
+    return true;
+  });
 });
 
 test('whoever was knocked over waits at the side for the medic, who finds them there', () => {

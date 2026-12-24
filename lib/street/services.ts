@@ -26,6 +26,8 @@ const most: Record<Service, number> = { police: 1, ambulance: 1, tow: 2 };
 const rest: Record<Service, number> = { police: 30, ambulance: 12, tow: 5 };
 // For how long somebody who was hit goes on calling for an ambulance.
 const CALLS = 26;
+// How long a driver waits for the medic who is on the way, in seconds.
+const WAITS = 100;
 
 export class Services {
   // The units on a job, and the cars that do not go, by the key of the car.
@@ -39,10 +41,9 @@ export class Services {
   private next = 0;
   private lastImpact = -Infinity;
   private ready: Record<Service, number> = { police: 0, ambulance: 0, tow: 0 };
-  // The person or the cyclist who was hit last, whether they are on foot, where it was,
-  // and until when they call.
+  // Who was hurt last, on foot or at the wheel, where it was, and until when they call.
   private patient: string | undefined = undefined;
-  private walks = false;
+  private hurt: Driver | undefined = undefined;
   private readonly where: Pose = { x: 0, z: 0, angle: 0 };
   private callUntil = 0;
   // The street as whoever is on foot sees it. Without one there is only the job.
@@ -70,7 +71,7 @@ export class Services {
     this.jobs.clear();
     this.props.clear();
     this.cleanup.clear();
-    this.ramp = this.patient = undefined;
+    this.ramp = this.patient = this.hurt = undefined;
     this.last = this.next = t;
     this.lastImpact = -Infinity;
     this.ready = { police: t, ambulance: t, tow: t };
@@ -122,8 +123,9 @@ export class Services {
       this.lastImpact = impact.time;
       this.injured(t, physics);
     }
-    if (this.patient !== undefined) this.help(t, physics);
+    if (this.patient !== undefined || this.hurt) this.help(t, physics);
     for (const [key, call] of this.calls) {
+      if (call.role === 'ambulance' && call.phase !== 'leave' && !call.returning && t - call.since < WAITS) this.expect(call.target, t);
       if (call.phase === 'respond') respond(call, this.jobOf(call.target), t);
       if (!call.unit.gone && (call.phase !== 'leave' || call.loaded !== undefined)) continue;
       if (call.phase !== 'leave') leave(call);
@@ -161,28 +163,35 @@ export class Services {
     this.jobs.set(car.key, job);
   }
 
-  // Whether somebody needs a doctor after what has just happened.
+  // Whether somebody needs a doctor after what has just happened. Not a cyclist who has
+  // touched a post: they are up and away before anybody could be there.
   private injured(t: number, physics: StreetPhysics) {
     const { impact, fleet } = physics, { count, who } = fleet.crowd;
     for (let i = 0; i < count; i++) {
-      const { key, kind, body } = who[i];
+      const { key, body, driver } = who[i];
       if (key !== impact!.a && key !== impact!.b) continue;
-      if ((kind === 'walker' || kind === 'bike') && impact!.speed > 1.5) {
-        this.patient = key;
-        this.walks = kind === 'walker';
-        this.where.x = body.x;
-        this.where.z = body.z;
-        this.where.angle = body.angle;
-        this.callUntil = t + CALLS;
-      } else if (kind === 'car' && impact!.speed > 8) this.send('ambulance', physics, body, undefined, (t * 0.37) % 1, t);
+      const wreck = driver && this.jobs.has(driver.key) && impact!.speed > WRECKS;
+      if (!wreck && !(key.startsWith('person:') && impact!.speed > 1.5)) continue;
+      this.patient = wreck ? undefined : key;
+      this.hurt = wreck ? driver : undefined;
+      this.where.x = body.x;
+      this.where.z = body.z;
+      this.where.angle = body.angle;
+      this.callUntil = t + CALLS;
     }
+  }
+  // Whoever has a medic coming does not drive off before that.
+  private expect(car: Driver | undefined, t: number) {
+    const job = this.jobOf(car);
+    if (job) job.medic = t + 0.5;
   }
   // Whoever was hit keeps calling until an ambulance is free to come. It is sent to where
   // it happened, since they do not stay in the road.
   private help(t: number, physics: StreetPhysics) {
-    const call = this.send('ambulance', physics, this.where, undefined, (t * 0.37) % 1, t);
-    if (call && this.walks) call.patient = this.patient;
-    if (call || t > this.callUntil) this.patient = undefined;
+    const call = this.send('ambulance', physics, this.where, this.hurt, (t * 0.37) % 1, t);
+    if (call) call.patient = this.patient;
+    this.expect(this.hurt, t);
+    if (call || t > this.callUntil) this.patient = this.hurt = undefined;
   }
 
   // Somebody has driven as one should not, and the police have seen it or heard of it.

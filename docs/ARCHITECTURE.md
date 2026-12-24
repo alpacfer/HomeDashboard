@@ -192,7 +192,8 @@ recovery truck drives past the wreck in the other lane, pulls in ahead of it, wi
 up and takes it away with its driver (`lib/street/services/calls.ts`). If it cannot get there within
 a minute and a half, they get the car going somehow and limp on.
 The police go after some of those who speed or jump a light, and an ambulance comes for
-whoever was hurt. Drivers in front of a siren make room between the lanes. Crates are
+somebody on foot who was knocked over and for the driver of a wreck, who both wait for it.
+Drivers in front of a siren make room between the lanes. Crates are
 fetched by whoever is out walking (`lib/street/people/fetch.ts`).
 
 Nothing may wait for ever. The display runs for days, and whatever blocks a

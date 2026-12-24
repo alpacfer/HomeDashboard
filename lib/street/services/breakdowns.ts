@@ -46,7 +46,10 @@ export function mend(job: Job, t: number, scene: Scene) {
     if (t - since < 2 + 2 * car.nerve || Math.abs(car.speed) > 0.05) return false;
     job.hand = createHand('hand:' + car.key, car.key, car.paint * 7 + car.key.length);
   }
-  const { hand } = job, waits = !!car.cable || (job.severe && job.work > 5);
+  // Put right, and nobody on the way to see how they are.
+  const { hand } = job, fixed = !job.severe && job.work > job.needs;
+  if (fixed && t > job.medic) job.done = true;
+  const waits = !!car.cable || fixed || (job.severe && job.work > 5);
   // Not from the seat to the kerb: they have to be out of it first.
   const goal = job.done ? undefined : waits && afoot(hand) ? kerb(job, scene) : workplace(hand, vehicleOf(car), scene, goalpost);
   const there = tend(hand, vehicleOf(car), goal, scene);
@@ -54,7 +57,6 @@ export function mend(job: Job, t: number, scene: Scene) {
   if (goal) {
     if (waits) return false;
     if (there || t - since > LONG) job.work += scene.dt;
-    if (!job.severe && job.work > job.needs) job.done = true;
     return false;
   }
   // Nobody drives off without the driver.

@@ -97,18 +97,25 @@ function go(call: Call, crew: Hand, goal: Pose | undefined, scene: Scene, works 
   return there;
 }
 
-// Whoever was hit does not stay where they fell.
-function find(call: Call, scene: Scene) {
-  const who = call.patient === undefined ? undefined : patientOf(call.patient, scene);
-  if (!who) return;
+// Whoever was hit does not stay where they fell, and a driver has got out, or sits
+// behind their door. Returns whether there is still somebody.
+function find(call: Call, job: Job | undefined, scene: Scene) {
+  let who: { x: number; z: number } | undefined;
+  if (call.patient !== undefined) who = patientOf(call.patient, scene);
+  else if (job?.hand && !job.leaving && job.car.state) {
+    const car = vehicleOf(job.car);
+    who = seated(job.hand) ? localPose(car, car.seat, -car.width / 2, 0, goalpost) : job.hand;
+  }
+  if (!who) return false;
   call.x = who.x;
   call.z = who.z;
+  return true;
 }
 
-// A medic goes to somebody who was hit, sees to them and walks back.
-function treat(call: Call, crew: Hand, t: number, scene: Scene) {
-  const { goal } = crew;
-  find(call, scene);
+// A medic goes to somebody who was hit, sees to them and walks back. If they have gone
+// in the meantime, a look round has to do.
+function treat(call: Call, job: Job | undefined, crew: Hand, t: number, scene: Scene) {
+  const { goal } = crew, found = find(call, job, scene);
   if (!call.returning && (seated(crew) || crew.tries > 1 || apart(goal, call) > 2.6)) {
     // Beside them, and not on top of whoever stands there already.
     if (!besides(call, seated(crew) ? call.unit.state! : crew, 0.85, scene, undefined, crew.body.key, goal, crew.tries > 1)) {
@@ -117,7 +124,7 @@ function treat(call: Call, crew: Hand, t: number, scene: Scene) {
     }
     crew.tries = 0;
   }
-  if (go(call, crew, call.returning ? undefined : goal, scene) && !call.returning) call.work += scene.dt;
+  if (go(call, crew, call.returning ? undefined : goal, scene, found) && !call.returning) call.work += found ? scene.dt : 3 * scene.dt;
   if (call.work > 6 || t - call.arrived > 45) call.returning = true;
 }
 
@@ -185,8 +192,8 @@ function recover(call: Call, job: Job | undefined, crew: Hand, t: number, scene:
   go(call, crew, beside(unit), scene, false);
   // To the foot of the ramps, or right behind the tail if there is a crane.
   if (gap > (unit.make.style === 'crane' ? 0.6 : 2.25) && call.work < 12) return;
-  // Not while its driver is halfway through the door.
-  if (job.hand && !afoot(job.hand) && !seated(job.hand)) return;
+  // Not while its driver is halfway through the door, or a medic is to see them.
+  if (t < job.medic || (job.hand && !afoot(job.hand) && !seated(job.hand))) return;
   const { x, z, angle } = car.state, dx = x - state!.x, dz = z - state!.z;
   call.from.x = dx * state!.c + dz * state!.s;
   call.from.z = dz * state!.c - dx * state!.s;
@@ -205,12 +212,12 @@ function beside(truck: Driver) {
 export function attend(call: Call, job: Job | undefined, t: number, scene: Scene) {
   const { crew, unit, role } = call;
   if (crew && unit.state) {
-    if (role === 'ambulance') treat(call, crew, t, scene);
+    if (role === 'ambulance') treat(call, job, crew, t, scene);
     else if (role === 'police') lecture(call, crew, t, scene);
     else recover(call, job, crew, t, scene);
   }
   // The driver of the car on the bed comes along.
-  const aboard = !job?.leaving || board(job, unit, scene);
+  const aboard = role !== 'tow' || !job?.leaving || board(job, unit, scene);
   // Nobody is left behind.
   if (!call.crew && aboard) leave(call);
 }

@@ -23,8 +23,8 @@ export const createJob = (car: Driver, since: number, severe: boolean, needs: nu
   settled: false,
   // Whether it stands somewhere that no road leads on from.
   stranded: false,
-  // The next time that somebody is sent for.
-  asks: since + 4,
+  // The next time that somebody is sent for, and until when they expect a medic.
+  asks: since + 4, medic: -Infinity,
 });
 
 // A unit under way: to somebody, at their side, or home again.
