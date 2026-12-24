@@ -30,8 +30,15 @@ export class Sweep {
   private spansX = new Float64Array(0);
   private spansZ = new Float64Array(0);
   private weight = new Uint8Array(0);
-  // Positions in the sweep of everything that can be pushed.
+  // Positions in the sweep of everybody, of everything that can be pushed, of all but
+  // the walls, and of those who look about them.
+  private all = new Uint16Array(0);
   private loose = new Uint16Array(0);
+  private open = new Uint16Array(0);
+  private active = new Uint16Array(0);
+  // How many of the last two there are before each position.
+  private openBefore = new Uint16Array(0);
+  private activeBefore = new Uint16Array(0);
 
   // Keep last frame's order along x. Few bodies change places in a frame, so
   // an insertion sort has next to nothing to do.
@@ -54,31 +61,43 @@ export class Sweep {
     }
   }
 
-  // Sweep along x once. Only nearby pairs can meet during this frame. Four
-  // thousand pairs are looked at and one in six is near, so what decides it is
-  // read from flat arrays and the bodies only after that.
+  // Sweep along x once. Only nearby pairs can meet during this frame, and most only
+  // matter if they are about to touch: nobody but somebody on foot looks any further. So
+  // from each body it goes past everything that is close, and from there on only past
+  // those who may still notice it. What decides that is read from flat arrays, and the
+  // bodies only after that.
   sweep(dt: number) {
     const { objects, movers, pairs } = this;
     let moving = 0, touching = 0;
     const count = objects.length;
     if (this.weight.length < count) {
-      this.xs = new Float64Array(count * 2);
-      this.zs = new Float64Array(count * 2);
-      this.spansX = new Float64Array(count * 2);
-      this.spansZ = new Float64Array(count * 2);
-      this.weight = new Uint8Array(count * 2);
-      this.loose = new Uint16Array(count * 2);
+      const room = count * 2;
+      this.xs = new Float64Array(room);
+      this.zs = new Float64Array(room);
+      this.spansX = new Float64Array(room);
+      this.spansZ = new Float64Array(room);
+      this.weight = new Uint8Array(room);
+      this.all = new Uint16Array(room).map((_, i) => i);
+      this.loose = new Uint16Array(room);
+      this.open = new Uint16Array(room);
+      this.active = new Uint16Array(room);
+      this.openBefore = new Uint16Array(room);
+      this.activeBefore = new Uint16Array(room);
     }
-    const { xs, zs, spansX, spansZ, weight, loose } = this;
-    let last = 0;
+    const { xs, zs, spansX, spansZ, weight, all, loose, open, active, openBefore, activeBefore } = this;
+    let last = 0, opens = 0, actives = 0;
     for (let i = 0; i < count; i++) {
       const o = objects[i];
       xs[i] = o.x;
       zs[i] = o.z;
       spansX[i] = o.spanX;
       spansZ[i] = o.spanZ;
-      weight[i] = o.kind === 'wall' ? WALL : !o.massInv ? FIXED : o.kind === 'parked' ? PARKED : o.driver ? DRIVEN : ACTIVE;
+      const w = (weight[i] = o.kind === 'wall' ? WALL : !o.massInv ? FIXED : o.kind === 'parked' ? PARKED : o.driver ? DRIVEN : ACTIVE);
+      openBefore[i] = opens;
+      activeBefore[i] = actives;
       if (o.massInv) loose[last++] = i;
+      if (w !== WALL) open[opens++] = i;
+      if (w === ACTIVE) active[actives++] = i;
       if (!o.still) movers[moving++] = o;
     }
     movers.length = moving;
@@ -88,11 +107,22 @@ export class Sweep {
       const x = xs[i], z = zs[i], spanX = spansX[i], spanZ = spansZ[i], w = weight[i];
       if (first < last && loose[first] === i) first++;
       // Two things that cannot move have nothing to do with each other.
-      const fixed = w === FIXED || w === WALL, end = fixed ? last : count;
-      for (let k = fixed ? first : i + 1; k < end; k++) {
-        const j = fixed ? loose[k] : k;
-        const gap = xs[j] - x - spanX - spansX[j];
-        if (gap > SIGHT) break;
+      const fixed = w === FIXED || w === WALL;
+      let list = fixed ? loose : all, k = fixed ? first : i + 1, end = fixed ? last : count;
+      // How far everybody on that list matters, and then those of the shorter one.
+      let near = true, limit = w === ACTIVE ? WALL_SIGHT : Math.min(close, SIGHT);
+      while (k < end) {
+        const j = list[k], gap = xs[j] - x - spanX - spansX[j];
+        if (gap > limit) {
+          if (!near) break;
+          near = false;
+          limit = w === WALL ? WALL_SIGHT : SIGHT;
+          list = w === ACTIVE ? open : active;
+          k = (w === ACTIVE ? openBefore : activeBefore)[j];
+          end = w === ACTIVE ? opens : actives;
+          continue;
+        }
+        k++;
         const v = weight[j];
         const range = w !== ACTIVE && v !== ACTIVE ? close : w === WALL || v === WALL ? WALL_SIGHT : SIGHT;
         if (gap > range) continue;

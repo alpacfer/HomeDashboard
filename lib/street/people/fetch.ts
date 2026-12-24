@@ -31,11 +31,19 @@ export const laden = (p: Person) => p.load === POSE.box;
 export const spillAt = (x: number) => places[x < 20 ? spills[0] : spills[1]];
 const sameSide = (a: number, b: number) => a < 20 === b < 20;
 
-// Finds somebody for each thing that nobody has gone for yet.
-export function askAround(people: readonly Person[], { loose, time, router }: Scene) {
+// Finds somebody for each thing that nobody has gone for yet: on one side of the
+// motorway and then on the other. How far everybody has to come is looked up once for
+// a side, and not for each of five crates.
+export function askAround(people: readonly Person[], scene: Scene) {
+  askOn(0, people, scene);
+  askOn(40, people, scene);
+}
+function askOn(side: number, people: readonly Person[], { loose, time, router }: Scene) {
+  let far: Float64Array | undefined;
   for (const thing of loose.values()) {
-    if (thing.worker) continue;
-    const { x } = thing.load, far = router.distances(spillAt(x).node, time);
+    const { x } = thing.load;
+    if (thing.worker || !sameSide(x, side)) continue;
+    far ??= router.distances(spillAt(x).node, time);
     const late = Math.max(0, time - thing.since - LONG);
     let best: Person | undefined, least = NEAR + WIDER * late;
     for (let i = 0; i < people.length; i++) {

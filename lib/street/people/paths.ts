@@ -180,29 +180,36 @@ const toll = { walk: 0, zebra: 14, road: 6, track: 1 };
 export class Router {
   private readonly cost = new Float64Array(nodes.length);
   private readonly before = new Int16Array(nodes.length);
-  private readonly done = new Uint8Array(nodes.length);
+  // The places that have been reached and not been looked at yet.
+  private readonly open = new Int16Array(nodes.length);
   // Until when each link is one to avoid.
   readonly blocked = new Float64Array(links.length).fill(-Infinity);
 
   // Writes the nodes from `from` to `to` in `out` and returns how many there are, or 0
   // if there is no way.
   find(from: number, to: number, out: Int16Array, time: number, taste = 0) {
-    const { cost, before, done, blocked } = this;
+    const { cost, before, open, blocked } = this;
     cost.fill(Infinity);
-    done.fill(0);
     cost[from] = 0;
     before[from] = -1;
-    for (;;) {
-      let at = -1;
-      for (let i = 0; i < cost.length; i++) if (!done[i] && cost[i] < Infinity && (at < 0 || cost[i] < cost[at])) at = i;
-      if (at < 0) return 0;
+    open[0] = from;
+    for (let reached = 1; ; ) {
+      if (!reached) return 0;
+      // The nearest of them next, and of two that are as near the first in the list.
+      let pick = 0;
+      for (let i = 1; i < reached; i++) {
+        const less = cost[open[i]] - cost[open[pick]];
+        if (less < 0 || (less === 0 && open[i] < open[pick])) pick = i;
+      }
+      const at = open[pick];
       if (at === to) break;
-      done[at] = 1;
+      open[pick] = open[--reached];
       for (let i = starts[at]; i < starts[at + 1]; i++) {
         const index = nearby[i], link = links[index], next = link.from === at ? link.to : link.from;
         const whim = 1 + 0.16 * Math.sin(index * 2.7 + taste);
         const through = cost[at] + (link.length + toll[link.way]) * whim + (blocked[index] > time ? 90 : 0);
         if (through >= cost[next]) continue;
+        if (cost[next] === Infinity) open[reached++] = next;
         cost[next] = through;
         before[next] = at;
       }

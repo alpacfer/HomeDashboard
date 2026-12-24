@@ -67,7 +67,11 @@ export function enjoy(p: Person, place: Place) {
   if (place.kind === 'table' || place.index === p.home || place.kind === 'edge') p.load = POSE.walk;
 }
 export function tire(p: Person, dt: number) {
-  for (let i = 0; i < p.need.length; i++) p.need[i] = Math.min(1.5, p.need[i] + p.rate[i] * dt);
+  const { need, rate } = p;
+  for (let i = 0; i < need.length; i++) {
+    const more = need[i] + rate[i] * dt;
+    need[i] = more < 1.5 ? more : 1.5;
+  }
 }
 
 // The seat next to somebody's, or the place beside them, if there is one.
