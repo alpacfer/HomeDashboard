@@ -17,7 +17,7 @@ import { windowPose, entrances, visits } from '@/lib/street/plan';
 import {
   CUT, EAST, SKEW, northSignal, visit, SIGNAL_OFFSET, junctions, signals, type Bus, type Pose,
 } from '@/lib/street/traffic';
-import { PI, turn } from './materials';
+import { turn } from './materials';
 import type { Actor } from './actor';
 import { windowLeaves } from './building';
 import { crowd } from './crowd';

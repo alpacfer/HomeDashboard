@@ -21,7 +21,7 @@ const far = (along: number, off: number): Place => {
 // Everywhere two pieces meet. Along Lyngbyvej on the side of the corner block they
 // are called w, on the other side e, from north to south.
 const places = {
-  w0: [-8.5, -196], w1: [-8.5, -125], w2: [-8.6, -108.2], w3: [-9, -103], w4: [-9, -90], w5: [-8.7, -84.4],
+  w0: [-8.5, -196], w1: [-8.5, -125], w2: [-8.6, -108.2], w3: [-9, -103], w4: [-9, -90], w5: [-8.3, -84.4],
   w6: [-8.8, -74], w7: [-8.6, -64.2], w8: [-8.1, -55.2], w9: [-8.1, -50.4], w10: [-8.2, -46.2], w11: [-8.4, -36],
   w12: [-8.5, -26.5], w13: [-9.6, -21.8], w14: [-8.2, -18.4], w15: [-7.9, 7.2], w16: [-7.85, 11.6], w17: [-7.85, 20.4],
   w18: [-8.8, 25], w19: [-8.5, 42], w20: [-8.7, 51.4], w21: [-10.7, 58.6], w22: [-10.7, 74.6], w23: [-8.7, 82.5],
@@ -32,7 +32,7 @@ const places = {
   e12: [47.8, 11.8], e13: [47.9, 47.8], e14: [47.8, 62], e15: [47.8, 125], e16: [47.8, 196],
 
   // Kongelysvej, both sides, and the bridge of the north with its four corners.
-  k0: far(-196, -5.9), k1: far(-54, -5.9), k2: [-46, -102.5], k3: [-12.8, -102.7], k4: [-12.8, -90], k5: [-26.6, -90],
+  k0: far(-196, -5.9), k1: far(-60, -5.9), kh: [-53, -103.3], k2: [-46, -102.5], kg: [-19, -102.34], k3: [-12.8, -102.7], k4: [-12.8, -90], k5: [-26.6, -90],
   k6: [-36, -90], k7: far(-54, 5.9), k8: far(-196, 5.9),
   n0: [3, -108.2], n1: [3.2, -102.9], n2: [36, -102.9], n3: [36, -109.2], n4: [3, -84.4], n5: [3.2, -90.2],
   n6: [36, -90.2], n7: [36, -86.3],
@@ -59,7 +59,7 @@ const places = {
   s0: [-5.9, 58.6], s1: [-5.45, 66.4], s2: [-5.9, 74.6], t0: [46.3, -12],
 
   // The pizzeria, and Baldrianvej.
-  z0: [-10.2, 88.2], z1: [-10.15, 94], d0: [-24, 42.6], d1: [-41.6, 41.2], d2: [-110, 19.6], d3: [-196, -8],
+  z0: [-8.35, 93.9], z1: [-9.75, 93.9], d0: [-24, 42.6], d1: [-41.6, 41.2], d2: [-110, 19.6], d3: [-196, -8],
 
   // Kildegårdsvej: its two sides, and the forecourts of the two stations.
   h0: [52.7, 20.2], h1: south(104, -10.35), h2: south(150, -10.35), h3: south(196, -10.35),
@@ -95,7 +95,7 @@ lay('walk', 0.25, 'w15 w16 w17');
 lay('walk', 0.2, 'w17 w18');
 lay('walk', 0.4, 'w18 w19');
 lay('road', ROOM, 'w19 w20');
-lay('walk', ROOM, 'w20 w21 w22 w23 w24 w25 w26');
+lay('walk', ROOM, 'w20 w21 w22 w23 w24 z0 w25 w26');
 lay('road', ROOM, 'w26 w27');
 lay('walk', ROOM, 'w27 w28');
 lay('walk', ROOM, 'e0 e1 e2 e3');
@@ -106,8 +106,11 @@ lay('walk', ROOM, 'e10 e11 e12 h0');
 lay('walk', 0.25, 'h0 h1 h2 h3');
 lay('walk', 0.25, 'j3 j2 j1 j0');
 lay('walk', ROOM, 'j0 e13 e14 e15 e16');
-lay('walk', 0.05, 'k0 k1 k2');
-lay('walk', 0.35, 'k2 k3 w3');
+lay('walk', 0.05, 'k0 k1 kh k2');
+// Past the gym, whose corner stands on the pavement.
+lay('walk', 0.2, 'k2 kg');
+lay('walk', 0.08, 'kg k3');
+lay('walk', 0.35, 'k3 w3');
 lay('walk', ROOM, 'w4 k4 k5');
 lay('road', ROOM, 'k5 k6');
 lay('walk', 0.35, 'k6 k7 k8');
@@ -131,8 +134,7 @@ lay('track', 0.6, 'w21 s0');
 lay('track', 0.6, 'w22 s2');
 lay('walk', 0.2, 's0 s1 s2');
 lay('track', 0.35, 'e9 t0');
-lay('walk', 0.5, 'w23 z0 z1');
-lay('walk', 0.4, 'z1 w25');
+lay('walk', 0.4, 'z0 z1');
 lay('walk', ROOM, 'w19 d0 d1 d2 d3');
 lay('walk', 0.8, 'e10 f0 f1');
 lay('walk', 0.8, 'f0 f2 h0');

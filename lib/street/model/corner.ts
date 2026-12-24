@@ -11,6 +11,7 @@ import { Model, type Point } from '@/lib/street/render';
 import { land } from '@/lib/street/land';
 import { FLOOR, balconyBays, block, entrances, fronts, market, terraceEnds, visits, yard } from '@/lib/street/plan';
 import { turn, white, metal, dark, red, green, brick, tile, roofFelt, asphalt, windows } from './materials';
+import { type Actor, obstacle } from './actor';
 import { balcony, balconyWindow, pane, dormer, stair, roof } from './building';
 import { ellegardsvejShops, lyngbyvejShops, marketFront, shopDoorway } from './shopfronts';
 
@@ -63,7 +64,7 @@ function lyngbyvej(m: Model, night: boolean) {
   lyngbyvejShops(p, night);
 }
 
-function ellegardsvej(m: Model, night: boolean) {
+function ellegardsvej(m: Model, night: boolean, assets?: Actor[]) {
   const p = along(m, fronts.ellegardsvej);
   p.wall(0, -3, 0.03, 30, 3.7, 0x606c7c);
   lower(p, [[1.45, 3.8], [8.95, 11.4], [13.5, 15.9], [20.4, 22.8]], night);
@@ -76,8 +77,9 @@ function ellegardsvej(m: Model, night: boolean) {
   // Two benches and a bin on the wide pavement, an aerial and a dish on the roof.
   for (const u of [10.2, 14.6]) {
     const { x, z } = fronts.ellegardsvej.at(u, 0.65), bench = m.at(x, 0, z, fronts.ellegardsvej.angle).level(land(x, z));
-    bench.box(-0.9, 0.52, -0.25, 1.8, 0.1, 0.5, 0x96673f);
-    for (const v of [-0.75, 0.6]) bench.box(v, 0.12, -0.2, 0.12, 0.42, 0.4, dark);
+    bench.box(-0.9, 0.35, -0.25, 1.8, 0.1, 0.5, 0x96673f);
+    for (const v of [-0.75, 0.6]) bench.box(v, 0.12, -0.2, 0.12, 0.24, 0.4, dark);
+    obstacle(assets, bench, 1.8, 0.5);
   }
   const roofTop = p.at(12, 8.1, -5.9);
   roofTop.box(0, 0, 0, 0.09, 2.6, 0.09, metal);
@@ -217,12 +219,12 @@ function bikeShed(m: Model) {
   p.box(-0.2, 2.1, -0.2, 4.2, 0.14, 4.6, 0x4a4a50, roofFelt);
 }
 
-export function corner(m: Model, night: boolean) {
+export function corner(m: Model, night: boolean, assets?: Actor[]) {
   const house = m.level(block.level);
   walls(house);
   roofs(house);
   lyngbyvej(house, night);
-  ellegardsvej(house, night);
+  ellegardsvej(house, night, assets);
   rear(house, night);
   yardSides(house, night);
   balconies(house, night);

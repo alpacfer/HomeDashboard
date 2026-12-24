@@ -95,8 +95,10 @@ function building(m: Model, night: boolean) {
   for (const side of [north, south]) for (const x of [2, 7.6]) pane(side, x, 3.85, 1.3, 1.15, night && x > 5);
 }
 
-function table(m: Model, x: number, z: number) {
+function table(m: Model, x: number, z: number, assets?: Actor[]) {
   const t = m.at(x, 0.15, z);
+  // Its chairs with it: there is no way between them.
+  obstacle(assets, t, 0.88, 1.94);
   t.box(-0.3, 0, -0.3, 0.6, 0.05, 0.6, metal);
   t.box(-0.05, 0, -0.05, 0.1, 0.94, 0.1, trim);
   t.box(-0.44, 0.94, -0.44, 0.88, 0.07, 0.88, 0x3d4049);
@@ -111,15 +113,18 @@ function table(m: Model, x: number, z: number) {
 
 // Firewood for the oven against a concrete wall, the covered bicycle stand and
 // the shed, on the way to the car park.
-function besides(m: Model) {
+function besides(m: Model, assets?: Actor[]) {
   const wood = m.at(-12.9, 0, 88.4, -turn);
+  obstacle(assets, wood.at(0, 0, -0.38), 3.4, 0.76);
   wood.box(-1.7, 0, -0.75, 3.4, 1.9, 0.2, 0xa9a69f);
   wood.box(-1.5, 0.1, -0.55, 3, 1.35, 0.55, 0x9a6a3c, logs);
   const stand = m.at(-15.9, 0, 78, -turn - 0.12);
+  obstacle(assets, stand.at(-0.15, 0, -0.05), 5.1, 2);
   for (const x of [-2.6, 0, 2.6]) for (const z of [-1, 0.9]) stand.box(x - 0.05, 0, z, 0.1, 2.15, 0.1, metal);
   stand.box(-2.8, 2.15, -1.3, 5.6, 0.12, 2.5, 0x6b7076, roofFelt);
   for (let i = 0; i < 6; i++) stand.box(-2.3 + i * 0.85, 0.05, -0.6, 0.05, 0.7, 1.1, metal);
   const shed = m.at(-21.3, 0, 86.9, 0.3).level();
+  obstacle(assets, shed, 8, 5.7);
   shed.box(-4, -0.4, -2.85, 8, 2.9, 5.7, 0xb9a98d, brick);
   shed.box(-4.2, 2.5, -3.05, 8.4, 0.16, 6.1, 0x5a5d66, roofFelt);
 }
@@ -138,8 +143,12 @@ function court(m: Model, assets?: Actor[]) {
     obstacle(assets, row.at(length / 2, 0, 0), length, 0.9);
   }
   // Bollards on both sides of the entrance, and its sign.
-  for (const x of [-26.6, -19.4]) m.box(x, 0, 52.7, 0.16, 0.95, 0.16, dark);
+  for (const x of [-26.6, -19.4]) {
+    m.box(x, 0, 52.7, 0.16, 0.95, 0.16, dark);
+    obstacle(assets, m.at(x + 0.08, 0, 52.78), 0.16, 0.16);
+  }
   m.box(-19, 0, 53, 0.1, 2.6, 0.1, metal);
+  obstacle(assets, m.at(-18.95, 0, 53.05), 0.1, 0.1);
   m.at(-19.4, 1.9, 53, PI).wall(-0.8, 0, 0.03, 0.8, 0.7, 0x2f5fa3);
   m.at(-19.4, 1.9, 53, PI).wall(-0.65, 0.08, 0.05, 0.5, 0.54, white, letters('P'), true);
   for (const [i, [x, z]] of [[-33.6, 70.5], [-32.8, 67.9], [-31.2, 62.7], [-19.6, 59.2], [-20, 61.8]].entries())
@@ -150,8 +159,8 @@ export function pizzeria(m: Model, night: boolean, assets?: Actor[]) {
   court(m, assets);
   m.floor(-23.5, 0.11, 78, 15.7, 34, 0xb9ad99, paving);
   building(m, night);
-  besides(m);
-  for (const { x, z } of pizzaTables) table(m, x, z);
+  besides(m, assets);
+  for (const { x, z } of pizzaTables) table(m, x, z, assets);
 }
 
 const bikeRack = model((m) => {

@@ -25,9 +25,10 @@ const entrance: Mark = [0, inside, pizzaDoor.z];
 const threshold = (t: number): Mark => [t, step, pizzaDoor.z];
 const paths: Record<Destination, Walk> = {
   car: walkOf(
-    entrance, threshold(1.44), [6.6, -9.7, 84.4], [10.2, -15.4, 83], [13.6, -20.8, 83.1], [15.5, -21.7, 80.3], [17.1, -21.9, 77.8], [17.8, -22.6, 77.8],
+    entrance, threshold(1.44), [2.3, -8.95, 93], [4.3, -8.95, 89.8], [7.8, -9.9, 84.4], [11.4, -15.4, 83], [14.8, -20.8, 83.1],
+    [16.7, -21.7, 80.3], [18.3, -21.9, 77.8], [19, -22.6, 77.8],
   ),
-  bike: walkOf(entrance, threshold(1.45), [4.62, -9.8, 88.4], [5.3, -9.44, 87.6]),
+  bike: walkOf(entrance, threshold(1.45), [2.35, -8.95, 92.9], [4.1, -8.95, 90], [5.3, -9.4, 87.65]),
 };
 
 // One collection at the shop. One object for all of them, filled in afresh.

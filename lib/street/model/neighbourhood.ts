@@ -91,9 +91,9 @@ export function neighbourhood(night: boolean, assets?: Actor[]) {
     obstacle(assets, m.at(centre.x, 0, centre.z, f.angle), f.length, 0.42);
   }
   pavements(m);
-  corner(m, night);
+  corner(m, night, assets);
   carPark(m, assets);
-  plantTrees(m);
+  plantTrees(m, assets);
   streetLamps(m, night, assets);
   roadSigns(m, assets);
   return mesh;
