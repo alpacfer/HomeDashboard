@@ -47,8 +47,29 @@ type State = Pose & {
   kickZ: number;
   spin: number;
 };
+// One hidden class for all of these: every field is there from the start, and
+// what the sweep reads of a body is copied in once a frame. The bodies come in
+// about twenty shapes, and reading a coordinate through a site that has seen
+// more than four allocates it. That was 2 MB of garbage a frame.
 type ObjectState = State & {
   body: Body;
+  key: string;
+  kind: Kind;
+  length: number;
+  width: number;
+  passLane: number;
+  ownerOf?: string;
+  urgent: boolean;
+  disabled: boolean;
+  reckless: boolean;
+  outlook: number;
+  // Through traffic, which can leave its schedule.
+  stream: boolean;
+  // A wall or post at rest. Nothing about it changes until it is hit.
+  still: boolean;
+  // The low end of its extent along x, by which the sweep is ordered.
+  edge: number;
+  order: number;
   frame: number;
   airborne: boolean;
   lift: number;
@@ -63,10 +84,10 @@ type ObjectState = State & {
   handlebar: number;
   dodgeSide: number;
   dodgeHold: number;
-  recovery?: { reverse: boolean; side: number; remaining: number; reach: number; x: number; z: number };
+  recovery: undefined | { reverse: boolean; side: number; remaining: number; reach: number; x: number; z: number };
   rearGap: number;
   frontGap: number;
-  facing?: boolean;
+  facing: boolean;
   exitLeft: boolean;
   exitRight: boolean;
   bias: number;
@@ -80,8 +101,8 @@ type ObjectState = State & {
   leader?: string;
   passing?: string;
   turn?: boolean;
-  retry?: number;
-  passed?: boolean;
+  retry: number;
+  passed: boolean;
   ahead: number;
   blocked: boolean;
   priority: boolean;
@@ -99,22 +120,38 @@ type ObjectState = State & {
   risk: number;
   avoidX: number;
   avoidZ: number;
-  maxSpeed?: number;
-  clearance?: number;
+  maxSpeed: number;
+  clearance: number;
   routeTurn: number;
   gaze?: number;
-  canPass?: boolean;
-  motorThreat?: boolean;
+  canPass: boolean;
+  motorThreat: boolean;
   left: boolean;
   right: boolean;
 };
 export type Impact = { angle: number; x: number; z: number; speed: number; time: number; a: string; b: string };
 const clamp = (v: number, max: number) => Math.min(max, Math.max(-max, v));
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
-const vulnerable = (a: Body) => a.kind === 'walker' || a.kind === 'bike';
+const vulnerable = (kind: Kind) => kind === 'walker' || kind === 'bike';
+// Whether a comes after b along x. Passengers in a line stand level to the
+// last bit, and they look at whoever comes first. Always ask it of the body
+// listed later, so that rounding settles a tie the same way every time.
+function behind(a: ObjectState, b: ObjectState) {
+  return a.order > b.order ? a.edge - b.x + b.spanX >= 0 : b.edge - a.x + a.spanX < 0;
+}
+const FIXED = 0, PARKED = 1, ACTIVE = 2;
+// Fixtures are listed after every other body.
+const LISTED_LAST = 1e6;
+// People and buses pass through each other and fixtures, and people through
+// parked cars. Their own paths already lead around those.
+function collides(a: Kind, b: Kind) {
+  const solid = (kind: Kind) => kind === 'crate' || kind === 'bike' || kind === 'car' || kind === 'parked';
+  if (!solid(a) && !solid(b)) return false;
+  return !((a === 'walker' && b === 'parked') || (b === 'walker' && a === 'parked'));
+}
 const weights = { car: 1, parked: 0.23, bike: 3, walker: 4, bus: 0, pole: 0, wall: 0, crate: 5 };
 function extent(o: ObjectState, x: number, z: number) {
-  return (Math.abs(o.c * x + o.s * z) * o.body.length + Math.abs(o.s * x - o.c * z) * o.body.width) * 0.5;
+  return (Math.abs(o.c * x + o.s * z) * o.length + Math.abs(o.s * x - o.c * z) * o.width) * 0.5;
 }
 
 // Project the two oriented footprints onto both pairs of axes. The least
@@ -145,19 +182,19 @@ function contact(a: ObjectState, b: ObjectState) {
 // Predict the interval of overlap in the observer's frame. A vehicle
 // moving away or crossing well before arrival should not trigger a stop.
 function notice(a: ObjectState, b: ObjectState) {
-  const kind = a.body.kind;
-  if (kind !== 'car' && !vulnerable(a.body)) return;
+  const kind = a.kind, other = b.kind;
+  if (kind !== 'car' && !vulnerable(kind)) return;
   const person = kind === 'walker',
     bike = kind === 'bike';
   const x = b.x - a.x,
     z = b.z - a.z;
   // Reject distant pedestrians and fixtures before projecting footprints.
-  const range = a.radius + b.radius + (person && b.body.kind !== 'car' && b.body.kind !== 'bike' ? 8 : 22);
+  const range = a.radius + b.radius + (person && other !== 'car' && other !== 'bike' ? 8 : 22);
   if (x * x + z * z > range * range) return;
   const forward = x * a.c + z * a.s,
     side = z * a.c - x * a.s;
-  const reach = extent(b, a.c, a.s) + a.body.length / 2;
-  const width = extent(b, -a.s, a.c) + a.body.width / 2;
+  const reach = extent(b, a.c, a.s) + a.length / 2;
+  const width = extent(b, -a.s, a.c) + a.width / 2;
 
   // Probe escape corridors only at low speed. Account for a closing
   // vehicle behind and pedestrians about to enter the reverse path.
@@ -168,10 +205,10 @@ function notice(a: ObjectState, b: ObjectState) {
       const closing = Math.max(0, b.vx * a.c + b.vz * a.s);
       a.rearGap = Math.min(a.rearGap, -forward - reach - closing * 1.1);
     }
-    if (forward > 0 && Math.abs(side) < width + 0.1 && (bike || !vulnerable(b.body)) &&
+    if (forward > 0 && Math.abs(side) < width + 0.1 && (bike || !vulnerable(other)) &&
         Math.abs(b.vx) + Math.abs(b.vz) < 1.1 && forward - reach < a.frontGap) {
       a.frontGap = forward - reach;
-      a.facing = kind === 'car' && b.body.kind === 'car' && a.c * b.c + a.s * b.s < -0.75;
+      a.facing = kind === 'car' && other === 'car' && a.c * b.c + a.s * b.s < -0.75;
       a.bias = side > 0 ? -1 : 1;
     }
     const bypass = bike ? 1.65 : 3.25;
@@ -185,12 +222,12 @@ function notice(a: ObjectState, b: ObjectState) {
 
   // Share the collision sweep with the tactical planner. Check both the
   // current gap and where a faster neighbour will be during a merge.
-  if (b.body.urgent && !a.body.service && forward < 0 && Math.abs(side) < 5 &&
+  if (b.urgent && !a.body.service && forward < 0 && Math.abs(side) < 5 &&
       a.c * b.c + a.s * b.s > 0.6 && !person) {
-    if (b.body.pursuit === a.body.key) a.evade = 2.5;
+    if (b.body.pursuit === a.key) a.evade = 2.5;
     else a.siren = 0.55;
   }
-  const lane = a.body.passLane;
+  const lane = a.passLane;
   if (lane && a.thinkAt <= 0 && !a.lane) {
     const along = x * Math.cos(a.goal.angle) + z * Math.sin(a.goal.angle);
     const across = z * Math.cos(a.goal.angle) - x * Math.sin(a.goal.angle);
@@ -198,13 +235,13 @@ function notice(a: ObjectState, b: ObjectState) {
     if (Math.abs(across - lane) < width + 0.3 &&
         Math.min(along, along + relative * 1.6) < reach + (bike ? 2 : 6) &&
         Math.max(along, along + relative * 1.6) > -reach - (bike ? 1 : 4)) a.blocked = true;
-    const obstacle = !!b.body.disabled || b.body.kind === 'crate' || b.body.kind === 'pole';
+    const obstacle = b.disabled || other === 'crate' || other === 'pole';
     if (along > reach && along < a.ahead && Math.abs(across) < width &&
         (relative < -0.5 || a.delay > 0.5) &&
-        (obstacle || b.body.kind === kind || b.body.kind === 'bus' || b.body.kind === 'parked')) {
+        (obstacle || other === kind || other === 'bus' || other === 'parked')) {
       a.obstacle = obstacle;
       a.ahead = along;
-      a.leader = b.body.key;
+      a.leader = b.key;
     }
   }
   if (Math.abs(forward) < reach + 1.7 && Math.abs(side) > width * 0.55 && Math.abs(side) < width + 1.25) {
@@ -223,12 +260,12 @@ function notice(a: ObjectState, b: ObjectState) {
       a.avoidZ = 0;
     }
   }
-  if (person && b.body.kind === 'walker') {
+  if (person && other === 'walker') {
     // At a stop, sociable strangers acknowledge each other. On the move
     // both pick their own right when approaching head-on.
     if (x * x + z * z < 4 && !a.watch && !a.alarm) {
       if (Math.abs(a.dx) + Math.abs(a.dz) < 0.1 && Math.abs(b.dx) + Math.abs(b.dz) < 0.1 &&
-          !a.body.ownerOf && a.nerve > 0.45 && a.social <= 0 && a.thinkAt <= 0) {
+          !a.ownerOf && a.nerve > 0.45 && a.social <= 0 && a.thinkAt <= 0) {
         a.watch = 0.6 + a.nerve;
         a.social = 5 + a.nerve * 3;
         a.gaze = Math.atan2(z, x);
@@ -238,8 +275,8 @@ function notice(a: ObjectState, b: ObjectState) {
     }
     return;
   }
-  if (person && b.body.kind !== 'car' && b.body.kind !== 'bus' && b.body.kind !== 'bike' && b.body.kind !== 'crate') return;
-  if (person && b.body.kind === 'bus') return; // People step through the doors.
+  if (person && other !== 'car' && other !== 'bus' && other !== 'bike' && other !== 'crate') return;
+  if (person && other === 'bus') return; // People step through the doors.
 
   const vx = a.vx - b.vx,
     vz = a.vz - b.vz;
@@ -247,21 +284,20 @@ function notice(a: ObjectState, b: ObjectState) {
   const speed = a.vx * a.c + a.vz * a.s;
   // Parallel riders either follow in single file or hold their side of
   // the lane. A faster neighbour passing the shoulder is not a head-on threat.
-  if (bike && b.body.kind === 'bike' && Math.cos(a.goal.angle - b.goal.angle) > 0.9) {
+  if (bike && other === 'bike' && Math.cos(a.goal.angle - b.goal.angle) > 0.9) {
     const c = Math.cos(a.goal.angle),
       s = Math.sin(a.goal.angle);
     const along = x * c + z * s,
       across = z * c - x * s;
-    const spacing = (a.body.width + b.body.width) / 2;
+    const spacing = (a.width + b.width) / 2;
     if (Math.abs(across) < spacing * 0.8) {
       if (along > 0) {
         const leader = Math.max(0, b.vx * a.c + b.vz * a.s);
         const gap = Math.max(0, along - reach - 0.45);
-        a.maxSpeed = Math.min(a.maxSpeed ?? Infinity, leader + 1.6 * gap);
+        a.maxSpeed = Math.min(a.maxSpeed, leader + 1.6 * gap);
       }
     } else if (Math.abs(along) < reach + 3 && Math.abs(across) < spacing + 0.4) {
-      a.clearance =
-        (a.clearance ?? 0) -
+      a.clearance -=
         Math.sign(across) * (spacing + 0.4 - Math.abs(across)) * Math.min(1, (reach + 3 - Math.abs(along)) / 3);
     }
     return;
@@ -272,8 +308,8 @@ function notice(a: ObjectState, b: ObjectState) {
     kind === 'car' &&
     forward > 0 &&
     Math.abs(side) < width - 0.1 &&
-    (b.body.kind === 'car' || b.body.kind === 'bus' || b.body.kind === 'parked') &&
-    (a.body.style !== 'reckless' || a.shock > 0.01 || speed < 2)
+    (other === 'car' || other === 'bus' || other === 'parked') &&
+    (!a.reckless || a.shock > 0.01 || speed < 2)
   ) {
     // Let an oncoming driver finish backing out. Following their bumper
     // in reverse would consume every metre of space they just made.
@@ -282,17 +318,15 @@ function notice(a: ObjectState, b: ObjectState) {
     // Leave steering room when joining a stationary queue. Once the
     // leader moves, close the extra space progressively.
     const queued = !a.recovery && !a.lane &&
-      (a.body.cruise !== undefined || a.body.key.startsWith('stream:') ||
-        a.body.key.startsWith('branch:') || a.c * b.c + a.s * b.s > 0.8);
+      (a.body.cruise !== undefined || a.stream ||
+        a.key.startsWith('branch:') || a.c * b.c + a.s * b.s > 0.8);
     const buffer = 0.56 + (queued ? Math.max(0, 2 - leader) : 0);
     const gap = Math.max(0, forward - reach - buffer);
-    const backing = opposed && b.body.kind === 'car' && b.recovery?.reverse;
-    a.maxSpeed = Math.min(a.maxSpeed ?? Infinity, backing ? 0 : leader + Math.sqrt(9 * gap));
+    const backing = opposed && other === 'car' && b.recovery?.reverse;
+    a.maxSpeed = Math.min(a.maxSpeed, backing ? 0 : leader + Math.sqrt(9 * gap));
   }
-  const outlook =
-    a.body.style === 'reckless' ? 0.28 : a.body.style === 'impatient' ? 0.67 : a.body.style === 'cautious' ? 1.7 : 1.15;
   // A tangent is only a short-range prediction on a winding driveway.
-  const horizon = b.body.kind === 'wall' ? Math.min(0.42, outlook) : outlook;
+  const horizon = other === 'wall' ? Math.min(0.42, a.outlook) : a.outlook;
   let start = 0,
     end = horizon;
   for (let axis = 0; axis < 4; axis++) {
@@ -313,17 +347,17 @@ function notice(a: ObjectState, b: ObjectState) {
     if (start > end) return;
   }
   if (x * vx + z * vz <= 0.01) return;
-  if (b.body.kind === 'wall' && Math.abs(speed) < 0.2) return;
+  if (other === 'wall' && Math.abs(speed) < 0.2) return;
   const risk = 1 - start / horizon;
   if (risk <= a.risk) return;
   a.risk = risk;
   // Crossing traffic already in the conflict area has priority. Break
   // close ties by approach side so two hesitant drivers can negotiate.
-  a.priority = kind === 'car' && b.body.kind === 'car' &&
+  a.priority = kind === 'car' && other === 'car' &&
     Math.abs(a.c * b.c + a.s * b.s) < 0.65 && forward > 0 &&
     (side > 0 || Math.abs(x * b.c + z * b.s) < reach);
-  a.motorThreat = (b.body.kind === 'car' || b.body.kind === 'bus') && Math.abs(b.vx) + Math.abs(b.vz) > 1;
-  a.canPass = !person && (b.body.kind === 'crate' || b.body.kind === 'pole' || (b.body.kind === 'parked' && Math.abs(side) > width * 0.65));
+  a.motorThreat = (other === 'car' || other === 'bus') && Math.abs(b.vx) + Math.abs(b.vz) > 1;
+  a.canPass = !person && (other === 'crate' || other === 'pole' || (other === 'parked' && Math.abs(side) > width * 0.65));
   if (person) {
     // Step perpendicular to the oncoming vehicle, towards the nearer edge.
     const away = x * b.s - z * b.c >= 0 ? 1 : -1;
@@ -339,11 +373,12 @@ function notice(a: ObjectState, b: ObjectState) {
 }
 
 function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
-  const a = o.body,
-    person = a.kind === 'walker',
-    bike = a.kind === 'bike';
   if (!o.massInv) return;
-  if (a.kind === 'crate') {
+  const a = o.body,
+    kind = o.kind,
+    person = kind === 'walker',
+    bike = kind === 'bike';
+  if (kind === 'crate') {
     // Loose cargo keeps its displacement. Sleep after rolling to a stop.
     const drag = Math.max(0, 1 - dt * 1.65 * grip);
     o.vx *= drag;
@@ -356,7 +391,7 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
     return;
   }
   if (o.airborne) return;
-  const parked = a.kind === 'parked' || a.disabled;
+  const parked = kind === 'parked' || o.disabled;
   if (parked && !a.cable && !o.vx && !o.vz && !o.yaw) return;
   if (!parked) {
     const slowed = Math.abs(o.dx) + Math.abs(o.dz) > 1 && Math.abs(o.vx) + Math.abs(o.vz) < 1;
@@ -364,14 +399,14 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
     o.fear = Math.max(o.shock, o.risk > 0.72 ? 0.65 : 0, o.fear - dt * 0.18);
     if (o.thinkAt <= 0) {
       o.thinkAt = 0.14 + o.nerve * 0.08;
-      if (!a.passLane || o.fear > 0.5) o.lane = 0;
+      if (!o.passLane || o.fear > 0.5) o.lane = 0;
       else if (!o.lane && !o.recovery && o.leader && !o.blocked && !o.retry &&
           (o.obstacle || o.nerve + o.delay * 0.22 > 0.54)) {
-        o.lane = a.passLane;
+        o.lane = o.passLane;
         o.passing = o.leader;
       }
     }
-    if (!a.passLane) o.lane = 0;
+    if (!o.passLane) o.lane = 0;
     if (o.lane) a.intent = 'pass';
     if (o.priority && o.risk > 0.18 && o.delay < 2.8 - o.nerve) {
       o.yielding = Math.max(o.yielding, 0.25 + 0.45 * (1 - o.nerve));
@@ -439,7 +474,7 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
     x *= hurry;
     z *= hurry;
   }
-  if (!parked && (a.kind === 'car' || bike)) {
+  if (!parked && (kind === 'car' || bike)) {
     // Roll the rear axle along the arc. Lateral error and avoidance
     // request steering, never a velocity perpendicular to the tyres.
     const c = Math.cos(o.goal.angle),
@@ -474,7 +509,7 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
     }
     // Only through traffic can abandon a scheduled stop. Drive on sight
     // until the original route catches up. Never reverse to regain a slot.
-    if (a.key.startsWith('stream:')) {
+    if (o.stream) {
       const side = o.x < 24.5 ? 1 : -1;
       const dx = originX(side) - o.x, dz = originZ(side) - o.z;
       const ahead = dx * c + dz * s;
@@ -501,7 +536,7 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
     if (a.cruise !== undefined) {
       target = o.alarm || o.yielding ? 0 : a.cruise * Math.max(0, 1 - o.risk * 1.7);
     } else if (o.evade > 0 && !bike && !o.alarm && !o.risk) {
-      if (a.style === 'reckless' && o.fear < 0.4) {
+      if (o.reckless && o.fear < 0.4) {
         target = Math.max(20, target);
         o.independent = true;
         a.intent = 'hurry';
@@ -514,7 +549,7 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
       target *= bike ? 0.75 : 0.55;
       a.intent = 'yield';
     }
-    if (o.maxSpeed !== undefined && target > o.maxSpeed) {
+    if (target > o.maxSpeed) {
       target = o.maxSpeed;
       a.reaction ??= 'brake';
     }
@@ -526,14 +561,14 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
       if (!o.recovery && wantsOut && o.frontGap < (bike ? 1.45 : 3.1) && Math.abs(current) < 0.9) {
         o.trapped += dt;
         if (o.frontGap < 0.6) target = 0;
-        const patience = !bike && (a.cruise !== undefined || a.key.startsWith('stream:')) ? 3 + 2 * (1 - o.nerve) : 1.1;
+        const patience = !bike && (a.cruise !== undefined || o.stream) ? 3 + 2 * (1 - o.nerve) : 1.1;
         const displaced = Math.abs(a.laneError ?? 0) > 1.2;
         if (!o.alarm && o.trapped > (o.shock > 0.005 ? 0.22 : patience) &&
             (o.exitLeft || o.exitRight || displaced)) {
           // On the two service roads, use the other traffic lane before
           // considering a wider dodge. Never deliberately steer into the
           // cycle track or through the central barrier.
-          if (!bike && (a.key.startsWith('stream:') || a.service || a.laneError !== undefined) && Math.abs(s) > 0.9) {
+          if (!bike && (o.stream || a.service || a.laneError !== undefined) && Math.abs(s) > 0.9) {
             const centre = o.x < 24 ? 0 : originX(-1);
             const lane = (centre - o.x) * Math.sign(s);
             if (lane - 3.25 < -1) o.exitLeft = false;
@@ -545,7 +580,7 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
           }
           // A collision can strand a car across the centre line. Back
           // straight out of the conflict and aim for its own lane first.
-          const preferred = a.passLane ? Math.sign(a.passLane) : o.bias;
+          const preferred = o.passLane ? Math.sign(o.passLane) : o.bias;
           const side = !o.exitLeft ? 1 : !o.exitRight ? -1 : preferred;
           if (o.facing && !displaced) {
             o.exitLeft = o.exitRight = false;
@@ -580,7 +615,7 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
           else {
             direction = 1;
             a.intent = 'bypass';
-            target = o.risk > 0.58 || o.motorThreat || o.yielding ? 0 : Math.min(4.5, o.maxSpeed ?? 4.5);
+            target = o.risk > 0.58 || o.motorThreat || o.yielding ? 0 : Math.min(4.5, o.maxSpeed);
             if (target < 0.2 && Math.abs(current) < 0.3) {
               o.trapped += dt;
               if (o.trapped > 1) o.recovery = undefined;
@@ -597,7 +632,7 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
       target = o.alarm ? 0 : -Math.min(0.85, Math.max(0, o.rearGap - 1));
       a.intent = 'reverse';
     }
-    const limit = bike ? 9 : a.style === 'reckless' ? 6.4 : 13;
+    const limit = bike ? 9 : o.reckless ? 6.4 : 13;
     const speed = current + clamp(target - current, limit * grip * dt);
     const travel = speed * dt;
     const giveRoom = o.siren > 0 && !o.right && !o.lane ? (bike ? 0.2 : 0.42) : 0;
@@ -608,7 +643,7 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
       : (a.laneError ?? (errorZ * c - errorX * s)) + (o.recovery ? 1.65 * o.recovery.side : o.lane + giveRoom);
     // Wait for the rear bumper to clear before turning back into lane.
     const hold = bike ? (!o.recovery && dodge) || o.yielding : offset > 0 ? o.right : o.left;
-    const lateral = (hold ? 0 : offset) + (o.clearance ?? 0) * 0.85;
+    const lateral = (hold ? 0 : offset) + o.clearance * 0.85;
     let steer = a.pushed ? 0 : o.recovery?.reverse ? -0.18 * o.recovery.side : clamp(
       lateral / Math.max(bike ? 1.4 : 2.7, Math.abs(speed) * 0.46) + dodge * Math.min(0.65, o.risk * 1.6),
       bike ? 0.65 : 0.52,
@@ -623,7 +658,7 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
     const turn =
       clamp(
         o.routeTurn + response * wrap(o.goal.angle - o.routeTurn - o.angle + direction * steer),
-        Math.min((a.style === 'reckless' && dodge ? 0.35 : 1.45) * dt, Math.abs(travel) * (bike ? 0.58 : 0.32)),
+        Math.min((o.reckless && dodge ? 0.35 : 1.45) * dt, Math.abs(travel) * (bike ? 0.58 : 0.32)),
       ) +
       o.yaw * dt;
     const rear = bike ? 0.54 : chassis(a.paint ?? 0).rear;
@@ -661,7 +696,7 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
 }
 
 function strike(o: ObjectState, nx: number, nz: number, speed: number) {
-  if (o.body.kind === 'car') o.body.impactSpeed = Math.max(o.body.impactSpeed ?? 0, speed);
+  if (o.kind === 'car') o.body.impactSpeed = Math.max(o.body.impactSpeed ?? 0, speed);
   o.shock = Math.max(o.shock, Math.min(1, speed * 0.32));
   o.kickX = nx * o.shock;
   o.kickZ = nz * o.shock;
@@ -676,6 +711,16 @@ export class StreetPhysics {
   private states = new Map<string, ObjectState>();
   private objects: ObjectState[] = [];
   private pairs: ObjectState[] = [];
+  private arrivals: ObjectState[] = [];
+  private movers: ObjectState[] = [];
+  private fixed: ObjectState[] = [];
+  private xs = new Float64Array(0);
+  private zs = new Float64Array(0);
+  private spansX = new Float64Array(0);
+  private spansZ = new Float64Array(0);
+  private weight = new Uint8Array(0);
+  // Positions in the sweep of everything that can be pushed.
+  private loose = new Uint16Array(0);
   private frame = 0;
   private time = -Infinity;
   impact?: Impact;
@@ -689,8 +734,8 @@ export class StreetPhysics {
     const preference = 0.28 + driver.nerve * 0.76;
     let cost = preferred ? -preference : preference;
     for (const other of this.objects) {
-      if (other === driver || (other.body.kind !== 'car' && other.body.kind !== 'bus' && other.body.kind !== 'bike')) continue;
-      const weight = other.shock > 0.15 ? 4 : other.body.kind === 'bus' ? 3 :
+      if (other === driver || (other.kind !== 'car' && other.kind !== 'bus' && other.kind !== 'bike')) continue;
+      const weight = other.shock > 0.15 ? 4 : other.kind === 'bus' ? 3 :
         Math.abs(other.vx) + Math.abs(other.vz) < 2 ? 1.5 : 0.38;
       if ((other.x - straight.x) ** 2 + (other.z - straight.z) ** 2 < 49) cost -= weight;
       if ((other.x - bend.x) ** 2 + (other.z - bend.z) ** 2 < 49) cost += weight;
@@ -698,143 +743,211 @@ export class StreetPhysics {
     driver.turn = cost < 0;
     return driver.turn;
   }
-  step(time: number, bodies: Body[], grip = 1) {
+  // Keep last frame's order along x. Few bodies change places in a frame, so
+  // an insertion sort has next to nothing to do.
+  private arrange() {
+    const { objects, arrivals, states } = this;
+    let n = 0;
+    for (const o of objects) {
+      if (o.frame === this.frame) objects[n++] = o;
+      else if (states.get(o.key) === o) states.delete(o.key);
+    }
+    objects.length = n;
+    for (const o of arrivals) objects.push(o);
+    arrivals.length = 0;
+    for (let i = 1; i < objects.length; i++) {
+      const o = objects[i];
+      let j = i;
+      for (; j > 0 && behind(objects[j - 1], o); j--) objects[j] = objects[j - 1];
+      objects[j] = o;
+    }
+  }
+  // Sweep along x once. Only nearby pairs can meet during this frame. Four
+  // thousand pairs are looked at and one in six is near, so what decides it is
+  // read from flat arrays and the bodies only after that.
+  private sweep(dt: number) {
+    const { objects, movers, pairs } = this;
+    movers.length = pairs.length = 0;
+    const count = objects.length;
+    if (this.weight.length < count) {
+      this.xs = new Float64Array(count * 2);
+      this.zs = new Float64Array(count * 2);
+      this.spansX = new Float64Array(count * 2);
+      this.spansZ = new Float64Array(count * 2);
+      this.weight = new Uint8Array(count * 2);
+      this.loose = new Uint16Array(count * 2);
+    }
+    const { xs, zs, spansX, spansZ, weight, loose } = this;
+    let last = 0;
+    for (let i = 0; i < count; i++) {
+      const o = objects[i];
+      xs[i] = o.x;
+      zs[i] = o.z;
+      spansX[i] = o.spanX;
+      spansZ[i] = o.spanZ;
+      weight[i] = !o.massInv ? FIXED : o.kind === 'parked' ? PARKED : ACTIVE;
+      if (o.massInv) loose[last++] = i;
+      if (!o.still) movers.push(o);
+    }
+    const close = 1 + dt * 40;
+    let first = 0;
+    for (let i = 0; i < count; i++) {
+      const x = xs[i], z = zs[i], spanX = spansX[i], spanZ = spansZ[i], w = weight[i];
+      if (first < last && loose[first] === i) first++;
+      // Two things that cannot move have nothing to do with each other.
+      const fixed = w === FIXED, end = fixed ? last : count;
+      for (let k = fixed ? first : i + 1; k < end; k++) {
+        const j = fixed ? loose[k] : k;
+        const gap = xs[j] - x - spanX - spansX[j];
+        if (gap > 22) break;
+        const v = weight[j];
+        const range = w !== ACTIVE && v !== ACTIVE ? close : 22;
+        if (gap > range) continue;
+        const lateral = Math.abs(z - zs[j]) - spanZ - spansZ[j];
+        if (lateral > range) continue;
+        const a = objects[i], b = objects[j];
+        if (a.ownerOf === b.key || b.ownerOf === a.key) continue;
+        if (w === ACTIVE && !a.airborne) notice(a, b);
+        if (v === ACTIVE && !b.airborne) notice(b, a);
+        if (gap <= close && lateral <= close && collides(a.kind, b.kind)) pairs.push(a, b);
+      }
+    }
+  }
+  // Bring the state of one body up to this frame, before anything moves.
+  private enter(body: Body, order: number, dt: number, decay: number) {
+    const { x, z, angle, key, kind } = body;
+    body.reaction = body.intent = undefined;
+    if (kind === 'car') body.impactSpeed = 0;
+    let o = this.states.get(key);
+    if (!o || o.kind !== kind || (o.goal.x - x) ** 2 + (o.goal.z - z) ** 2 > (1 + dt * 28) ** 2) {
+      const c = Math.cos(angle), s = Math.sin(angle);
+      let id = 0;
+      for (let i = 0; i < key.length; i++) id = Math.imul(id ^ key.charCodeAt(i), 16777619);
+      const nerve = body.style === 'reckless' ? 1 : body.style === 'cautious' ? 0.1 :
+        body.style === 'impatient' ? 0.8 : (id >>> 0) / 4294967296;
+      o = {
+        x, z, angle, c, s, body, key, kind, goal: { x, z, angle }, frame: 0, still: false, edge: 0, order: 0,
+        length: body.length, width: body.width, passLane: 0, ownerOf: undefined, urgent: false, disabled: false,
+        reckless: false, outlook: 0, stream: key.startsWith('stream:'),
+        vx: c * (body.ride?.speed ?? 0), vz: s * (body.ride?.speed ?? 0),
+        airborne: false, lift: 0, vertical: 0, incline: 0, brokenUntil: -Infinity, independent: false, evade: 0, siren: 0,
+        massInv: weights[kind], radius: Math.hypot(body.length, body.width) / 2,
+        spanX: 0, spanZ: 0, shock: 0, alarm: 0, yielding: 0, kickX: 0, kickZ: 0, spin: 0, yaw: 0,
+        dx: 0, dz: 0, routeTurn: 0, risk: 0, avoidX: 0, avoidZ: 0, left: false, right: false,
+        nerve, thinkAt: (id & 255) / 1280, lane: 0, delay: 0, fear: 0, watch: 0, social: 0, sidestep: 0,
+        lean: 0, handlebar: 0, dodgeSide: 0, dodgeHold: 0,
+        inspect: false, obstacle: false, trapped: 0, rearGap: Infinity, frontGap: Infinity, exitLeft: true, exitRight: true, bias: 1,
+        ahead: 0, blocked: false, priority: false, facing: false, passed: false, canPass: false, motorThreat: false,
+        retry: 0, maxSpeed: Infinity, clearance: 0,
+        recovery: undefined, leader: undefined, passing: undefined, turn: undefined, gaze: undefined,
+      };
+      this.states.set(key, o);
+      this.arrivals.push(o);
+    }
+    o.body = body;
+    o.frame = this.frame;
+    o.order = order;
+    // Static props still participate in the sweep and can receive
+    // impacts. Their extents and motion stay valid while at rest.
+    o.still = (kind === 'wall' || kind === 'pole') && o.spanX > 0 && !o.shock && o.brokenUntil <= this.time &&
+      o.goal.x === x && o.goal.z === z && o.goal.angle === angle && !o.vx && !o.vz;
+    if (o.still) {
+      body.shock = 0;
+      if (kind === 'pole') body.broken = false;
+      return o;
+    }
+    o.length = body.length;
+    o.width = body.width;
+    o.passLane = body.passLane ?? 0;
+    o.ownerOf = body.ownerOf;
+    o.urgent = !!body.urgent;
+    o.disabled = !!body.disabled;
+    const style = body.style;
+    o.reckless = style === 'reckless';
+    o.outlook = style === 'reckless' ? 0.28 : style === 'impatient' ? 0.67 : style === 'cautious' ? 1.7 : 1.15;
+    o.dx = dt ? (x - o.goal.x) / dt : 0;
+    o.dz = dt ? (z - o.goal.z) / dt : 0;
+    o.routeTurn = angle === o.goal.angle ? 0 : wrap(angle - o.goal.angle);
+    o.goal.x = x;
+    o.goal.z = z;
+    o.goal.angle = angle;
+    o.shock = o.shock > 0.0001 ? o.shock * decay : 0;
+    o.alarm = Math.max(0, o.alarm - dt);
+    o.yielding = Math.max(0, o.yielding - dt);
+    o.evade = Math.max(0, o.evade - dt);
+    o.siren = Math.max(0, o.siren - dt);
+    o.watch = Math.max(0, o.watch - dt);
+    o.social = Math.max(0, o.social - dt);
+    o.sidestep = 0;
+    if (o.watch <= 0) o.gaze = undefined;
+    o.thinkAt -= dt;
+    if (o.retry) o.retry = Math.max(0, o.retry - dt);
+    if (o.passing && o.thinkAt <= 0) {
+      const leader = this.states.get(o.passing);
+      if (!leader || !o.lane || (leader.x - o.x) * o.c + (leader.z - o.z) * o.s < -o.length - 1.5) {
+        o.passed = !!o.lane;
+        o.lane = 0;
+        o.passing = undefined;
+        o.retry = 2;
+      }
+    }
+    o.inspect = (kind === 'car' || kind === 'bike') && !o.disabled && (body.pushed || !!o.recovery ||
+      ((o.thinkAt <= 0 || o.trapped > 0 || o.alarm > 0) && Math.abs(o.vx) + Math.abs(o.vz) < 3));
+    o.obstacle = false;
+    o.frontGap = o.rearGap = Infinity;
+    o.facing = false;
+    o.exitLeft = o.exitRight = true;
+    o.leader = undefined;
+    if (!o.passLane) o.passed = false;
+    o.ahead = kind === 'bike' ? 7 : 20;
+    o.blocked = o.priority = o.left = o.right = false;
+    o.risk = o.avoidX = o.avoidZ = 0;
+    o.clearance = 0;
+    o.maxSpeed = Infinity;
+    o.canPass = o.motorThreat = false;
+    if (!o.massInv) {
+      o.vx = o.dx;
+      o.vz = o.dz;
+    }
+    o.spanX = extent(o, 1, 0);
+    o.spanZ = extent(o, 0, 1);
+    o.edge = o.x - o.spanX;
+    return o;
+  }
+  // `fixtures` are the bodies that stand in the same place every frame. One
+  // that is still, and is the same object as last time, is not looked at again.
+  step(time: number, bodies: Body[], grip = 1, fixtures: Body[] = []) {
     const elapsed = time - this.time;
     const reset = elapsed < 0 || elapsed > 0.6;
+    const objects = this.objects;
     if (reset) {
       this.states.clear();
       this.impact = undefined;
+      objects.length = this.fixed.length = 0;
     }
     const dt = reset ? 0 : elapsed;
     this.time = time;
-    const objects = this.objects;
-    objects.length = 0;
     this.frame++;
     const decay = Math.exp(-dt * 1.8);
-    for (const body of bodies) {
-      const { x, z, angle, key, kind } = body;
-      body.reaction = body.intent = undefined;
-      if (kind === 'car') body.impactSpeed = 0;
-      let o = this.states.get(key);
-      if (!o || o.body.kind !== kind || (o.goal.x - x) ** 2 + (o.goal.z - z) ** 2 > (1 + dt * 28) ** 2) {
-        const c = Math.cos(angle), s = Math.sin(angle);
-        let id = 0;
-        for (let i = 0; i < key.length; i++) id = Math.imul(id ^ key.charCodeAt(i), 16777619);
-        const nerve = body.style === 'reckless' ? 1 : body.style === 'cautious' ? 0.1 :
-          body.style === 'impatient' ? 0.8 : (id >>> 0) / 4294967296;
-        o = {
-          x, z, angle, c, s, body, goal: { x, z, angle }, frame: 0,
-          vx: c * (body.ride?.speed ?? 0), vz: s * (body.ride?.speed ?? 0),
-          airborne: false, lift: 0, vertical: 0, incline: 0, brokenUntil: -Infinity, independent: false, evade: 0, siren: 0,
-          massInv: weights[kind], radius: Math.hypot(body.length, body.width) / 2,
-          spanX: 0, spanZ: 0, shock: 0, alarm: 0, yielding: 0, kickX: 0, kickZ: 0, spin: 0, yaw: 0,
-          dx: 0, dz: 0, routeTurn: 0, risk: 0, avoidX: 0, avoidZ: 0, left: false, right: false,
-          nerve, thinkAt: (id & 255) / 1280, lane: 0, delay: 0, fear: 0, watch: 0, social: 0, sidestep: 0,
-          lean: 0, handlebar: 0, dodgeSide: 0, dodgeHold: 0,
-          inspect: false, obstacle: false, trapped: 0, rearGap: Infinity, frontGap: Infinity, exitLeft: true, exitRight: true, bias: 1,
-          ahead: 0, blocked: false, priority: false,
-        };
-        this.states.set(key, o);
-      }
-      o.body = body;
-      o.frame = this.frame;
-      // Static props still participate in the sweep and can receive
-      // impacts. Their extents and motion stay valid while at rest.
-      if ((kind === 'wall' || kind === 'pole') && o.spanX > 0 && !o.shock &&
-          o.goal.x === x && o.goal.z === z && o.goal.angle === angle && !o.vx && !o.vz) {
-        objects.push(o);
-        continue;
-      }
-      o.dx = dt ? (x - o.goal.x) / dt : 0;
-      o.dz = dt ? (z - o.goal.z) / dt : 0;
-      o.routeTurn = angle === o.goal.angle ? 0 : wrap(angle - o.goal.angle);
-      o.goal.x = x;
-      o.goal.z = z;
-      o.goal.angle = angle;
-      o.shock = o.shock > 0.0001 ? o.shock * decay : 0;
-      o.alarm = Math.max(0, o.alarm - dt);
-      o.yielding = Math.max(0, o.yielding - dt);
-      o.evade = Math.max(0, o.evade - dt);
-      o.siren = Math.max(0, o.siren - dt);
-      o.watch = Math.max(0, o.watch - dt);
-      o.social = Math.max(0, o.social - dt);
-      o.sidestep = 0;
-      if (o.watch <= 0) o.gaze = undefined;
-      o.thinkAt -= dt;
-      if (o.retry) o.retry = Math.max(0, o.retry - dt);
-      if (o.passing && o.thinkAt <= 0) {
-        const leader = this.states.get(o.passing);
-        if (!leader || !o.lane || (leader.x - o.x) * o.c + (leader.z - o.z) * o.s < -body.length - 1.5) {
-          o.passed = !!o.lane;
-          o.lane = 0;
-          o.passing = undefined;
-          o.retry = 2;
-        }
-      }
-      o.inspect = (kind === 'car' || kind === 'bike') && !body.disabled && (body.pushed || !!o.recovery ||
-        ((o.thinkAt <= 0 || o.trapped > 0 || o.alarm > 0) && Math.abs(o.vx) + Math.abs(o.vz) < 3));
-      o.obstacle = false;
-      o.frontGap = o.rearGap = Infinity;
-      o.facing = false;
-      o.exitLeft = o.exitRight = true;
-      o.leader = undefined;
-      if (!body.passLane) o.passed = false;
-      o.ahead = kind === 'bike' ? 7 : 20;
-      o.blocked = o.priority = o.left = o.right = false;
-      o.risk = o.avoidX = o.avoidZ = 0;
-      o.clearance = o.maxSpeed = undefined;
-      o.canPass = o.motorThreat = false;
-      if (!o.massInv) {
-        o.vx = o.dx;
-        o.vz = o.dz;
-      }
-      o.spanX = extent(o, 1, 0);
-      o.spanZ = extent(o, 0, 1);
-      objects.push(o);
+    for (let i = 0; i < bodies.length; i++) this.enter(bodies[i], i, dt, decay);
+    this.fixed.length = fixtures.length;
+    for (let i = 0; i < fixtures.length; i++) {
+      const o = this.fixed[i];
+      if (o?.still && o.body === fixtures[i]) o.frame = this.frame;
+      else this.fixed[i] = this.enter(fixtures[i], LISTED_LAST + i, dt, decay);
     }
-    for (const [key, state] of this.states) if (state.frame !== this.frame) this.states.delete(key);
-    // Sweep along x once. Only nearby pairs can meet during this frame.
-    objects.sort((a, b) => a.x - a.spanX - b.x + b.spanX);
-    const pairs = this.pairs;
-    pairs.length = 0;
-    for (let i = 0; i < objects.length; i++) {
-      const a = objects[i];
-      const passive = !a.massInv || a.body.kind === 'parked';
-      for (let j = i + 1; j < objects.length; j++) {
-        const b = objects[j];
-        const gap = b.x - a.x - a.spanX - b.spanX;
-        if (gap > 22) break;
-        if (!a.massInv && !b.massInv) continue;
-        const quiet = passive && (!b.massInv || b.body.kind === 'parked');
-        const range = quiet ? 1 + dt * 40 : 22;
-        if (gap > range || a.body.ownerOf === b.body.key || b.body.ownerOf === a.body.key) continue;
-        const lateral = Math.abs(a.z - b.z) - a.spanZ - b.spanZ;
-        if (lateral > range) continue;
-        if (!passive && !a.airborne) notice(a, b);
-        if (b.massInv && b.body.kind !== 'parked' && !b.airborne) notice(b, a);
-        if (
-          a.body.kind !== 'crate' && b.body.kind !== 'crate' &&
-          a.body.kind !== 'bike' && b.body.kind !== 'bike' &&
-          a.body.kind !== 'car' &&
-          b.body.kind !== 'car' &&
-          a.body.kind !== 'parked' &&
-          b.body.kind !== 'parked'
-        )
-          continue;
-        if ((a.body.kind === 'walker' && b.body.kind === 'parked') || (b.body.kind === 'walker' && a.body.kind === 'parked'))
-          continue;
-        if (gap <= 1 + dt * 40 && lateral <= 1 + dt * 40) pairs.push(a, b);
-      }
-    }
-    for (const o of objects) react(o, dt, grip, this.events);
+    this.arrange();
+    this.sweep(dt);
+    const { movers, pairs } = this;
+    for (const o of movers) react(o, dt, grip, this.events);
     const steps = Math.max(1, Math.ceil(dt * 40)),
       h = dt / steps;
     for (let k = 0; k < steps; k++) {
-      for (const o of objects) {
+      for (const o of movers) {
         if (!o.vx && !o.vz && !o.lift && !o.incline) continue;
         o.x += o.vx * h;
         o.z += o.vz * h;
-        if (o.body.kind === 'car' && (o.lift || o.incline || (this.events.ramp &&
+        if (o.kind === 'car' && (o.lift || o.incline || (this.events.ramp &&
             Math.abs(o.x - originX(this.events.ramp)) < 2 && this.events.ramp * o.vz > 0))) {
           fly(o, o.x, o.z, o.vz, this.events.ramp, h);
         }
@@ -844,7 +957,7 @@ export class StreetPhysics {
         for (let j = 0; j < pairs.length; j += 2) {
           const a = pairs[j], b = pairs[j + 1];
           if (a.lift || b.lift) {
-            const lower = a.lift < b.lift ? a.body.kind : b.body.kind;
+            const lower = a.lift < b.lift ? a.kind : b.kind;
             const height = lower === 'crate' ? 0.85 : lower === 'bus' ? 3.3 :
               lower === 'wall' || lower === 'pole' ? 8 : 1.7;
             if (Math.abs(a.lift - b.lift) > height) continue;
@@ -862,20 +975,25 @@ export class StreetPhysics {
           b.z += nz * depth * fb;
           const speed = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
           if (speed <= 0) continue;
-          const riders = a.body.kind === 'bike' && b.body.kind === 'bike';
+          const riders = a.kind === 'bike' && b.kind === 'bike';
           const impulse = speed * (riders ? 1 : 1.12);
           a.vx -= nx * impulse * fa;
           a.vz -= nz * impulse * fa;
           b.vx += nx * impulse * fb;
           b.vz += nz * impulse * fb;
           if (riders || speed < 0.36) continue;
-          const pole = a.body.kind === 'pole' ? a : b.body.kind === 'pole' ? b : undefined;
+          const pole = a.kind === 'pole' ? a : b.kind === 'pole' ? b : undefined;
           if (pole && speed > 5 && pole.brokenUntil <= time) {
             pole.brokenUntil = time + 48;
             if (pole.body.circuit) this.events.tripBreaker(pole.body.circuit, time);
           }
           strike(a, -nx, -nz, speed);
           strike(b, nx, nz, speed);
+          for (const o of [a, b]) {
+            if (!o.still) continue;
+            o.still = false;
+            movers.push(o);
+          }
           if (!this.impact || time - this.impact.time > 1.8 || speed > this.impact.speed) {
             this.impact = {
               angle: Math.atan2(nz, nx),
@@ -883,8 +1001,8 @@ export class StreetPhysics {
               z: a.z + nz * extent(a, nx, nz),
               speed,
               time,
-              a: a.body.key,
-              b: b.body.key,
+              a: a.key,
+              b: b.key,
             };
           }
         }
@@ -893,14 +1011,14 @@ export class StreetPhysics {
         if (!overlap) break;
       }
     }
-    for (const o of objects) {
+    for (const o of movers) {
       const a = o.body;
       a.x = o.x;
       a.z = o.z;
       a.angle = o.angle;
       a.shock = o.shock;
-      if (a.kind === 'pole') a.broken = o.brokenUntil > time;
-      if (a.kind === 'car') {
+      if (o.kind === 'pole') a.broken = o.brokenUntil > time;
+      if (o.kind === 'car') {
         a.lift = o.lift;
         a.incline = o.incline;
       }
@@ -911,14 +1029,14 @@ export class StreetPhysics {
         a.ride.speed = forward;
         a.ride.pitch += 0.075 * o.shock * (o.kickX * o.c + o.kickZ * o.s);
         a.ride.roll += 0.12 * o.shock * (o.kickZ * o.c - o.kickX * o.s);
-        if (a.kind === 'bike') {
+        if (o.kind === 'bike') {
           const lean = forward < 0.8 ? 0 : clamp(a.ride.roll, 0.32);
           o.lean += clamp((lean - o.lean) * (1 - Math.exp(-7 * dt)), dt * 0.86);
           a.ride.roll = o.lean;
         }
       }
       if (o.shock > 0.005 && !a.ride) {
-        const tilt = a.kind === 'pole' ? 0.14 : a.kind === 'walker' ? 0.52 : 0.075;
+        const tilt = o.kind === 'pole' ? 0.14 : o.kind === 'walker' ? 0.52 : 0.075;
         a.pivot = 0.001;
         a.pitch = -tilt * o.shock * (o.kickX * o.c + o.kickZ * o.s);
         a.roll = -tilt * o.shock * (o.kickZ * o.c - o.kickX * o.s);

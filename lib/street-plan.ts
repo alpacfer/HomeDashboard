@@ -227,13 +227,15 @@ for (const north of [true, false]) {
 
 // Separating axes for oriented rectangles. Include the eaves and verge
 // when checking a plot, even where an angled wall just grazes a road.
+const extent = (p: Plot, angle: number) =>
+  (Math.abs(Math.cos(angle - p[4])) * p[2] + Math.abs(Math.sin(angle - p[4])) * p[3]) / 2;
 export function overlaps(a: Plot, b: Plot, pad = 0.6) {
-  for (const axis of [a[4], b[4]])
-    for (const angle of [axis, axis + Math.PI / 2]) {
-      const extent = (p: Plot) => (Math.abs(Math.cos(angle - p[4])) * p[2] + Math.abs(Math.sin(angle - p[4])) * p[3]) / 2;
-      if (Math.abs((a[0] - b[0]) * Math.cos(angle) + (a[1] - b[1]) * Math.sin(angle)) >= extent(a) + extent(b) + pad)
-        return false;
-    }
+  const x = a[0] - b[0],
+    z = a[1] - b[1];
+  for (let i = 0; i < 4; i++) {
+    const angle = (i < 2 ? a[4] : b[4]) + (i % 2 ? Math.PI / 2 : 0);
+    if (Math.abs(x * Math.cos(angle) + z * Math.sin(angle)) >= extent(a, angle) + extent(b, angle) + pad) return false;
+  }
   return true;
 }
 export const plots: Plot[] = [...westBlocks, ...eastBlocks.map(worldPlot)];

@@ -296,3 +296,28 @@ test('a faster rider matches a slower leader without pushing it or weaving', () 
     assert.ok(Math.abs(a.ride.speed - 3) < 1e-8);
   }
 });
+test('fixtures that are kept between frames take a blow like fresh ones, and recover from it', () => {
+  const post = { ...actor('asset:0', 'pole', 12), mesh: [0], y: 0 };
+  const fence = { ...actor('asset:1', 'wall', 0, 6), mesh: [], y: 0 };
+  const parked = { ...actor('asset:2', 'parked', 17, 1), mesh: [0], y: 0 };
+  const run = (assets) => {
+    const physics = new StreetPhysics();
+    const frames = [];
+    for (let i = 0; i < 53 * 15; i++) {
+      const cars = i < 45 ? [{ ...driver((i * 14) / 15, 14, 'reckless'), mesh: [0], y: 0 }] : [];
+      const bodies = interact(physics, i / 15, cars, assets());
+      frames.push(bodies.map(({ x, z, angle, y, mesh, shock, broken, pitch, roll }) =>
+        ({ x, z, angle, y, mesh, shock, broken, pitch, roll })));
+    }
+    return frames;
+  };
+  const assets = [post, fence, parked];
+  const kept = run(() => assets);
+  assert.deepEqual(kept, run(() => assets.map((a) => ({ ...a }))));
+  const posts = kept.map((bodies) => bodies.at(-3));
+  assert.ok(posts.some((p) => p.broken && p.mesh !== post.mesh));
+  assert.ok(posts.some((p) => p.pitch));
+  assert.equal(posts.at(-1).broken, false);
+  assert.equal(posts.at(-1).mesh, post.mesh);
+  assert.equal(posts.at(-1).pitch, undefined);
+});

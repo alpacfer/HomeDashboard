@@ -43,7 +43,9 @@ around others. Sampling directly avoids replaying missed frames after sleep.
 `lib/street-physics.ts` treats the sampled journeys as intended positions.
 It keeps the actual pose, velocity, wheel travel and impact response for
 each active trip. It reuses state records and collision buffers, dropping
-expired trips. The collision sweep also checks merging gaps at staggered
+expired trips. Walls and posts that nothing has hit cost next to nothing:
+`interact` passes the same copies every frame and the solver skips them
+until an impact. The collision sweep also checks merging gaps at staggered
 intervals. A driver or rider holds a passing line until the rear clears.
 Previous-frame traffic on both exits informs route choices at the main
 fork. Delays, fear and attention decay during a trip. It predicts conflicts along the road and across it, then
@@ -66,8 +68,10 @@ A sleeping tab skips missed events and clears transient damage.
 
 `lib/street-routing.ts` searches candidate positions and speeds through
 driveways and forecourts. It rejects obstructed manoeuvres and scores
-steering effort and clearance. `lib/street-drives.ts` stores up to six
-trip profiles, measured in metres with signed travel in reverse.
+steering effort and clearance. `lib/street-drives.ts` stores up to nine
+trip profiles, measured in metres with signed travel in reverse. It plans
+the next minute's three trips a few steps per frame, and finishes a plan at
+once only when the clock jumps. Both ways give the same trip.
 `lib/street-chassis.ts` follows the rear axle, steers the front wheels
 and samples suspension travel. Nearby tyres follow the road mesh. Riders
 lean into turns and pedal according to distance. Motorway vehicles use

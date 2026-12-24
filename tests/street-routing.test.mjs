@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { interpolate, route } from '../lib/street-routing.ts';
+import { interpolate, route, search } from '../lib/street-routing.ts';
 import { visitors } from '../lib/street-drives.ts';
 
 test('a bend can hit an obstacle far outside its endpoint rectangle', () => {
@@ -31,4 +31,15 @@ test('drivers plan distinct lines through a driveway while retaining their reser
     assert.equal(car(39, seed).x, -29.45);
   }
   assert.ok(positions.size > 3);
+});
+test('a search pauses after every candidate curve and ends with the same route', () => {
+  const gate = (t, x) => [-3, 0, 3].map((z) => [t, x, z, 4, 0]);
+  const gates = [[[0, 0, 0, 4, 0]], gate(3, 12), gate(6, 24), [[9, 36, 0, 4, 0]]];
+  const obstacles = [[12, 0, 3, 2, 0, 0, 0]];
+  const work = search(gates, obstacles, 14);
+  let pauses = 0, step = work.next();
+  for (; !step.done; step = work.next()) pauses++;
+  // The blocked middle of the first gate leads nowhere.
+  assert.equal(pauses, 3 + 2 * 3 + 3);
+  assert.deepEqual(step.value, route(gates, obstacles, 14));
 });

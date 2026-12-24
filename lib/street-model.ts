@@ -2550,28 +2550,46 @@ export function responders(services: Services, seconds: number, actors: Actor[])
   }
 }
 
+// The solver writes to its bodies, so an asset takes part as a copy. A wall
+// or a post that nothing has hit keeps the one it had: a hundred of them a
+// frame are most of the scene. Parked cars can be pushed and start again
+// from their bay every time.
+const copies = new WeakMap<Actor[], (Actor & Body)[]>();
+function fixturesOf(assets: Actor[]) {
+  let fixtures = copies.get(assets);
+  if (!fixtures) copies.set(assets, (fixtures = []));
+  for (let i = 0; i < assets.length; i++) {
+    const last = fixtures[i];
+    if (!last || last.kind === 'parked' || last.shock || last.broken) fixtures[i] = { ...assets[i] } as Actor & Body;
+  }
+  return fixtures;
+}
+
 export function interact(physics: StreetPhysics, seconds: number, actors: Actor[], assets: Actor[], grip = 1) {
-  const bodies = actors.filter((a): a is Actor & Body => !!a.kind && !!a.key);
-  for (const a of assets) bodies.push({ ...a } as Actor & Body);
+  const moving = actors.filter((a): a is Actor & Body => !!a.kind && !!a.key);
+  const fixtures = fixturesOf(assets);
+  const bodies = moving.concat(fixtures);
   const attachments = actors
     .filter((a) => a.parentKey)
     .map((part) => {
       const car = bodies.find((a) => a.key === part.parentKey)!;
       return { part, car, x: part.x - car.x, z: part.z - car.z, angle: car.angle };
     });
-  physics.step(seconds, bodies, grip);
+  physics.step(seconds, moving, grip, fixtures);
   for (const { part, car, x, z, angle } of attachments) {
     const delta = car.angle - angle;
     part.x = car.x + x * Math.cos(delta) - z * Math.sin(delta);
     part.z = car.z + x * Math.sin(delta) + z * Math.cos(delta);
     part.angle += delta;
   }
+  const hazard = Math.floor(seconds * 3) % 2;
   for (const a of bodies) {
+    if (a.kind === 'wall') continue;
     if (a.broken) a.mesh = stump;
     if (a.lift) a.y += a.lift;
     if (a.key.startsWith('asset:') && a.mesh.length) actors.push(a);
     if (a.idle && a.reaction && a.reaction !== 'dodge') a.mesh = a.idle;
-    if ((a.kind === 'car' || a.kind === 'parked') && (a.disabled || (a.shock ?? 0) > 0.025) && Math.floor(seconds * 3) % 2) {
+    if (hazard && (a.kind === 'car' || a.kind === 'parked') && (a.disabled || (a.shock ?? 0) > 0.025)) {
       actors.push({ mesh: hazards[Number(a.length < 4)], x: a.x, z: a.z, angle: a.angle, y: a.y });
     }
   }
