@@ -358,6 +358,14 @@ export class Services {
       if (casualty && impact.speed > 1.5) this.send('ambulance', casualty, t, bodies);
       else if (car && impact.speed > 8) this.send('ambulance', car, t, bodies);
     }
+    let lifts = 0;
+    // A blocked exit must not disable dispatch for the rest of the day. The units
+    // come before the cars: they are often what the others are stuck behind.
+    for (const { phase, stalled, unit, loaded } of this.calls.values()) {
+      if (phase !== 'leave' || stalled <= 150 || t < this.nextLift) continue;
+      this.recover(unit, loaded);
+      this.nextLift = t + 30;
+    }
     for (const job of this.incidents.values()) {
       const { car } = job;
       const age = t - job.since;
@@ -406,7 +414,9 @@ export class Services {
         }
       }
       if (car.disabled && job.mechanic) job.repairDelay = (job.repairDelay ?? 0) + elapsed;
-      if (t >= this.nextLift && (job.stalled > 120 || (car.disabled && (job.repairDelay ?? 0) > 180))) {
+      const lost = job.stalled > 120 || (car.disabled && (job.repairDelay ?? 0) > 180);
+      if (lost) lifts++;
+      if (lost && t >= this.nextLift) {
         car.disabled = true;
         this.recover(car);
         this.nextLift = t + 30;
@@ -437,6 +447,10 @@ export class Services {
       }
     }
 
+    // One lift in thirty seconds is plenty until the street jams. Then more get
+    // stuck in that time than one, and without this it would fill up for good.
+    this.nextLift = Math.min(this.nextLift, t + Math.max(6, 60 / lifts));
+
     if (!this.calls.has('police') && t >= this.cooldown.police) {
       let fastest: Body | undefined, limit = 16;
       for (const b of bodies) {
@@ -462,7 +476,12 @@ export class Services {
           call.point.angle = target.angle;
         } else call.phase = 'leave';
       }
-      if (role === 'tow' && call.wreck) call.point = call.wreck;
+      if (role === 'tow' && call.wreck) {
+        // A car that is hit again on the way is written down anew, as another body.
+        call.wreck = this.incidents.get(call.target)?.car;
+        if (call.wreck) call.point = call.wreck;
+        else call.phase = 'leave';
+      }
       const gap = along(call, call.point) - along(call, unit);
       const speed = Math.abs(unit.ride!.speed);
       const range = distance2(unit, call.point);
@@ -493,7 +512,9 @@ export class Services {
             // from beside its bumper without walking through the body.
             if (distance2(call.medic, call.point) < 3.2 ** 2) call.work += elapsed;
             if (call.work >= 3 || t - call.started > 55) call.returning = true;
-            if (call.returning && distance2(call.medic, unit) < 3.8 ** 2) call.phase = 'leave';
+            // Somebody who finds the way back blocked gets a lift home. An
+            // ambulance that waits stands in the road, and all wait behind it.
+            if (call.returning && (distance2(call.medic, unit) < 3.8 ** 2 || t - call.started > 85)) call.phase = 'leave';
           } else if (call.wreck) {
             // Winch toward the truck. Contacts with intervening traffic
             // can prevent the recovery. Wait for medics to finish first.
@@ -517,11 +538,6 @@ export class Services {
       }
       if (call.phase === 'leave') {
         call.speed = role === 'tow' ? 10 : 14;
-        // A blocked exit must not disable dispatch for the rest of the day.
-        if (call.stalled > 150 && t >= this.nextLift) {
-          this.recover(unit, call.loaded);
-          this.nextLift = t + 30;
-        }
         const flight = this.pickups.get(unit.key);
         if (flight) {
           call.speed = 0;

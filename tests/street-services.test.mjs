@@ -278,3 +278,96 @@ test('medics reach a collision before the flatbed removes the actual wreck', () 
   }
   assert.ok(collected);
 });
+
+test('an ambulance does not wait for ever for a medic who cannot get back to it', () => {
+  const fleet = new Services();
+  const crash = { a: 'stream:1', b: 'pole', time: 0, speed: 13, angle: 0, x: 0, z: 0 };
+  fleet.prepare(0);
+  fleet.update(0, [driver(0)], crash);
+  const call = fleet.calls.get('ambulance');
+  let returning = 0, left = 0;
+  for (let i = 1; i < 5 * 150 && !left; i++) {
+    const t = i / 5;
+    fleet.prepare(t);
+    // Beside the patient from the start, and the medic behind a row of cars.
+    if (call.phase === 'respond') Object.assign(call.unit, { x: call.point.x, z: call.point.z - 7 }), (call.unit.ride.speed = 0);
+    if (call.medic) Object.assign(call.medic, { x: call.point.x + 12, z: call.point.z });
+    fleet.update(t, [driver(0), call.unit]);
+    if (call.returning) returning ||= t;
+    if (call.phase === 'leave') left = t;
+  }
+  assert.ok(returning > 50 && returning < 60, 'returning at ' + returning);
+  assert.ok(left > returning + 20 && left < 100, 'left at ' + left);
+});
+
+test('the lift comes more often when many wait for it, and for a unit that blocks the road first', () => {
+  // `count` drivers far apart, each at the head of a queue and none of them able to leave.
+  const lifts = (count, unit) => {
+    const fleet = new Services(), crash = { a: 'stream:1', b: 'pole', time: 0, speed: 13, angle: 0, x: 0, z: 0 };
+    fleet.prepare(0);
+    fleet.update(0, [driver(0)], unit ? crash : undefined);
+    const call = fleet.calls.get('ambulance');
+    fleet.prepare(0.1);
+    fleet.update(0.1, Array.from({ length: count }, (_, i) => ({ ...driver(0, 'stream:' + (10 + i)), z: -110 + i * 11 })));
+    fleet.prepare(0.2);
+    fleet.reconcile([]);
+    if (unit) call.phase = 'leave';
+    const held = [...fleet.incidents.values()].filter((job) => job.car.key !== crash.a), places = held.map(({ car }) => car.z);
+    assert.equal(held.length, count);
+    const lifted = [], recover = fleet.recover.bind(fleet);
+    let t = 0;
+    fleet.recover = (load, ...rest) => {
+      lifted.push([load.key, Math.round(t)]);
+      return recover(load, ...rest);
+    };
+    for (let i = 2; i < 5 * 215; i++) {
+      t = i / 5;
+      fleet.prepare(t);
+      held.forEach(({ car }, k) => Object.assign(car, { x: 0, z: places[k] }));
+      if (unit) Object.assign(call.unit, { x: 0, z: 90 }).ride.speed = 0;
+      fleet.update(t, [...held.map(({ car }) => car), ...(unit ? [call.unit] : [])]);
+    }
+    return { lifted, key: call?.key };
+  };
+  const times = (list) => list.map(([, at]) => at), gaps = (list) => times(list).slice(1).map((at, i) => at - times(list)[i]);
+  // Two in need: the pace of an ordinary day.
+  const calm = lifts(2, false).lifted;
+  assert.equal(calm.length, 2);
+  assert.ok(gaps(calm)[0] >= 30, gaps(calm).join(' '));
+  const { lifted, key } = lifts(16, true);
+  assert.ok(lifted.length > 10, lifted.length + ' lifted');
+  assert.ok(Math.min(...gaps(lifted)) >= 6, gaps(lifted).join(' '));
+  const turn = lifted.findIndex(([name]) => name === key);
+  assert.ok(turn > 0 && lifted[turn][1] <= 158, 'the unit at ' + lifted[turn]?.[1]);
+  assert.ok(lifted.length > turn + 3, 'nobody else was waiting');
+});
+
+test('a flatbed follows the car it was sent for when that is hit again, and goes home when it is gone', () => {
+  for (const gone of [false, true]) {
+    const fleet = new Services();
+    fleet.prepare(0);
+    fleet.update(0, [driver(0)]);
+    fleet.prepare(0.1);
+    fleet.reconcile([]);
+    const [first] = [...fleet.incidents.values()].map((job) => job.car);
+    let t = 0.1;
+    const run = (seconds, more = {}) => {
+      for (const end = t + seconds; t < end;) {
+        fleet.prepare((t += 0.2));
+        const job = fleet.incidents.get(first.key);
+        if (job) Object.assign(job.car, { x: 0, z: 0 });
+        fleet.update(t, [...(job ? [{ ...job.car, ...more }] : []), ...(fleet.calls.has('tow') ? [fleet.calls.get('tow').unit] : [])]);
+      }
+    };
+    run(37);
+    const truck = fleet.calls.get('tow');
+    assert.equal(truck.wreck, first);
+    if (gone) fleet.incidents.delete(first.key);
+    else run(0.1, { impactSpeed: 12 });
+    run(0.5);
+    const job = fleet.incidents.get(first.key);
+    if (gone) assert.equal(truck.phase, 'leave');
+    else assert.notEqual(job.car, first);
+    assert.equal(truck.wreck, job?.car);
+  }
+});
