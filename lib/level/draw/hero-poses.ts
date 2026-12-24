@@ -73,7 +73,6 @@ function drawSlide(frame: Frame, l: Level, { hx, feet, left, put, draw }: Her) {
   draw(HERO_SLIDE, left - 6, feet - SLIDE_HEIGHT, [0, 0], [3, 9, 99, 12]);
   // What she kicks up.
   if (Math.floor(l.time * 10) % 2) { setPixel(frame, left - 9, feet - 1, P.white); setPixel(frame, left - 12, feet - 3, P.silver); }
-  return;
 }
 
 function drawDash(frame: Frame, l: Level, { left, feet, put, draw }: Her) {

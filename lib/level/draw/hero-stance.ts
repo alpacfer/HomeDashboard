@@ -35,14 +35,14 @@ export const NO_EYE = [-99, 0] as const;
 export function stance(frame: Frame, l: Level, hx: number, worn: Look | null): Her {
   const feet = Math.round(l.y), left = hx - HERO_WIDTH / 2, top = feet - HERO_HEIGHT;
   eye[0] = -99;
-  const draw: Draw = (art, x, y, head, box =  upright(art, head[0], head[1])) => {
+  const draw: Draw = (art, x, y, head, box = upright(art, head[0], head[1])) => {
     eye[0] = x + head[0] + 10;
     eye[1] = y + head[1] + 5;
     drawSprite(frame, art, x, y);
     if (worn?.coat) drawCoat(frame, art, x, y, worn.coat, box);
     drawOutfit(frame, worn, x + head[0], y + head[1], l.time);
   };
-  const put: Put = (art, lift = 0, head = [0, 0], box) =>  draw(art, left, top - lift, head, box);
+  const put: Put = (art, lift = 0, head = [0, 0], box) => draw(art, left, top - lift, head, box);
   return { hx, feet, left, top, hpx: left + HERO_PAWS[0], hpy: top + HERO_PAWS[1], put, draw };
 }
 
@@ -51,6 +51,9 @@ export function moved(l: Level) {
   const move = l.jump;
   return move ? Math.max(0, Math.min(1, (l.x - move.x0) / (move.x1 - move.x0))) : 0;
 }
+
+// Where her paws are drawn, from where she is drawn, for what she holds on to.
+export const PAWS_X = -2, PAWS_Y = 26;
 
 // A drawing turned upside down, as she is at the top of a loop: `x`, `y` is
 // its top left corner as drawn.

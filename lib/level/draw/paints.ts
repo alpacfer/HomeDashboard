@@ -44,3 +44,7 @@ export function coursed(frame: Frame, x0: number, y0: number, x1: number, y1: nu
     }
   }
 }
+
+// A paint without its shade, for what is drawn in three tones: a crane, a chair.
+export type Ramp = readonly [Rgb, Rgb, Rgb];
+export const rampOf = (paint: number): Ramp => { const [glint, light, body] = paintOf(paint); return [glint, light, body]; };
