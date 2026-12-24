@@ -7,6 +7,14 @@ export const MAX_LINES = 700;
 // file by what is in it and not by where the line falls.
 export const NEARLY = 600;
 
+// The files that were over the limit when it came in, while they are being
+// split. The list only gets shorter: tests/limits.test.mjs fails on one that is
+// under the limit by now, so none can stay here once it is done.
+export const SPLITTING = [
+  'lib/level/art.ts', 'lib/level/draw.ts', 'lib/level/obstacles.ts', 'lib/level/world.ts',
+  'lib/street/model.ts', 'lib/street/physics.ts', 'lib/street/render.ts',
+];
+
 const RULES = ['max-lines', 'no-restricted-imports'];
 
 // The comment in this source that turns off a limit, or null. A comment that
