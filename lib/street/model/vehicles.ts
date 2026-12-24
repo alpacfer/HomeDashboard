@@ -102,8 +102,8 @@ const flightShadow = model(m => {
 });
 const underbody = model((m) => m.floor(-1.54, 0.008, -0.74, 3.12, 1.48, 0x403b43));
 
-// The wheels of a car by its paint, the last of them those of no car at all.
-const wheelsOf = paints.concat(0, 0).map((_, i) => wheels.get(chassis(i).radius)!);
+// The wheels of each.
+const wheelsOf = distantCars.map((_, i) => wheels.get(chassis(i).radius)!);
 // What is under one wheel, and the way the car goes over it.
 const track = { x: 0, z: 0, c: 1, s: 0, ground: (() => 0) as Parameters<NonNullable<Actor['assemble']>>[0] };
 const under = (d: number) => track.ground(track.x - track.c * d, track.z - track.s * d);

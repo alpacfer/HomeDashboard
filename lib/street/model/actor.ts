@@ -45,8 +45,7 @@ export function asset(assets: Actor[], m: Model, kind: Body['kind'], length: num
     length,
     width,
     key: 'asset:' + assets.length,
-    // Physics writes these on every frame. Include them in the template
-    // so copying a prop doesn't require growing the new object twice.
+    // The physics writes these on every frame.
     reaction: undefined,
     shock: 0,
   });

@@ -52,9 +52,10 @@ type State = Pose & {
 };
 // One hidden class for all of these: every field is there from the start, given
 // its first value by `createState` in ./state and nowhere added later, and
-// what the sweep reads of a body is copied in once a frame. The bodies come in
-// about twenty shapes, and reading a coordinate through a site that has seen
-// more than four allocates it. That was 2 MB of garbage a frame.
+// what the sweep reads of a body is copied in once a frame. When bodies came in
+// about twenty shapes, reading a coordinate through a site that had seen more
+// than four allocated it. That was 2 MB of garbage a frame. They have one shape
+// now too, which is that of `createActor` in ./cast.
 export type ObjectState = State & {
   body: Body;
   key: string;
