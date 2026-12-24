@@ -97,7 +97,7 @@ function directions(p: Model, places: string[]) {
   slab(p, 2.6, 1.72, 0, white);
   slab(p, 2.52, 1.64, 0.02, blue);
   for (const [i, name] of places.entries()) {
-    const y = 0.5 - i * 0.5, w = 0.2 * name.length;
+    const y = 0.5 - i * 0.5, w = 0.21 * name.length;
     words(p, name, w, 0.38, 0.04, white, w / 2 - 0.68, y);
     arrow(p.at(-0.96, y, 0), [0, turn, -turn][i]);
   }

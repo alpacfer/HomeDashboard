@@ -349,14 +349,14 @@ export class Raster {
 }
 
 // Which lettering a sign has room for on the screen, give or take a column. Seven
-// rows of letters on five rows of pixels are neither letters nor a sign.
+// rows of letters on five rows of pixels are neither letters nor a sign. The side
+// that is further off decides, because that is where columns go missing.
 function legible(first: number, words: readonly Lettering[]) {
   const { x, y } = slots, b = first + 1, c = first + 2, d = first + 3;
-  // Twice as wide and as high as it is, on the average of opposite sides.
-  const across = Math.hypot(x[b] - x[first], y[b] - y[first]) + Math.hypot(x[c] - x[d], y[c] - y[d]);
-  const down = Math.hypot(x[d] - x[first], y[d] - y[first]) + Math.hypot(x[c] - x[b], y[c] - y[b]);
+  const across = Math.min(Math.hypot(x[b] - x[first], y[b] - y[first]), Math.hypot(x[c] - x[d], y[c] - y[d]));
+  const down = Math.min(Math.hypot(x[d] - x[first], y[d] - y[first]), Math.hypot(x[c] - x[b], y[c] - y[b]));
   let i = 0;
-  while (i < words.length - 1 && (across < words[i].columns * 1.84 || down < words[i].rows * 1.7)) i++;
+  while (i < words.length - 1 && (across < words[i].columns * 0.94 || down < words[i].rows * 0.86)) i++;
   return words[i].pixels;
 }
 
