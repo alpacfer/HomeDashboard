@@ -27,7 +27,14 @@ const FOCAL = 386,
   NEAR = 0.65;
 export type Point = [number, number, number];
 type Vertex = [number, number, number, number, number];
-export type Texture = { pixels: Uint8Array; size: number; surface?: number; coarse?: Uint8Array };
+export type Texture = {
+  pixels: Uint8Array;
+  size: number;
+  surface?: number;
+  coarse?: Uint8Array;
+  // Weathers like its surface, but is not the ground that actors stand on.
+  overlay?: boolean;
+};
 type Face = { outward?: boolean; points: Vertex[]; texture: Texture; colour: number; shade: number; surface: number };
 export type Mesh = Face[] & { lights?: Point[]; distant?: Mesh };
 export const solid: Texture = { pixels: new Uint8Array(128 * 128).fill(16), size: 1 };
@@ -254,14 +261,16 @@ export type Instance = {
   assemble?: (ground: Ground, near: boolean) => Instance[];
 };
 
-// Index the actual driveable quads once. Street markings are paint, and
-// the motorway has its own level below both bridges.
+// Index the actual driveable quads once. Street markings are paint, an
+// overlay lies on the road that counts, and the motorway has its own level
+// below both bridges.
 export function roadSurface(mesh: Mesh): Ground {
   const tiles = new Map<number, Face[]>();
   for (const face of mesh) {
-    const { surface, points } = face;
+    const { surface, points, texture } = face;
     if (
       (surface !== ROAD && surface !== PAVEMENT) ||
+      texture.overlay ||
       points.length !== 4 ||
       points[0][1] < 0.05 ||
       points[0][1] > 0.25 ||

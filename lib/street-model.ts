@@ -74,6 +74,8 @@ const asphalt = texture(9, () => 14 + noise() * 3, ROAD);
 asphalt.coarse = solid.pixels;
 const roofFelt = { ...asphalt, surface: ROOF };
 const awning = { ...solid, surface: ROOF };
+// Laid over the bridge deck: rain and snow settle on it, wheels ride the deck.
+const crossing = { ...solid, surface: ROAD, overlay: true };
 const lawn = texture(6, (x, y) => 12 + noise() * 6 + Math.sin(x * 0.2) * Math.cos(y * 0.25) * 2, GRASS);
 const paving = texture(5, (x, y) => (x % 16 === 0 || y % 16 === 0 ? 10 : 14 + noise() * 4), PAVEMENT);
 paving.coarse = texture(5, (x, y) => (x % 32 < 2 || y % 32 < 2 ? 14 : 16)).pixels;
@@ -882,7 +884,7 @@ function markings(m: Model, j: Junction) {
     const p = zebra(j, arm, u, v);
     return [p.x, h, p.z];
   };
-  const strip = (arm: number, u: number, v: number, length: number, width: number, colour: number, h = 0.245) =>
+  const strip = (arm: number, u: number, v: number, length: number, width: number, colour: number, h = 0.245, tex = solid) =>
     m.face(
       [
         point(arm, u, v, h),
@@ -891,10 +893,11 @@ function markings(m: Model, j: Junction) {
         point(arm, u, v + width, h),
       ],
       colour,
+      tex,
     );
   // Continue the service road through the deck. The sheared edges follow
   // the skew of the bridge instead of leaving rectangular seams.
-  strip(1, -5.34, -2 * serviceOffset - 1.6, 10.68, 2 * serviceOffset + 3.2, 0x777078, 0.19);
+  strip(1, -5.34, -2 * serviceOffset - 1.6, 10.68, 2 * serviceOffset + 3.2, 0x777078, 0.19, crossing);
   for (const arm of [-1, 1]) {
     for (let i = 0; i < 12; i++) strip(arm, -5.23 + i * 0.885, -1.23, 0.46, 2.46, white);
   }
