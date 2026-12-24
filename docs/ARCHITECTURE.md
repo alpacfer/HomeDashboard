@@ -142,7 +142,7 @@ Dependencies point inward. `app/` may import from `components/` and `lib/`; `com
 | `app/` | Route entry points and the stylesheet only: `layout.tsx`, `page.tsx`, `globals.css`, and the two routes `app/api/departures/route.ts` and `app/api/weather/route.ts`. | A file belongs here only if the App Router gives it a URL, or it is the stylesheet the layout imports. |
 | `components/` | The React components and hooks that own browser effects: timers, fetches, storage, the canvas, wake lock. | Anything with `'use client'`, a hook, or a side effect. |
 | `lib/` | Pure logic: parsing, validation, time conversion, selection, rotation timing. | No React, no DOM, no `fetch`, no Next.js. Enforced by `eslint.config.mjs`, not just by convention. |
-| `tests/` | `node:test` suites, one per `lib/` module. | Tests import `lib/` directly. Nothing in `tests/` needs a renderer or a network. |
+| `tests/` | `node:test` suites, one or more per `lib/` module; what several of them share is in `tests/helpers/`. | Tests import `lib/` directly. Nothing in `tests/` needs a renderer or a network. Files run side by side and the tests in one file do not, so a test that takes seconds goes in a file of its own. |
 | `scripts/` | Build-time and maintenance tooling. | Plain Node with no dependencies, so it behaves the same on Ubuntu, macOS and CI. |
 
 Imports across directories use the `@/` alias from `tsconfig.json` (`@/lib/weather`, `@/components/home-tv`). Relative imports are for siblings only.
