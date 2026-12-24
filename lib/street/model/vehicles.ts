@@ -8,7 +8,7 @@
 // decides how often each drives by.
 
 import { chassis, steer, spring } from '@/lib/street/chassis';
-import { Model } from '@/lib/street/render';
+import { Model, type Mesh } from '@/lib/street/render';
 import type { Pose } from '@/lib/street/traffic';
 import { PI, turn, white, dark, glass, lamp } from './materials';
 import { model } from './shapes';
@@ -51,7 +51,8 @@ export const motorwayCars = Array.from({ length: 18 }, (_, i) =>
 export const distantCars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i)));
 const brakingCars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i, true, true)));
 const cars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i, false, true)));
-// Whoever drives has the headlights on. The doors of a car open once it is parked.
+// The same cars with nobody in them. Whoever drives has the headlights on.
+const emptyCars = cars.map((mesh) => [...mesh] as Mesh);
 for (const [i, mesh] of [...cars, ...brakingCars, ...motorwayCars].entries())
   mesh.beams = i === 48 ? 4.35 : i === 49 ? 3.09 : bodyShape(i % 16).nose;
 // How long each is, and where along it the driver's door hangs.
@@ -180,10 +181,10 @@ const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, groun
 };
 
 // Makes a car of an actor whose journey has said where it is, how it rides, and
-// its paint.
-export function asCar(a: Actor, open = false) {
+// its paint. `empty` when its driver has left it.
+export function asCar(a: Actor, open = false, empty = false) {
   const paint = a.paint!;
-  a.mesh = (open ? openCars : a.braking ? brakingCars : cars)[paint];
+  a.mesh = (open ? openCars : empty ? emptyCars : a.braking ? brakingCars : cars)[paint];
   a.y = 0.105;
   a.kind = 'car';
   a.key ??= a.id ?? 'pizza-parked';

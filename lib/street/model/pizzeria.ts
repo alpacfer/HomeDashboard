@@ -169,7 +169,7 @@ export function pizzaTraffic(cast: Cast, seconds: number, seed: number) {
       car.angle = bay.angle;
       car.paint = 3;
       car.ride = cast.ride();
-      asCar(car, carDoor > 0);
+      asCar(car, carDoor > 0, true);
       if (carDoor > 0) {
         const panel = cast.place();
         doorPanel(panel, bay, 3, 0.78 * carDoor);
