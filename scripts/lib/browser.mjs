@@ -241,6 +241,9 @@ export async function launchChrome(binary, width, height) {
     child.kill();
     await exited;
     clearTimeout(fallback);
+    // After a minute Chrome starts Google's updater, which inherits this pipe,
+    // outlives Chrome and would keep this process waiting for minutes.
+    child.stderr.destroy();
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try { await rm(profile, { recursive: true, force: true }); break; } catch { await new Promise(resolve => setTimeout(resolve, 200)); }
     }

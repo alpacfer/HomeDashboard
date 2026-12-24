@@ -2,15 +2,20 @@
 //
 // `npm run bench` times the drawing alone. This loads the whole page, slows the
 // processor by a factor, and reports what a viewer would get: frames a second,
-// the work in each, the gaps between them, and the worst frame across a minute
-// boundary, where the visiting cars are planned.
+// the work in each, the gaps between them, and the worst frame as the street's
+// own minute turns and the visiting cars change over.
+//
+// It watches a real minute, because the cars of the next one are planned a
+// little on every frame of this one: a clock moved on to the end of the minute
+// would measure all of that at once, which the display never does.
 //
 // The factor is a stand-in, not the stick: Chrome slows the main thread only,
 // and this computer's memory and graphics stay fast. Measure a built site
 // (`npm run build`, then `npm start -- --port 3111`): `next dev` is slower.
 //
 //   --throttle <n>     Default 20. 1 is this computer's own speed.
-//   --seconds <n>      How long to watch. Default 8.
+//   --seconds <n>      How long to watch. Default 60. Under 59 leaves the
+//                      minute out.
 //   --url, --condition, --sky, --offline and the other debug flags, as for
 //                      `npm run shot`. Default / with the demo data, clear, day.
 //   --chrome <path>    Chrome binary.
@@ -19,7 +24,7 @@
 
 import { findChrome, launchChrome, pageUrl, printHelp, takeBrowserFlag, takeUrlFlag, waitForServer } from './lib/browser.mjs';
 
-const options = { url: '/', demo: true, transit: 'demo', condition: 'clear', sky: 'day', throttle: 20, seconds: 8 };
+const options = { url: '/', demo: true, transit: 'demo', condition: 'clear', sky: 'day', throttle: 20, seconds: 60 };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const [flag, inline] = argv[i].startsWith('--url') ? [argv[i].slice(0, 5)] : argv[i].split(/=(.*)/s);
@@ -30,12 +35,10 @@ for (let i = 0; i < argv.length; i++) {
 }
 if (options.help) { await printHelp(import.meta.url); process.exit(0); }
 
-// Runs before the page's own code: a clock that can be moved on to the next
-// minute, and a stopwatch round every animation frame that painted.
+// Runs before the page's own code: a stopwatch round every animation frame that
+// painted.
 const WATCH = `
-  window.bench = { frames: [], ahead: 0 };
-  const now = Date.now.bind(Date);
-  Date.now = () => now() + window.bench.ahead;
+  window.bench = { frames: [] };
   let painted = false;
   for (const name of ['putImageData', 'drawImage']) {
     const paint = CanvasRenderingContext2D.prototype[name];
@@ -69,14 +72,12 @@ try {
   await send('Page.navigate', { url });
   await loaded;
   await wait(4);
-  const first = await evaluate('window.bench.frames[0]?.[1]');
+  const [born, first] = await evaluate('window.bench.frames[0]') ?? [];
   await evaluate('window.bench.frames.length = 0');
   await wait(options.seconds);
   const frames = await evaluate('window.bench.frames');
-  // To two seconds before the next minute of the street's own clock.
-  await evaluate('window.bench.ahead += 58000 - performance.now() % 60000; window.bench.frames.length = 0');
-  await wait(5);
-  const minute = (await evaluate('window.bench.frames')).slice(3);
+  // The street's clock starts with its first frame.
+  const minute = frames.filter(([began]) => Math.abs(began - born - 60_000) < 1500);
   console.log(url + '  slowed ' + options.throttle + ' times');
   if (frames.length < 2) { console.log('  nothing was painted'); process.exitCode = 1; }
   else {
@@ -84,6 +85,6 @@ try {
     console.log('  work in a frame    ' + spread(frames.map(frame => frame[1])));
     console.log('  between frames     ' + spread(frames.slice(1).map((frame, i) => frame[0] - frames[i][0])));
     console.log('  first frame        ' + (first ?? 0).toFixed(0) + ' ms');
-    console.log('  across a minute    ' + at(minute.map(frame => frame[1]), 1).toFixed(0) + ' ms at worst');
+    if (minute.length && options.seconds >= 59) console.log('  across a minute    ' + at(minute.map(frame => frame[1]), 1).toFixed(0) + ' ms at worst');
   }
 } finally { await close(); }
