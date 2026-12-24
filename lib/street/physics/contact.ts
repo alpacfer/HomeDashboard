@@ -110,6 +110,7 @@ function blow(a: ObjectState, b: ObjectState) {
   return speed;
 }
 
+const stands = ({ vx, vz }: ObjectState) => Math.abs(vx) + Math.abs(vz) < 0.5;
 // Push apart every pair that overlaps, and share out the blow. Whatever stood
 // still until now joins the movers. Returns the hardest impact of late.
 export function collide(
@@ -124,6 +125,9 @@ export function collide(
         if (!pass) nudge(a, b);
         continue;
       }
+      // Whoever is led through a door, or past a bumper, is not pushed off their way by
+      // what only stands there.
+      if ((a.guided && stands(b)) || (b.guided && stands(a))) continue;
       if (a.lift || b.lift) {
         const lower = a.lift < b.lift ? a.kind : b.kind;
         const height = lower === 'crate' ? 0.85 : lower === 'bus' ? 3.3 :

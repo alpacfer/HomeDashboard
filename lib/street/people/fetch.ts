@@ -10,16 +10,22 @@ import { places, spills, type Place } from './places';
 import type { Scene } from './scene';
 import { besides, headFor, legOf } from './way';
 
-// Something to be fetched, who has gone for it, and since when they have it.
-export type Loose = { load: Pose & { key: string }; since: number; worker?: Person; carried?: number };
+// Something to be fetched, who has gone for it, what they had in hand already, and
+// since when they have it.
+export type Loose = { load: Pose & { key: string }; since: number; worker?: Person; had?: number; carried?: number };
 
 // How far they come for it, what it is worth to be out already, in metres on foot, and
-// how long they try before they leave it to somebody else, in seconds.
-const NEAR = 130, INDOORS = 6, TRIES = 20;
+// how long they try before they leave it to somebody else, in seconds. After a while
+// they come from further off, by so many metres a second, and whoever has only been
+// looking into a window goes as well, or has a bag in hand, which they keep.
+const NEAR = 130, INDOORS = 6, TRIES = 20, LONG = 15, WIDER = 4;
 // How long it takes to pick something up, and how fast they walk with it.
 export const LIFT = 0.6;
 export const LADEN = 1.2;
 const AT_KERB = 0, OUT = 1, LIFTING = 2, WAITING = 3, BACK = 4;
+
+// Whether they have it in their arms.
+export const laden = (p: Person) => p.load === POSE.box;
 
 // The kerb on this side of the motorway.
 export const spillAt = (x: number) => places[x < 20 ? spills[0] : spills[1]];
@@ -30,12 +36,15 @@ export function askAround(people: readonly Person[], { loose, time, router }: Sc
   for (const thing of loose.values()) {
     if (thing.worker) continue;
     const { x } = thing.load, far = router.distances(spillAt(x).node, time);
-    let best: Person | undefined, least = NEAR;
+    const late = Math.max(0, time - thing.since - LONG);
+    let best: Person | undefined, least = NEAR + WIDER * late;
     for (let i = 0; i < people.length; i++) {
       const p = people[i], indoors = p.state === DO.inside && p.goal >= 0;
-      if (p.task || p.load || p.leader >= 0 || p.follower >= 0 || isChild(p.who) || p.shy > time) continue;
-      if (!indoors && (p.state !== DO.walk || legOf(p)?.way !== 'walk')) continue;
-      const at = indoors ? places[p.goal] : p, node = indoors ? places[p.goal].node : p.route[p.leg + 1];
+      if (p.task || p.leader >= 0 || p.follower >= 0 || isChild(p.who) || p.shy > time) continue;
+      if (p.load && !(late > 0 && p.load === POSE.bag)) continue;
+      const idles = late > 0 && p.state === DO.visit && p.goal >= 0 && p.pose !== POSE.sit && p.pose !== POSE.eat;
+      if (!indoors && !idles && (p.state !== DO.walk || legOf(p)?.way !== 'walk')) continue;
+      const at = indoors ? places[p.goal] : p, node = indoors || idles ? places[p.goal].node : p.route[p.leg + 1];
       if (!sameSide(at.x, x)) continue;
       const gap = far[node] + Math.hypot(at.x - nodes[node].x, at.z - nodes[node].z) + (indoors ? INDOORS : 0);
       if (gap >= least) continue;
@@ -44,8 +53,10 @@ export function askAround(people: readonly Person[], { loose, time, router }: Sc
     }
     if (!best) continue;
     thing.worker = best;
+    thing.had = best.load;
     best.task = thing;
     best.sociable = Math.max(best.sociable, time + 60);
+    if (best.state === DO.visit) best.until = time;
   }
 }
 
@@ -58,7 +69,7 @@ export function letBe(p: Person, scene: Scene, done = false) {
   p.task = undefined;
   // Whoever has brought one may go for another.
   if (!done) p.shy = scene.time + 40;
-  p.load = POSE.walk;
+  p.load = task.had ?? POSE.walk;
 }
 
 // Where to take it: the nearest shop, or their own door if that is nearer.
@@ -122,7 +133,7 @@ export function fetch(p: Person, kerb: Place, scene: Scene) {
       if (waited > 6 || clearLine(p.x, p.z, kerb.x, kerb.z, LADEN, vehicles, 1)) go(p, BACK, time);
       return false;
     default:
-      return headFor(p, kerb.x, kerb.z, p.load ? LADEN : p.pace, scene) < 0.5 || waited > TRIES;
+      return headFor(p, kerb.x, kerb.z, laden(p) ? LADEN : p.pace, scene) < 0.5 || waited > TRIES;
   }
 }
 const spot: Pose = { x: 0, z: 0, angle: 0 };

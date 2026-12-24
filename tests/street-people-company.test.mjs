@@ -111,3 +111,25 @@ test('whoever finds the crate gone does something else', () => {
   assert.ok(gone);
   assert.ok(!gone.task && gone.state !== DO.fetch && (!outdoors(gone) || places[gone.goal].kind !== 'spill'));
 });
+
+test('with everybody carrying their shopping, somebody goes after a while and keeps the bag', () => {
+  const people = new People(0), { loose } = people.scene, kerb = spillAt(0);
+  let since, went, worker;
+  for (const t of play(people, 0, 160)) {
+    if (t < 30) continue;
+    if (since === undefined) {
+      since = t;
+      loose.set('cargo:1', { load: { key: 'cargo:1', x: kerb.x + 5, z: kerb.z, angle: 0 }, since });
+    }
+    if (!worker) for (const p of people.list) if (!p.load) p.load = POSE.bag;
+    worker ??= people.list.find((p) => p.task);
+    if (!worker) continue;
+    went ??= t;
+    if (worker.load === POSE.box) loose.clear();
+    else assert.equal(worker.load, POSE.bag);
+    if (!loose.size && !worker.task) break;
+  }
+  assert.ok(went - since > 14, 'gone for after ' + (went - since));
+  assert.ok(!loose.size && !worker.task, 'never picked up');
+  assert.equal(worker.load, POSE.bag);
+});

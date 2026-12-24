@@ -22,8 +22,9 @@ export type Stepper = Other & {
   apart: number;
 };
 
-// How far they look, and the room they take: half of their shoulders and a little.
-const SIGHT = 2.6, BODY = 0.31;
+// How far they look, and the room they take: half of their shoulders and a little, or
+// less when they go sideways through a gap.
+const SIGHT = 2.6, BODY = 0.31, SIDEWAYS = 0.2;
 // Two people pass this far apart, from middle to middle.
 export const APART = 0.62;
 const turns = [0, 0.28, -0.28, 0.58, -0.58, 0.92, -0.92, 1.3, -1.3, 1.75, -1.75];
@@ -139,7 +140,8 @@ const OUT = BODY + 0.14;
 export function corner(p: Stepper, x: number, z: number, gap: number) {
   bend.x = (x - p.x) / gap;
   bend.z = (z - p.z) / gap;
-  for (let k = 0; k < solid; k++) rooms[k] = gap < SIGHT ? Math.max(0.1, Math.min(BODY, away(blocks[k], x, z) - 0.03)) : BODY;
+  const body = Math.max(SIDEWAYS, Math.min(BODY, p.apart / 2));
+  for (let k = 0; k < solid; k++) rooms[k] = gap < SIGHT ? Math.max(0.1, Math.min(body, away(blocks[k], x, z) - 0.03)) : body;
   let first = Math.min(gap, SIGHT), block: Block | undefined;
   for (let k = 0; k < solid; k++) {
     const clear = reach(blocks[k], p.x, p.z, bend.x, bend.z, rooms[k]);

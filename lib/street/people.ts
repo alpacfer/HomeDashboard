@@ -25,7 +25,7 @@ import { SIGNAL_OFFSET } from './traffic';
 import { converse, gape, meet, recover, struck, together, waitsFor } from './people/company';
 import { buses, carryOn, claim, departed, doors, face, lead, letGo } from './people/doors';
 import { beside, census, choose, enjoy, tire } from './people/errands';
-import { LADEN, askAround, begin, fetch, letBe, shelf, spillAt } from './people/fetch';
+import { LADEN, askAround, begin, fetch, laden, letBe, shelf, spillAt } from './people/fetch';
 import { edges, nodes } from './people/paths';
 import { DO, createPerson, guided, outdoors, type Person } from './people/person';
 import { homes, levelOf, places } from './people/places';
@@ -180,7 +180,7 @@ export class People {
     if (p.task) {
       // Off to where it lies, or away with it.
       const { load } = p.task;
-      if (setOut(p, p.load ? shelf(p) : spillAt(load.x).index, scene, at)) return;
+      if (setOut(p, laden(p) ? shelf(p) : spillAt(load.x).index, scene, at)) return;
       letBe(p, scene);
     }
     p.pose = POSE.stand;
@@ -337,12 +337,12 @@ export class People {
       case DO.walk: {
         if (!p.task && gape(p, scene.vehicles, scene)) return;
         // Asked on the way: that comes first.
-        if (p.task && !p.load && place.kind !== 'spill') {
+        if (p.task && !laden(p) && place.kind !== 'spill') {
           p.goal = -1;
           this.decide(p);
           return;
         }
-        const share = p.task ? (p.load ? Math.min(1, LADEN / p.pace) : 1.2) : together(p, list, dt);
+        const share = p.task ? (laden(p) ? Math.min(1, LADEN / p.pace) : 1.2) : together(p, list, dt);
         if (getUnstuck(p, scene, share < 0.1)) {
           // A child goes back to whoever it came with.
           if (p.leader >= 0) this.accompany(p, list[p.leader]);
@@ -380,7 +380,7 @@ export class People {
         return;
       case DO.fetch:
         if (fetch(p, spillAt(p.x), scene)) {
-          if (!p.load) letBe(p, scene);
+          if (!laden(p)) letBe(p, scene);
           p.goal = -1;
           this.decide(p);
         }
