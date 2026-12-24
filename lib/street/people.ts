@@ -25,7 +25,7 @@ import { SIGNAL_OFFSET } from './traffic';
 import { converse, gape, meet, recover, struck, together, waitsFor } from './people/company';
 import { buses, carryOn, claim, departed, doors, face, lead, letGo } from './people/doors';
 import { beside, census, choose, enjoy, tire } from './people/errands';
-import { LADEN, askAround, begin, fetch, laden, letBe, shelf, spillAt } from './people/fetch';
+import { LADEN, askAround, begin, fetch, heaves, laden, letBe, shelf, spillAt } from './people/fetch';
 import { edges, nodes } from './people/paths';
 import { DO, createPerson, guided, outdoors, type Person } from './people/person';
 import { homes, levelOf, places } from './people/places';
@@ -41,7 +41,7 @@ export { carryOn, face, lead } from './people/doors';
 export { Scene } from './people/scene';
 export { APART, look, roomAt } from './people/steer';
 export { besides, headFor, type Around, type Walker } from './people/way';
-export { LIFT, type Loose } from './people/fetch';
+export { lifted, type Loose } from './people/fetch';
 export { patientOf } from './people/company';
 
 // Who they are: by day about this many are out at a time, and fewer at night or in
@@ -580,6 +580,7 @@ export class People {
     // Under an umbrella, unless both hands are full.
     const load = p.load || (wet && !p.task ? POSE.umbrella : POSE.walk);
     body.step = p.pose === POSE.eat ? POSE.eat + Math.round(3 * swing((Math.cos(time * 2.35 + p.taste) + 0.4) * 0.82))
+      : heaves(p, time) ? POSE.heave
       : p.pose === POSE.sit && p.state === DO.visit ? POSE.sit
         : moves || led || load || p.state === DO.watch && !p.pose ? load : p.pose;
     const hop = p.state === DO.over ? 0.75 * Math.sin(Math.PI * Math.max(0, Math.min(1, (time - p.since) / (p.until - p.since)))) : 0;

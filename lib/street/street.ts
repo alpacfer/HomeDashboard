@@ -295,8 +295,7 @@ export class Street {
   }
   // Null while the layer on screen is still right. Read once a second and when
   // an input changes: the clock, a departure and a turned page can wait for
-  // the second. Of what is drawn over a shot only the handlebars and a gull's
-  // wings move.
+  // the second. Of what is drawn over a shot only the handlebars move.
   private legend(state: StreetState, overlay: Overlay, seconds: number, night: boolean) {
     const sway = overlayMoves(overlay, seconds);
     const { now, light, weather, transit } = state, last = this.read;

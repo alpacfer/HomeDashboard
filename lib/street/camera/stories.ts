@@ -151,7 +151,7 @@ export class Scout {
         // In at a door, or off a bus: they are gone in a moment, or not quite there yet.
         if (guided) return;
         // A pizza, or a crate that has fallen off a lorry, is on its way somewhere.
-        const more = (!crew && loadOf(step) === POSE.box ? 12 : 0) + (crew ? 8 : 0) + (intent === 'hurry' || intent === 'sidestep' ? 9 : 0);
+        const more = (!crew && (loadOf(step) === POSE.box || loadOf(step) === POSE.crate) ? 12 : 0) + (crew ? 8 : 0) + (intent === 'hurry' || intent === 'sidestep' ? 9 : 0);
         give('eyes', 17 + more);
         give('stroll', 15 + more);
         give('portrait', 11 + more);

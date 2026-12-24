@@ -12,8 +12,9 @@ import type { Actor } from './model';
 import type { Crew, Mesh, StreetView } from './render';
 
 // What goes with a plate, for when it is shown: whom the camera is inside of, by name
-// since the actor will be somebody else by then, and what is drawn over the picture.
-export type Note = { hide?: string; overlay: Framing['overlay'] };
+// since the actor will be somebody else by then, who is in this picture only, and what is
+// drawn over it.
+export type Note = { hide?: string; cast?: Actor[]; overlay: Framing['overlay'] };
 export type Scene = Omit<Stage, 'space' | 'ahead' | 'weather'> & { block: Mesh; forecast: ForecastView | null; light: Light; actors: Actor[] };
 
 export class Film {
@@ -44,8 +45,8 @@ export class Film {
       crew?.clear();
       director.cut(t);
     } else if (cue.moving && crew) {
-      const { camera, hide, overlay } = cue.moving;
-      crew.order(view.order(camera, t + ahead), view.wanted, t + ahead, { hide: hide?.key, overlay }, cue.fresh);
+      const { camera, hide, cast, overlay } = cue.moving;
+      crew.order(view.order(camera, t + ahead), view.wanted, t + ahead, { hide: hide?.key, cast, overlay }, cue.fresh);
     }
 
     const due = crew?.due(t);
@@ -53,7 +54,8 @@ export class Film {
       const { plate, note } = due;
       this.rolling = true;
       this.overlay = note.overlay;
-      return { picture: view.show(plate, without(actors, note.hide), actors), overlay: this.overlay };
+      const seen = without(actors, note.hide);
+      return { picture: view.show(plate, note.cast?.length ? [...seen, ...note.cast] : seen, actors), overlay: this.overlay };
     }
     if (this.rolling || !this.still) return { overlay: this.overlay };
     const { camera, overlay } = this.still;

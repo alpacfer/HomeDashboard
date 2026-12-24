@@ -129,7 +129,8 @@ export class StreetDirector {
     // Both may be turning. Round the way it set out, also once the other is shorter.
     const { swing = 0 } = from, turned = (from.swing = swing + turn(b.angle - a.angle - swing));
     const eye: Eye = { ...between(a, b, u), angle: a.angle + turned * u }, arc = Math.hypot(a.x - b.x, a.z - b.z) * 0.16 * Math.sin(Math.PI * u);
-    return frame({ ...eye, height: eye.height + arc });
+    // Whoever flies along with either of them is still there on the way.
+    return frame({ ...eye, height: eye.height + arc }, { cast: [...(from.last.cast ?? []), ...(picture.cast ?? [])] });
   }
 
   // Whoever is followed waits at a light. Nobody needs to see that for long.

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LIFT, People, places } from '../lib/street/people.ts';
-import { spillAt } from '../lib/street/people/fetch.ts';
+import { People, places } from '../lib/street/people.ts';
+import { LIFT, lifted, spillAt } from '../lib/street/people/fetch.ts';
 import { links, nodes } from '../lib/street/people/paths.ts';
 import { struck } from '../lib/street/people/company.ts';
 import { DO, outdoors } from '../lib/street/people/person.ts';
 import { legOf } from '../lib/street/people/way.ts';
-import { POSE } from '../lib/street/who.ts';
+import { POSE, loadOf } from '../lib/street/who.ts';
 
 const RATE = 15;
 function* play(people, from, seconds, road = []) {
@@ -87,7 +87,11 @@ test('what lies in the road is fetched by those nearby, one each, and taken indo
         assert.ok(off(worker, load) < 1.5, 'picked up from ' + off(worker, load));
       }
       assert.equal(worker.task, thing);
-      assert.equal(worker.load, POSE.box);
+      assert.equal(worker.load, POSE.crate);
+      // Bent over it first, and then upright with it. Never with a pizza box in their hands.
+      const { step } = worker.body, age = t - carried;
+      if (worker.state === DO.fetch && age < LIFT / 2) assert.equal(step, POSE.heave);
+      else if (age > LIFT) assert.equal(loadOf(step), POSE.crate);
       if (t > carried + LIFT) assert.ok(worker.speed <= 1.45);
     }
   }
@@ -95,6 +99,17 @@ test('what lies in the road is fetched by those nearby, one each, and taken indo
   assert.ok(new Set(by.values()).size >= 2);
   assert.ok(Math.max(...done.values()) < 30 + 120, 'the last after ' + Math.max(...done.values()));
   assert.ok(people.list.every((p) => !p.task));
+});
+
+test('a crate stays on the ground until somebody has hold of it, and then comes up without a jerk', () => {
+  assert.equal(lifted(0), 0);
+  assert.equal(lifted(LIFT * 0.15), 0);
+  assert.equal(lifted(LIFT), 1);
+  assert.equal(lifted(60), 1);
+  for (let t = 0; t < LIFT; t += 1 / 30) {
+    const step = lifted(t + 1 / 30) - lifted(t);
+    assert.ok(step >= 0 && step < 0.09, 'by ' + step);
+  }
 });
 
 test('whoever finds the crate gone does something else', () => {
@@ -126,7 +141,7 @@ test('with everybody carrying their shopping, somebody goes after a while and ke
     worker ??= people.list.find((p) => p.task);
     if (!worker) continue;
     went ??= t;
-    if (worker.load === POSE.box) loose.clear();
+    if (worker.load === POSE.crate) loose.clear();
     else assert.equal(worker.load, POSE.bag);
     if (!loose.size && !worker.task) break;
   }

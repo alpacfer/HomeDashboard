@@ -1,7 +1,7 @@
 // What people are put together from: tapered blocks, and pieces that everybody who
 // wears the same thing shares.
 //
-// 64 people in 46 poses are three thousand meshes. So a piece, the left arm of
+// 64 people in 55 poses are three and a half thousand meshes. So a piece, the left arm of
 // somebody tall in a wide sleeve halfway through a stride, is drawn once, in the
 // numbers below instead of in colours. A mesh is a list of pieces, and its dyes
 // say what those numbers are on this person: see `Mesh` in lib/street/render/mesh.ts.
