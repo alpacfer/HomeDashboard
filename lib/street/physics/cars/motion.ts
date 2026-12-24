@@ -159,7 +159,8 @@ export function move(o: ObjectState, d: Driver) {
   o.vz = d.vz = (z + rear * o.s - o.z) / dt;
   o.yaw = d.spun = d.turn;
   o.thrust = d.pull * towards(d);
-  d.brakes = d.wish < -0.25 || (Math.abs(d.speed) < 0.15 && d.wish <= 0);
+  // The lights at the back go with the pedal, and not off and on again at a light touch.
+  d.brakes = d.pull < (d.brakes ? -0.15 : -0.45) || (Math.abs(d.speed) < 0.15 && d.wish <= 0);
 }
 // Which way the driver wants to go: 1 is where the nose points.
 export const towards = (d: Driver) => (d.cable ? 1 : d.back > 0 ? -d.way.gear : d.way.gear);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StreetPhysics } from '../lib/street/physics.ts';
+import { AMBULANCE, FREIGHT, makes } from '../lib/street/chassis.ts';
 import { branch, follow, motorway, shopper, stream, walkersAt } from '../lib/street/agents.ts';
 import {
   bridgeLane, chainage, islands, junctions, northSignal, signal, streetLights, EAST, SKEW, NORTH,
@@ -91,30 +91,6 @@ test('driver temperament persists through braking and launch and changes actual 
   assert.ok(launches.get('reckless') > launches.get('cautious') * 2);
 });
 
-test('a reckless driver pulls out from behind a slower car and gets ahead', () => {
-  // Passing is decided by the live driver, so run the actual solver.
-  for (const blocked of [false, true]) {
-    const physics = new StreetPhysics();
-    let ahead = false;
-    for (let i = 0; i <= 150; i++) {
-      const t = 125 + i / 15;
-      const pair = stream(t, 0, 1, false, false, [], false, physics).filter(a => a.id)
-        .map(a => ({ ...a, kind: 'car', length: 4.24, width: 1.86 }));
-      const [slow, fast] = pair;
-      if (blocked) pair.push({ key: 'barrier', kind: 'wall', length: 170, width: 0.3, x: -3.5, z: 70, angle: Math.PI / 2 });
-      physics.step(t - 53, pair);
-      if (!i) {
-        assert.equal(fast.style, 'reckless');
-        assert.ok(fast.z < slow.z && Math.abs(fast.x) < 1);
-      }
-      if (fast.x < -2.6 && fast.z > slow.z) ahead = true;
-      if (blocked) assert.notEqual(fast.intent, 'pass');
-      if (!blocked && i === 150) assert.ok(fast.z > slow.z && Math.abs(fast.x) < 1);
-    }
-    assert.equal(ahead, !blocked);
-  }
-});
-
 test('the crossing mixes lone walkers, companions, idle gestures and different outfits', () => {
   const looks = new Set(),
     gestures = new Set(),
@@ -134,17 +110,18 @@ test('the crossing mixes lone walkers, companions, idle gestures and different o
   assert.deepEqual(counts, new Set([2, 3]));
 });
 
-test('motorway includes each car body, police, vans, freight and ambulances and families cross together', () => {
+test('motorway includes all sorts of cars, vans, freight and ambulances, and families cross together', () => {
   const paints = new Set();
   let family = false,
     senior = false;
+  for (let i = 0; i < 1500; i++) for (const car of motorway(3 * i, 0, 1)) paints.add(car.paint);
   for (let i = 0; i < 90; i++) {
-    for (const car of motorway(3 * i, 0, 1)) paints.add(car.paint);
     const people = walkersAt(i * 60 + 8, 0, junctions[0], 0);
     family ||= people.some((p) => p.child) && people.some((p) => !p.child);
     senior ||= people.some((p) => !p.child && p.paint === 4);
   }
-  assert.deepEqual(paints, new Set(Array.from({ length: 18 }, (_, i) => i)));
+  for (const { paint, common, style } of makes) if (common >= 0.4) assert.ok(paints.has(paint), `never a ${style} (${paint})`);
+  assert.ok(paints.has(FREIGHT) && paints.has(AMBULANCE));
   assert.ok(family && senior);
 });
 
@@ -203,13 +180,14 @@ test('whoever turns along the road over the bridge keeps off the cycle track, an
   assert.ok(seen > 100);
 });
 
-test('the timetable of a car waits while the driver is held up, and lets go of one that is stuck', () => {
-  const at = (t, late) => stream(t, 0, 1, false, false, [], false, { late: () => late, chooseExit: (_, _key, turn) => turn }).find((a) => a.id === 'driver1');
-  const t = 130;
-  assert.ok(at(t, 0) && at(t, 5));
-  const { x, z } = at(t - 5, 0), later = at(t, 5);
-  assert.ok(Math.hypot(later.x - x, later.z - z) < 1e-9);
-  assert.equal(at(t, -Infinity), undefined);
+test('the timetable of a rider waits for as long as they are held up', () => {
+  const at = (t, late) => stream(t, 0, 1, false, true, [], false, { late: () => late, chooseExit: (_, _key, turn) => turn });
+  const t = 130, before = at(t - 5, 0), later = at(t, 5);
+  assert.ok(before.length > 1);
+  for (const a of before) {
+    const b = later.find((o) => o.key === a.key);
+    assert.ok(b && Math.hypot(b.x - a.x, b.z - a.z) < 1e-9, a.key);
+  }
 });
 
 test('nobody waits for a leader they may have passed, or is pushed back by one who is ahead of time', () => {

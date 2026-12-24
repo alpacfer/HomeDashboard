@@ -150,7 +150,7 @@ function passing(cast: Cast, t: number, seed: number, trips: Bus[], cold: boolea
       stream(t, seed, side, false, false, obstacles, false, undefined, cars);
       stream(t, seed, side, true, false, obstacles, false, undefined, cars);
       stream(t, seed, side, true, false, obstacles, true, undefined, cars);
-      branch(t, seed, side, trips, undefined, cars);
+      branch(t, seed, side, trips, cars);
     }
     fleet?.adopt(filling.close());
   }

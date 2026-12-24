@@ -1,4 +1,4 @@
-import { drivePose, type Ride } from './chassis';
+import { drivePose, visiting, type Ride } from './chassis';
 import type { Driver } from './physics';
 import { entrances, fronts, stations, type Plot } from './plan';
 import { bayZ, lanes, lotObstacles, parkingBay } from './plan/lot';
@@ -391,7 +391,7 @@ export function visitors(seconds: number, seed = 0, buses: readonly Bus[] = [], 
     for (let k = 0; k < districts.length; k++) {
       const drive = districts[k], time = seconds - 60 * n;
       if (time < drive.first) continue;
-      const paint = (((n * 5 + drive.paint * 3 + 6) % 14) + 14) % 14;
+      const paint = visiting[(((n * 5 + drive.paint * 3 + 6) % visiting.length) + visiting.length) % visiting.length];
       // Plan the rest now on the first frame, or after the clock jumped.
       const trip = tripAt(drive, n, seed);
       if (time > drive.last) continue;

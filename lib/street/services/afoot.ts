@@ -63,9 +63,9 @@ export function round(worker: Body, car: Footprint, ahead: number, right: number
     to = end * long;
     aside = Math.sign(b || 1) * Math.max(wide, Math.min(Math.abs(b), wide + 0.6));
     more = Math.hypot(ahead - to, right - aside);
-  } else if (!beside && there && Math.abs(b) < wide - 0.1) {
+  } else if (!beside && there && (Math.abs(b) < wide - 0.1 || b * right < 0)) {
     // Past the end, over to the side they want.
-    to = a;
+    to = Math.sign(a) * Math.max(long, Math.abs(a));
     aside = Math.sign(right || 1) * wide;
     more = Math.hypot(ahead - to, right - aside);
   } else if (!beside && !there && a * ahead < 0) {

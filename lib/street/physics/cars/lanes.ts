@@ -5,7 +5,7 @@
 import { now } from '../body';
 import { chance, nextGate, type Driver, type Neighbour } from './driver';
 import { corridor } from './duty';
-import { follow } from './pilot';
+import { follow } from './gap';
 import { forGood } from './sight';
 import { LANE } from './ways';
 

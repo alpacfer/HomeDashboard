@@ -10,8 +10,13 @@
 //   junctions.ts  who has to wait at a stop line
 //   react.ts    what cargo and parked cars do about it, and who goes on to
 //   walk.ts     what people on foot do about it
-//   drive.ts    what drivers and riders do about it
-//   cars/       those who drive for themselves, and what their cars can do
+//   ride.ts     what riders do about it
+//   cars/       the drivers of cars, buses and rescue vehicles, who go by no timetable:
+//     ways.ts, network.ts, yards.ts   the roads, and the ways through them
+//     fleet.ts, journeys.ts, buses.ts, visits.ts, duty.ts   who comes, and where to
+//     driver.ts                       one driver: their character, and all they know
+//     sight.ts, gap.ts, lanes.ts, pilot.ts   what they see, and what they make of it
+//     motion.ts                       what the car does when they do that
 //   contact.ts  what happens to those that touch
 //   solver.ts   StreetPhysics, which runs all of these in order
 //

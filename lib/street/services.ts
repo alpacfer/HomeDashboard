@@ -176,8 +176,8 @@ export class Services {
     for (let i = 0; i < drivers.length; i++) {
       const d = drivers[i], { state } = d;
       if (t - d.sinned > 0.25 || d.duty || d.broken || !state || Math.abs(state.z) > 150 || Math.abs(state.x - EAST / 2) > 150) continue;
-      // Not every one of them is reported.
-      if (d.watched <= 0 && chance(d) > 0.3) {
+      // Not every one of them is reported, and nobody goes after one who is as good as gone.
+      if (d.way.count * d.way.step - d.at < 190 || (d.watched <= 0 && chance(d) > 0.3)) {
         d.sinned = -Infinity;
         continue;
       }

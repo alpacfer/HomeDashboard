@@ -1,5 +1,6 @@
 // What the journeys have in common: the luck of a trip, how it sets off and
-// keeps its distance, and the four tempers of a driver.
+// keeps its distance, the four tempers of a driver, and what they drive.
+import { lottery } from '@/lib/street/chassis';
 
 // A trip owns its random choices from entry to exit. Sampling by trip and
 // distance makes skipping hidden frames and replaying a camera cut cheap.
@@ -8,6 +9,8 @@ export function random(key: number) {
   n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
+// The car of a trip, by lot: a number of the catalogue for one between 0 and 1.
+export const car = lottery();
 export function smooth(x: number) {
   const u = Math.max(0, Math.min(1, x));
   return u * u * (3 - 2 * u);

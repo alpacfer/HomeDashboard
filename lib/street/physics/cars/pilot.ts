@@ -6,24 +6,13 @@ import type { StreetEvents } from '@/lib/street/events';
 import { now, type ObjectState } from '../body';
 import { between, chance, nextGate, type Driver } from './driver';
 import { flees } from './duty';
+import { follow } from './gap';
 import { giveUp } from './journeys';
 import { choose, indicate, room } from './lanes';
 import { move, towards } from './motion';
 import { forGood, look, type Crowd } from './sight';
 import { nextLeg } from './visits';
 import { LANE, LEANS } from './ways';
-
-// How hard somebody wants to pull, or brake, behind another who is `gap` metres ahead
-// and does `speed`: with nobody there, up to the pace they like. After Treiber's
-// intelligent driver model.
-export function follow(d: Driver, gap: number, speed: number) {
-  const v = Math.abs(d.speed), free = d.pace > 0.1 ? v / d.pace : 9;
-  const open = v > d.pace ? -Math.min(d.gentle, (v - d.pace) * 1.1) : d.lively * (1 - free * free * free * free);
-  if (gap > 140) return open;
-  const want = d.gap + Math.max(0, v * d.headway + (v * (v - speed)) / (2 * Math.sqrt(d.lively * d.gentle)));
-  const press = want / Math.max(0.25, gap);
-  return Math.min(open, d.lively * (1 - press * press));
-}
 
 // Come to rest `gap` metres on: off the pedal first, and then on the brakes, as hard
 // as it takes and no harder.
@@ -146,6 +135,9 @@ function hoot(d: Driver) {
   if (his && his.dreams > 0 && Math.abs(his.speed) < 0.1 && d.stood > 1.5 + 2.5 * (1 - d.nerve)) his.dreams = his.next = 0;
 }
 
+// Somebody on foot stands in the way, and has for so long that they are not going to move.
+const lingers = (d: Driver) => d.stood > 8 && d.halt < 3 && d.held?.kind === 'walker' && !d.held.vx && !d.held.vz;
+
 // Standing where there is no reason to stand. First the other lane, or that of those
 // who come the other way, if need be after backing a little; and if it is hopeless,
 // somebody has to come and help.
@@ -157,15 +149,22 @@ function unstick(d: Driver) {
     d.pleads = false;
     return;
   }
-  const his = d.ahead.who?.driver, blocked = d.ahead.gap < 7;
+  const his = d.ahead.who?.driver, blocked = d.ahead.gap < 7, { way } = d;
+  const here = Math.max(0, Math.min(way.count - 1, Math.round((d.at + d.nose) / way.step)));
+  // Whether there is any way round at all. If not it is no use to shunt.
+  const round = way.left[here] + way.right[here] > 1 || way.over[here] > LANE - 0.2;
   if (d.waits && !d.ringed) d.stuck = Math.max(0, d.stuck - dt);
   else d.stuck += dt;
   // Whoever is boxed in asks for room, and those behind make it if they can.
   const asked = !!his?.pleads && d.ahead.gap < 3;
   // In a ring the one with the least nerve gives way.
   // Against something that they had not seen.
-  const pushes = d.vain > 1.3;
-  const wants = pushes || (d.ringed ? d.stuck > 1 + 5 * d.nerve : blocked && d.ahead.gap < room(d) && d.stuck > 2 + 4 * (1 - d.nerve) && forGood(d.ahead.who));
+  const pushes = d.vain > 1.3 || (lingers(d) && d.stuck > 3 && d.behind.gap > 2.5);
+  // On the wrong side of the road, and somebody comes: back in behind what they wanted
+  // to pass.
+  const wrong = blocked && d.lane < -way.left[here] - 0.6 && !!d.ahead.who && d.ahead.who.c * way.c[here] + d.ahead.who.s * way.s[here] < -0.5;
+  const wants = pushes || (wrong && d.stuck > 1) || (d.ringed ? d.stuck > 1 + 5 * d.nerve :
+    blocked && round && d.ahead.gap < room(d) && d.stuck > 2 + 4 * (1 - d.nerve) && forGood(d.ahead.who));
   if ((!wants && !asked) || d.back > 0) {
     if (d.back <= 0) d.pleads = false;
     return;
@@ -173,7 +172,8 @@ function unstick(d: Driver) {
   const free = d.behind.gap - 0.9;
   d.pleads = free < 1.2;
   if (free <= 0.7) return;
-  d.back = Math.min(free, asked ? 2.6 : pushes || d.ringed ? 3.4 : room(d) + 0.5 - d.ahead.gap);
+  d.back = Math.min(free, wrong ? 8 + Math.max(0, room(d) - d.rightAhead.gap) : asked ? 2.6 : pushes || d.ringed ? 3.4 : room(d) + 0.5 - d.ahead.gap);
+  if (wrong) d.lane = d.from = 0;
   if (d.ringed) d.lets = d.back / 1.2 + 2.5 + 3 * d.polite;
 }
 
@@ -263,7 +263,7 @@ function decide(d: Driver, events: StreetEvents) {
   // Head on: both stop, and whoever is on the wrong side goes back in.
   if (d.oncoming.gap < 60) wish = Math.min(wish, stop(d, (d.oncoming.gap - 2) / 2, wish));
   const line = light(d, events), halt = Math.min(d.halt, line);
-  let reason = halt < 6;
+  let reason = halt < 6 && !(lingers(d) && line > 6);
   if (halt < 90) wish = stop(d, halt, wish);
   else d.slowing = false;
   // The lane ends here for somebody who has to turn, and nobody lets them in. After a

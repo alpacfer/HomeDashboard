@@ -82,8 +82,11 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
   const { way } = d, speed = Math.abs(d.speed), dir = towards(d), { c, s, x, z } = o;
   const front = d.at + (way.gear > 0 ? d.nose : d.tail), rear = d.at - (way.gear > 0 ? d.tail : d.nose);
   const middle = (front + rear) / 2, wide = o.width / 2;
-  const range = Math.min(90, 26 + 2.4 * speed + (speed * speed) / 5);
   const gate = nextGate(d);
+  // Whoever means to go round something by the lane of the others looks a long way ahead,
+  // and at a junction they look right across it, however slowly they go.
+  const across = gate && gate.line - front < 40 ? gate.clear - d.at + 18 : 0;
+  const range = forGood(d.ahead.who) ? 130 : Math.max(across, Math.min(90, 26 + 2.4 * speed + (speed * speed) / 5));
   clearOf(d.ahead);
   clearOf(d.oncoming);
   clearOf(d.merging);
@@ -250,11 +253,17 @@ function ring(d: Driver) {
   return false;
 }
 
-// On foot. A driver leaves them more room, and stops for those about to step out.
+// On foot. A driver leaves them more room, and stops for those about to step out. Whoever
+// still stands there after a while is waiting for something else, at a bus stop perhaps,
+// and to get by without touching them is enough.
 function person(d: Driver, b: ObjectState, front: number, middle: number, length: number, guess: number) {
   const { gap } = seen;
   if (gap < -1.2 || gap > 8 + 3.2 * Math.abs(d.speed) * guess) return;
-  crosses(d, b, front, middle, length, 0.5);
+  const still = Math.abs(b.vx) + Math.abs(b.vz) < (d.on ? 3 : 0.2);
+  crosses(d, b, front, middle, length, still && (d.stood > 3 || d.on) ? 0.4 : 0.5);
+  // In the end they drive round them, and do not change their mind half way, even if the
+  // other takes a step back.
+  if (still && (d.stood > 8 || d.on) && gap > 0 && gap < beside.gap) squeeze(d, b, seen.wide + d.make.width / 2 + 0.4);
 }
 
 // Whether one of those who have the right of way gets to `foe` too soon.

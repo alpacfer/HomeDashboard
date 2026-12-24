@@ -18,7 +18,7 @@ const KERB = INNER + LANE, RIDERS = 7.9;
 // Somewhere without lights: whoever has the right of way may come at any time.
 const free: Approach = {
   x: 0, z: 0, c: 1, s: 0, outC: 1, outS: 0, stop: 0, far: 0, deck: false, north: true, east: false, open: true,
-  room: new Float64Array(3), taken: new Float64Array(3),
+  room: Infinity, taken: 0,
 };
 
 // Those who come along the line through `p`, and have to be let past before a car may

@@ -60,11 +60,9 @@ export class StreetPhysics {
 
   // For how many seconds in all somebody was held up on this trip, less than 0 if
   // they ran ahead. Their timetable waits for them, or hurries, so that it is never
-  // far off, round the next bend. It gives up on a car that is stuck, and that one
-  // is on its own from then on.
-  late(key: string, patience = 10) {
-    const o = this.states.get(key);
-    return !o ? 0 : o.kind === 'car' && o.trapped > patience ? -Infinity : o.held;
+  // far off, round the next bend.
+  late(key: string) {
+    return this.states.get(key)?.held ?? 0;
   }
 
   // Bring the state of one body up to this frame, before anything moves.

@@ -30,11 +30,7 @@ export type Body = Pose & {
   service?: Service;
   urgent?: boolean;
   pursuit?: string;
-  cruise?: number;
-  laneError?: number;
-  pushed?: boolean;
   disabled?: boolean;
-  cable?: Pose;
   // Somebody whose next step starts from wherever they are, as a crew's does.
   led?: boolean;
   // On a way that was planned round all that stands beside it.
@@ -81,7 +77,6 @@ export type ObjectState = State & {
   ownerOf?: string;
   urgent: boolean;
   disabled: boolean;
-  reckless: boolean;
   outlook: number;
   // Through traffic, which can leave its schedule.
   stream: boolean;
@@ -110,19 +105,16 @@ export type ObjectState = State & {
   front?: ObjectState;
   // How hard it pulls, or brakes if that is under 0.
   thrust: number;
-  brakes: boolean;
   lean: number;
   handlebar: number;
   dodgeSide: number;
   dodgeHold: number;
-  recovery: undefined | { reverse: boolean; side: number; remaining: number; reach: number; x: number; z: number; wait: number };
+  recovery: undefined | { reverse: boolean; side: number; remaining: number; reach: number; wait: number };
   rearGap: number;
   frontGap: number;
-  facing: boolean;
   exitLeft: boolean;
   exitRight: boolean;
   bias: number;
-  evade: number;
   siren: number;
   nerve: number;
   delay: number;
@@ -136,7 +128,6 @@ export type ObjectState = State & {
   passed: boolean;
   ahead: number;
   blocked: boolean;
-  priority: boolean;
   watch: number;
   social: number;
   sidestep: number;

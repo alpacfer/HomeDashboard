@@ -57,6 +57,11 @@ near, far and turned, at the size the page draws it, and writes one PNG. `views 
 numbers. Take one by day and one with `--light night`: a post that is right near
 by can be under a pixel wide where the camera usually is.
 
+`cars`, `trucks`, `buses` and `rescue` show every vehicle there is, and take names of
+makes or of views behind them: `npm run street:models -- cars taxi front back night`
+is the taxi from both ends. The views are `front`, `back`, `side`, `ahead`, `behind`,
+`above`, `far` and `road`, and the states `brake`, `reverse`, `blink`, `door` and `parked`.
+
 ## Finding street simulation bugs
 
 `npm run street:scan` runs the real simulation in Node from tick zero with

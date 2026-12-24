@@ -1,7 +1,8 @@
 // The motorway below the bridges: three lanes each way.
+import { AMBULANCE, FREIGHT } from '@/lib/street/chassis';
 import { Cast } from '@/lib/street/physics';
 import { CUT, MOTORWAY_LANES } from '@/lib/street/traffic';
-import { random, smooth, temperament } from './temper';
+import { car, random, smooth, temperament } from './temper';
 
 const halfPi = Math.PI / 2;
 const across = MOTORWAY_LANES[1] - MOTORWAY_LANES[0];
@@ -33,7 +34,7 @@ function draw(seed: number, side: number, i: number, n: number) {
   }
   return {
     seed, n, headway, start, length, merge, style: style.name,
-    paint: truck ? 16 : i !== 2 && random(key + 7) < 0.035 ? 17 : Math.floor(random(key + 4) * 16),
+    paint: truck ? FREIGHT : i !== 2 && random(key + 7) < 0.035 ? AMBULANCE : car(random(key + 4)),
     origin: CUT.middle - side * MOTORWAY_LANES[i] + (random(key + 3) - 0.5) * 0.6,
   };
 }

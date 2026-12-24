@@ -6,9 +6,9 @@
 import { drivePose, pedalStep } from '@/lib/street/chassis';
 import { Cast, type StreetPhysics } from '@/lib/street/physics';
 import {
-  CROSS, EAST, SKEW, SIGNAL_OFFSET, STOPS, WEST, bridgeLane, cycleLane, junctionAt, keepRight, roadPose, type Bus, type Pose,
+  CROSS, EAST, SKEW, SIGNAL_OFFSET, WEST, bridgeLane, cycleLane, junctionAt, keepRight, roadPose, type Bus, type Pose,
 } from '@/lib/street/traffic';
-import { follow, random, roll, smooth, temperament } from './temper';
+import { car, follow, random, roll, smooth, temperament } from './temper';
 import { clearTime } from './walkers';
 
 const span = EAST / Math.cos(CROSS);
@@ -165,7 +165,7 @@ function draw(
     bias: (random(k + 6) - 0.5) * (bike ? 0.44 : 0.75),
     drift: bike ? 0.095 : style.drift,
     stride: bike ? 4 : reckless ? 6 : 10,
-    paint: Math.floor(random(k + 7) * (bike ? 6 : 16)),
+    paint: bike ? Math.floor(random(k + 7) * 6) : car(random(k + 7)),
     turns: bike && !across && i === 0 && random(k + 8) < 0.44,
     reach: 2.4 + random(k + 9) * 0.82,
     // The two exits as a rider sees them on the approach.
@@ -220,17 +220,9 @@ export function stream(
 ) {
   const green = north ? (side > 0 ? 28 : 29) : across ? 30 : 0;
   const cycle = Math.floor((t - green + 30) / 60);
-  // Past a slower car by the kerb lane, since there is no other, but not where a bus
-  // is standing in it.
-  const berth = side > 0 ? STOPS.south.z : EAST * SKEW - STOPS.north.z;
-  let bus = false;
-  if (!across) for (let i = 0; i < obstacles.length; i++) {
-    const o = obstacles[i], along = side > 0 ? o.z : EAST * SKEW - o.z;
-    if (Math.abs(o.x - (side > 0 ? -3.55 : EAST + 3.55)) < 1.2 && Math.abs(along - berth) < 30) bus = true;
-  }
   // Both adjacent waves can be visible on a long approach, and somebody who was
-  // held up is later still. The services look after a car, but nobody after a rider.
-  for (let wave = cycle - (planner ? (bike ? 3 : 2) : 1); wave <= cycle + 1; wave++) {
+  // held up is later still.
+  for (let wave = cycle - (planner ? 3 : 1); wave <= cycle + 1; wave++) {
     const due = t - green - wave * 60;
     if (due < (bike ? -68 : -38)) continue;
     const trips = waveOf(seed, wave, side, across, bike, north);
@@ -289,8 +281,7 @@ export function stream(
       drivePose(one.paint, path, d, now, gained / 0.3, bike, a);
       a.key = one.key;
       // Riders pass on the left.
-      a.passLane = turning ? undefined : bike ? (across ? -0.63 : -0.66) :
-        !across && (d > 14 || d < -60) && !(bus && Math.abs(d - berth + 10) < 24) ? 3.52 : undefined;
+      a.passLane = turning || !bike ? undefined : across ? -0.63 : -0.66;
       a.turning = turning;
       a.id = wave === cycle ? one.name : undefined;
       a.style = bike ? undefined : style.name;
@@ -314,15 +305,9 @@ function drawBranch(seed: number, wave: number, side: number) {
     rider: (side > 0 ? 10.6 : 15.2) + random(key + 307 + 38 + 3) * 0.58,
     clear: clearTime(key, side),
     bias: (random(k + 4) - 0.5) * 0.32,
-    paint: Math.floor(random(k + 5) * 14),
+    paint: car(random(k + 5)),
     reach: 5.9 + random(k + 6) * 1.8,
-    straight: { x: 0, z: 0, angle: 0 }, bend: { x: 0, z: 0, angle: 0 },
   };
-  Object.assign(trip, { side, across: false, bike: false, north: false, bias: 0, reach: 6, d: 14, offset: -side * 3.55 });
-  middle();
-  Object.assign(one.straight, aside());
-  trip.d = 13;
-  Object.assign(one.bend, right());
   return one;
 }
 const branches: ReturnType<typeof drawBranch>[] = [];
@@ -351,19 +336,14 @@ const branchPath = (s: number) => {
 // Reserve the conflict area for the last through rider and the slower
 // of the two walkers before the driver starts crossing the blue strip.
 export function branch(
-  t: number, seed: number, side: number, buses: readonly Bus[] = [], planner?: StreetPhysics, cast = new Cast(),
+  t: number, seed: number, side: number, buses: readonly Bus[] = [], cast = new Cast(),
 ) {
   const wave = Math.floor((t + 20) / 60);
   const slot = Number(side > 0);
   let one = branches[slot];
   if (one?.wave !== wave || one.seed !== seed) one = branches[slot] = drawBranch(seed, wave, side);
   if (!one.comes) return null;
-  const phase = t - wave * 60 - (planner ? planner.late(one.key) : 0);
-  if (phase > 60) return null;
-  const turning = planner && phase >= 4
-    ? planner.chooseExit(t - SIGNAL_OFFSET, one.key, one.turns, one.straight, one.bend, phase > 14)
-    : one.turns;
-  const { pace, style } = one;
+  const phase = t - wave * 60, { pace, style, turns: turning } = one;
   const release = turning ? Math.max(one.start, one.rider - 1, one.clear) : one.start;
   pull.stop = junctionAt(side).stop;
   pull.phase = phase;
