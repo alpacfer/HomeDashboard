@@ -1,12 +1,13 @@
 import { STOPS, norm, type Bus, type Pose } from './traffic';
 import { walkOf, walkRoute } from './drives';
+import { grownUp } from './who';
 
 export const ENTRY = 4.94,
   EXIT = -1.63;
 type Passenger = Pose & {
   index: number;
   step: number;
-  outfit: number;
+  who: number;
   action: 'wait' | 'board' | 'exit';
   height: number;
 };
@@ -50,7 +51,7 @@ const walks = [2.04, 3.05].map((lane, west) => ({
   ),
 }));
 const stride = { x: 0, z: 0, distance: 0, speed: 0, angle: 0 };
-const createPassenger = (): Passenger => ({ x: 0, z: 0, angle: 0, index: 0, step: 0, outfit: 0, action: 'wait', height: 0 });
+const createPassenger = (): Passenger => ({ x: 0, z: 0, angle: 0, index: 0, step: 0, who: 0, action: 'wait', height: 0 });
 type Boarding = { opening: number; people: Passenger[]; until: number };
 
 // Every passenger belongs to one departure. Only the bus alongside the
@@ -76,7 +77,7 @@ export function platform(bus: Bus, now: number, seed = 0, out: Boarding = { open
     localPose(stop, p.x, p.z, waiting ? -Math.PI / 2 + 0.21 * Math.sin(index + until * 0.56) : p.angle, one);
     one.index = index;
     one.action = action;
-    one.outfit = (key + index * 5) % 12;
+    one.who = grownUp(key + index * 5);
     one.height = kerb + 0.27 * ease((1.85 - p.z) / 0.57);
     one.step = waiting ? (index % 2 ? 9 : 8) : Math.floor(p.distance * 5.6) & 7;
   }

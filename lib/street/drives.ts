@@ -3,6 +3,7 @@ import { entrances, fronts, stations, type Plot } from './plan';
 import { bayZ, lanes, lotObstacles, parkingBay } from './plan/lot';
 import { CROSS, WEST_STOP, norm, signals, streetLights, roadPose, type Bus, type Pose } from './traffic';
 
+import { grownUp } from './who';
 import { interpolate, search, type Gate, type State } from './routing';
 
 const posts = [...streetLights, ...signals];
@@ -590,7 +591,7 @@ export function errand(car: Visitor, seconds: number, seed = 0, out = createStop
   driver.z = car.z + p.x * s + p.z * c;
   driver.angle = car.angle + angle;
   driver.step = fuel ? 10 : walking ? (Math.floor(p.distance * 4.85) & 7) + (bag ? 11 : 0) : 9;
-  driver.paint = character % 12;
+  driver.paint = grownUp(character);
   driver.crouch = 0.61 * (1 - ease((edge - 0.46) / 0.52));
   return out;
 }

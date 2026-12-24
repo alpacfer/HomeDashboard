@@ -2,6 +2,7 @@
 // a shop.
 import { Cast } from '@/lib/street/physics';
 import { CROSS, WEST, cycleLane, visit, zebra, type Junction, type Visit } from '@/lib/street/traffic';
+import { childOf } from '@/lib/street/who';
 import { random, roll, smooth } from './temper';
 
 function walkerPlan(key: number, i: number) {
@@ -146,8 +147,7 @@ function crowd(seed: number, j: Junction, arm: number, wave: number, phase: numb
       a.z = z;
       a.angle = Math.atan2(ahead.z - z, ahead.x - x) + (chatting ? 0.35 : 0.11 * Math.sin(phase * 1.6));
       a.key = friend.key;
-      a.child = child;
-      a.paint = friend.paint;
+      a.paint = child ? childOf(friend.paint) : friend.paint;
       a.step = waiting ? 8 : 0;
       continue;
     }

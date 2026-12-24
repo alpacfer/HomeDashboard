@@ -1,27 +1,16 @@
 // People and what they carry.
 //
-// An outfit, 0 to 11, picks the clothes, and 4 is somebody old with a stick. A step
-// picks the pose. The modules that move people choose both and put the step on
-// each person they return (lib/street/agents.ts, drives.ts, pizza.ts, platform.ts):
+// Who somebody is, and what they do at a step, are the numbers of
+// lib/street/who.ts. The modules that move people choose both.
 //
-//    0 to 7   walking, one gait cycle
-//    8        standing
-//    9        looking at a phone
-//   10        holding the nozzle at a pump
-//   11 to 18  walking with a shopping bag in the right hand
-//   19 to 26  walking with a pizza box in both hands
-//   27 to 30  eating, the slice nearer the mouth the higher the step
-//
-// Something new to carry is a function beside shoppingBag(), a range of steps in
-// stance(), the place of the hand that holds it in freeArm(), and STEPS raised to match.
+// Something new to carry is a pose there, a function beside shoppingBag(), its
+// range of steps in stance(), and the place of the hand that holds it in freeArm().
 
 import { Model, texture, solid, type Mesh } from '@/lib/street/render';
+import { LOOKS, POSE, POSES, isChild, isSenior, loadOf } from '@/lib/street/who';
 import type { Actor } from './actor';
 import { PI, white, metal, dark, gold, letters } from './materials';
 import { model, limb } from './shapes';
-
-// How many steps there are. walker() files each mesh by outfit and step.
-const STEPS = 31;
 
 const plaid = texture(0.47, (x, y) => (x % 32 < 5 || y % 32 < 5 ? 11 : ((x >> 5) + (y >> 5)) % 2 ? 15 : 19));
 const quilt = texture(0.65, (_, y) => (y % 20 < 4 ? 12 : 17));
@@ -30,8 +19,9 @@ export const jackets = [
   0x373341,
 ];
 
-// What an outfit looks like.
-function outfit(i: number, child: boolean) {
+// What somebody looks like.
+function outfit(who: number) {
+  const i = who % 12, child = isChild(who);
   return {
     i,
     child,
@@ -39,7 +29,7 @@ function outfit(i: number, child: boolean) {
     skin: [0xf2bd8e, 0x9a5d40, 0xd89868, 0x77412e, 0xe4a278][i % 5],
     hair: [0xc08248, 0x302427, 0x5c3324, 0x1e1b21, 0xd6c6af, 0xe3b66b][i % 6],
     trousers: [0x30394b, 0x42404f, 0x334f70, 0x715946, 0x263346, 0x506382][i % 6],
-    senior: i === 4 && !child,
+    senior: isSenior(who),
     coat: i % 4 === 1,
     cap: i % 4 === 2,
     pack: i % 4 === 0,
@@ -49,13 +39,12 @@ type Outfit = ReturnType<typeof outfit>;
 
 // What somebody is doing at a step.
 function stance(step: number) {
-  const carry = step >= 19 && step <= 26,
-    eat = step >= 27;
-  const bag = step >= 11 && step < 19,
-    phone = step === 9,
-    pump = step === 10;
-  const moving = step < 8 || bag || carry;
-  const phase = ((carry ? step - 19 : bag ? step - 11 : step) * PI) / 4;
+  const load = loadOf(step), carry = load === POSE.box, bag = load === POSE.bag;
+  const eat = step >= POSE.eat && step < POSE.sit,
+    phone = step === POSE.phone,
+    pump = step === POSE.pump;
+  const moving = step - load < 8;
+  const phase = ((step - load) * PI) / 4;
   return { step, carry, eat, bag, phone, pump, moving, phase, swing: moving ? Math.sin(phase) : 0 };
 }
 type Stance = ReturnType<typeof stance>;
@@ -223,8 +212,8 @@ function freeArm(
   if (hold && bag) shoppingBag(body, hand, wrist, arm);
 }
 
-export function pedestrian(m: Model, step: number, i: number, child = false, distant = false, pushing = false) {
-  const look = outfit(i, child),
+export function pedestrian(m: Model, step: number, who: number, distant = false, pushing = false) {
+  const look = outfit(who), { i } = look,
     pose = stance(step);
   const { moving, phase, swing } = pose;
   const rise = moving ? 0.035 * Math.cos(phase) ** 2 : 0;
@@ -243,18 +232,19 @@ export function pedestrian(m: Model, step: number, i: number, child = false, dis
   }
 }
 
-// Every person is one of these, made the first time that outfit takes that step.
-// Room for everybody from the start. Filled in here and there as they turn up, a
-// list that grew would be slow to look things up in.
-const walkers = new Array<Mesh | undefined>(24 * STEPS);
-export function walker(outfit: number, step: number, child = false) {
-  const key = (outfit + (child ? 12 : 0)) * STEPS + step;
-  return (walkers[key] ??= dress(outfit, step, child));
+// Every person is one of these, made the first time they take that step. Room for
+// everybody from the start. Filled in here and there as they turn up, a list that
+// grew would be slow to look things up in.
+const walkers = new Array<Mesh | undefined>(LOOKS * POSES);
+export function walker(who: number, step: number) {
+  const key = who * POSES + step;
+  return (walkers[key] ??= dress(who, step));
 }
-function dress(outfit: number, step: number, child: boolean) {
-  const mesh = model((m) => pedestrian(m, step, outfit, child));
-  mesh.distant = model((m) => pedestrian(m, step, outfit, child, true));
-  if (child || outfit === 4)
+function dress(who: number, step: number) {
+  const child = isChild(who), senior = isSenior(who);
+  const mesh = model((m) => pedestrian(m, step, who));
+  mesh.distant = model((m) => pedestrian(m, step, who, true));
+  if (child || senior)
     for (const face of [...mesh, ...mesh.distant])
       for (const v of face.points) {
         if (child) {
@@ -271,13 +261,13 @@ function dress(outfit: number, step: number, child: boolean) {
 
 // Makes somebody on foot of an actor: how they look in the step their journey has
 // them in, and the room they take.
-export function asWalker(a: Actor, outfit: number, step: number, child = false) {
-  a.mesh = walker(outfit, step, child);
-  a.look = outfit + (child ? 12 : 0);
+export function asWalker(a: Actor, who: number, step: number) {
+  a.mesh = walker(who, step);
+  a.look = who;
   a.step = step;
   a.kind = 'walker';
   a.length = 0.44;
-  a.width = child ? 0.36 : 0.51;
+  a.width = isChild(who) ? 0.36 : 0.51;
 }
 
 // Once it is known how somebody really moved: the step of the walk that goes with
@@ -285,12 +275,11 @@ export function asWalker(a: Actor, outfit: number, step: number, child = false) 
 // What they carry stays in their hands. Short legs take more steps.
 export function inStep(a: Actor) {
   const look = a.look!, step = a.step!, { walked } = a;
-  const load = step >= 19 && step <= 26 ? 19 : step >= 11 && step <= 18 ? 11 : 0;
-  // Halfway through a stride both feet are on the ground: 2 of the 8.
+  const load = loadOf(step);
   const next = walked !== undefined
-    ? load + (Math.floor(walked * (look >= 12 ? 7.2 : look === 4 ? 8 : 5.6)) & 7)
-    : load ? load + 2 : step < 8 ? 8 : step;
+    ? load + (Math.floor(walked * (isChild(look) ? 7.2 : isSenior(look) ? 8 : 5.6)) & 7)
+    : load === POSE.umbrella ? POSE.shelter : load ? load + 2 : step < 8 ? POSE.stand : step;
   if (next === step) return;
   a.step = next;
-  a.mesh = walker(look % 12, next, look >= 12);
+  a.mesh = walker(look, next);
 }

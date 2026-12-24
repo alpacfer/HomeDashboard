@@ -28,7 +28,7 @@ export function createActor(): Actor {
     id: undefined, key: undefined, kind: undefined, length: 0, width: 0,
     paint: undefined, style: undefined, ride: undefined, passLane: undefined,
     ownerOf: undefined, parentKey: undefined,
-    step: undefined, child: undefined, braking: undefined, turning: undefined, action: undefined,
+    step: undefined, braking: undefined, turning: undefined, action: undefined,
     open: undefined, rider: undefined, cargo: undefined, parts: undefined,
     reaction: undefined, intent: undefined, shock: undefined, impactSpeed: undefined,
     lift: undefined, incline: undefined, broken: undefined, bulb: undefined, circuit: undefined,
@@ -46,7 +46,7 @@ export function blank(a: Partial<Actor>) {
   a.length = a.width = 0;
   a.paint = a.style = a.ride = a.passLane = undefined;
   a.ownerOf = a.parentKey = undefined;
-  a.step = a.child = a.braking = a.turning = a.action = undefined;
+  a.step = a.braking = a.turning = a.action = undefined;
   a.open = a.rider = a.cargo = undefined;
   a.reaction = a.intent = a.shock = a.impactSpeed = undefined;
   a.lift = a.incline = a.broken = a.bulb = a.circuit = undefined;

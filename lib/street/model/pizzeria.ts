@@ -180,7 +180,7 @@ export function pizzaTraffic(cast: Cast, seconds: number, seed: number) {
     opening = Math.max(opening, door);
     if (person) {
       const a = cast.place();
-      asWalker(a, person.outfit, person.step);
+      asWalker(a, person.who, person.step);
       a.x = person.x;
       a.z = person.z;
       a.y = 0.16 - person.crouch;

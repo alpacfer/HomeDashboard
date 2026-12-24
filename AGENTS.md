@@ -71,7 +71,7 @@ and split the rest. Reading is not writing: `Explore` agents need no area.
 
 | Area | Agent | Files |
 | --- | --- | --- |
-| Street: movement | `street-movement` | `lib/street/physics.ts`, `lib/street/agents.ts`, `lib/street/traffic.ts`, `lib/street/drives.ts`, `lib/street/routing.ts`, `lib/street/services.ts`, `lib/street/events.ts`, `lib/street/chassis.ts`, `lib/street/plan.ts`, `lib/street/platform.ts`, `lib/street/pizza.ts` |
+| Street: movement | `street-movement` | `lib/street/physics.ts`, `lib/street/agents.ts`, `lib/street/traffic.ts`, `lib/street/drives.ts`, `lib/street/routing.ts`, `lib/street/services.ts`, `lib/street/events.ts`, `lib/street/chassis.ts`, `lib/street/plan.ts`, `lib/street/platform.ts`, `lib/street/pizza.ts`, `lib/street/who.ts` |
 | Street: picture | `street-picture` | `lib/street/render.ts`, `lib/street/weather.ts`, `lib/street/camera.ts` |
 | Street: page, instruments, pacing | `street-page` | `lib/street/street.ts`, `lib/street/pace.ts`, `lib/street/perf.ts`, `components/street-dashboard.tsx`, `components/street-perf.ts`, `app/page.tsx` |
 | The level | `level` | `lib/level/`, `components/level-game.tsx`, `app/level/`, `docs/LEVEL.md` |

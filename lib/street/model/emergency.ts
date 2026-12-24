@@ -9,13 +9,14 @@ import { castOf, type Body, type Cast } from '@/lib/street/physics';
 import { localPose } from '@/lib/street/platform';
 import type { Pose } from '@/lib/street/traffic';
 import { steer } from '@/lib/street/chassis';
+import { CREW } from '@/lib/street/who';
 import type { Mesh } from '@/lib/street/render';
-import { PI, white, metal, dark } from './materials';
+import { PI, metal, dark } from './materials';
 import { model } from './shapes';
 import type { Actor } from './actor';
 import { Parts } from './parts';
 import { jump, crate } from './furniture';
-import { pedestrian } from './people';
+import { mechanics, medics } from './crews';
 import { wheels } from './cars';
 import { ambulanceBody, recoveryTruck } from './trucks';
 import { motorwayCars, distantCars, asCar } from './vehicles';
@@ -54,22 +55,6 @@ const beacons = [0x139a8ff, 0x1ffaa22].map(colour =>
     m.box(-0.14, 0.1, -0.71, 0.28, 0.16, 1.42, 0x224e96);
     m.box(-0.17, 0.09, side * 0.48 - 0.26, 0.34, 0.21, 0.52, colour);
   })));
-const medics = Array.from({ length: 9 }, (_, step) => model(m => {
-  pedestrian(m, step, 2, false);
-  m.box(-0.16, 0.86, -0.22, 0.32, 0.46, 0.44, 0xddee48);
-  m.box(-0.17, 1, -0.23, 0.34, 0.08, 0.46, white);
-}));
-// 0 to 7 walk with a toolbox, 8 stands, 9 to 16 push.
-const mechanics = Array.from({ length: 17 }, (_, step) => model(m => {
-  const pushing = step >= 9;
-  pedestrian(m, pushing ? step - 9 : step, 4, false, false, pushing);
-  m.box(-0.17, 0.85, -0.23, 0.34, 0.49, 0.46, 0xed7729);
-  m.box(-0.18, 0.99, -0.24, 0.36, 0.08, 0.48, white);
-  if (pushing) return;
-  m.box(-0.18, 0.48, 0.26, 0.36, 0.24, 0.16, 0xb33526);
-  m.box(-0.09, 0.72, 0.31, 0.18, 0.06, 0.05, dark);
-}));
-
 // Cached rotor phases. Four slings stay attached to the load on ascent.
 const lifters = [0.38, 0.96].map(span => Array.from({ length: 4 }, (_, phase) => model(m => {
   m.box(-0.74, 3.75, -0.5, 1.48, 0.47, 1, 0xff9b1d);
@@ -115,7 +100,7 @@ function pickups(services: Services, cast: Cast, seconds: number) {
   }
   if (services.cleanup.size) for (const { load, worker, carried } of services.cleanup.values()) {
     const step = Math.floor(seconds * 8) % 8;
-    crew(cast, worker, mechanics[carried === undefined ? step : step + 9]);
+    crew(cast, worker, mechanics[(carried === undefined ? CREW.walk : CREW.carry) + step]);
     if (carried === undefined) cast.add(load as Actor);
     else {
       const lift = Math.min(1, (seconds - carried) / 0.6);
@@ -178,7 +163,7 @@ function brokenDown({ incidents, retired }: Services, seconds: number, cast: Cas
     if (!actor.assemble) asCar(actor);
     crew(cast, car, actor.mesh);
     if (mechanic) {
-      const step = work && car.disabled ? 8 : (car.pushed ? 9 : 0) + Math.floor(seconds * 8) % 8;
+      const step = work && car.disabled ? CREW.work + (Math.floor(seconds * 2) & 1) : (car.pushed ? CREW.push : CREW.walk) + Math.floor(seconds * 8) % 8;
       crew(cast, mechanic, mechanics[step]);
     }
   }
@@ -208,7 +193,7 @@ function dispatched(services: Services, seconds: number, cast: Cast) {
     if (call.loaded !== undefined) mount(cast, unit, distantCars[call.loaded], -0.95, 0.83);
     if (call.medic && call.phase === 'attend') {
       const walking = call.returning || call.work === 0;
-      crew(cast, call.medic, medics[walking ? Math.floor(seconds * 8) % 8 : 8]);
+      crew(cast, call.medic, medics[walking ? CREW.walk + Math.floor(seconds * 8) % 8 : CREW.work + (Math.floor(seconds * 2) & 1)]);
     }
   }
 }

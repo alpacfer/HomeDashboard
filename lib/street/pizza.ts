@@ -1,6 +1,7 @@
 import { drivePose, pedalStep, type Ride } from './chassis';
 import { walkOf, walkRoute, type Mark, type Walk } from './drives';
 import { cycleLane, norm, type Pose } from './traffic';
+import { grownUp } from './who';
 
 // The front stands along Lyngbyvej, seen from the pavement: it starts at the south
 // corner and the shop is at the far end of it. All routes cross the same
@@ -47,14 +48,14 @@ function currentVisit(seconds: number, destination: Destination) {
   return Math.floor((seconds - stops[destination] + 30) / 64);
 }
 
-type Person = Pose & { step: number; outfit: number; crouch: number };
+type Person = Pose & { step: number; who: number; crouch: number };
 const createCustomer = (destination: Destination) => ({
   destination, person: undefined as Person | undefined, carrying: false, eating: false,
   door: 0, carDoor: 0, t: 0, elapsed: 0,
   // The bicycle they came on, by the name it has in `pizzaBicycles`.
   cycle: NaN, bicycle: undefined as string | undefined,
   // Who `person` is whenever there is one to be seen.
-  body: { x: 0, z: 0, angle: 0, step: 0, outfit: 0, crouch: 0 } as Person,
+  body: { x: 0, z: 0, angle: 0, step: 0, who: 0, crouch: 0 } as Person,
 });
 type Customer = ReturnType<typeof createCustomer>;
 const stride = { x: 0, z: 0, distance: 0, speed: 0, angle: 0 };
@@ -92,7 +93,7 @@ export function pizzaCustomers(seconds: number, seed = 0, out: Customer[] = []) 
       person.z = stride.z;
       person.angle = eating ? 0.065 * Math.sin(t * 1.6) : stride.angle + (!taking && !patio ? Math.PI : 0);
       person.step = eating ? 27 + Math.round(3 * swing((Math.cos(t * 2.35) + 0.4) * 0.82)) : carrying ? 19 + step : step;
-      person.outfit = destination === 'bike' ? 0 : key % 12;
+      person.who = destination === 'bike' ? 0 : grownUp(key);
       person.crouch = destination === 'car' ? 0.65 * swing((elapsed - end + 0.56) / 0.55) : 0;
     }
     customer.door = swing((1.45 - norm(stride.x - pizzaDoor.x, stride.z - pizzaDoor.z)) / 1.18) * swing((elapsed + 0.76) / 0.68);

@@ -184,7 +184,7 @@ function crossings(cast: Cast, t: number, seed: number, events?: Events) {
     for (let arm = -1; arm < 2; arm++) walkersAt(t, seed, junction, arm, cast);
     for (; i < cast.size; i++) {
       const a = cast.list[i];
-      asWalker(a, a.paint!, a.step!, a.child);
+      asWalker(a, a.paint!, a.step!);
       a.y = 0.25;
     }
   }
@@ -285,7 +285,7 @@ function busActors(cast: Cast, trips: Bus[], now: number, seed: number) {
     }
     for (let k = 0; k < people.length; k++) {
       const person = people[k], a = cast.place();
-      asWalker(a, person.outfit, person.step);
+      asWalker(a, person.who, person.step);
       a.x = person.x;
       a.z = person.z;
       a.y = person.height;

@@ -52,9 +52,11 @@ const sheets = {
     [from(0, 7, 14, 1), row([16, 17], 9, (i, x) => put(motorwayCars[i], x, 0, 0.9))],
     [from(0, 6, 30, 1), row([16, 17, 0, 3], 7, (i, x) => put(motorwayCars[i], x, 0, 0.7))]],
   people: () => [
-    ...[0, 1, 4].map((outfit) => [from(0, 1.7, 6.2, 0.95), row([0, 1, 2, 3, 4, 5, 6, 7], 1.2, (step, x) => put(walker(outfit, step), x))]),
+    ...[0, 1, 48].map((who) => [from(0, 1.7, 6.2, 0.95), row([0, 1, 2, 3, 4, 5, 6, 7], 1.2, (step, x) => put(walker(who, step), x))]),
     [from(0, 1.7, 6.2, 0.95), row([8, 9, 10, 12, 20, 27, 30], 1.3, (step, x, i) => put(walker(i + 4, step), x, 0, 0.6))],
-    [from(0, 3, 12, 0.95), row([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 1.25, (o, x, i) => put(walker(o, i % 8, i % 5 === 4), x, 0, i % 2 ? 0.4 : -2.6))],
+    [from(0, 1.7, 6.2, 0.95), row([31, 32, 33, 34, 35, 38, 44, 45], 1.2, (step, x, i) => put(walker(i + 20, step), x, 0, 0.6))],
+    ...[0, 11, 22, 33, 44, 53].map((first) => [from(0, 3, 12, 0.95), row([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 1.3, (o, x, i) =>
+      put(walker(first + o, i % 8), x, 0, i % 2 ? 0.4 : -2.6))]),
   ],
   bicycles: () => [0.3, 1.9].map((angle) => [from(0, 1.7, 5.5, 0.9), row([0, 1, 2, 3], 2.2, (r, x) => cyclist(r, r * 2, x, angle))]),
   signals: () => [

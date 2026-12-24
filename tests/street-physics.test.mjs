@@ -403,7 +403,7 @@ test('a frame made of used actors is the same as one made of new ones', () => {
       Object.assign(a, {
         spin: 9, pitch: 9, roll: 9, pivot: 9, bulb: 9, broken: true, shock: 9, lift: 9, incline: 9, cable: a,
         disabled: true, service: 'tow', urgent: true, pursuit: 'x', cruise: 9, laneError: 9, pushed: true,
-        intent: 'pass', reaction: 'impact', impactSpeed: 9, circuit: 9, child: true, action: 'x', open: true,
+        intent: 'pass', reaction: 'impact', impactSpeed: 9, circuit: 9, action: 'x', open: true,
       });
   }
 });
