@@ -185,7 +185,11 @@ export function lampReflections(
   const zoom = b.zoom ?? 1;
   const { pixels, width, height, depth, material, camera, cp, sp, focal, climate, shelter } = b;
   const { x, z, c, s } = camera, road = ROAD, pavement = PAVEMENT;
-  for (const [lx, ly, lz] of lamps) {
+  const { wet } = climate, { puddles } = maps, levels = maps.prepareWater(wet);
+  // By number: taking each lamp apart in the head of the loop puts all of it
+  // inside a hidden `try`, where every fraction is allocated.
+  for (let n = 0; n < lamps.length; n++) {
+    const lamp = lamps[n], lx = lamp[0], ly = lamp[1], lz = lamp[2];
     const dx = lx - x,
       dz = lz - z,
       f = -s * dx - c * dz;
@@ -215,11 +219,10 @@ export function lampReflections(
         const wx = x + dist * (side * c - forward * s),
           wz = z - dist * (side * s + forward * c);
         if (overhead(shelter, wx, wz) > 0.58) continue;
-        const cell = mapCell(wx, wz),
-          water = maps.waterAt(cell, climate.wet, material[i]);
+        const water = levels[puddles[mapCell(wx, wz)] + (material[i] === road ? 0 : 256)];
         const k =
-          clamp(1 - Math.abs(col - mid) / w) * fall * fall * climate.wet * (0.25 + 0.72 * water) * (1 - f / 115);
-        pixels[i] = tint(pixels[i], 255, 191, 99, k);
+          clamp(1 - Math.abs(col - mid) / w) * fall * fall * wet * (0.25 + 0.72 * water) * (1 - f / 115);
+        pixels[i] = tint(pixels[i] | 0, 255, 191, 99, k);
       }
     }
   }

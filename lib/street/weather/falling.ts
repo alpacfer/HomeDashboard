@@ -37,6 +37,7 @@ function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, 
     halfHeight = height / (2 * focal);
   const vx = wx * (flake ? 0.39 : 0.55),
     vz = wz * (flake ? 0.39 : 0.55);
+  const puddles = flake || !wet ? undefined : maps.puddles, levels = maps.prepareWater(wet);
   const lateralSpeed = c * vx - s * vz, towards = sp * (s * vx + c * vz);
   columns.look(b, centreX, centreZ, seconds * vx, seconds * vz, flake ? SWAY : 0);
   for (let i = 0; i < count; i++) {
@@ -76,11 +77,11 @@ function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, 
     if (y < ground) {
       // Expanding rings where drops have just hit open water.
       if (
-        flake ||
+        !puddles ||
         ground - y > 1.3 ||
         ground > 0.3 ||
         (material[at] !== road && material[at] !== pavement) ||
-        maps.waterAt(mapCell(u, v), wet, material[at]) < 0.45
+        levels[puddles[mapCell(u, v)] + (material[at] === road ? 0 : 256)] < 0.45
       )
         continue;
       const hit = Math.round(row - (ground - y) * cp * scale);
@@ -91,7 +92,7 @@ function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, 
         for (let k = -1; k <= 1; k += 2) {
           const n = (hit + k * offset) * width + col + j;
           if ((material[n] === road || material[n] === pavement) && Math.abs(depth[n] * d - 1) < 0.12)
-            pixels[n] = tint(pixels[n], 185, 210, 239, 0.43);
+            pixels[n] = tint(pixels[n] | 0, 185, 210, 239, 0.43);
         }
       }
       continue;
@@ -103,7 +104,7 @@ function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, 
       for (let j = 0; j < size; j++)
         for (let k = 0; k < size; k++) {
           const n = at + j * width + k;
-          if (depth[n] * d <= 1) pixels[n] = tint(pixels[n], 244, 249, 255, alpha * (j === k ? 1 : 0.75));
+          if (depth[n] * d <= 1) pixels[n] = tint(pixels[n] | 0, 244, 249, 255, alpha * (j === k ? 1 : 0.75));
         }
     } else {
       const lateral = lateralSpeed * scale * 0.024;
@@ -118,7 +119,7 @@ function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, 
         if (px < 0 || py < 0 || px >= width || py >= height) break;
         const n = py * width + px;
         if (depth[n] * d <= 1)
-          pixels[n] = tint(pixels[n], 173, 206, 239, alpha * (1 - t * 0.72) * strength);
+          pixels[n] = tint(pixels[n] | 0, 173, 206, 239, alpha * (1 - t * 0.72) * strength);
       }
     }
   }
