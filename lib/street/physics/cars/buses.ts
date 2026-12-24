@@ -6,7 +6,8 @@ import { bus as coach } from '@/lib/street/chassis';
 import { STOPS, type Bus, type Direction } from '@/lib/street/traffic';
 import { between, createDriver, type Driver } from './driver';
 import { onto, pose } from './journeys';
-import { LANE, choices, locate, type Way } from './ways';
+import { choices } from './network';
+import { LANE, locate, type Way } from './ways';
 
 // For how long the doors are open at the least, and how far before the stop time
 // a bus comes into the street for each metre of the way.
@@ -64,6 +65,7 @@ export class Buses {
       const seed = Math.imul(Math.floor(trip.due / 1000), 0x9e3779b1) ^ trip.line.length;
       const driver = createDriver(nameOf(trip), coach, way, seed, 0);
       professional(driver, trip.direction);
+      driver.apart = true;
       onto(driver, way, there ? here : 1, LANE);
       driver.off = driver.aim = LANE + driver.bias;
       const docked = there && !travel;

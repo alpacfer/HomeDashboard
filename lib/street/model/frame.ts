@@ -8,7 +8,7 @@
 
 import { copyRide } from '@/lib/street/chassis';
 import { originX, originZ } from '@/lib/street/events';
-import { Cast, castOf, copyActor, type Body, type StreetPhysics } from '@/lib/street/physics';
+import { Cast, castOf, copyActor, show, type Body, type StreetPhysics } from '@/lib/street/physics';
 import { platform, ENTRY, EXIT, localPose } from '@/lib/street/platform';
 import { branch, shopper, stream, walkersAt, motorway } from '@/lib/street/agents';
 import { createStop, errand, visitors } from '@/lib/street/drives';
@@ -87,7 +87,11 @@ function visitorCars(cast: Cast, seconds: number, seed: number) {
     a.style = skill % 11 === 1 ? 'reckless' : skill % 3 === 0 ? 'cautious' : 'steady';
     a.braking = stop.braking;
     a.id = car.key;
-    a.planned = true;
+    if (car.driver) {
+      a.driver = car.driver;
+      show(car.driver, a);
+      if (stop.away) a.braking = false;
+    } else a.planned = true;
     asCar(a, stop.door > 0, stop.away);
     if (stop.door > 0) {
       const panel = cast.place();
@@ -322,7 +326,8 @@ export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, 
   pizzaTraffic(cast, seconds, seed);
   const t = seconds + SIGNAL_OFFSET, cold = !!planner?.fleet.begin(t, seed);
   planner?.fleet.schedule(trips, seconds, now);
-  visitors(seconds, seed, trips, visiting, planner);
+  if (planner) planner.fleet.visitors(seconds, seed, visiting);
+  else visitors(seconds, seed, trips, visiting);
   const shellDoor = visitorCars(cast, seconds, seed);
   passing(cast, t, seed, trips, cold, planner);
   crossings(cast, t, seed, events);

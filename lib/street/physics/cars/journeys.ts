@@ -3,7 +3,8 @@
 // them, for a while more of them and for a while fewer.
 import { chassis, lottery } from '@/lib/street/chassis';
 import { createDriver, type Driver } from './driver';
-import { LANE, choices, found, locate, read, here, type Entry, type Way } from './ways';
+import { choices, type Entry } from './network';
+import { LANE, found, locate, read, here, type Way } from './ways';
 
 const entries = Object.keys(choices) as Entry[];
 // Cars a minute by each way in, when it is neither busy nor quiet.

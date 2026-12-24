@@ -19,5 +19,5 @@
 export type { Body, Impact } from './physics/body';
 export { Cast, blank, castOf, copyActor, createActor, createBody, createRide } from './physics/cast';
 export { StreetPhysics } from './physics/solver';
-export { comeBack } from './physics/cars/fleet';
+export { comeBack, show } from './physics/cars/fleet';
 export type { Driver } from './physics/cars/driver';

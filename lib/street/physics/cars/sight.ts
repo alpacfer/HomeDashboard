@@ -110,7 +110,7 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
 
 // Where `b` is on the way, how big it is as seen along it, and how it moves.
 function place(d: Driver, b: ObjectState, at: number, off: number, front: number, rear: number, wide: number) {
-  const { way } = d, i = Math.round(at / way.step), c = way.c[i] * way.gear, s = way.s[i] * way.gear;
+  const { way } = d, i = Math.max(0, Math.min(way.count - 1, Math.round(at / way.step))), c = way.c[i] * way.gear, s = way.s[i] * way.gear;
   const alike = b.c * c + b.s * s, askew = Math.abs(b.s * c - b.c * s);
   seen.level = alike;
   seen.half = (Math.abs(alike) * b.length + askew * b.width) / 2;
@@ -245,7 +245,7 @@ function siren(d: Driver, b: ObjectState, ahead: number, side: number, level: nu
 function ramp(d: Driver, front: number, side: number) {
   const x = originX(side), z = originZ(side) + 18 * side;
   const p = locate(d.way, x, z, d.at + 30);
-  if (Math.hypot(x - d.way.x[Math.round(p.at)], z - d.way.z[Math.round(p.at)]) > 5 || Math.abs(p.off - d.lane) > 1.5) return;
+  if (!Number.isFinite(p.off) || Math.abs(p.off - d.lane) > 1.5) return;
   const gap = p.at - front;
   if (gap < -2 || gap > 55 || gap > d.ahead.gap) return;
   d.ahead.gap = gap + 4;

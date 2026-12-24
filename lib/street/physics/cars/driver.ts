@@ -85,10 +85,13 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
     vx: 0, vz: 0, spun: 0,
     // Whether they stand beside it, waiting for a mechanic, or have gone home by taxi.
     away: false, gone: false,
+    // Whether somebody else puts the car into the picture: a bus, or one with its driver
+    // on foot beside it.
+    apart: false,
     // The record that the physics keeps of it.
     state: undefined as ObjectState | undefined,
     // --- An errand on the way, if there is one, and the ways of which this is one. ---
-    call: undefined as Call | undefined, legs: undefined as Way[] | undefined, leg: 0,
+    call: undefined as Call | undefined, legs: undefined as readonly Way[] | undefined, leg: 0,
   };
   character(d);
   return d;

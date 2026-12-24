@@ -9,6 +9,7 @@ import { giveUp } from './journeys';
 import { ROOM, choose, forGood, indicate } from './lanes';
 import { move, towards } from './motion';
 import { look, type Crowd } from './sight';
+import { nextLeg } from './visits';
 import { LEANS } from './ways';
 
 // How hard somebody wants to pull, or brake, behind another who is `gap` metres ahead
@@ -231,11 +232,15 @@ function decide(d: Driver, events: StreetEvents) {
   const { call } = d;
   if (call) {
     const left = call.at - d.at;
-    if (left < 0.4 && v < 0.05 && call.since === Infinity) {
+    // Out of a bay, somewhere there is good enough.
+    if ((left < 0.4 || (d.way.gear < 0 && left < 4 && d.stood > 1)) && v < 0.05 && call.since === Infinity) {
       call.since = now.time;
       call.until = Math.max(call.until, now.time + call.stay);
     }
-    if (call.since < Infinity && now.time >= call.until) d.call = undefined;
+    if (call.since < Infinity && now.time >= call.until) {
+      d.call = undefined;
+      if (d.legs && d.leg < d.legs.length - 1) nextLeg(d);
+    }
     else if (left > -3) {
       wish = call.since < Infinity ? -1 : stop(d, left, wish);
       reason ||= left < 3;

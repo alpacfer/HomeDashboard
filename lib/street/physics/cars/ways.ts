@@ -1,17 +1,17 @@
 // The ways through the street: from one edge of the map to another, as a row of
 // points that the back axle of a car follows. A way knows what its road is like and
-// nothing about who is on it. Who goes where is in ./arrivals.
+// nothing about who is on it. What ways there are is in ./network and ./yards, and who
+// takes them in ./journeys.
 //
 // The place to the side of a way is counted to the right, in metres.
-import { CROSS, EAST, NORTH, SKEW, islands, keepRight, norm, roadPose, type Pose } from '@/lib/street/traffic';
+import { norm } from '@/lib/street/traffic';
 import { wrap } from '../body';
 import { approaches, type Approach } from '../junctions';
 
 // From one lane to the next.
 export const LANE = 3.55;
-const INNER = 1.75;
-const halfPi = Math.PI / 2;
-const span = EAST / Math.cos(CROSS);
+// From the middle of a road with traffic both ways to that of its first lane.
+export const INNER = 1.75;
 
 // Somebody whose way crosses that of a car that turns: cyclists who go straight on,
 // or the traffic from ahead. They come along `c` and `s`, past `x` and `z`, which the
@@ -36,14 +36,14 @@ export type Way = {
   // left somebody can go who borrows the lane of the others.
   left: Float32Array; right: Float32Array; over: Float32Array;
   gates: Gate[];
-  };
+};
 // What a bend asks of the tyres at `pace`, in metres a second and second, and how
 // soon the brakes come on for it.
 export const LEANS = 3;
 const EASES = 1.7;
 
 // A row of places turned into a way. `limit` is how fast one may go at each.
-type Row = { x: number[]; z: number[]; limit: number[]; left: number[]; right: number[]; over: number[] };
+export type Row = { x: number[]; z: number[]; limit: number[]; left: number[]; right: number[]; over: number[] };
 export function pave(name: string, row: Row, step: number, gear: 1 | -1 = 1): Way {
   const along = [0];
   for (let i = 1; i < row.x.length; i++) along.push(along[i - 1] + norm(row.x[i] - row.x[i - 1], row.z[i] - row.z[i - 1]));
@@ -138,162 +138,6 @@ function gate(way: Way, ways: Approach[], k: number, junction: number) {
     hold: Math.max(line, first - (turn > 0 ? 1.5 : 2.3)), clear: j * way.step,
   });
 }
-
-// The six roads that lead somewhere, each in one direction: where `d` metres along it
-// is, `off` to the right of the lane by the middle, and at which `d` it meets the
-// roads across.
-type Road = {
-  first: number; last: number; lanes: number; limit: number; far: boolean;
-  pose: (d: number, off: number, out: Pose) => Pose; over: (d: number) => boolean;
-};
-const service = (side: number): Road['pose'] => (d, off, out) => {
-  out.x = (side > 0 ? 0 : EAST) - side * off;
-  out.z = side * d;
-  out.angle = side * halfPi;
-  return out;
-};
-const bridge = (dir: number, far: boolean): Road['pose'] => (d, off, out) => {
-  roadPose(d * dir, dir * keepRight(d * dir, INNER + off, far), far, out);
-  if (dir < 0) out.angle = wrap(out.angle + Math.PI);
-  return out;
-};
-// Whether there is no island in the way of somebody who borrows the other lane.
-const open = (dir: number, far: boolean) => (d: number) =>
-  !islands.some((o) => o.far === far && Math.abs(o.at - d * dir) < o.length / 2 + 7);
-const KMH = 1 / 3.6;
-const roads = {
-  south: { first: -250, last: 252, lanes: 2, limit: 52 * KMH, far: false, pose: service(1), over: () => false },
-  north: { first: -272, last: 250, lanes: 2, limit: 52 * KMH, far: false, pose: service(-1), over: () => false },
-  east: { first: -262, last: 288, lanes: 2, limit: 46 * KMH, far: false, pose: bridge(1, false), over: open(1, false) },
-  west: { first: -288, last: 262, lanes: 2, limit: 46 * KMH, far: false, pose: bridge(-1, false), over: open(-1, false) },
-  farEast: { first: -245, last: 284, lanes: 1, limit: 43 * KMH, far: true, pose: bridge(1, true), over: open(1, true) },
-  farWest: { first: -284, last: 230, lanes: 1, limit: 43 * KMH, far: true, pose: bridge(-1, true), over: open(-1, true) },
-} satisfies Record<string, Road>;
-export type RoadName = keyof typeof roads;
-// Where one road crosses another, along the first.
-const meets = (from: RoadName, to: RoadName) => {
-  const far = to.startsWith('far') || from.startsWith('far');
-  if (from === 'south') return far ? NORTH : 0;
-  if (from === 'north') return far ? -NORTH : -EAST * SKEW;
-  const at = to === 'north' ? (far ? EAST : span) : 0;
-  return from === 'east' || from === 'farEast' ? at : -at;
-};
-
-// A bend as a car takes it: the wheel goes over, stays there, and comes back. The
-// points of it for one radian per unit of length, from heading 0 on.
-const POINTS = 24, TURNING = 0.28;
-function bendOf(angle: number) {
-  const x = [0], z = [0];
-  let heading = 0, u = 0, v = 0;
-  for (let i = 0; i < POINTS; i++) {
-    const t = (i + 0.5) / POINTS, lock = Math.min(1, t / TURNING, (1 - t) / TURNING) / (1 - TURNING);
-    const mid = heading + (lock * angle) / POINTS / 2;
-    heading += (lock * angle) / POINTS;
-    u += Math.cos(mid);
-    v += Math.sin(mid);
-    x.push(u);
-    z.push(v);
-  }
-  // Of a size that takes one metre of road to either side of the corner.
-  const size = (2 * Math.cos(angle / 2)) / norm(u, v);
-  return { x: x.map((p) => p * size), z: z.map((p) => p * size) };
-}
-
-// A leg of a way: a road, the lane by the middle (0) or the kerb (1), and how much
-// room the bend into it takes, to either side of the corner.
-type Leg = [road: RoadName, lane?: 0 | 1, bend?: number];
-const spot: Pose = { x: 0, z: 0, angle: 0 };
-function lay(name: string, legs: Leg[]): Way {
-  const row: Row = { x: [], z: [], limit: [], left: [], right: [], over: [] };
-  const add = (x: number, z: number, road: Road, off = NaN, d = 0) => {
-    row.x.push(x);
-    row.z.push(z);
-    row.limit.push(road.limit);
-    row.left.push(off || 0);
-    row.right.push(off >= 0 ? (road.lanes - 1) * LANE - off : 0);
-    row.over.push(off >= 0 ? off + (road.over(d) ? 2 * INNER : 0) : 0);
-  };
-  let from: number = roads[legs[0][0]].first;
-  legs.forEach(([key, lane = 0], i) => {
-    const road: Road = roads[key], off = lane * LANE, next = legs[i + 1];
-    let to = road.last, corner: undefined | { c: number; s: number; bend: number; angle: number; u: number; to: Road };
-    if (next) {
-      // Where the two lanes would cross, and from there as far back as the bend takes.
-      const [other, side = 0, bend = 8] = next, exit: Road = roads[other];
-      const at = meets(key, other), on = meets(other, key);
-      const a = { ...road.pose(at - 14, off, spot) }, b = { ...exit.pose(on + 14, side * LANE, spot) };
-      const c = Math.cos(a.angle), s = Math.sin(a.angle), u = Math.cos(b.angle), v = Math.sin(b.angle);
-      const reach = ((b.x - a.x) * v - (b.z - a.z) * u) / (c * v - s * u);
-      const passed = (a.x + reach * c - b.x) * u + (a.z + reach * s - b.z) * v;
-      to = at - 14 + reach - bend;
-      corner = { c, s, bend, angle: wrap(b.angle - a.angle), u: on + 14 + passed + bend, to: exit };
-    }
-    for (let d = from; d < to; d++) {
-      const p = road.pose(d, off, spot);
-      add(p.x, p.z, road, off, d);
-    }
-    const p = road.pose(to, off, spot), ax = p.x, az = p.z;
-    add(ax, az, road, off, to);
-    if (!corner) return;
-    const { c, s, bend } = corner, { x, z } = bendOf(corner.angle);
-    for (let i = 1; i < POINTS; i++) add(ax + bend * (x[i] * c - z[i] * s), az + bend * (x[i] * s + z[i] * c), corner.to);
-    from = corner.u;
-  });
-  return pave(name, row, 1);
-}
-
-// Every way that somebody can come in by, and how many take each.
-type Choice = { name: string; way: () => Way; share: number };
-const laid = new Map<string, Way>();
-const choice = (share: number, name: string, ...legs: Leg[]): Choice => ({
-  share, name,
-  way: () => {
-    let way = laid.get(name);
-    if (!way) laid.set(name, (way = lay(name, legs)));
-    return way;
-  },
-});
-export type Entry = 'south' | 'north' | 'east' | 'west' | 'farEast' | 'farWest';
-export const choices: Record<Entry, Choice[]> = {
-  // Down Lyngbyvej: straight on, right into Ellegårdsvej, left over the bridge and
-  // perhaps back up the other side, or off at the northern bridge already.
-  south: [
-    choice(0.6, 'south', ['south']),
-    choice(0.17, 'south-west', ['south', 1], ['west', 1, 10.5]),
-    choice(0.1, 'south-east', ['south', 0], ['east', 0, 10]),
-    choice(0.03, 'south-east-north', ['south', 0], ['east', 0, 10], ['north', 0, 9.3]),
-    choice(0.05, 'south-farWest', ['south', 1], ['farWest', 0, 8]),
-    choice(0.05, 'south-farEast', ['south', 0], ['farEast', 0, 9]),
-  ],
-  north: [
-    choice(0.62, 'north', ['north']),
-    choice(0.15, 'north-east', ['north', 1], ['east', 1, 10.5]),
-    choice(0.1, 'north-west', ['north', 0], ['west', 0, 10]),
-    choice(0.03, 'north-west-south', ['north', 0], ['west', 0, 10], ['south', 0, 9.3]),
-    choice(0.05, 'north-farEast', ['north', 1], ['farEast', 0, 8]),
-    choice(0.05, 'north-farWest', ['north', 0], ['farWest', 0, 9]),
-  ],
-  east: [
-    choice(0.66, 'east', ['east']),
-    choice(0.18, 'east-south', ['east', 1], ['south', 1, 9]),
-    choice(0.16, 'east-north', ['east', 0], ['north', 0, 9.3]),
-  ],
-  west: [
-    choice(0.66, 'west', ['west']),
-    choice(0.18, 'west-north', ['west', 1], ['north', 1, 9]),
-    choice(0.16, 'west-south', ['west', 0], ['south', 0, 9.3]),
-  ],
-  farEast: [
-    choice(0.62, 'farEast', ['farEast']),
-    choice(0.2, 'farEast-south', ['farEast', 0], ['south', 1, 7]),
-    choice(0.18, 'farEast-north', ['farEast', 0], ['north', 0, 8]),
-  ],
-  farWest: [
-    choice(0.62, 'farWest', ['farWest']),
-    choice(0.2, 'farWest-north', ['farWest', 0], ['north', 1, 7]),
-    choice(0.18, 'farWest-south', ['farWest', 0], ['south', 0, 8]),
-  ],
-};
 
 // Read the way `at` so many metres along it. One object for whoever asks last.
 export const here = { x: 0, z: 0, c: 1, s: 0, bend: 0 };

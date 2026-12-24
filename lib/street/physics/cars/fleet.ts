@@ -2,6 +2,7 @@
 // here from the moment they come in at one edge of the map until they leave it at
 // another. In between nobody moves them but their drivers, and whoever hits them.
 import type { Actor } from '@/lib/street/model';
+import type { Visitor } from '@/lib/street/drives';
 import type { Bus } from '@/lib/street/traffic';
 import type { Cast } from '../cast';
 import type { ObjectState } from '../body';
@@ -10,6 +11,7 @@ import { Buses } from './buses';
 import { Journeys, pose, settle } from './journeys';
 import { curvature } from './motion';
 import { Crowd } from './sight';
+import { Visits } from './visits';
 import type { Way } from './ways';
 
 // The names by which the camera finds the first two of each stream.
@@ -24,6 +26,7 @@ export class Fleet {
   readonly crowd = new Crowd();
   private readonly journeys = new Journeys();
   private readonly buses = new Buses();
+  private readonly visits = new Visits();
   private cold = true;
   private last = -Infinity;
 
@@ -35,6 +38,7 @@ export class Fleet {
     if (!this.cold) return false;
     this.drivers.length = 0;
     this.buses.clear();
+    this.visits.begin();
     this.journeys.begin(t, seed);
     return true;
   }
@@ -54,7 +58,7 @@ export class Fleet {
     let n = 0;
     for (let i = 0; i < drivers.length; i++) {
       const d = drivers[i];
-      if (!d.gone && (d.away || d.legs || d.at < (d.way.count - 4) * d.way.step)) drivers[n++] = d;
+      if (!d.gone && (d.away || (d.legs && d.leg < d.legs.length - 1) || d.at < (d.way.count - 4) * d.way.step)) drivers[n++] = d;
     }
     drivers.length = n;
     const d = this.journeys.arrive(t, seed, n, this.free);
@@ -67,6 +71,11 @@ export class Fleet {
   // are. `now` is the time of day in milliseconds.
   schedule(trips: Bus[], t: number, now: number) {
     this.buses.run(trips, t, now, this.cold, this.free, this.drivers);
+  }
+  // Those who come to the car park or for petrol, and how far they are: into `out`.
+  visitors(seconds: number, seed: number, out: Visitor[]) {
+    this.visits.run(seconds, seed, this.cold, this.free, this.drivers);
+    this.visits.report(seconds, out);
   }
   driverOf(trip: Bus) {
     const { running } = this.buses;
@@ -90,7 +99,7 @@ export class Fleet {
   place(cast: Cast) {
     for (let i = 0; i < this.drivers.length; i++) {
       const d = this.drivers[i];
-      if (d.away || d.make.paint < 0) continue;
+      if (d.away || d.apart) continue;
       const a = cast.place();
       a.ride = cast.ride();
       a.key = d.key;
