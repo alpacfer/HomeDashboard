@@ -1,8 +1,10 @@
 // The motorway below the bridges: three lanes each way.
 import { Cast } from '@/lib/street/physics';
+import { CUT, MOTORWAY_LANES } from '@/lib/street/traffic';
 import { random, smooth, temperament } from './temper';
 
 const halfPi = Math.PI / 2;
+const across = MOTORWAY_LANES[1] - MOTORWAY_LANES[0];
 const spacing = 42;
 // How many cars of a lane are on the map at once.
 const LANE = 11;
@@ -32,7 +34,7 @@ function draw(seed: number, side: number, i: number, n: number) {
   return {
     seed, n, headway, start, length, merge, style: style.name,
     paint: truck ? 16 : i !== 2 && random(key + 7) < 0.035 ? 17 : Math.floor(random(key + 4) * 16),
-    origin: 24.5 - side * (3.25 + 5 * i) + (random(key + 3) - 0.5) * 0.8,
+    origin: CUT.middle - side * MOTORWAY_LANES[i] + (random(key + 3) - 0.5) * 0.6,
   };
 }
 // One slot for every car on the map. The next to need it is the one that comes
@@ -62,8 +64,8 @@ export function motorway(t: number, seed: number, side: number, cast = new Cast(
       const { start, length } = car;
       const u = Math.max(0, Math.min(1, (d - start) / length));
       const advance = (2.7 / speed) * (length * (u ** 3 - 0.5 * u ** 4) + Math.max(0, d - start - length));
-      const slope = (30 * u * (1 - u)) / length;
-      a.x = car.origin + side * 5 * smooth(u);
+      const slope = (6 * across * u * (1 - u)) / length;
+      a.x = car.origin + side * across * smooth(u);
       a.z = side * (d + advance);
       a.angle = side * halfPi - Math.atan(slope);
     }

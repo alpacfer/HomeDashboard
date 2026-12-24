@@ -1,5 +1,6 @@
 // What weather can settle on, and what a pass over the picture is given.
 import type { orbit } from '@/lib/street/render';
+import type { Land } from '@/lib/street/land';
 import type { Air } from './air';
 import type { Climate } from './climate';
 
@@ -25,6 +26,8 @@ export type WeatherBuffer = {
   sky: Air;
   climate: Climate;
   shelter: Float32Array;
+  // How high the ground lies, where it is not level.
+  land?: Land;
 };
 export const SHELTER_SCALE = 3,
   MAP_SIZE = 1024;

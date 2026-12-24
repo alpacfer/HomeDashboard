@@ -1,5 +1,5 @@
 // The roads as the services see them: a road, a direction and how far along it.
-import { CROSS, EAST, NORTH, WEST, roadPose, type Pose } from '@/lib/street/traffic';
+import { EAST, chainage, roadPose, type Pose } from '@/lib/street/traffic';
 
 export type Road = 'west' | 'east' | 'bridge' | 'north';
 export type Route = { road: Road; dir: number };
@@ -20,13 +20,15 @@ export function position(route: Route, progress: number, lane: number, out: Pose
 
 export function along({ road, dir }: Route, p: Pose) {
   if (road === 'west' || road === 'east') return p.z * dir;
-  if (road === 'north') {
-    const bend = p.x < 0 ? -40 : 125;
-    const angle = p.x < -40 ? 0.41 : p.x > 125 ? -0.72 : 0;
-    return (bend + (p.x - bend) * Math.cos(angle) + (p.z - NORTH) * Math.sin(angle)) * dir;
-  }
-  const angle = p.x < 0 ? WEST : CROSS;
-  return (p.x * Math.cos(angle) + p.z * Math.sin(angle)) * dir;
+  return chainage(p.x, p.z, road === 'north').along * dir;
+}
+
+// Whoever is on foot stays in the street: away from the bridges there is only the
+// motorway between its two halves. `most` is how far to move them at once.
+export function stayAshore(p: Pose, most = Infinity) {
+  if (p.x <= 1.6 || p.x >= EAST - 1.6) return;
+  if (Math.abs(chainage(p.x, p.z).off) < 9 || Math.abs(chainage(p.x, p.z, true).off) < 7) return;
+  p.x = p.x < EAST / 2 ? Math.max(1.6, p.x - most) : Math.min(EAST - 1.6, p.x + most);
 }
 
 // Project incidents onto the closest road, favouring the vehicle's
@@ -35,9 +37,8 @@ export function routeTo(p: Pose): Route | undefined {
   const dir = Math.cos(p.angle) > 0 ? 1 : -1;
   const vertical = Math.abs(Math.sin(p.angle)) > 0.8;
   const x = Math.min(Math.abs(p.x), Math.abs(p.x - EAST));
-  const cross = Math.abs(p.z - p.x * Math.tan(p.x < 0 ? WEST : CROSS));
-  const north = Math.abs(p.z - NORTH - (p.x < -40 ? (p.x + 40) * Math.tan(0.41) :
-    p.x > 125 ? (p.x - 125) * Math.tan(-0.72) : 0));
+  const cross = Math.abs(chainage(p.x, p.z).off);
+  const north = Math.abs(chainage(p.x, p.z, true).off);
   if (x < 10 && (vertical || x < Math.min(cross, north)))
     return p.x < EAST / 2 ? { road: 'west', dir: 1 } : { road: 'east', dir: -1 };
   if (cross < 12) return { road: 'bridge', dir };

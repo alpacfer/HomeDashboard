@@ -3,11 +3,13 @@
 // a road are drawn with it, in ./roads.
 
 import { Model, solid, texture, type Point } from '@/lib/street/render';
-import { EAST, SKEW, STOPS, type Junction, zebra, cycleLane, bridgeLane, trackWidth } from '@/lib/street/traffic';
+import { EAST, SKEW, STOPS, WEST_BEND, type Junction, zebra, cycleLane, bridgeLane, trackWidth } from '@/lib/street/traffic';
 import { PI, turn, white, asphalt, crossing, paving } from './materials';
 
 export function markings(m: Model, j: Junction) {
-  const { x, z, side, north, reach, serviceOffset, slope } = j;
+  const { x, z, side, north, reach, arms, slope } = j;
+  // The road through the junction, from the lane by the motorway to the kerb.
+  const inner = -1.8, outer = 5.3, left = side === 1 ? -outer : inner, wide = outer - inner;
   const blue = 0x519cbd;
   const point = (arm: number, u: number, v: number, h: number): Point => {
     const p = zebra(j, arm, u, v);
@@ -26,12 +28,12 @@ export function markings(m: Model, j: Junction) {
     );
   // Continue the service road through the deck. The sheared edges follow
   // the skew of the bridge instead of leaving rectangular seams.
-  strip(1, -5.34, -2 * serviceOffset - 1.6, 10.68, 2 * serviceOffset + 3.2, 0x777078, 0.19, crossing);
+  strip(1, left, arms[0] - arms[1] - 1.6, wide, arms[1] - arms[0] + 3.2, 0x777078, 0.19, crossing);
   for (const arm of [-1, 1]) {
-    for (let i = 0; i < 12; i++) strip(arm, -5.23 + i * 0.885, -1.23, 0.46, 2.46, white);
+    for (let i = 0; i < 8; i++) strip(arm, left + 0.1 + i * 0.885, -1.4, 0.46, 2.8, white);
   }
   // Only the incoming carriageway needs a stop bar.
-  strip(-side, -5.28, -side * 2.35 - 0.16, 10.56, 0.32, white);
+  strip(-side, left, -side * 2.35 - 0.16, wide, 0.32, white);
   const span = 2 * reach;
   const n = Math.round(span / 0.88);
   for (let i = 0; i < n; i++) {
@@ -46,9 +48,9 @@ export function markings(m: Model, j: Junction) {
   strip(0, side > 0 ? 0.92 : -reach, -side * 2.05 - 0.14, reach - 0.92, 0.28, white);
   const track = x - side * 6.22;
   const centre = z - side * 6.22 * slope;
-  const end = serviceOffset - 1.12;
-  m.floor(track - trackWidth / 2, 0.237, centre - end, trackWidth, 2 * end, blue, asphalt);
-  for (let u = -end + 0.3; u < end - 0.3; u += 1.35)
+  const from = arms[0] + 1.3, to = arms[1] - 1.3;
+  m.floor(track - trackWidth / 2, 0.237, centre + from, trackWidth, to - from, blue, asphalt);
+  for (let u = from + 0.3; u < to - 0.3; u += 1.35)
     m.floor(track + side * 0.86 - 0.06, 0.24, centre + u, 0.12, 0.43, white);
 }
 
@@ -106,19 +108,19 @@ export function cycleTracks(m: Model) {
     path(-270, stop.z - 18);
     for (let z = stop.z - 18; z < stop.z + 18; z += 2) path(z, z + 2);
     path(stop.z + 18, 270);
-    for (const z of [-138, -65, -29, 22, 47, 114]) {
-      if (Math.abs(z - centre * SKEW) > 17) cycleMark(m.at(cycleLane(z, side), 0, z, side * turn), 0.143);
+    for (const z of [-138, -65, -29, 24, 47, 114]) {
+      if (Math.abs(z - centre * SKEW) > 21) cycleMark(m.at(cycleLane(z, side), 0, z, side * turn), 0.143);
     }
     // Raised tracks along the main bridge. Keep one continuous curve
     // through the bend at the western signal.
-    const cuts = [-270, -45, -21, -14, -7, -6, -4, -2, 0, 2, 4, 6, 14, 280];
+    const cuts = [-270, ...[-6, -4, -2, 0, 2, 4, 6].map((d) => WEST_BEND + d), -21, -14, -7, -6, -4, -2, 0, 2, 4, 6, 14, 280];
     for (let i = 1; i < cuts.length; i++) {
       const a = bridgeLane(cuts[i - 1], side),
         b = bridgeLane(cuts[i], side);
       const v = (p: typeof a, w: number): Point => [p.x - w * Math.sin(p.angle), 0.204, p.z + w * Math.cos(p.angle)];
       m.face([v(a, -0.88), v(b, -0.88), v(b, 0.88), v(a, 0.88)], 0x56545c, asphalt);
     }
-    for (const distance of [-60, -32, 23, 39, 88, 122]) {
+    for (const distance of [-66, -30, 20, 32, 74, 112]) {
       const p = bridgeLane(distance, side);
       const line = m.at(p.x, 0, p.z, p.angle + (side < 0 ? PI : 0));
       cycleMark(line.at(-2.04, 0, 0));

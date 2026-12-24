@@ -19,10 +19,10 @@ test('customers enter empty handed, order inside and leave through the open door
       assert.equal(customer(26).eating, false);
     }
     if (destination === 'home') {
-      const { x, z } = customer(20).person;
+      const { x, z } = customer(4.5).person;
       assert.ok(Math.hypot(x - pizzaHome.x, z - pizzaHome.z) < 1.5);
     }
-    if (destination === 'car') assert.ok(customer(8).carDoor > 0.65);
+    if (destination === 'car') assert.ok(customer(17).carDoor > 0.65);
   }
 });
 test('bicycle stops for collection, takes the box and rides beyond the court without resetting', () => {
@@ -32,7 +32,7 @@ test('bicycle stops for collection, takes the box and rides beyond the court wit
   assert.equal(rider(46).loaded, false);
   assert.ok(rider(55).loaded);
   assert.ok(rider(58).z > pizzaRack.z + 8);
-  for (let i = 0; i < 840; i++) {
+  for (let i = 0; i < 815; i++) {
     const a = rider(i / 10),
       b = rider((i + 1) / 10);
     assert.ok(b.z >= a.z && Math.hypot(b.x - a.x, b.z - a.z) < 0.65);

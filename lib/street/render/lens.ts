@@ -1,3 +1,5 @@
+import { land } from '@/lib/street/land';
+
 // The size of the picture, where the camera stands and what it takes in.
 
 export const WIDTH = 640,
@@ -13,7 +15,7 @@ export const planeX = Math.hypot(1, halfX), planeY = Math.hypot(1, halfY);
 
 // Eight seconds between camera marks. Interpolate the viewing angles rather
 // than the target. Passing a nearby target otherwise whips the view around.
-// [eye x, eye z, height, look x, look z, look height]
+// [eye x, eye z, height, look x, look z, look height], the heights above the ground.
 const marks = [
   [9, 1, 5.5, -14, -23, 3.8],
   [1, -17.3, 3.6, -12.7, -23.6, 2.67],
@@ -39,7 +41,7 @@ const marks = [
   [-10, -5, 6.4, -32, 5.3, 4.7],
   [-15, -5, 7.5, -32, -24, 3.8],
   [-8, 2, 5, -18, -20, 3.8],
-].map(([x, z, height, tx, tz, ty]) => [
+].map(([x, z, above, tx, tz, over]) => [x, z, above + land(x, z), tx, tz, over + land(tx, tz)]).map(([x, z, height, tx, tz, ty]) => [
   x,
   z,
   height,

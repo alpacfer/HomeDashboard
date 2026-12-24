@@ -1,4 +1,5 @@
 // Water and snow on the block, and the lamps in the wet road.
+import { flat } from '@/lib/street/land';
 import type { Point } from '@/lib/street/render';
 import { blend, clamp, opaque, tint } from './colour';
 import { fractions, grainOf, kept, mapCell, reach, snowLevel, type SurfaceMaps } from './maps';
@@ -42,7 +43,7 @@ export class Exposed {
   // As far down as the row `to`, going on from where it was left. Painting asks
   // for the rows it needs, so finding ahead of it is only to spread the work.
   find(b: WeatherBuffer, maps: SurfaceMaps, to = b.height) {
-    const { depth, material, width, height, focal, cp, sp, camera, climate, sky, shelter } = b;
+    const { depth, material, width, height, focal, cp, sp, camera, climate, sky, shelter, land = flat } = b;
     const { x, z, c, s } = camera;
     const { wet, cover } = climate;
     // Read only the maps this weather needs, since each is made on first use.
@@ -88,7 +89,7 @@ export class Exposed {
         if (puddles) puddle[n] = puddles[cell];
         if (snow) {
           const depth = (drift[n] = snow[cell]);
-          share[n] = kept(surface, wx, wz, y, fractions[depth], fractions[grainOf(cell)]);
+          share[n] = kept(surface, wx, wz, y - land(wx, wz), fractions[depth], fractions[grainOf(cell)]);
         }
         n++;
       }
@@ -183,7 +184,7 @@ export function lampReflections(
   b: WeatherBuffer, maps: SurfaceMaps, lamps: Point[], from = 0, to = b.height, step = 1,
 ) {
   const zoom = b.zoom ?? 1;
-  const { pixels, width, height, depth, material, camera, cp, sp, focal, climate, shelter } = b;
+  const { pixels, width, height, depth, material, camera, cp, sp, focal, climate, shelter, land = flat } = b;
   const { x, z, c, s } = camera, road = ROAD, pavement = PAVEMENT;
   const { wet } = climate, { puddles } = maps, levels = maps.prepareWater(wet);
   // By number: taking each lamp apart in the head of the loop puts all of it
@@ -194,7 +195,8 @@ export function lampReflections(
       dz = lz - z,
       f = -s * dx - c * dz;
     if (f < 2 || f > 76) continue;
-    const drop = camera.height + ly - 0.3;
+    // As far below the road there as the lamp is above it.
+    const drop = camera.height + ly - 2 * land((x + lx) / 2, (z + lz) / 2) - 0.3;
     const d = f * cp + sp * drop;
     const u = width / 2 + (focal * (c * dx - s * dz)) / d;
     const v = height / 2 + (focal * (cp * drop - sp * f)) / d;
@@ -214,11 +216,13 @@ export function lampReflections(
         const i = row * width + col;
         if (material[i] !== road && material[i] !== pavement) continue;
         const dist = 1 / depth[i];
-        if (Math.abs(camera.height + dist * up - 0.14) > 0.22 || dist > f) continue;
+        if (dist > f) continue;
         const side = (col + 0.5 - width / 2) / focal;
         const wx = x + dist * (side * c - forward * s),
           wz = z - dist * (side * s + forward * c);
-        if (overhead(shelter, wx, wz) > 0.58) continue;
+        const ground = land(wx, wz);
+        if (Math.abs(camera.height + dist * up - ground - 0.14) > 0.22) continue;
+        if (overhead(shelter, wx, wz) > ground + 0.58) continue;
         const water = levels[puddles[mapCell(wx, wz)] + (material[i] === road ? 0 : 256)];
         const k =
           clamp(1 - Math.abs(col - mid) / w) * fall * fall * wet * (0.25 + 0.72 * water) * (1 - f / 115);

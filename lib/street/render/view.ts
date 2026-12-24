@@ -3,6 +3,7 @@
 import { createFrame, type Frame } from '@/lib/shared/pixel';
 import { APART, atmosphere, GroundWeather, precipitation, Rounds, SurfaceMaps } from '@/lib/street/weather';
 import type { ForecastView } from '@/lib/data/forecast-view';
+import { flat, type Land } from '@/lib/street/land';
 import type { Light } from '@/lib/shared/light';
 import { Cast, covered, drawActor, gather, type Stage } from './actors';
 import { blockBounds, roadSurface } from './block';
@@ -40,6 +41,7 @@ export class StreetView implements Stage {
   // The block, and what is worked out once from its mesh.
   private block?: Mesh;
   ground: Ground = () => 0;
+  land: Land = flat;
   // When the last frame was, and whether this one has had its share of work.
   private seconds = -Infinity;
   private busy = false;
@@ -161,6 +163,7 @@ export class StreetView implements Stage {
     scene.mesh = mesh;
     scene.bounds = blockBounds(mesh);
     this.ground = roadSurface(mesh);
+    this.land = mesh.land ?? flat;
     if (!sameShape(this.block, mesh)) {
       scene.shadows = new HeightMap(mesh);
       scene.shelter = new HeightMap(mesh, true);
@@ -180,7 +183,7 @@ export class StreetView implements Stage {
   private readonly lightActors = (raster: Raster) => {
     const { lens, pixels, depth } = raster, { light, air, lamps, shadows } = this.scene;
     if (light === 'night') {
-      lampPools(lens, pixels, depth, lamps.pools, raster);
+      lampPools(lens, pixels, depth, lamps.pools, this.land, raster);
       lampGlows(lens, pixels, depth, this.shot.glows, raster);
     } else if (air.sun > 0) sunlight(lens, pixels, depth, shadows.whole, air.sun, raster);
   };

@@ -1,4 +1,6 @@
 // Rain and snow in the air.
+import { flat } from '@/lib/street/land';
+import { CUT } from '@/lib/street/traffic';
 import { clamp, tint } from './colour';
 import { mapCell, type SurfaceMaps } from './maps';
 import { overhead, PAVEMENT, ROAD, type WeatherBuffer } from './surface';
@@ -9,6 +11,8 @@ let drops: Swarm | undefined, flakes: Swarm | undefined;
 const columns = new Columns();
 // How far a flake sways to either side.
 const SWAY = 0.34;
+// The motorway where it is deepest, at the north end of the slope.
+const LOWEST = -11.5;
 
 export function precipitation(b: WeatherBuffer, maps: SurfaceMaps) {
   const { rain, snow } = b.climate, zoom = b.zoom ?? 1;
@@ -25,7 +29,7 @@ export function precipitation(b: WeatherBuffer, maps: SurfaceMaps) {
 
 function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, flake: boolean) {
   const zoom = b.zoom ?? 1;
-  const { climate, camera, depth, pixels, width, height, focal, cp, sp, shelter, material, sky } = b;
+  const { climate, camera, depth, pixels, width, height, focal, cp, sp, shelter, material, sky, land = flat } = b;
   const { seconds, wx, wz, wet } = climate;
   const { x, z, c, s } = camera;
   const { x: startX, y: startY, z: startZ, speed, gleam, column } = swarm;
@@ -43,9 +47,9 @@ function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, 
   for (let i = 0; i < count; i++) {
     const top = high[column[i]];
     // Nothing is worth drawing below the motorway.
-    if (top < -7.1) continue;
+    if (top < LOWEST) continue;
     const y = centreY + wrap(startY[i] - speed[i] * seconds - centreY);
-    if (y < -7.1 || y > top || y < low[column[i]]) continue;
+    if (y < LOWEST || y > top || y < low[column[i]]) continue;
     const dy = y - camera.height;
     const v = centreZ + wrap(startZ[i] + seconds * vz - centreZ), dz = v - z;
     const across = startX[i] + seconds * vx - centreX;
@@ -71,15 +75,16 @@ function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, 
     const at = row * width + col;
     // Behind something. Only a drop near the ground can still leave a ring.
     const hidden = depth[at] * d > 1;
-    if (hidden && (flake || y > 0.3)) continue;
+    const street = land(u, v);
+    if (hidden && (flake || y > street + 0.3)) continue;
     const roof = overhead(shelter, u, v);
-    const ground = Math.max(roof, u > 8 && u < 41 ? -5.7 : 0.12);
+    const ground = Math.max(roof, street + (u > CUT.west && u < CUT.east ? CUT.floor : 0.12));
     if (y < ground) {
       // Expanding rings where drops have just hit open water.
       if (
         !puddles ||
         ground - y > 1.3 ||
-        ground > 0.3 ||
+        ground > street + 0.3 ||
         (material[at] !== road && material[at] !== pavement) ||
         levels[puddles[mapCell(u, v)] + (material[at] === road ? 0 : 256)] < 0.45
       )

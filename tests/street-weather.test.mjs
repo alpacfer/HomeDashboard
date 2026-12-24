@@ -23,8 +23,9 @@ import { demoWeatherHours } from '../lib/data/weather-demo.ts';
 import { debugFlags } from '../lib/shared/debug-flags.ts';
 import { StreetView, Model, roadSurface, texture } from '../lib/street/render.ts';
 import { neighbourhood } from '../lib/street/model.ts';
+import { land } from '../lib/street/land.ts';
 import { stations } from '../lib/street/plan.ts';
-import { CROSS, junctions, SKEW, STOPS } from '../lib/street/traffic.ts';
+import { CROSS, CUT, junctions, SKEW, STOPS } from '../lib/street/traffic.ts';
 import { Street } from '../lib/street/street.ts';
 
 const now = new Date('2026-12-19T13:12:00Z');
@@ -388,6 +389,7 @@ test('snow and rain settle on every junction, but not under a roof or the bridge
   // same sky just after it, and over ground it never fell on.
   const settled = (kind, place, eye, target) => {
     const from = place.at(...eye), to = place.at(...target);
+    for (const p of [from, to]) p.y += land(p.x, p.z);
     const dx = from.x - to.x, dz = from.z - to.z, angle = Math.atan2(dx, dz);
     const camera = {
       x: from.x, z: from.z, height: from.y, angle, c: Math.cos(angle), s: Math.sin(angle),
@@ -406,19 +408,19 @@ test('snow and rain settle on every junction, but not under a roof or the bridge
   };
   const cut = world.at(21, 0, 21 * SKEW), east = world.at(0, 0, 0, CROSS);
   const sheltered = [
-    ['the motorway under the bridge', cut, [0, -3, 13], [0, -5.7, 0]],
-    ...[STOPS.south, STOPS.north].map(({ x, z, angle }) =>
-      ['a bus shelter', world.at(x, 0, z, angle), [-0.8, 1.8, 1.4], [-0.8, 0.1, 3]]),
-    ...stations.map(({ name, x, z, angle }, i) =>
-      [name, east.at(x, 0, z, angle).at(i ? 6 : 0, 0, 10, i ? Math.PI / 2 : 0), [0, 2, -3], [0, 0.08, 0]]),
+    ['the motorway under the bridge', cut, [0, -3, 13], [0, CUT.floor, 0]],
+    ...[[STOPS.south, 3.3], [STOPS.north, 5.5]].map(([{ x, z, angle }, u]) =>
+      ['a bus shelter', world.at(x, 0, z, angle).at(u, 0, 0), [-0.8, 1.8, 1.4], [-0.8, 0.1, 3]]),
+    ...stations.map(({ name, x, z, angle, forecourt: [u, v] }, i) =>
+      [name, east.at(x, 0, z, angle).at(u, 0, v, i ? Math.PI / 2 : 0), [0, 2, -3], [0, 0.08, 0]]),
   ];
   for (const kind of ['snow', 'heavy-rain']) {
     for (const { x, z } of junctions)
       assert.ok(settled(kind, world.at(x, 0, z), [1, 14, 3], [1.5, 0.19, 1.5]) > 0.8, `${kind} misses the junction at ${x}, ${z}`);
-    assert.ok(settled(kind, cut, [0, -3, 30], [0, -5.7, 22]) > 0.8, kind + ' misses the open motorway');
+    assert.ok(settled(kind, cut, [0, -3, 30], [0, CUT.floor, 22]) > 0.8, kind + ' misses the open motorway');
     for (const [name, ...place] of sheltered) assert.equal(settled(kind, ...place), 0, `${kind} under ${name}`);
   }
   // The road laid across the deck takes the weather. Wheels still ride the deck.
   const ground = roadSurface(block);
-  for (const { x, z } of junctions) assert.equal(ground(x + 1.5, z + 1.5), 0.16);
+  for (const { x, z } of junctions) assert.ok(Math.abs(ground(x + 1.5, z + 1.5) - 0.16) < 1e-6);
 });

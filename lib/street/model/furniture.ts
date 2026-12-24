@@ -10,13 +10,16 @@ import { PI, white, metal, dark, gold } from './materials';
 import { model } from './shapes';
 import { type Actor, asset, obstacle } from './actor';
 
-export function shelter(m: Model, poleOnly: boolean, assets?: Actor[]) {
+// The yellow post where a bus stops.
+export function busPost(m: Model, assets?: Actor[]) {
   obstacle(assets, m.at(2.94, 0, 0.56), 0.14, 0.14);
-  if (!poleOnly) obstacle(assets, m.at(0, 0, 1.58), 4.9, 0.66);
   m.box(2.88, 0.12, 0.5, 0.12, 3, 0.12, metal);
   m.box(2.52, 2.59, 0.48, 0.8, 0.69, 0.15, gold);
   m.box(2.6, 2.69, 0.45, 0.64, 0.21, 0.23, dark);
-  if (poleOnly) return;
+}
+
+export function shelter(m: Model, assets?: Actor[]) {
+  obstacle(assets, m.at(0, 0, 1.58), 4.9, 0.66);
   m.box(-2.4, 0.15, 1.83, 4.8, 2.23, 0.1, 0x657981);
   for (const x of [-2.45, 0, 2.38]) m.box(x, 0.1, 1.8, 0.09, 2.4, 0.21, dark);
   m.box(-2.55, 2.42, 0.25, 5.1, 0.18, 1.91, dark);

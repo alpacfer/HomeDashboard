@@ -1,0 +1,38 @@
+// Everything that grows, from lib/street/plan/greenery.ts, and the grass strips
+// between the roads and the houses.
+
+import type { Model } from '@/lib/street/render';
+import { beds, hedges, trees } from '@/lib/street/plan/greenery';
+import { green, lawn } from './materials';
+import { tree } from './shapes';
+import { type Actor, obstacle } from './actor';
+
+const olive = 0x6f8a3c, moss = 0x5a7634;
+
+export function hedgeRows(m: Model, assets?: Actor[]) {
+  for (const { height, width, line } of hedges)
+    for (let i = 1; i < line.length; i++) {
+      const [x, z] = line[i - 1], [u, v] = line[i], length = Math.hypot(u - x, v - z);
+      const row = m.at(x, 0, z, Math.atan2(v - z, u - x));
+      row.box(0, 0, -width / 2, length, height, width, height > 3 ? 0x4f6a2f : 0x5f7a37, lawn);
+      if (Math.hypot(x, z) < 110) obstacle(assets, row.at(length / 2, 0, 0), length, width);
+    }
+}
+
+export function plantTrees(m: Model) {
+  for (const [i, [x, z, crown, height]] of trees.entries())
+    tree(m.at(x, 0.06, z), height, [green, olive, moss][i % 3], crown);
+}
+
+// Low shrubs behind a kerb of cobbles.
+export function shrubBeds(m: Model, assets?: Actor[]) {
+  for (const [x, z, width, depth, angle, sapling] of beds) {
+    const bed = m.at(x, 0, z, angle);
+    bed.box(-width / 2 - 0.2, 0.05, -depth / 2 - 0.2, width + 0.4, 0.16, depth + 0.4, 0x9c968c);
+    bed.box(-width / 2, 0.1, -depth / 2, width, 0.52, depth, 0x64803a, lawn);
+    for (const [u, w] of [[-0.3, 0.42], [0.12, 0.5]])
+      bed.box(u * width, 0.6, -depth * 0.32, width * w, 0.26, depth * 0.62, u < 0 ? 0x76913f : 0x567033, lawn);
+    if (sapling) tree(m.at(x, 0.2, z), 5, green, 3);
+    obstacle(assets, bed, width, depth);
+  }
+}

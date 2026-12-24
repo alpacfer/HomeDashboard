@@ -3,31 +3,31 @@
 
 import type { Impact } from '@/lib/street/physics';
 import type { Actor } from '@/lib/street/model';
-import type { Bus } from '@/lib/street/traffic';
+import { CUT, type Bus } from '@/lib/street/traffic';
 import { hash, aim, impactCamera, platformCamera, type Framing } from './framing';
 
 // All live cameras are locked off. The timed movement library below is
 // used only by the diagnostic frame tool. The six coordinates are the
 // eye and focus, in x, z, height order. Keep the action above the board.
 const viewpoints: [number, number, number, number, number, number, Framing['overlay']?][] = [
-  [-10, -23, 10.6, 3, 1, 0.1, 'cam2'], // market security camera
+  [-10, -22.4, 10.6, 3, 1, 0.1, 'cam2'], // market security camera
   [-7.52, -17, 0.74, 2, 2, 1.15], // kerb
   [-7.3, -36, 11.6, 4, -15, 0.3], // apartment balcony
-  [-38, -57.7, 10, -16, -69, 0, 'cam1'],
-  [24.5, 6, 2.4, 1, 0, 0.9], // bridge railing
-  [5.9, -12, 1.36, -13, -21, 2.4], // across from the market
-  [48, 29, 34, 49, 30, 0], // directly over the east crossing
-  [25, -84, 5, 24, -45, -5], // down into the motorway
+  [-41.4, -63.4, 9, -24, -80, 0, 'cam1'], // on the back of the block, over the car park
+  [19, 2.7, 2.4, 1, 0, 0.9], // bridge railing
+  [2.4, -13.5, 1.9, -13, -24, 3], // across from the market
+  [39.4, 23, 34, 40.4, 24, 0], // directly over the east crossing
+  [19.5, -88.6, 5, 19, -50, -5], // down into the motorway
   [-8.2, -46, 1.68, -1.5, -31, 1.1], // shop doorway
-  [42, 15, 4.7, 53, 33, 1.15],
-  [24.5, -87, 2.6, 49, -93, 1.2], // north bridge
-  [-18, 73.2, 2.8, -11, 80, 1.1], // pizzeria terrace
-  [7.2, 34, 1.1, -2, 14, 1.25],
+  [34.5, 12, 4.7, 47, 30, 1.15],
+  [19, -90.3, 2.6, 43, -97, 1.2], // north bridge
+  [-7.9, 83.4, 2.7, -11.2, 94, 1.5], // pizzeria terrace
+  [2.4, 36, 1.6, -3, 14, 1.25],
   [-12, -32, 23, 19, 9, 0], // rooftop
-  [5, -70, 5.3, -17, -64, 0.4],
-  [60.5, 23, 3.5, 72, 12, 1.3], // forecourt
-  [35, -66, 15, 47, -91, 0],
-  [-7, 56, 1.45, 0, 35, 1], // cycle track
+  [3, -72, 5.3, -22, -73, 0.4], // the car park from across the road
+  [60, 50, 3.5, 69, 68, 1.3], // forecourt
+  [29, -70, 15, 40, -96, 0],
+  [-7.6, 53, 1.45, 0, 33, 1], // cycle track
 ];
 
 export class StreetDirector {
@@ -67,7 +67,7 @@ export class StreetDirector {
     const stop = !reset && platformCamera(trips, now, 'orbit');
     if (scene && !this.recent.includes(-1)) {
       selected = -1;
-      const side = scene.x < 24 ? 1 : -1;
+      const side = scene.x < CUT.middle ? 1 : -1;
       shot = { camera: aim(scene.x + side * 7, scene.z - side * 13, 9, scene.x, scene.z - side * 3, 0.6) };
     } else if (ramp && !this.recent.includes(-2)) {
       selected = -2;

@@ -1,133 +1,23 @@
-// The corner block with the balconies, one function for each side: streetShops
-// is Lyngbyvej, sideStreet Ellegårdsvej, rear the car park, courtyard the yard,
-// marketFront Lulu Market on the diagonal. corner() puts them round one outline.
-// Where the doors and windows are is in lib/street/plan.ts, which the people
-// walk by, and the pieces are in ./building.
+// The corner block with the balconies. corner() puts its walls and roofs round one
+// outline and hangs the windows on them: lyngbyvej is the front with number
+// 315A, ellegardsvej the side street, rear the car park and yardSides the yard.
+// The shops below are in ./shopfronts and the pieces in ./building.
+//
+// The outline, the doors and the balconies are in lib/street/plan.ts, which the
+// people walk by. Heights count from the pavement at number 315A: the floors are
+// level, and the ground falls away under them to the west and north.
 
 import { Model, type Point } from '@/lib/street/render';
-import { balconyBays, entrances, fronts, market, shops, visits } from '@/lib/street/plan';
-import { WEST } from '@/lib/street/traffic';
-import {
-  PI, turn, white, metal, dark, glass, red, gold, green, random, brick, tile, roofFelt, leaves, letters,
-} from './materials';
-import { balcony, balconyWindow, pane, dormer, stair, canopy } from './building';
-
-function streetShops(p: Model, night: boolean) {
-  p.wall(0, 0.17, 0.04, 33, 0.55, 0x686671);
-  for (const x of [3.53, 14.4, 20.8, 31.1]) pane(p, x - 1.08, 4.2, 2.16, 1.66, night && x < 10);
-  for (const [x, w] of [
-    [7.45, 3.36],
-    [11.3, 2.1],
-    [14.25, 2.1],
-    [21, 2.1],
-    [23.9, 2.1],
-    [27.5, 3.36],
-  ])
-    dormer(p, x, w, night && x > 22);
-  for (const x of [5.5, 9.5, 22.1, 25.95, 29.9]) p.box(x, 0.12, 0.085, 0.09, 7.1, 0.11, metal);
-  stair(p, entrances.lyngbyvej[0], true, '315A');
-  canopy(p, 0, 16.58);
-  canopy(p, 18.64, 14.36);
-  // Long opaque poster run facing Lyngbyvej. The market opens on the diagonal.
-  p.wall(0, 0.35, 0.1, 16.55, 2.52, dark);
-  for (let i = 0; i < 10; i++) {
-    const x = i * 1.63;
-    const blue = i % 2 === 0;
-    p.wall(x, 1, 0.12, 1.63, 1.81, blue ? 0x232e62 : 0xf2eee6);
-    p.wall(
-      x + 0.09,
-      blue ? 1.86 : 2.39,
-      0.14,
-      1.43,
-      blue ? 0.55 : 0.29,
-      blue ? white : 0x27355c,
-      letters(blue ? 'LYCA' : 'BAZAR LULU'),
-      true,
-    );
-    if (blue) p.wall(x, 1, 0.14, 1.63, 0.36, 0x3461b1);
-    else
-      for (let j = 0; j < 4; j++)
-        p.wall(x + 0.1 + j * 0.37, 1.12, 0.14, 0.32, 0.59 + ((i + j) % 3) * 0.22, [green, red, gold, glass][j]);
-  }
-  for (const x of [0.4, 1.8, 3.2, 4.6]) {
-    p.box(x, 0.14, 0.23, 1.3, 0.56, 0.71, 0x544238);
-    p.box(x, 0.7, 0.2, 1.3, 0.35, 0.65, green, leaves);
-    for (let i = 0; i < 3; i++) p.box(x + 0.42 * i, 1, 0.29, 0.38, 0.23, 0.4, [0xd14055, 0xeb8358, white][i]);
-  }
-  for (const u of [15.15, 16.12]) p.box(u, 0.18, 0.78, 0.05, 1.77, 0.05, green);
-  for (let i = 0; i < 9; i++) p.box(15.15, 0.27 + i * 0.2, 0.78, 1, 0.04, 0.05, green);
-  for (const [x, w] of [
-    [18.7, 1.73],
-    [22.38, 3],
-    [27.4, 2.62],
-    [30.07, 2.8],
-  ]) {
-    pane(p, x, 0.59, w, 2.22, night);
-    if (x > 23) {
-      p.wall(x + 0.08, 2.29, 0.1, w - 0.16, 0.44, 0xc3362c);
-      p.wall(x + 0.08, 0.7, 0.1, w - 0.16, 0.4, 0x76437b);
-      for (let j = 0; j < 4; j++) p.wall(x + 0.3 + j * 0.56, 2.41, 0.12, 0.2, 0.18, gold);
-    }
-  }
-  p.wall(22.52, 2.02, 0.11, 2.55, 0.48, white, letters('WAXING'), true);
-}
-
-function sideStreet(p: Model, night: boolean) {
-  p.wall(0, 0.1, 0.03, 25.7, 0.72, metal);
-  for (const x of [1.9, 8.5, 13.4, 20.25]) {
-    if (x < 19) {
-      pane(p, x - 1.31, 1.34, 2.62, 1.44, night && x > 9);
-      pane(p, x - 1.18, 0.25, 2.36, 0.43);
-    }
-  }
-  pane(p, 27.85, 4.32, 2.38, 1.52, night);
-  for (const [i, x] of entrances.ellegardsvej.entries()) stair(p, x, i < 2);
-  dormer(p, 21.5, 2.15, night);
-  const salon = shops.salon.u;
-  pane(p, salon - 3.85, 0.8, 2.86, 2.02, night);
-  p.wall(salon - 3.72, 1.31, 0.095, 2.6, 1.24, 0x384551);
-  p.wall(salon - 3.53, 1.77, 0.11, 2.25, 0.48, white, letters('ELLE CAPELLI'), true);
-  p.box(9.6, 0.6, 0.28, 3.42, 0.12, 0.53, metal);
-  for (const x of [9.78, 12.67]) p.box(x, 0.14, 0.32, 0.12, 0.5, 0.38, dark);
-  for (const x of [0.2, 6.36, 18.07, 25.74]) p.box(x, 0.13, 0.07, 0.1, 7, 0.1, metal);
-  canopy(p, 25.85, 6.65);
-  p.wall(25.85, 0.45, 0.08, 6.65, 2.41, dark);
-  p.wall(25.87, 1.02, 0.11, 3.55, 1.74, 0x85ae33);
-  p.wall(26.47, 1.69, 0.14, 2.35, 0.59, white, letters('BRING'), true);
-  p.wall(29.42, 1.02, 0.11, 1.04, 1.74, 0x313d79);
-  p.wall(29.52, 2.23, 0.14, 0.84, 0.32, white, letters('GLS'), true);
-  p.wall(30.46, 1.02, 0.11, 2, 1.74, white);
-  for (let i = 0; i < 4; i++) p.box(26.56, 0.18 + 0.19 * i, 0.26, 3.48, 0.085, 0.77, 0x96673f);
-}
-
-function rear(p: Model, night: boolean) {
-  p.wall(0, 0.14, 0.03, 32, 0.79, metal);
-  for (const x of [3.7, 6.45, 9, 12.5, 15.77, 19.5, 22.6, 26.8, 29.1]) {
-    const narrow = x === 9 || x === 26.8;
-    const w = narrow ? 0.91 : 1.88;
-    if (!balconyBays.some((b) => b.front === fronts.parking && b.start + b.width / 2 === x))
-      pane(p, x - w / 2, 4.29, w, 1.63, night && x < 14);
-    // The two lobby doors occupy full bays at ground level.
-    const centre = x === 6.45 ? 5.56 : x;
-    pane(p, centre - w / 2, 1.37, w, 1.57, night && x > 20);
-    pane(p, centre - w / 2, 0.27, w, 0.48);
-  }
-  for (const x of entrances.parking) stair(p, x, false, '', true);
-
-  for (const x of [6.7, 9.2, 12.5, 16, 19.5, 22.7, 26.5]) dormer(p, x, 2.02, night && x === 16);
-}
-
-function courtyard(p: Model, length: number, n: number, night: boolean, withBalcony = false) {
-  for (let i = 0; i < n; i++) {
-    const x = ((i + 0.5) * length) / n;
-    pane(p, x - 0.9, 1.22, 1.8, 1.65, night && i % 3 === 0);
-    if (!withBalcony || Math.abs(x - 11) > 2.35) pane(p, x - 0.9, 4.29, 1.8, 1.65, night && i % 3 === 1);
-    dormer(p, x, 2.05, false, i % 3 !== 0);
-  }
-}
+import { land } from '@/lib/street/land';
+import { FLOOR, balconyBays, block, entrances, fronts, market, terraceEnds, visits, yard } from '@/lib/street/plan';
+import { turn, white, metal, dark, red, green, brick, tile, roofFelt, asphalt, windows } from './materials';
+import { balcony, balconyWindow, pane, dormer, stair, roof } from './building';
+import { ellegardsvejShops, lyngbyvejShops, marketFront, shopDoorway } from './shopfronts';
 
 const wall = 0xa96448,
-  height = 7.25;
+  height = 7.4,
+  TERRACE = 3.55,
+  RIDGE = 11.3;
 type Front = typeof market;
 const along = (m: Model, f: Front) => m.at(f.x, 0, f.z, f.angle);
 const pt = (f: Front, u: number, y: number, d = 0): Point => {
@@ -135,81 +25,143 @@ const pt = (f: Front, u: number, y: number, d = 0): Point => {
   return [v.x, y, v.z];
 };
 
-// One perimeter, clockwise from the car park. Cut the first floor back
-// from the market canopy to make the brick parapet and recessed terrace.
-function outline() {
-  const { lyngbyvej, ellegardsvej, parking } = fronts;
-  const a = pt(parking, 0, height),
-    b = pt(lyngbyvej, 2.25, height);
-  const cut = 1.8 / Math.sin(WEST - market.angle);
-  const c = pt(ellegardsvej, ellegardsvej.length - cut, height);
-  const d = pt(ellegardsvej, 0, height),
-    e = pt(ellegardsvej, 0, height, -10.65);
-  const join = (-20 - e[0]) / Math.cos(WEST);
-  const f = pt(ellegardsvej, join, height, -10.65);
-  const g: Point = [-20, height, -46],
-    h: Point = [-41, height, -46],
-    i = pt(parking, 32, height);
-  const ground = [a, pt(lyngbyvej, 0, height), pt(ellegardsvej, ellegardsvej.length, height), d, e, f, g, h, i];
-  return { a, b, c, d, e, f, g, h, i, cut, ground, upper: [a, b, c, d, e, f, g, h, i] };
+// First-floor windows, each from where to where.
+function upper(p: Model, windows: number[][], night: boolean) {
+  for (const [i, [from, to]] of windows.entries()) pane(p, from, 4.35, to - from, 1.45, night && i % 3 === 0);
 }
-type Outline = ReturnType<typeof outline>;
-
-function walls(m: Model, points: Point[], bottom: number, top: number) {
-  for (const [index, [x, , z]] of points.entries()) {
-    const [x2, , z2] = points[(index + 1) % points.length];
-    m.at(x, bottom, z, Math.atan2(z2 - z, x2 - x)).wall(
-      0,
-      0,
-      0,
-      Math.hypot(x2 - x, z2 - z),
-      top - bottom,
-      wall,
-      brick,
-    );
+// A flat's window with the one of the cellar under it.
+function lower(p: Model, windows: number[][], night: boolean) {
+  for (const [i, [from, to]] of windows.entries()) {
+    pane(p, from, 1.3, to - from, 1.45, night && i % 3 === 1);
+    pane(p, from + 0.1, -0.12, to - from - 0.2, 0.5);
+  }
+}
+const pipes = (p: Model, places: number[]) => {
+  for (const x of places) p.box(x, -1.5, 0.05, 0.1, height + 1.4, 0.11, metal);
+};
+// A stair door stands on its own bit of pavement, whatever the floors do.
+function stairs(m: Model, front: Front, places: readonly number[], tall: boolean, number = '', animated = false) {
+  for (const u of places) {
+    const { x, z } = front.at(u);
+    stair(m.at(x, 0, z, front.angle).level(land(x, z)), 0, false, number, animated);
+    if (!tall) continue;
+    const p = along(m, front).at(u, 0, 0);
+    p.wall(-0.6, 3.1, 0.05, 1.2, 2.72, white);
+    p.wall(-0.53, 3.17, 0.07, 1.06, 2.58, 0x435369);
+    for (let i = 1; i < 5; i++) p.wall(-0.53, 3.1 + i * 0.544, 0.09, 1.06, 0.065, white);
   }
 }
 
-function roofs(m: Model, { a, b, c, d, e, f, g, h, i, upper }: Outline) {
-  const { ellegardsvej } = fronts;
-  // Continuous L ridge, mitred over the inner corner of the paved yard.
-  const hip: Point = [-35.65, 11.3, -51.5],
-    elbow: Point = [-14.5, 11.3, -51.5];
-  const nose: Point = [-14.5, 11.3, -28.3],
-    point: Point = [-18.1, 11.3, -25.15];
-  const valley: Point = [-20.9, 10.8, -28.31];
+function lyngbyvej(m: Model, night: boolean) {
+  const p = along(m, fronts.lyngbyvej);
+  upper(p, [[3, 5.25], [17.35, 19.3], [22.9, 24.8], [33.8, 35.6]], night);
+  // The two wide ones, over the balconies, have the big windows of the attic.
+  for (const [i, [from, to]] of [[9.3, 13.1], [14.4, 16.4], [17.3, 19.2], [23, 24.9], [25.9, 27.9], [29.2, 32.9]].entries())
+    dormer(p, (from + to) / 2, to - from, night && i > 3);
+  pipes(p, [13.45, 28.85]);
+  stairs(m, fronts.lyngbyvej, entrances.lyngbyvej, true, '315A');
+  lyngbyvejShops(p, night);
+}
+
+function ellegardsvej(m: Model, night: boolean) {
+  const p = along(m, fronts.ellegardsvej);
+  p.wall(0, -3, 0.03, 30, 3.7, 0x606c7c);
+  lower(p, [[1.45, 3.8], [8.95, 11.4], [13.5, 15.9], [20.4, 22.8]], night);
+  upper(p, [[31.65, 33.85]], night);
+  stairs(m, fronts.ellegardsvej, entrances.ellegardsvej.slice(0, 2), true);
+  stairs(m, fronts.ellegardsvej, entrances.ellegardsvej.slice(2), false);
+  dormer(p, 25.7, 2.5, night);
+  pipes(p, [0.15, 6, 17, 24]);
+  ellegardsvejShops(p, night);
+  // Two benches and a bin on the wide pavement, an aerial and a dish on the roof.
+  for (const u of [10.2, 14.6]) {
+    const { x, z } = fronts.ellegardsvej.at(u, 0.65), bench = m.at(x, 0, z, fronts.ellegardsvej.angle).level(land(x, z));
+    bench.box(-0.9, 0.52, -0.25, 1.8, 0.1, 0.5, 0x96673f);
+    for (const v of [-0.75, 0.6]) bench.box(v, 0.12, -0.2, 0.12, 0.42, 0.4, dark);
+  }
+  const roofTop = p.at(12, 8.1, -5.9);
+  roofTop.box(0, 0, 0, 0.09, 2.6, 0.09, metal);
+  for (const y of [1.6, 2.1, 2.5]) roofTop.box(-0.6, y, 0, 1.3, 0.05, 0.05, metal);
+  roofTop.box(3.1, 0, -0.1, 0.08, 1, 0.08, metal);
+  roofTop.box(2.75, 0.8, 0, 0.78, 0.72, 0.09, white);
+}
+
+function rear(m: Model, night: boolean) {
+  const p = along(m, fronts.parking);
+  p.wall(0, -3, 0.03, 32, 3.75, 0x606c7c);
+  upper(p, [[6.9, 8.6], [9.75, 10.9], [15.9, 17.7], [22.25, 23.3], [26, 27.2]], night);
+  lower(p, [[6.3, 7.6], [10.7, 11.6], [12.5, 14.3], [15.9, 17.7], [19.3, 21.1], [22.25, 23.3], [26.1, 27.3], [28.4, 30.2]], night);
+  p.wall(24.15, 3.4, 0.05, 1.15, 2.4, white);
+  p.wall(24.22, 3.47, 0.07, 1.01, 2.26, 0x435369);
+  for (let i = 1; i < 5; i++) p.wall(24.22, 3.4 + i * 0.48, 0.09, 1.01, 0.06, white);
+  stairs(m, fronts.parking, entrances.parking, false, '', true);
+  for (const [i, x] of [7.2, 10.3, 13.4, 16.9, 20.2, 22.8, 26.7].entries()) dormer(p, x, 2.02, night && i === 3, i % 2 === 0);
+  pipes(p, [18.4]);
+}
+
+// The three sides of the yard and the two gables, which nobody passes.
+function yardSides(m: Model, night: boolean) {
+  const lot = along(m, yard.parking), east = along(m, yard.lyngbyvej), wing = along(m, yard.ellegardsvej);
+  lower(lot, [[1.5, 3.3], [5.6, 7.4], [9.7, 11.5], [13.9, 15.7], [17.7, 19.5]], night);
+  for (const x of [5.5, 8.6, 11.7, 15.9, 19.6]) dormer(lot, x, 2, false);
+  lower(east, [[1.2, 3], [5, 6.8], [9, 10.8]], night);
+  for (const [i, x] of [1.4, 4.4, 7, 10.3].entries()) dormer(east, x, 1.9, false, i % 2 === 1);
+  for (let k = 0; k < 7; k++) {
+    pane(wing, 1.4 + 3.35 * k, 1.25, 1.7, 1.5);
+    pane(wing, 1.4 + 3.35 * k, 4.35, 1.7, 1.45, night && k === 1);
+  }
+  const gable = m.at(-42, 0, -62.2, turn);
+  pane(gable, 4.6, 4.35, 1.6, 1.45, night);
+  for (const x of [3.6, 7.4]) dormer(gable, x, 2.1, false);
+}
+
+// Straight up from below the lowest pavement, so that no slope leaves a gap.
+function walls(m: Model) {
+  for (const [corners, bottom, top] of [[block.ground, -3.2, TERRACE], [block.upper, TERRACE, height]] as const)
+    for (const [index, [x, z]] of corners.entries()) {
+      const [u, v] = corners[(index + 1) % corners.length];
+      m.at(x, bottom, z, Math.atan2(v - z, u - x)).wall(0, 0, 0, Math.hypot(u - x, v - z), top - bottom, wall, brick);
+    }
+}
+
+// Tiles over the car park wing and Lyngbyvej, round the corner and a little way
+// down Ellegårdsvej. From there on the side street has a low roof of grey felt.
+function roofs(m: Model) {
+  const [a, b, c, d, e, f, g, h, i] = block.upper.map(([x, z]): Point => [x, height, z]);
+  const hip: Point = [-36.6, RIDGE, -56.7], elbow: Point = [-15.3, RIDGE, -56.7], nose: Point = [-15.3, RIDGE, -29.4];
+  const side = fronts.ellegardsvej, seam = 22.3, depth = 11.9;
+  const front = pt(side, seam, height), back = pt(side, seam, height, -depth), end = pt(side, seam + 4.6, RIDGE, -depth / 2);
   for (const [face, shade] of [
     [[i, a, elbow, hip], 0.81],
     [[i, h, hip], 0.68],
     [[h, g, elbow, hip], 1.04],
     [[a, b, nose, elbow], 1.05],
     [[g, f, nose, elbow], 0.8],
-    [[b, c, point, nose], 0.94],
-    [[f, nose, point, valley], 0.75],
+    [[b, c, nose], 0.98],
+    [[front, c, nose, end], 1.03],
+    [[back, f, nose, end], 0.71],
+    [[front, back, end], 0.84],
   ] as [Point[], number][])
     m.face(face, red, tile, shade);
-  // The flat-topped wing along Ellegårdsvej.
-  const seam = pt(ellegardsvej, 22, height),
-    back = pt(ellegardsvej, 22, height, -10.65);
-  const ridge = pt(ellegardsvej, 22, 8.52, -5.33),
-    end = pt(ellegardsvej, 0, 8.52, -5.33);
-  m.face([seam, c, point, ridge], red, tile, 1.03);
-  m.face([back, f, valley, ridge], red, tile, 0.71);
-  m.face([ridge, point, valley], red, tile, 0.93);
-  m.face([d, seam, ridge, end], metal, roofFelt);
-  m.face([e, back, ridge, end], metal, roofFelt, 0.7);
-  m.face([d, e, end], wall, brick);
-  // The eaves, all the way round.
-  for (const [index, [x, , z]] of upper.entries()) {
-    const [x2, , z2] = upper[(index + 1) % upper.length];
-    m.at(x, 0, z, Math.atan2(z2 - z, x2 - x)).box(0, 7.08, -0.1, Math.hypot(x2 - x, z2 - z), 0.19, 0.26, 0xc0b5a0);
+  const ridge = pt(side, seam, 8.1, -depth / 2), low = pt(side, 0, 8.1, -depth / 2);
+  m.face([d, front, ridge, low], metal, roofFelt);
+  m.face([e, back, ridge, low], metal, roofFelt, 0.7);
+  m.face([d, e, low], wall, brick);
+  for (const [index, [x, , z]] of [a, b, c, d, e, f, g, h, i].entries()) {
+    const [u, v] = block.upper[(index + 1) % block.upper.length];
+    m.at(x, 0, z, Math.atan2(v - z, u - x)).box(0, height - 0.17, -0.1, Math.hypot(u - x, v - z), 0.19, 0.26, 0xc0b5a0);
+  }
+  // Two chimneys through the ridge.
+  for (const [x, z] of [[-15.6, -42], [-26, -57]]) {
+    m.box(x, 10.4, z, 0.7, 2, 0.9, 0x88564a, brick);
+    m.box(x - 0.08, 12.4, z - 0.08, 0.86, 0.12, 1.06, 0xa8a196);
   }
 }
 
 function balconies(m: Model, night: boolean) {
   for (const bay of balconyBays) {
-    balcony(along(m, bay.front), bay.start, 3.68, bay.width);
-    const p = m.at(bay.x, 3.85, bay.z, bay.angle);
+    balcony(along(m, bay.front), bay.start, FLOOR - 0.17, bay.width);
+    const p = m.at(bay.x, FLOOR, bay.z, bay.angle);
     balconyWindow(p, bay.opening, bay.hand, night && bay.lit, !!bay.resident);
     if (bay.resident) {
       const x = bay.hand * 0.46 - 0.27;
@@ -219,102 +171,65 @@ function balconies(m: Model, night: boolean) {
   }
 }
 
-// Covered cycle racks at the open western end of the courtyard.
-function cycleRacks(m: Model) {
-  for (const x of [-45, -41.3]) for (const z of [-55, -48]) m.box(x, 0.1, z, 0.1, 2.33, 0.1, metal);
-  m.box(-45.15, 2.43, -55.15, 4.12, 0.14, 7.44, glass);
-  for (let k = 0; k < 8; k++) m.box(-45.15, 2.58, -55.12 + k, 4.12, 0.05, 0.06, white);
+// The first floor steps back over the market. A brick parapet follows the wall
+// below, and the wall behind the terrace runs up past the eaves.
+function terrace(m: Model, night: boolean) {
+  const [east, west] = terraceEnds, [, noseEast, noseWest] = block.ground;
+  const corners = [east, noseEast, noseWest, west];
+  m.face(corners.map(([x, z]): Point => [x, TERRACE + 0.02, z]), metal, roofFelt);
+  for (const [i, [x, z]] of corners.slice(0, 3).entries()) {
+    const [u, v] = corners[i + 1], length = Math.hypot(u - x, v - z);
+    // Drawn from the far end, so that it faces the street.
+    const edge = m.at(x, 0, z, Math.atan2(v - z, u - x));
+    edge.box(0, TERRACE, 0, length, 0.8, 0.22, wall, brick);
+    edge.box(0, TERRACE + 0.8, -0.04, length, 0.08, 0.3, 0xc7b5a1);
+  }
+  const length = Math.hypot(east[0] - west[0], east[1] - west[1]);
+  const back = m.at(west[0], 0, west[1], Math.atan2(east[1] - west[1], east[0] - west[0]));
+  back.box(0, height, -0.24, length, 0.85, 0.26, wall, brick);
+  back.box(0, height + 0.85, -0.29, length, 0.08, 0.36, 0xc7b5a1);
+  for (const x of [1, 5.55]) pane(back, x, 4.05, 2.4, 1.8, night);
+  back.box(4.55, TERRACE, 0, 0.1, 2.3, 1.7, white);
+  for (const [x, w] of [[2.2, 2.2], [5.05, 2.5]]) dormer(back.at(0, 0.5, -0.5), x, w, night, false);
 }
 
-// The brick parapet over the market, and the terrace set back behind it.
-function terraces(m: Model, cut: number, night: boolean) {
-  const { lyngbyvej, ellegardsvej } = fronts;
-  const p = along(m, lyngbyvej),
-    wing = along(m, ellegardsvej),
-    shop = along(m, market);
-  shop.floor(-1.3, 3.56, -1.82, 12.67, 1.83, metal);
-  shop.box(0, 3.53, -0.22, 10, 0.82, 0.24, wall, brick);
-  shop.box(0, 4.35, -0.26, 10, 0.08, 0.31, 0xc7b5a1);
-  p.box(0, 3.54, -0.18, 2.26, 0.81, 0.2, wall, brick);
-  wing.box(ellegardsvej.length - cut, 3.54, -0.18, cut, 0.81, 0.2, wall, brick);
-  const terrace = shop.at(0, 0, -1.8);
-  for (const x of [0.26, 6.45]) pane(terrace, x, 4.24, 3.32, 1.58, night);
-  for (const x of [3.1, 6.65]) dormer(terrace, x, 2.48, night, false);
-  terrace.box(5.04, 3.58, 0.02, 0.09, 2.11, 1.7, white);
+// The yard is a storey lower than the street, down a drive past the garage.
+const YARD = -2.9;
+function yardFloor(m: Model) {
+  const floor = m.level(YARD);
+  floor.floor(-37, 0, -51.2, 16.4, 13.4, 0x86837f, asphalt);
+  const high = land(-41.4, -48) - YARD;
+  floor.face([[-41.4, high, -51.2], [-37, 0, -51.2], [-37, 0, -37.9], [-41.4, high, -37.9]], 0x86837f, asphalt);
+  m.face([[-52, 0.07, -36.6], [-48.8, 0.07, -35.6], [-44.6, 0.07, -46.8], [-41.4, 0.07, -47.4], [-41.4, 0.07, -51.2], [-46.6, 0.07, -51.2]], 0x8d8984, asphalt);
+  // Setts where it crosses the pavement, and the wall that steps down beside it.
+  m.at(-52.2, 0.02, -36.9, fronts.ellegardsvej.angle).floor(0, 0.1, 0, 3.7, 2.4, 0x9c968c, asphalt);
+  for (let i = 0; i < 4; i++) m.at(-53.2 + i * 0.45, 0, -37.6 - i * 1.7, turn + 0.37).box(-1.7, 0, 0, 1.7, 1.7 - i * 0.3, 0.24, wall, brick);
+  const garage = m.at(-51.85, 0, -43.9, 0.29).level();
+  garage.box(-1.8, -0.8, -4, 3.6, 3.2, 8, 0xe6e1d4);
+  roof(garage.at(-1.8, 0, -4), 3.6, 8, 2.4, 1.5, red);
+  garage.wall(-1.3, 0, 4.03, 2.6, 2, 0x8d9299);
 }
 
-function marketFront(shop: Model) {
-  shop.wall(0, 0.1, 0.04, 10, 3.3, dark);
-  canopy(shop, 0, 10);
-  shop.wall(2.16, 2.81, 0.76, 5.68, 0.7, 0x487735);
-  shop.wall(2.47, 2.92, 0.8, 5.06, 0.48, 0x1fffacb, letters('LULU MARKET'), true);
-  const rng = random(33);
-  for (const x of [0.12, 1.42, 2.72, 6.1, 7.4, 8.7]) {
-    shop.wall(x, 1, 0.08, 1.19, 1.67, white);
-    shop.wall(x, 1, 0.1, 1.19, 0.66, 0x27355c);
-    shop.box(x, 0.14, 0.57, 1.18, 0.72, 0.84, 0x2e3633);
-    for (let j = 0; j < 12; j++)
-      shop.box(
-        x + 0.26 * (j % 4),
-        0.84,
-        0.62 + 0.24 * Math.floor(j / 4),
-        0.24,
-        rng() * 0.22 + 0.18,
-        0.22,
-        [0x97b132, 0xe4802f, 0xdb3944, 0xffcb38][Math.floor(x) % 4],
-      );
-  }
-}
-
-// Keep an interior behind the leaves as they part. The warm back wall,
-// shelf edges and threshold remain fixed while the handles travel.
-function shopDoorway(door: Model, trim: number, night: boolean) {
-  const w = 1.75;
-  door.wall(-w / 2 - 0.05, 0, 0.108, w + 0.1, 2.4, 0x222334);
-  door.wall(-w / 2 + 0.065, 0.12, 0.122, w - 0.13, 2.07, night ? 0x1c98b50 : 0x706054);
-  for (const row of [0.49, 0.93, 1.37]) {
-    door.wall(-0.68, row, 0.146, 1.36, 0.097, 0x4c3733);
-    for (let k = 0; k < 6; k++)
-      door.wall(-0.65 + 0.22 * k, row + 0.1, 0.146, 0.15, 0.205, [0xa85c3a, 0xd1a358, 0x81864b][k % 3]);
-  }
-  door.wall(-0.52, 2.026, 0.155, 1.04, 0.066, 0x1fff5cf);
-  door.box(-w / 2 - 0.084, -0.057, 0.09, w + 0.168, 0.07, 0.81, 0xa7a392);
-  door.floor(-w / 2 + 0.02, 0.029, 0.42, w - 0.04, 0.65, 0x282639);
-  for (let k = 0; k < 5; k++) door.floor(-0.8, 0.032, 0.47 + k * 0.126, 1.6, 0.04, metal);
-  for (const side of [-1, 1]) {
-    const u = (side * w) / 2 + (side < 0 ? -0.095 : 0);
-    door.box(u, 0, 0.11, 0.098, 2.38, 0.26, trim);
-    door.wall(u, 0, 0.377, 0.095, 2.38, white);
-  }
-  door.box(-w / 2 - 0.1, 2.24, 0.088, w + 0.2, 0.19, 0.326, trim);
-  door.wall(-w / 2 - 0.076, 2.37, 0.42, w + 0.152, 0.044, white);
-  door.wall(-0.49, 2.252, 0.423, 0.98, 0.048, 0x1fff2b0);
+// The bicycles have a wooden shed at the end of the car park wing.
+function bikeShed(m: Model) {
+  const p = m.at(-46.6, 0, -61.6).level();
+  p.box(0, -0.4, 0, 3.8, 2.5, 4.2, 0x8a6a48, windows);
+  p.box(-0.2, 2.1, -0.2, 4.2, 0.14, 4.6, 0x4a4a50, roofFelt);
 }
 
 export function corner(m: Model, night: boolean) {
-  const plan = outline(),
-    { f } = plan;
-  const wing = along(m, fronts.ellegardsvej);
-  walls(m, plan.ground, 0.1, 3.55);
-  walls(m, plan.upper, 3.55, height);
-  roofs(m, plan);
-  streetShops(along(m, fronts.lyngbyvej), night);
-  rear(along(m, fronts.parking), night);
-  sideStreet(wing, night);
-  courtyard(m.at(-41, 0, -46), 21, 5, night);
-  courtyard(m.at(-20, 0, -46, turn), f[2] + 46, 4, night, true);
-  balconies(m, night);
-  courtyard(m.at(-41, 0, -57, turn), 11, 2, night);
-  const yard = m.at(f[0], 0, f[2], WEST + PI);
-  for (let k = 0; k < 6; k++) {
-    pane(yard, 1.4 + 4 * k, 1.25, 1.6, 1.5);
-    pane(yard, 1.4 + 4 * k, 4.2, 1.6, 1.65, night && k === 1);
-  }
-  wing.box(14, 7.8, -6, 0.6, 1.7, 0.62, metal);
-  wing.box(13.9, 9.5, -6.1, 0.8, 0.12, 0.82, white);
-  cycleRacks(m);
-  terraces(m, plan.cut, night);
-  marketFront(along(m, market));
+  const house = m.level(block.level);
+  walls(house);
+  roofs(house);
+  lyngbyvej(house, night);
+  ellegardsvej(house, night);
+  rear(house, night);
+  yardSides(house, night);
+  balconies(house, night);
+  terrace(house, night);
+  yardFloor(m);
+  bikeShed(m);
+  marketFront(along(house, market).level(land(market.x, market.z)));
   for (const [i, { x, y, z, angle, kind }] of visits.entries())
-    if (kind === 'shop') shopDoorway(m.at(x, y, z, angle), i === 0 ? 0x39583c : 0x394252, night);
+    if (kind === 'shop') shopDoorway(m.at(x, y, z, angle).level(), i === 0 ? 0x39583c : 0x394252, night);
 }

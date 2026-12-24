@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { interpolate, route, search } from '../lib/street/routing.ts';
 import { visitors } from '../lib/street/drives.ts';
+import { parkingBay } from '../lib/street/plan/lot.ts';
 
 test('a bend can hit an obstacle far outside its endpoint rectangle', () => {
   const a = [0, 0, 0, 4, 12], b = [4, 16, 0, 4, -12];
@@ -27,8 +28,8 @@ test('drivers plan distinct lines through a driveway while retaining their reser
   const car = (t, seed) => visitors(t, seed).find((p) => p.minute === 0 && p.destination === 'parking');
   const positions = new Set();
   for (let seed = 0; seed < 8; seed++) {
-    positions.add(car(24.5, seed).z.toFixed(2));
-    assert.equal(car(39, seed).x, -29.45);
+    positions.add(car(23.2, seed).z.toFixed(2));
+    assert.equal(car(39, seed).x, parkingBay(4));
   }
   assert.ok(positions.size > 3);
 });

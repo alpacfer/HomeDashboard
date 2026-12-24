@@ -1,6 +1,7 @@
 // The street lamps at night: the light they pool on the ground, and the halo
 // round each bulb in view.
 import { streetColour } from '@/lib/shared/tv-art';
+import { CLIMB, CREASE, FALL, TOP, flat, type Land } from '@/lib/street/land';
 import { NEAR, type Lens } from './lens';
 import type { Instance, Mesh, Point } from './mesh';
 import type { Raster } from './raster';
@@ -46,10 +47,12 @@ export class Lamps {
 // Light what stands in a pool. Given a raster, only the actors in it. No row
 // needs another, here or in the halos, so they can be done some at a time.
 export function lampPools(
-  lens: Lens, pixels: Uint32Array, depth: Float32Array, pools: Uint8Array, only?: Raster, from = 0, to = lens.height,
+  lens: Lens, pixels: Uint32Array, depth: Float32Array, pools: Uint8Array, land: Land = flat, only?: Raster, from = 0, to = lens.height,
 ) {
   const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
   const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor;
+  // `land`, written out: to ask it for every pixel would allocate each answer.
+  const climb = land === flat ? 0 : CLIMB, fall = land === flat ? 0 : FALL;
   for (let row = from; row < to; row++) {
     const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
       forward = cp - sp * vy,
@@ -57,13 +60,14 @@ export function lampPools(
     const left = only ? only.lefts[row] : 0, right = only ? only.rights[row] : WIDTH;
     for (let col = left, i = row * WIDTH + left; col < right; col++, i++) {
       if ((materials && materials[i] !== actor) || depth[i] < 0.006) continue;
-      const d = 1 / depth[i],
-        y = height + d * up;
-      if (y < 0 || y > 6) continue;
-      const side = sideRay[col];
+      const d = 1 / depth[i], side = sideRay[col];
+      const wx = x + d * (side * c - forward * s), wz = z - d * (side * s + forward * c);
+      // Above the road, though not to the centimetre.
+      const y = height + d * up - climb * (wz < TOP ? wz : TOP) - (wx < CREASE ? fall * (wx - CREASE) : 0);
+      if (y < -0.001 || y > 6) continue;
       // Bias by half a cell before truncating positive map coordinates.
-      const u = (x + d * (side * c - forward * s)) * POOL_SCALE + 512.5,
-        v = (z - d * (side * s + forward * c)) * POOL_SCALE + 512.5;
+      const u = wx * POOL_SCALE + 512.5,
+        v = wz * POOL_SCALE + 512.5;
       if (u < 0 || v < 0 || u >= POOLS || v >= POOLS) continue;
       const strength = pools[(v | 0) * POOLS + (u | 0)];
       if (!strength) continue;

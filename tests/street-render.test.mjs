@@ -300,7 +300,7 @@ test('the next shot can be drawn a little at a time beside the one on screen', (
     sky.forget();
     pieces(height, 31, (from, to) => sky.paint(pixels, depth, on.scene.air, light, shot.origin, from, to, lens));
     if (light === 'night') {
-      pieces(height, 17, (from, to) => lampPools(lens, pixels, depth, on.scene.lamps.pools, undefined, from, to));
+      pieces(height, 17, (from, to) => lampPools(lens, pixels, depth, on.scene.lamps.pools, undefined, undefined, from, to));
       const glows = findGlows(lens, depth, on.scene.lamps.active, i === 3);
       pieces(height, 11, (from, to) => lampGlows(lens, pixels, depth, glows, undefined, from, to));
     } else pieces(height, 17, (from, to) => sunlight(lens, pixels, depth, shadows, sun, undefined, from, to));

@@ -2,6 +2,7 @@
 // here "is that a danger, a leader, someone to give way to"; what is done
 // about it is in ./react and ./drive.
 import { extent, type Kind, type ObjectState } from './body';
+import { probeWall, until, wallAway, wallBeside, wallSide } from './walls';
 
 const vulnerable = (kind: Kind) => kind === 'walker' || kind === 'bike';
 
@@ -25,6 +26,7 @@ const seen = {
 export function notice(a: ObjectState, b: ObjectState) {
   const kind = a.kind, other = b.kind;
   if (kind !== 'car' && !vulnerable(kind)) return;
+  if (other === 'wall' && wallAway(a, b)) return;
   const person = kind === 'walker',
     bike = kind === 'bike';
   const x = b.x - a.x,
@@ -34,8 +36,11 @@ export function notice(a: ObjectState, b: ObjectState) {
   if (x * x + z * z > range * range) return;
   const forward = x * a.c + z * a.s,
     side = z * a.c - x * a.s;
-  const reach = extent(b, a.c, a.s) + a.length / 2;
-  const width = extent(b, -a.s, a.c) + a.width / 2;
+  // `extent` along and across, written out: this is asked hundreds of times a
+  // frame, and each number handed to a function is allocated.
+  const alike = Math.abs(b.c * a.c + b.s * a.s), askew = Math.abs(b.s * a.c - b.c * a.s);
+  const reach = (alike * b.length + askew * b.width + a.length) / 2;
+  const width = (askew * b.length + alike * b.width + a.width) / 2;
   seen.x = x;
   seen.z = z;
   seen.forward = forward;
@@ -43,14 +48,22 @@ export function notice(a: ObjectState, b: ObjectState) {
   seen.reach = reach;
   seen.width = width;
 
-  if (a.inspect) probe(a, b);
+  if (a.inspect) {
+    if (other === 'wall' && !person) probeWall(a, b, bike ? 1.65 : 3.25, bike ? 3 : 6);
+    else probe(a, b);
+  }
   if (b.urgent && !a.body.service && forward < 0 && Math.abs(side) < 5 &&
       a.c * b.c + a.s * b.s > 0.6 && !person) {
     if (b.body.pursuit === a.key) a.evade = 2.5;
     else a.siren = 0.55;
   }
   if (a.passLane && a.thinkAt <= 0 && !a.lane) weighPassing(a, b);
-  if (Math.abs(forward) < reach + 1.7 && Math.abs(side) > width * 0.55 && Math.abs(side) < width + 1.25) {
+  if (other === 'wall' && !person) {
+    if (wallBeside(a, b)) {
+      if (until(a, b, a.s, -a.c) < 1.25) a.left = true;
+      if (until(a, b, -a.s, a.c) < 1.25) a.right = true;
+    }
+  } else if (Math.abs(forward) < reach + 1.7 && Math.abs(side) > width * 0.55 && Math.abs(side) < width + 1.25) {
     if (side > 0) a.right = true;
     else a.left = true;
   }
@@ -85,7 +98,9 @@ function probe(a: ObjectState, b: ObjectState) {
   const { forward, side, reach, width } = seen;
   const kind = a.kind, other = b.kind, bike = kind === 'bike';
   const nextSide = side + (b.vz * a.c - b.vx * a.s) * 0.9;
-  const crossing = Math.min(side, nextSide) < width + 0.35 && Math.max(side, nextSide) > -width - 0.35;
+  // Somebody standing close beside is not in the way of backing straight out.
+  const room = Math.abs(b.vx) + Math.abs(b.vz) > 0.3 ? 0.35 : 0.06;
+  const crossing = Math.min(side, nextSide) < width + room && Math.max(side, nextSide) > -width - room;
   if (forward < 0 && crossing) {
     const closing = Math.max(0, b.vx * a.c + b.vz * a.s);
     a.rearGap = Math.min(a.rearGap, -forward - reach - closing * 1.1);
@@ -242,7 +257,7 @@ function foresee(a: ObjectState, b: ObjectState) {
     a.avoidZ = away * b.c;
     a.gaze = Math.atan2(z, x);
   } else {
-    const across = bike ? z * a.goalC - x * a.goalS : side;
+    const across = other === 'wall' ? wallSide(a, b) : bike ? z * a.goalC - x * a.goalS : side;
     const away = across > 0 ? -1 : 1;
     a.avoidX = -a.s * away;
     a.avoidZ = a.c * away;

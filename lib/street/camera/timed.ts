@@ -1,7 +1,8 @@
 // The library of timed movements, which plays the same shot for the same second.
 // The diagnostic frame tool and the tests use it; the page does not.
 
-import { parkingBay, shopsAfterFuel } from '@/lib/street/drives';
+import { shopsAfterFuel } from '@/lib/street/drives';
+import { parkingBay } from '@/lib/street/plan/lot';
 import type { Actor } from '@/lib/street/model';
 import { orbit } from '@/lib/street/render';
 import { roadPose } from '@/lib/street/traffic';
@@ -83,34 +84,34 @@ export function streetCamera(seconds: number, actors: Actor[], seed = 0): Framin
         if (phase === 60)
           return {
             camera: aim(
-              -20 + 1.6 * blend,
-              73.6 - 2.1 * blend,
+              -5.4 - 0.9 * blend,
+              96.6 - 2.4 * blend,
               2.4,
-              -17 + 3.45 * blend,
-              81 - 11.4 * blend,
-              1.52 - 0.58 * blend,
+              -11.6 + 1 * blend,
+              94 - 8 * blend,
+              1.52 - 0.3 * blend,
             ),
           };
         if (phase === 48)
           return {
             camera: aim(
-              -18.6 + 1.9 * blend,
-              72.7 + 1.3 * blend,
+              -4.4 - 0.6 * blend,
+              92.4 - 2.6 * blend,
               2.1,
-              -16 + 6 * blend,
-              81 - 4.4 * blend + 8 * blend ** 8,
+              -11.6 + 2.2 * blend,
+              94 - 6 * blend + 3 * blend ** 8,
               1.26,
             ),
           };
         if (phase === 36)
-          return { camera: aim(-12.2 - 10.4 * blend, 74, 2.46, -16 - 6 * blend, 81 - 4.1 * blend, 1.15) };
+          return { camera: aim(-4.6, 91 + 5 * blend, 2.46, -11.6, 94 + 3.4 * blend, 1.15) };
         return {
           camera: aim(
-            -13.1 - 3.1 * blend,
-            71.9 + 2.6 * blend,
+            -4.4 - 1.2 * blend,
+            88.4 + 1.8 * blend,
             2.46,
-            -17.5 - 2.8 * blend,
-            81 - 2 * blend,
+            -11.6 + 1.2 * blend,
+            94 - 2.2 * blend,
             1.63 - 0.32 * blend,
           ),
         };
@@ -128,28 +129,28 @@ export function streetCamera(seconds: number, actors: Actor[], seed = 0): Framin
       case 'market':
         return { camera: aim(-3.2, -17.4 - elapsed * 0.29, 2.1, -13, -21, 1.87) };
       case 'junctionCam':
-        return { camera: aim(-10, -23, 10.6, 3, 1, 0.1), overlay: 'cam2' };
+        return { camera: aim(-10, -22.4, 10.6, 3, 1, 0.1), overlay: 'cam2' };
       case 'carparkCam':
-        return { camera: aim(-38, -57.7, 10, -16, -69, 0), overlay: 'cam1' };
+        return { camera: aim(-41.4, -63.4, 9, -24, -80, 0), overlay: 'cam1' };
       case 'parking':
       case 'reverse': {
         const subject = at('parking' + minute);
         if (!subject) break;
         if (shot === 'reverse')
-          return track({ x: -23 - elapsed * 0.23, z: -77.1 }, subject, 9.5 + Math.max(0, 7 - elapsed) * 0.82, {
-            x: -19,
-            z: -69,
+          return track({ x: -39.6 + elapsed * 0.2, z: -63.5 }, subject, 9.5 + Math.max(0, 7 - elapsed) * 0.4, {
+            x: -28,
+            z: -77,
           });
         const u = Math.max(0, Math.min(1, (t - 26) / 10));
         const blend = u * u * (3 - 2 * u);
         const bay = parkingBay(minute & 1 ? 8 : 4);
         return {
           camera: aim(
-            -23 + (bay + 5.1 + 23) * blend,
-            -77.1 + 10.4 * blend,
-            11 - 5.8 * blend,
-            subject.x + blend * (minute & 1 ? 1.2 : -1),
-            subject.z + blend * (1.4 + Math.max(0, t - 36) * 0.46),
+            -39.6 + (bay + 39.6 + (minute & 1 ? -7.4 : 7.4)) * blend,
+            -63.5 - 0.3 * blend,
+            9 - 3.8 * blend,
+            subject.x,
+            subject.z + blend * (1.4 + Math.max(0, t - 36) * 0.3),
             0.84,
           ),
         };
@@ -162,13 +163,13 @@ export function streetCamera(seconds: number, actors: Actor[], seed = 0): Framin
           const u = Math.max(0, Math.min(1, (t - 40) / 9)),
             f = u * u * (3 - 2 * u);
           return track(
-            roadPose(74.5 - 2 * f, -20.6 + 16 * f),
+            roadPose(81, -24 + 9 * f),
             subject,
-            2.85 + 5.25 * f,
-            roadPose(74 - 11 * f, -22 + 12.2 * f),
+            4.4 + 4.6 * f,
+            roadPose(68 - 6 * f, -30 + 20 * f),
           );
         }
-        if (subject) return track(roadPose(78.4 - 3.9 * zoom, -18.3 - 2.3 * zoom), subject, 2.85, roadPose(74, -22));
+        if (subject) return track(roadPose(69 - 3.9 * zoom, -20.2 - 2.3 * zoom), subject, 2.85, roadPose(64.6, -23.9));
         break;
       }
       case 'shell':
@@ -176,12 +177,12 @@ export function streetCamera(seconds: number, actors: Actor[], seed = 0): Framin
         const n = shot === 'shell' ? minute : minute - 1;
         const subject = at('shell' + n);
         if (!subject) break;
-        if (shot === 'shellExit') return track(roadPose(94, 15.4), subject, 3.55, roadPose(102, 20));
+        if (shot === 'shellExit') return track(roadPose(86.6, 16.6), subject, 3.55, roadPose(94.6, 21.2));
         const u = Math.max(0, Math.min(1, (Math.min(t, 145 - t) - 61) / 10));
         const shift = u * u * (3 - 2 * u);
         const move = Math.max(0, Math.min(1, (t - 54) / 5));
-        const eye = roadPose(96.8 + 5.6 * shift ** 3, 13.4 + 5.25 * move + 11.5 * shift);
-        const target = roadPose(108, 31);
+        const eye = roadPose(89.4 + 5.6 * shift ** 3, 14.6 + 5.25 * move + 10.4 * shift);
+        const target = roadPose(101, 30.3);
         return {
           camera: aim(
             eye.x,

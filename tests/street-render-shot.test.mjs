@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { neighbourhood } from '../lib/street/model.ts';
+import { land } from '../lib/street/land.ts';
 import { Model, StreetView, orbit } from '../lib/street/render.ts';
 import { HeightMap } from '../lib/street/render/shadows.ts';
 import { Street } from '../lib/street/street.ts';
@@ -180,7 +181,8 @@ test('a bulb that something small passes in front of loses its whole halo, and g
     new Model(mesh).wall(-0.012, -0.012, 0, 0.024, 0.024, 0x336699);
     const side = ((bulb.u + 0.5 - lens.width / 2) / lens.focal) * away, drop = ((bulb.v + 0.5 - lens.height / 2) / lens.focal) * away;
     const cp = Math.cos(pitch), sp = Math.sin(pitch), ahead = cp * away - sp * drop;
-    const fly = { mesh, angle: -here.angle, y: height - sp * away - cp * drop, x: x + side * c - ahead * s, z: z - side * s - ahead * c };
+    const at = [x + side * c - ahead * s, z - side * s - ahead * c];
+    const fly = { mesh, angle: -here.angle, y: height - sp * away - cp * drop - land(...at), x: at[0], z: at[1] };
     const lit = show();
     const covered = show([fly]);
     assert.equal(bulb.shown, false);

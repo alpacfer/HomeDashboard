@@ -1,5 +1,6 @@
 // What stands or moves in front of the block: who is in view, and the drawing of
 // one part of them. What has stood still for a while is kept in ./still.
+import type { Land } from '@/lib/street/land';
 import { halfX, halfY, NEAR, planeX, planeY, type Lens } from './lens';
 import type { Face, Ground, Instance, Mesh } from './mesh';
 import type { Tiles } from './block';
@@ -42,6 +43,8 @@ export type Stage = {
   readonly lens: Lens;
   readonly raster: Raster;
   readonly ground: Ground;
+  // How high that ground lies, for everything that stands on it.
+  readonly land: Land;
   // Whether the block covers the actor just placed: see `covered`.
   hidden(): boolean;
 };
@@ -49,11 +52,11 @@ export type Stage = {
 export function gather(stage: Stage, actors: Instance[], cast: Cast) {
   const { width: WIDTH, focal: FOCAL, zoom, camera, cp, sp } = stage.lens;
   const { parts, owners, meshes, packs } = cast, whole = actors.length;
-  const near = (42 / zoom) ** 2;
+  const near = (42 / zoom) ** 2, { land } = stage;
   let made = 0, count = 0;
   for (let i = 0; i < whole + made; i++) {
     const item = i < whole ? actors[i] : parts[i - whole];
-    const { x, y, z } = item;
+    const { x, z } = item, y = item.y + land(x, z);
     const rx = camera.x - x,
       rz = camera.z - z;
     const ahead = camera.s * rx + camera.c * rz, aside = Math.abs(camera.c * rx - camera.s * rz);

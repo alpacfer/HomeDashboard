@@ -2,6 +2,7 @@
 // to point the wheel. Each step below may change the plan the last one left.
 import { originX, originZ, type StreetEvents } from '@/lib/street/events';
 import { chassis } from '@/lib/street/chassis';
+import { CUT } from '@/lib/street/traffic';
 import { clamp, now, wrap, type ObjectState } from './body';
 
 // What this one is about to do. One object for everybody, filled in afresh for
@@ -94,7 +95,7 @@ function keepPace(o: ObjectState) {
 function improvise(o: ObjectState, events: StreetEvents) {
   const { c, s, demand, ahead } = plan, bike = o.kind === 'bike';
   let { target } = plan;
-  const side = o.x < 24.5 ? 1 : -1;
+  const side = o.x < CUT.middle ? 1 : -1;
   const dx = originX(side) - o.x, dz = originZ(side) - o.z;
   const reach = dx * c + dz * s;
   const open = !o.risk && !o.alarm && !o.yielding;
@@ -163,7 +164,7 @@ function lookForWayOut(o: ObjectState) {
       // considering a wider dodge. Never deliberately steer into the
       // cycle track or through the central barrier.
       if (!bike && (o.stream || a.service || a.laneError !== undefined) && Math.abs(s) > 0.9) {
-        const centre = o.x < 24 ? 0 : originX(-1);
+        const centre = o.x < CUT.middle ? 0 : originX(-1);
         const lane = (centre - o.x) * Math.sign(s);
         if (lane - 3.25 < -1) o.exitLeft = false;
         if (lane + 3.25 > 4.1) o.exitRight = false;

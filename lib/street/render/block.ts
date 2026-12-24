@@ -1,49 +1,49 @@
 // The block: everything that stands still. What is worked out once from its
 // mesh, and the drawing of it once per shot.
 import { PAVEMENT, ROAD } from '@/lib/street/weather';
+import { flat } from '@/lib/street/land';
 import { halfX, halfY, NEAR, planeX, planeY, type Lens } from './lens';
-import type { Face, Ground, Mesh } from './mesh';
+import type { Ground, Mesh, Vertex } from './mesh';
 import { slots, type Raster } from './raster';
 
 // Index the actual driveable quads once. Street markings are paint, an
 // overlay lies on the road that counts, and the motorway has its own level
 // below both bridges.
 export function roadSurface(mesh: Mesh): Ground {
-  const tiles = new Map<number, Face[]>();
+  const tiles = new Map<number, { points: Vertex[]; height: number }[]>(), land = mesh.land ?? flat;
   for (const face of mesh) {
     const { surface, points, texture } = face;
     if (
       (surface !== ROAD && surface !== PAVEMENT) ||
       texture.overlay ||
-      points.length !== 4 ||
-      points[0][1] < 0.05 ||
-      points[0][1] > 0.25 ||
-      !points.every((p) => p[1] === points[0][1])
+      points.length < 3
     )
       continue;
+    const height = points[0][1] - land(points[0][0], points[0][2]);
+    if (height < 0.05 || height > 0.25 || !points.every((p) => Math.abs(p[1] - land(p[0], p[2]) - height) < 1e-9)) continue;
     const xs = points.map((p) => Math.floor(p[0] / 12)),
       zs = points.map((p) => Math.floor(p[2] / 12));
     for (let i = Math.min(...xs); i <= Math.max(...xs); i++)
       for (let j = Math.min(...zs); j <= Math.max(...zs); j++) {
         const key = i * 128 + j;
         if (!tiles.has(key)) tiles.set(key, []);
-        tiles.get(key)!.push(face);
+        tiles.get(key)!.push({ points, height });
       }
   }
   return (x, z) => {
-    let height = 0.08;
-    for (const { points } of tiles.get(Math.floor(x / 12) * 128 + Math.floor(z / 12)) ?? []) {
-      if (points[0][1] <= height) continue;
+    let highest = 0.08;
+    for (const { points, height } of tiles.get(Math.floor(x / 12) * 128 + Math.floor(z / 12)) ?? []) {
+      if (height <= highest) continue;
       let signs = 0;
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < points.length; i++) {
         const a = points[i],
-          b = points[(i + 1) % 4];
+          b = points[(i + 1) % points.length];
         const cross = (b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0]);
         signs |= cross > 0 ? 1 : cross < 0 ? 2 : 0;
       }
-      if (signs !== 3) height = points[0][1];
+      if (signs !== 3) highest = height;
     }
-    return height;
+    return highest;
   };
 }
 

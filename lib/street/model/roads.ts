@@ -3,60 +3,116 @@
 // streets. The paint is in ./markings, where the lanes run is in
 // lib/street/traffic.ts.
 
-import { Model } from '@/lib/street/render';
-import { streets } from '@/lib/street/plan';
-import { CROSS, EAST, SKEW, NORTH, NORTH_BENDS, roadPose, STOPS, junctions } from '@/lib/street/traffic';
-import { PI, white, metal, lamp, asphalt, lawn, paving } from './materials';
+import { Model, solid } from '@/lib/street/render';
+import { straights, streets } from '@/lib/street/plan';
+import { CROSS, CUT, EAST, MOTORWAY_LANES, SKEW, NORTH, roadPose, STOPS, junctions, junctionAt } from '@/lib/street/traffic';
+import { PI, white, metal, lamp, asphalt, lawn, paving, ribbed } from './materials';
 import { type Actor, obstacle } from './actor';
 import { markings, cycleTracks } from './markings';
-import { shelter } from './furniture';
+import { busPost, shelter } from './furniture';
 
 const road = 0x777078;
+// Where the street ends beside the cut: the top of the green slope on the west
+// side, and the kerb of the planted bed on the east side.
+const VERGE = 2.1, BED = 37.5;
 
-// The cut and its retaining walls. The two bridges over it are below.
-function motorwayCut(m: Model, assets?: Actor[]) {
-  m.floor(-400, 0, -400, 408, 800, 0x8a974b, lawn);
-  m.floor(41, 0, -400, 400, 800, 0x8a974b, lawn);
-  m.floor(8, -5.7, -400, 33, 800, road, asphalt);
-  for (const x of [7.6, 40.9]) {
-    // Break the parapets where the surface roads span the cut.
-    const z = x * SKEW;
-    m.box(x, -6, -250, 0.52, 6, 500, 0x938a7a, paving);
-    for (const [from, to] of [
-      [-250, NORTH - 7.5],
-      [NORTH + 7.5, z - 12.6],
-      [z + 12.6, 250],
-    ]) {
-      obstacle(assets, m.at(x + 0.26, 0, (from + to) / 2), 0.52, to - from);
-      m.box(x, 0, from, 0.52, 0.88, to - from, 0x938a7a, paving);
+// The stretches beside the cut between the ends of the bridges, at one side of
+// it. An end is as wide as the crossings that land on it.
+function openings(side: number): [number, number][] {
+  const ends = [true, false].flatMap((north) => {
+    const { z, arms, slope } = junctionAt(side, north), land = z + side * 2.3 * slope;
+    return [land + arms[0] - 1.9, land + arms[1] + 1.9];
+  });
+  return [[-250, ends[0]], [ends[1], ends[2]], [ends[3], 250]];
+}
+// The corners of the bridges, where the crossings of Lyngbyvej land.
+function bridgeEnds(m: Model, assets?: Actor[]) {
+  for (const side of [1, -1]) {
+    const open = openings(side), wall = side > 0 ? CUT.west : CUT.east, kerb = side > 0 ? 1.8 : EAST - 1.8;
+    for (const i of [0, 1]) {
+      const from = open[i][1], to = open[i + 1][0], x = Math.min(wall, kerb), width = Math.abs(wall - kerb);
+      m.box(x, CUT.floor, from, width, 0.15 - CUT.floor, to - from, 0xbcb19c, paving);
+      const { north, z } = junctionAt(side, !i), edge = north ? 7.3 : 10.6 / Math.cos(CROSS), middle = z + (wall - (side > 0 ? 0 : EAST)) * (north ? 0 : SKEW);
+      for (const [a, b] of [[from, middle - edge], [middle + edge, to]]) {
+        obstacle(assets, m.at(wall - side * 0.12, 0, (a + b) / 2), 0.14, b - a);
+        for (const y of [0.5, 1.15]) m.box(wall - side * 0.12 - 0.06, y, a, 0.12, 0.09, b - a, metal);
+        for (let v = a; v < b; v += 1.38) m.box(wall - side * 0.12 - 0.04, 0.15, v, 0.08, 1, 0.08, metal);
+      }
     }
   }
-  m.box(24, -5.7, -250, 1, 0.89, 500, 0xa6a09b);
-  for (const x of [13, 18, 30, 35]) for (let z = -180; z <= 180; z += 8) m.floor(x, -5.68, z, 0.18, 4, white);
 }
 
+// The motorway and what holds the ground back on either side of it: a green slope
+// with a crash barrier on the west, a dark steel wall with creepers and a row of
+// round trees on the east. The bridges over it are below.
+function motorwayCut(m: Model, assets?: Actor[]) {
+  const { west, east, middle, floor } = CUT;
+  // The yard of the corner block lies lower than this, and has its own floor.
+  m.floor(-400, 0, -400, 400 - 41.4, 800, 0x8a974b, lawn);
+  m.floor(-41.4, 0, -400, 41.4 + VERGE, 400 - 51.2, 0x8a974b, lawn);
+  m.floor(-20.6, 0, -51.2, 20.6 + VERGE, 13.3, 0x8a974b, lawn);
+  m.floor(-41.4, 0, -37.9, 41.4 + VERGE, 437.9, 0x8a974b, lawn);
+  m.floor(BED, 0, -400, 400, 800, 0x8a974b, lawn);
+  m.floor(west, floor, -400, east - west, 800, road, asphalt);
+  m.at(west, floor, 250, -PI / 2).wall(0, 0, 0, 500, 2.2, 0x55565b, paving);
+  m.at(east, floor, -250, PI / 2).wall(0, 0, 0, 500, 0.1 - floor, 0x3a3d45, ribbed);
+  for (const [from, to] of openings(1)) {
+    // The slope, and the shrubs that cover it to the top.
+    m.face([[VERGE, 0.5, from], [VERGE, 0.5, to], [west, floor + 2.2, to], [west, floor + 2.2, from]], 0x56693a, lawn, 0.86);
+    m.box(VERGE, 0, from, 0.75, 0.62, to - from, 0x5c7238, lawn);
+    // What stops a car is the back of the hedge, so a wheel may go into it.
+    obstacle(assets, m.at(VERGE + 0.6, 0, (from + to) / 2), 0.36, to - from);
+    barrier(m, VERGE - 0.12, from, to);
+  }
+  for (const [from, to] of openings(-1)) {
+    m.floor(east, 0.16, from, BED - east, to - from, 0x7c5b3c, lawn);
+    m.box(east - 0.1, 0.1, from, 0.4, 0.85, to - from, 0x4d6434, lawn);
+    m.box(BED - 0.16, 0, from, 0.16, 0.24, to - from, 0xb9b3a4);
+    obstacle(assets, m.at((east + BED - 0.5) / 2, 0, (from + to) / 2), BED - 0.5 - east, to - from);
+  }
+  // The side lane has a low dark wall of its own, and the middle is planted.
+  m.box(west + 3.5, floor, -250, 0.5, 0.95, 500, 0x4a4c53);
+  m.box(middle - 0.8, floor, -250, 1.6, 0.3, 500, 0x6d5a3d, lawn);
+  for (const x of [-0.72, 0.6]) barrier(m, middle + x, -250, 250, floor);
+  for (let z = -225; z <= 225; z += 50) m.box(middle - 0.12, floor, z, 0.24, 13, 0.24, metal);
+  const [first, second] = MOTORWAY_LANES, apart = second - first;
+  for (const side of [-1, 1]) {
+    for (const u of [first + apart / 2, second + apart / 2])
+      for (let z = -180; z <= 180; z += 8) m.floor(middle + side * u, floor + 0.02, z, 0.18, 4, white);
+    for (const u of [first - apart / 2 - 0.1, MOTORWAY_LANES[2] + apart / 2]) m.floor(middle + side * u, floor + 0.02, -250, 0.16, 500, white);
+  }
+  // Two water mains cross on their own under the south bridge's north side.
+  const pipes = m.at(5.1, -0.9, -22, Math.atan2(17, 30));
+  for (const v of [0, 1.35]) pipes.box(0, 0, v, 34.5, 0.85, 0.85, 0x8c9299);
+}
+function barrier(m: Model, x: number, from: number, to: number, y = 0) {
+  m.box(x, y + 0.42, from, 0.1, 0.3, to - from, 0xd3d4cf);
+  for (let z = from + 1; z < to && z < 110; z += 4) if (z > -140) m.box(x + 0.02, y, z, 0.07, 0.5, 0.1, metal);
+}
+
+// The two one-way halves of Lyngbyvej. There are two lanes and a cycle track, and
+// no pavement on the side of the motorway.
 function serviceRoads(m: Model) {
-  for (const x of [0, EAST]) {
-    m.floor(x - 7.85, 0.09, -270, 15.7, 540, 0xbdb7a5, paving);
+  for (const side of [1, -1]) {
+    const x = side === 1 ? 0 : EAST;
+    const strip = (from: number, to: number, y: number, z: number, d: number, colour: number, tex = solid) =>
+      m.floor(x - side * (side === 1 ? to : from), y, z, to - from, d, colour, tex);
+    strip(5.3, 7.85, 0.09, -270, 540, 0xbdb7a5, paving);
     for (let z = -175; z < 187; z += 7) {
-      if (Math.abs(z - x * SKEW) < 15 || Math.abs(z - NORTH) < 11) continue;
-      for (const d of [-1.76, 1.76]) m.floor(x + d, 0.12, z, 0.13, 3.3, white);
+      if (Math.abs(z - x * SKEW) < 21 || Math.abs(z - NORTH) < 14) continue;
+      strip(1.7, 1.83, 0.12, z, 3.3, white);
     }
-    for (const edge of [-5.4, 5.32]) m.floor(x + edge, 0.12, -180, 0.1, 360, white);
+    for (const edge of [-1.72, 5.24]) strip(edge, edge + 0.1, 0.12, -180, 360, white);
   }
 }
 
 // Kildegårds Plads, or the northern bridge.
 function bridge(m: Model, north: boolean, assets?: Actor[]) {
   const edge = north ? 7.4 : 10.7;
-  const segments = north
-    ? [[-270, NORTH_BENDS[0]], NORTH_BENDS, [NORTH_BENDS[1], 285]]
-    : [
-        [-270, 0],
-        [0, 280],
-      ];
-  for (const [a, b] of segments) {
-    const half = north ? 5.25 : a < 0 ? 6.62 : 7.3;
+  for (const [a, b, edge] of straights[north ? 'north' : 'south']) {
+    const half = north ? Math.min(5.25, edge - 1.5) : a < 0 ? 6.62 : 7.3;
+    // Kongelysvej is a street like any other, with cars at the kerb.
+    const quiet = north && (a < -50 || a > EAST);
     const mid = (a + b) / 2;
     const p = roadPose(mid, 0, north);
     const deck = m.at(p.x, 0, p.z, p.angle);
@@ -64,9 +120,14 @@ function bridge(m: Model, north: boolean, assets?: Actor[]) {
     const start = -length / 2;
     deck.floor(start - 1, 0.16, -half, length + 2, half * 2, road, asphalt);
     deck.box(start - 1, -0.74, -edge, length + 2, 0.88, edge * 2, 0xbcb19c, paving);
-    for (const d of [-half + 0.18, half - 0.18, -0.12, 0.12]) deck.floor(start, 0.18, d, length, 0.12, white);
-    for (let u = start; u < length / 2 - 3; u += 7)
+    if (quiet) continue;
+    // Only the bridge itself has lanes in the north, and the street behind it a
+    // short double line up to the light.
+    const [from, to] = north ? [Math.max(start, -1.5 - mid), Math.min(length / 2, EAST + 1.5 - mid)] : [start, length / 2];
+    for (const d of [-half + 0.18, half - 0.18, -0.12, 0.12]) deck.floor(from, 0.18, d, to - from, 0.12, white);
+    for (let u = from; u < to - 3; u += 7)
       for (const d of [-3.55, 3.55]) deck.floor(u, 0.175, d, 3.32, 0.13, white);
+    if (north) for (const d of [-0.16, 0.08]) deck.floor(-26 - mid, 0.18, d, 9.5, 0.1, white);
   }
   const deck = m.at(0, 0, north ? NORTH : 0, north ? 0 : CROSS);
   const slope = north ? 0 : SKEW;
@@ -76,12 +137,12 @@ function bridge(m: Model, north: boolean, assets?: Actor[]) {
   else turnPockets(deck, scale);
 }
 
-// The railings run between the service roads, clear of the zebras.
+// The railings of a bridge, from one wall of the cut to the other.
 function railings(deck: Model, edge: number, slope: number, scale: number, assets?: Actor[]) {
   for (const side of [-1, 1]) {
     const d = side * (edge - 0.17);
-    const start = 8 * scale + d * slope;
-    const span = 33 * scale;
+    const start = (CUT.west - 0.1) * scale + d * slope;
+    const span = (CUT.east - CUT.west + 0.2) * scale;
     obstacle(assets, deck.at(start + span / 2, 0, d + 0.12), span, 0.24);
     deck.box(start, 0.14, d, span, 0.22, 0.24, 0x94918b);
     for (const y of [0.5, 1.15]) deck.box(start, y, d, span, 0.09, 0.13, metal);
@@ -117,9 +178,9 @@ function turnPockets(deck: Model, scale: number) {
 }
 
 function northIsland(deck: Model) {
-  deck.floor(14, 0.184, -0.66, 21, 1.32, 0xcac1ab, paving);
+  deck.floor(EAST / 2 - 10.5, 0.184, -0.66, 21, 1.32, 0xcac1ab, paving);
   for (const side of [-1, 1]) {
-    const lane = deck.at(24.5, 0, 0, side === 1 ? 0 : PI);
+    const lane = deck.at(EAST / 2, 0, 0, side === 1 ? 0 : PI);
     lane.floor(2, 0.19, 2.22, 5, 0.22, white);
     lane.face(
       [
@@ -134,8 +195,10 @@ function northIsland(deck: Model) {
 
 export function roads(m: Model, assets?: Actor[]) {
   // The raised road hides both the terrain and the paving underneath.
-  for (const x of [0, EAST]) m.floor(x - 5.3, 0.105, -270, 10.6, 540, road, asphalt);
+  m.floor(-5.3, 0.105, -270, 5.3 + VERGE, 540, road, asphalt);
+  m.floor(BED, 0.105, -270, EAST + 5.3 - BED, 540, road, asphalt);
   motorwayCut(m, assets);
+  bridgeEnds(m, assets);
   serviceRoads(m);
   for (const north of [false, true]) bridge(m, north, assets);
   for (const [x, z, u, v] of streets) {
@@ -146,18 +209,12 @@ export function roads(m: Model, assets?: Actor[]) {
   }
   cycleTracks(m);
   for (const j of junctions) markings(m, j);
-  for (const stop of Object.values(STOPS)) {
-    const dx = Math.cos(stop.angle),
-      dz = Math.sin(stop.angle);
-    shelter(
-      m.at(
-        stop.x - dz * (stop === STOPS.west ? 3.15 : 2),
-        0,
-        stop.z + dx * (stop === STOPS.west ? 3.15 : 2),
-        stop.angle,
-      ),
-      stop === STOPS.west,
-      assets,
-    );
+  for (const [stop, back, apart] of [[STOPS.south, 2, 3.3], [STOPS.north, 2, 5.5], [STOPS.west, 3.15, 0]] as const) {
+    const place = m.at(stop.x, 0, stop.z, stop.angle).at(0, 0, back);
+    busPost(place, assets);
+    // The two stops of +Way have a pair of shelters each, the 164 has none.
+    if (apart) for (const u of [-apart, apart]) shelter(place.at(u, 0, 0), assets);
   }
+  // Where the bus the other way stops, by the forecourt of Shell.
+  shelter(m.at(79.7, 0, 56.8, CROSS + PI), assets);
 }

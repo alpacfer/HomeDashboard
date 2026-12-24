@@ -34,7 +34,9 @@ the camera and traffic still while the information pages continue to update.
 
 `lib/street/street.ts` draws Copenhagen time, current weather and the next hour of
 departures. `lib/street/plan.ts` defines the street layout and building
-frontages. It checks oriented building plots against road corridors when
+frontages. The houses, the car park and what grows are in
+`lib/street/plan/houses.ts`, `lib/street/plan/lot.ts` and
+`lib/street/plan/greenery.ts`. It checks oriented building plots against road corridors when
 filling distant streets. Shop doors and walking paths share positions along
 each wall. `lib/street/traffic.ts` supplies common paths for zebra markings
 and walkers, cycle tracks and riders. It also times signals and expected
@@ -45,6 +47,13 @@ to coordinate the queue, sliding doors and passengers.
 session seed and signal cycle. Drivers vary braking, following distance and
 gap acceptance. Riders and walkers choose turns and adjust their position
 around others. Sampling directly avoids replaying missed frames after sleep.
+
+The square is on a slope, and `lib/street/land.ts` says how high the ground is at
+any place. Everything that moves is worked out as if the street were level. The
+height is added when something is drawn: to the block as it is built, to each
+actor by the renderer, and to the camera. A floor or a wall that has to be level
+is built through `Model.level`. So a new face needs nothing, and a height that is
+compared with one from the block must have the land taken off or added.
 
 `lib/street/physics.ts` treats the sampled journeys as intended positions.
 It keeps the actual pose, velocity, wheel travel and impact response for
@@ -59,6 +68,8 @@ resolves oriented footprints in steps of at most 25 ms. Pedestrians can
 step aside or turn to watch. Drivers and cyclists can brake or steer if
 there is space. Weather changes available grip. Signals and streetlights
 share coordinates with the route search. Parked cars can move under impact.
+A barrier sixty metres long needs a rule of its own, for a driver who judged it by
+its size would think it is everywhere: `lib/street/physics/walls.ts`.
 The solver drops departed trips on each frame and resets after sleep.
 Motorway traffic stays outside this simulation.
 

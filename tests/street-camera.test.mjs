@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StreetDirector, streetCamera } from '../lib/street/camera.ts';
+import { land } from '../lib/street/land.ts';
 import { traffic } from '../lib/street/model.ts';
 import { orbit } from '../lib/street/render.ts';
 import { Street } from '../lib/street/street.ts';
@@ -118,7 +119,8 @@ test('each shot keeps its subject and moves continuously until the next cut', ()
     const fallback = orbit(t);
     for (let seed = 0; seed < 18; seed++) {
       const { shot, camera, hide, overlay } = streetCamera(t, actors, seed);
-      assert.ok(Number.isFinite(camera.height) && camera.height > 1);
+      const above = camera.height - land(camera.x, camera.z);
+      assert.ok(Number.isFinite(above) && above > 1);
       if (!['orbit', 'crane', 'flyover'].includes(shot))
         assert.notDeepEqual(camera, fallback, shot + ' lost its subject at ' + t);
       if (overlay) overlays.add(overlay);

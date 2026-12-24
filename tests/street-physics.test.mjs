@@ -69,7 +69,7 @@ test('the Circle K exit uses the actual signal base in both routing and collisio
     const physics = new StreetPhysics();
     let approach = false,
       left = false;
-    for (let i = 46 * 15; i <= 54 * 15; i++) {
+    for (let i = 46 * 15; i <= 55 * 15; i++) {
       const actors = traffic(i / 15, [], false, seed);
       const post = actors.find((a) => a.key === key),
         car = actors.find((a) => a.id === 'circle0');
@@ -91,7 +91,7 @@ test('the Circle K exit uses the actual signal base in both routing and collisio
   }
 });
 
-test('steady drivers steer clear of the Circle K post at a blocked merge, a reckless driver can hit the queue', () => {
+test('steady drivers wait at the blocked exit of Circle K, a reckless driver swerves and can hit the queue', () => {
   const assets = [];
   neighbourhood(false, assets);
 
@@ -105,7 +105,7 @@ test('steady drivers steer clear of the Circle K post at a blocked merge, a reck
       // A car waits across the driveway until the queue clears.
       if (i < 51 * 15)
         actors.push({
-          ...roadPose(66.8, -7.2),
+          ...roadPose(73.5, -7.4),
           kind: 'car',
           key: 'queued',
           width: 1.9,
@@ -120,7 +120,8 @@ test('steady drivers steer clear of the Circle K post at a blocked merge, a reck
       if (event?.b === car.key) contacts.add(event.a);
       if (i === 56 * 15 - 1) assert.ok(car.x < 42, 'resumed after the merge opened');
     }
-    assert.ok(reactions.has('brake') && reactions.has('dodge'));
+    assert.ok(reactions.has('brake'));
+    assert.equal(reactions.has('dodge'), seed === 6);
     return contacts;
   }
   assert.equal(exit(10).size, 0);

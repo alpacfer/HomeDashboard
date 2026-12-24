@@ -86,7 +86,7 @@ export function pane(m: Model, x: number, y: number, w: number, h: number, lit =
 // street share the same eaves, but the low wing has no row of attic windows.
 export function dormer(m: Model, x: number, w: number, lit: boolean, rail = true) {
   const d = m.at(x - w / 2, 7.31, -0.75);
-  const h = rail ? 2.23 : 1.66;
+  const h = rail ? 2.12 : 1.66;
   d.box(0, 0, -2.36, w, h, 2.36, metal);
   d.box(-0.09, h, -2.4, w + 0.18, 0.12, 2.54, 0x646571);
   if (!rail) {

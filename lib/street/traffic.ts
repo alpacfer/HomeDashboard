@@ -2,11 +2,23 @@ import { BOARD_EXPIRED_MS, boardKey, type TransitData } from '@/lib/data/transit
 
 // Coordinates in metres, +z down Lyngbyvej towards Copenhagen, +x across
 // the motorway. The bridge meets the two service roads at different z.
-export const EAST = 49;
-export const SKEW = 0.61;
-export const WEST = 0.34;
-export const NORTH = -93;
-export const NORTH_BENDS = [-40, 125] as const;
+//
+// x = 0 and x = EAST are the lanes beside the motorway; the kerb lanes lie
+// 3.55 m further out. Every number below was read off the map
+// (© OpenStreetMap contributors, ODbL) and checked against aerial pictures.
+export const EAST = 39.4;
+export const SKEW = 0.6;
+// Ellegårdsvej leaves the square at one angle and straightens out past the
+// corner block. Kongelysvej and Gentoftegade bend as well.
+export const WEST = 0.431;
+export const WEST_BEND = -52.8;
+const FAR_WEST = 0.31;
+export const NORTH = -96.5;
+export const NORTH_BENDS = [-50, 114] as const;
+// The motorway: the feet of its two walls, the middle, and the lanes on each
+// side of that. It lies this far below the streets beside it.
+export const CUT = { west: 4.4, east: 33.6, middle: 18.7, floor: -6.2 } as const;
+export const MOTORWAY_LANES = [2.9, 6.5, 10.1] as const;
 export const CROSS = Math.atan(SKEW);
 export const SIGNAL_OFFSET = 53;
 export type Pose = { x: number; z: number; angle: number };
@@ -19,42 +31,57 @@ export function norm(x: number, z: number) {
 }
 // The straights of the two bridges, from west to east.
 const heading = (angle: number) => ({ angle, c: Math.cos(angle), s: Math.sin(angle) });
-const southDeck = [heading(WEST), heading(CROSS)] as const;
-const northDeck = [heading(0.41), heading(0), heading(-0.72)] as const;
+const southDeck = [heading(FAR_WEST), heading(WEST), heading(CROSS)] as const;
+const northDeck = [heading(0.4), heading(0), heading(-0.72)] as const;
+// Where each road turns, as a chainage and as a place.
+const southTurns = [
+  { at: WEST_BEND, x: WEST_BEND * southDeck[1].c, z: WEST_BEND * southDeck[1].s },
+  { at: 0, x: 0, z: 0 },
+];
+const northTurns = NORTH_BENDS.map((at) => ({ at, x: at, z: NORTH }));
 // Signed chainage is measured from the west service road, along each deck.
 // Cars, pedestrians, markings and platforms use the same bend locations.
 //
 // A function here that ends in `out` fills that in and returns it, for the sake
 // of those who ask on every frame. Everyone else leaves it out and gets a new one.
 export function roadPose(distance: number, lane: number, far = false, out: Pose = { x: 0, z: 0, angle: 0 }): Pose {
-  const [west, east] = NORTH_BENDS;
+  const straights = far ? northDeck : southDeck, bends = far ? northTurns : southTurns;
+  const [west, east] = bends;
   // Lane offsets jump sideways at a sharp joint. Round the vehicle path
   // with a quadratic curve tangent to both straight sections of the road.
-  const bend = far ? (distance < 0 ? west : east) : 0;
   const radius = far ? 9 : 6;
-  if (lane !== 0 && Math.abs(distance - bend) < radius) {
-    const from = far ? northDeck[bend === west ? 0 : 1] : southDeck[0];
-    const to = far ? northDeck[bend === west ? 1 : 2] : southDeck[1];
-    const t = (distance - bend + radius) / (2 * radius);
+  const near = distance - west.at < east.at - distance ? 0 : 1, bend = bends[near];
+  if (lane !== 0 && Math.abs(distance - bend.at) < radius) {
+    const from = straights[near], to = straights[near + 1];
+    const t = (distance - bend.at + radius) / (2 * radius);
     const a = (1 - t) ** 2 * radius,
       b = t ** 2 * radius;
     const angle = Math.atan2((1 - t) * from.s + t * to.s, (1 - t) * from.c + t * to.c);
-    out.x = bend - a * from.c + b * to.c - lane * Math.sin(angle);
-    out.z = (far ? NORTH : 0) - a * from.s + b * to.s + lane * Math.cos(angle);
+    out.x = bend.x - a * from.c + b * to.c - lane * Math.sin(angle);
+    out.z = bend.z - a * from.s + b * to.s + lane * Math.cos(angle);
     out.angle = angle;
     return out;
   }
-  const corner = far ? Math.max(west, Math.min(east, distance)) : 0;
-  const { angle, c, s } = far ? northDeck[distance < west ? 0 : distance > east ? 2 : 1] : southDeck[distance < 0 ? 0 : 1];
-  const along = distance - corner;
-  out.x = corner + along * c - lane * s;
-  out.z = (far ? NORTH : 0) + along * s + lane * c;
+  const { angle, c, s } = straights[distance < west.at ? 0 : distance > east.at ? 2 : 1];
+  const start = distance < west.at ? west : east;
+  const along = distance - start.at;
+  out.x = start.x + along * c - lane * s;
+  out.z = start.z + along * s + lane * c;
   out.angle = angle;
   return out;
 }
-const westBay = roadPose(-26, -5.7);
+// The other way about: how far along a road a place is.
+export function chainage(x: number, z: number, far = false) {
+  const straights = far ? northDeck : southDeck, bends = far ? northTurns : southTurns;
+  const at = x < bends[0].x ? 0 : x > bends[1].x ? 2 : 1, start = bends[at ? 1 : 0];
+  const { c, s } = straights[at];
+  return { along: start.at + (x - start.x) * c + (z - start.z) * s, off: (z - start.z) * c - (x - start.x) * s };
+}
+// The 164 stops before the corner block, past the first door.
+export const WEST_STOP = -42.4;
+const westBay = roadPose(WEST_STOP, -5.7);
 export const STOPS = {
-  south: { x: -3.55, z: 88, angle: Math.PI / 2 },
+  south: { x: -3.55, z: 66.3, angle: Math.PI / 2 },
   north: { x: EAST + 3.55, z: -12, angle: -Math.PI / 2 },
   west: { x: westBay.x, z: westBay.z, angle: Math.PI + WEST },
 };
@@ -96,27 +123,37 @@ export function crossing(t: number, across: boolean, rank: number) {
 
 // Map geometry at each end of the two bridges. The blue strip follows
 // Lyngbyvej. The zebra beside it is on the outside of the junction only.
-export const junctions = [false, true].flatMap((north) =>
-  [1, -1].map((side) => {
-    const x = side === 1 ? 0 : EAST,
-      z = north ? NORTH : x * SKEW;
-    const slope = north ? 0 : x === 0 ? Math.tan(WEST) : SKEW;
-    const walkX = x - side * 8.15;
-    const reach = north ? 5.3 : side === 1 ? 7.1 : 8.55;
-    const mid = z - side * 8.15 * slope;
-    const serviceOffset = north ? 8.75 : side === 1 ? 12.4 : 13.6;
-    return { north, x, z, side, walkX, mid, reach, slope, serviceOffset };
-  }),
-);
+//
+// `walk` is how far out that zebra is, and `arms` where the two across
+// Lyngbyvej are: before the bridge and after it, as you go south.
+const crossings = [
+  { north: false, side: 1, walk: 12.4, arms: [-14.6, 15.5] },
+  { north: false, side: -1, walk: 13.3, arms: [-16.9, 19.5] },
+  { north: true, side: 1, walk: 12.8, arms: [-11.7, 12.1] },
+  { north: true, side: -1, walk: 10.1, arms: [-12.7, 10.2] },
+] as const;
+export const junctions = crossings.map(({ north, side, walk, arms }) => {
+  const x = side === 1 ? 0 : EAST,
+    z = north ? NORTH : x * SKEW;
+  const slope = north ? 0 : x === 0 ? Math.tan(WEST) : SKEW;
+  const walkX = x - side * walk;
+  const reach = north ? 5.3 : side === 1 ? 7.1 : 8.55;
+  const mid = z - side * walk * slope;
+  // Where those who wait for green stand: in Lyngbyvej, and in the road across.
+  const stop = side * arms[side === 1 ? 0 : 1] - 4.6;
+  const deckStop = -(walk * Math.hypot(1, slope) + 3.35);
+  return { north, x, z, side, walk, walkX, mid, reach, slope, arms, stop, deckStop };
+});
+export const junctionAt = (side: number, north = false) => junctions[(north ? 2 : 0) + (side === 1 ? 0 : 1)];
 export type Junction = (typeof junctions)[number];
 export const streetLights = [1, -1].flatMap((side) => {
   const x = side === 1 ? 0 : EAST;
   const lights: Pose[] = [];
-  for (const z of [-182, -147, -114, -79, -49, -26, 18, 40, 65, 112, 143, 177]) {
-    if (Math.abs(z - x * SKEW) < 14 || Math.abs(z - (side === 1 ? STOPS.south.z : STOPS.north.z)) < 18) continue;
+  for (const z of [-182, -147, -118, -78, -52, -28, 23, 45, 88, 112, 143, 177]) {
+    if (Math.abs(z - x * SKEW) < 20 || Math.abs(z - (side === 1 ? STOPS.south.z : STOPS.north.z)) < 18) continue;
     lights.push({ x: x - side * 7.42, z, angle: side === 1 ? 0 : Math.PI });
   }
-  for (const distance of [-160, -122, -86, -53, -23, 89, 125, 154, 189]) {
+  for (const distance of [-160, -122, -90, -66, -31, 89, 125, 154, 189]) {
     const p = roadPose(distance, side * (distance < 0 ? 9.13 : 9.66));
     lights.push({ ...p, angle: p.angle - (side * Math.PI) / 2 });
   }
@@ -126,10 +163,10 @@ export const streetLights = [1, -1].flatMap((side) => {
 // The route search, collision solver and signal meshes use the same bases.
 export const signals = junctions.flatMap((j) =>
   [-1, 1].flatMap((sign) => {
-    const { x, z, side, slope, north, serviceOffset } = j;
+    const { x, z, side, slope, north, arms } = j;
     const dx = sign * (sign === -side ? 7.53 : 5.72);
     return [
-      { j, deck: false, x: x + dx, z: z + dx * slope - side * (serviceOffset + 2.35), angle: side === 1 ? Math.PI : 0 },
+      { j, deck: false, x: x + dx, z: z + dx * slope + arms[side === 1 ? 0 : 1] - side * 2.35, angle: side === 1 ? Math.PI : 0 },
       {
         j,
         deck: true,
@@ -143,7 +180,7 @@ export const signals = junctions.flatMap((j) =>
 export function zebra(j: Junction, arm: number, along: number, across = 0, out = { x: 0, z: 0 }) {
   if (arm) {
     out.x = j.x + along;
-    out.z = j.z + arm * j.serviceOffset + along * j.slope + across;
+    out.z = j.z + j.arms[arm < 0 ? 0 : 1] + along * j.slope + across;
   } else {
     out.x = j.walkX + across;
     out.z = j.mid + along;
@@ -173,7 +210,8 @@ export function cyclist(t: number, side: number, across: boolean, rank: number) 
   // northbound. Paired cohorts repeat the same route a minute apart.
   const phase = t - release - 120 * Math.floor((t - release + 53) / 120);
   const wait = rank === 0 ? 5 : rank === 1 ? 3 : 0;
-  const stop = -(across ? 15 : 18) - (rank === 1 ? 2.45 : 0);
+  const { deckStop, stop: line } = junctionAt(side);
+  const stop = (across ? deckStop - 3 : line - 1) - (rank === 1 ? 2.45 : 0);
   const roll = (s: number) => (s < 1.6 ? (s * s) / 3.2 : s - 0.8);
   const distance = stop + speed * (wait === 0 ? phase : roll(Math.max(0, phase)) - roll(Math.max(0, -phase - wait)));
   const moving = wait === 0 || phase > 0 || phase < -wait;
@@ -255,8 +293,8 @@ export function streetBuses(data: TransitData | null, now: number, previous: Bus
     // westbound bus needs enough green to cross both ends of the bridge.
     const across = direction === 'west';
     const distance = across
-      ? EAST / Math.cos(CROSS) + 26 + 12
-      : 15 + Math.abs(stop.z - (direction === 'south' ? 0 : EAST * SKEW));
+      ? EAST / Math.cos(CROSS) - WEST_STOP + 12
+      : Math.abs(stop.z - (direction === 'south' ? 0 : EAST * SKEW)) - junctionAt(direction === 'south' ? 1 : -1).stop - 2;
     const entry =
       seconds === undefined
         ? 0
@@ -277,7 +315,7 @@ export function streetBuses(data: TransitData | null, now: number, previous: Bus
     // Brake to the line and leave on the next green if the tail would
     // still occupy the zebra when cross traffic starts.
     if (direction === 'north' && age >= 4 && seconds !== undefined) {
-      const limit = stop.z - NORTH - 14;
+      const limit = stop.z - NORTH + junctionAt(-1, true).stop - 4;
       const arrival = 2 + limit / 8;
       const phase = cycle(seconds + SIGNAL_OFFSET - age + arrival - 29);
       if (phase < 12 || phase > 54) {
@@ -293,7 +331,7 @@ export function streetBuses(data: TransitData | null, now: number, previous: Bus
       const f = Math.min(1, (berth - now) / 6000);
       travel = Math.min(travel, -13 * f * f * (3 - 2 * f));
     }
-    const west = roadPose(-26 - travel, -5.7, false, deck);
+    const west = roadPose(WEST_STOP - travel, -5.7, false, deck);
     buses.push({
       line,
       direction,
@@ -332,6 +370,12 @@ export function streetBuses(data: TransitData | null, now: number, previous: Bus
 // Opposite ends have different windows because Lyngbyvej is one-way on each side.
 export function northSignal(t: number, east: boolean, across: boolean) {
   const phase = cycle(t - (east ? 29 : 28));
+  // Kongelysvej has a loop in the road: whoever waits there, as the car from the
+  // car park does, gets a few seconds once the queue in Lyngbyvej is through.
+  if (!east && phase >= 37.6 && phase < 45.5) {
+    if (across) return phase < 38.7 ? 'red' : phase < 43.4 ? 'green' : phase < 44.4 ? 'amber' : 'red';
+    return phase < 38.6 ? 'amber' : 'red';
+  }
   if (across) return phase < (east ? 9.8 : 11) ? 'green' : phase < (east ? 11 : 11.7) ? 'amber' : 'red';
   return phase >= 12 && phase < 58 ? 'green' : phase >= 58 && phase < 59 ? 'amber' : 'red';
 }

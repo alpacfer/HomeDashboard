@@ -6,7 +6,7 @@
 import { drivePose, pedalStep } from '@/lib/street/chassis';
 import { Cast, type StreetPhysics } from '@/lib/street/physics';
 import {
-  CROSS, EAST, SKEW, SIGNAL_OFFSET, WEST, bridgeLane, cycleLane, roadPose, type Bus, type Pose,
+  CROSS, EAST, SKEW, SIGNAL_OFFSET, STOPS, WEST, bridgeLane, cycleLane, junctionAt, roadPose, type Bus, type Pose,
 } from '@/lib/street/traffic';
 import { follow, random, roll, smooth, temperament } from './temper';
 import { clearTime } from './walkers';
@@ -79,6 +79,8 @@ function right() {
   const u = Math.min(1, (d - a) / (2 * reach));
   const tail = Math.max(0, d - a - 2 * reach);
   const out = b - reach + reach * u * u + tail;
+  // Ellegårdsvej bends once the turn is over.
+  if (side > 0 && u === 1) return roadPose(-out, -end, false, here);
   here.x = x - side * (out * c - end * s);
   here.z = x * SKEW - side * (out * s + end * c) - side * reach * (1 - u) ** 2;
   return here;
@@ -170,7 +172,8 @@ function waveOf(seed: number, wave: number, side: number, across: boolean, bike:
   const key = seed + wave * 7919 + side * 331 + Number(across) * 107 + Number(bike) * 307 + Number(north) * 151;
   const count = north ? 2 : bike ? 3 : across ? 4 : 4 + Math.floor(random(key) * 3);
   const trips: Wave['trips'] = [];
-  let stop = -(across ? (bike ? 15 : 12) : bike ? 18 : 17);
+  const { stop: line, deckStop } = junctionAt(side, north);
+  let stop = across ? deckStop - (bike ? 3 : 0) : line - (bike ? 1 : 0);
   let release = bike ? (across ? 0.1 : side > 0 ? 3.5 : 6.9) : 0.15;
   for (let i = 0; i < count; i++) {
     const one = draw(key + i * 19, i, side, across, bike, north, stop, release);
@@ -206,6 +209,14 @@ export function stream(
 ) {
   const green = north ? (side > 0 ? 28 : 29) : across ? 30 : 0;
   const cycle = Math.floor((t - green + 30) / 60);
+  // Past a slower car by the kerb lane, since there is no other, but not where a bus
+  // is standing in it.
+  const berth = side > 0 ? STOPS.south.z : EAST * SKEW - STOPS.north.z;
+  let bus = false;
+  if (!across) for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i], along = side > 0 ? o.z : EAST * SKEW - o.z;
+    if (Math.abs(o.x - (side > 0 ? -3.55 : EAST + 3.55)) < 1.2 && Math.abs(along - berth) < 30) bus = true;
+  }
   // Both adjacent waves can be visible on a long approach.
   for (let wave = cycle - 1; wave <= cycle + 1; wave++) {
     const phase = t - green - wave * 60;
@@ -255,8 +266,9 @@ export function stream(
       a.ride = cast.ride();
       drivePose(one.paint, path, d, now, gained / 0.3, bike, a);
       a.key = one.key;
+      // Riders pass on the left.
       a.passLane = turning ? undefined : bike ? (across ? -0.63 : -0.66) :
-        !across && (d > 14 || d < -35) ? -3.52 : undefined;
+        !across && (d > 14 || d < -35) && !(bus && Math.abs(d - berth + 10) < 24) ? 3.52 : undefined;
       a.turning = turning;
       a.id = wave === cycle ? one.name : undefined;
       a.style = bike ? undefined : style.name;
@@ -294,10 +306,10 @@ function drawBranch(seed: number, wave: number, side: number) {
 const branches: ReturnType<typeof drawBranch>[] = [];
 
 // How far that car is, in the time since its light and since it set off again.
-const pull = { phase: 0, elapsed: 0, speed: 0, pace: 0, ramp: 0, turning: false };
+const pull = { stop: 0, phase: 0, elapsed: 0, speed: 0, pace: 0, ramp: 0, turning: false };
 function reached(dt: number) {
   const { phase, elapsed, speed, pace, ramp, turning } = pull;
-  return -20 -
+  return pull.stop - 3 -
     speed * roll(6 - phase - dt, ramp) +
     (turning
       ? (3.7 + pace * 1.7) * roll(elapsed + dt, ramp * 0.73) +
@@ -330,6 +342,7 @@ export function branch(
     : one.turns;
   const { pace, style } = one;
   const release = turning ? Math.max(one.start, one.rider - 1, one.clear) : one.start;
+  pull.stop = junctionAt(side).stop;
   pull.phase = phase;
   pull.elapsed = phase - release;
   pull.speed = 9.45 + pace * 2.9;
@@ -344,7 +357,7 @@ export function branch(
     const bus = buses[i];
     if (bus.direction !== (side > 0 ? 'south' : 'north')) continue;
     const ahead = side * (bus.z - (side > 0 ? 0 : EAST * SKEW));
-    if (ahead < -18 || (turning && ahead > 9)) continue;
+    if (ahead < pull.stop - 1 || (turning && ahead > 9)) continue;
     if (phase < 0 || (phase > 25 && ahead < 15)) continue;
     d = follow(d, ahead, 9.7, 7);
   }

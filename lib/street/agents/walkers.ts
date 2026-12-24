@@ -36,6 +36,10 @@ function party(key: number, side: number, arm: number) {
 }
 const parties: ReturnType<typeof party>[] = [];
 
+// Across Lyngbyvej one waits on the pavement at one end, and at the other on the
+// corner of the bridge, close to the edge of the road.
+const PAVEMENT = 8, CORNER = 2.3;
+
 // Where one of them is, `s` along the crossing. One for everybody, like the one
 // in ./stream.
 const walk = { side: 1, slope: 0, arm: 0, dir: 1, curb: 0, offset: 0, sway: 0, room: 0, bend: false };
@@ -49,8 +53,12 @@ function step(j: Junction, s: number) {
   const beyond = Math.abs(s) - walk.curb;
   const out = walk.bend ? roll(beyond + radius, 2 * radius) : 0;
   const along = dir * (s - Math.sign(s) * out);
-  zebra(j, arm, along, offset + (arm || -j.side) * out, here);
+  // From the pavement one goes on past the junction, and from the corner over the bridge.
+  if (arm) zebra(j, arm, along - j.side * (PAVEMENT - CORNER) / 2, offset + arm * (along * j.side > 0 ? -out : out), here);
+  else zebra(j, arm, along, offset - j.side * out, here);
   if (!arm) here.z -= j.side * out * j.slope;
+  // Up Lyngbyvej the pavement lies further out than the crossing, round the corner block.
+  if (!arm && !walk.bend && j.side > 0 && along < 0) here.x += 3.5 * smooth((beyond - 1.5) / 6);
   return here;
 }
 
@@ -65,7 +73,7 @@ export function walkersAt(t: number, seed: number, j: Junction, arm: number, cas
   let group = parties[slot];
   if (group?.key !== key) group = parties[slot] = party(key, j.side, arm);
   const { walkers, pair, friend } = group;
-  const curb = arm ? 7.18 : j.reach + 1.93;
+  const curb = arm ? (PAVEMENT + CORNER) / 2 : j.reach + 1.93;
   const [first, second] = walkers;
   const left = -curb + first.speed * (roll(phase - first.start, 0.65) - roll(first.start - first.wait - phase, 0.65));
   const right = -curb + second.speed * (roll(phase - second.start, 0.65) - roll(second.start - second.wait - phase, 0.65));

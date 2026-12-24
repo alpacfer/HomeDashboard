@@ -4,6 +4,7 @@
 import type { Impact } from '@/lib/street/physics';
 import type { Actor } from '@/lib/street/model';
 import type { orbit } from '@/lib/street/render';
+import { land } from '@/lib/street/land';
 import { localPose } from '@/lib/street/platform';
 import { STOPS, type Bus } from '@/lib/street/traffic';
 
@@ -51,16 +52,18 @@ export function choose(slot: number, minute: number, seed: number): Scheduled {
   return order[position];
 }
 
+// Both heights are above the ground: at the eye, and at what it looks at.
 export function aim(x: number, z: number, height: number, tx: number, tz: number, ty: number) {
+  const eye = height + land(x, z);
   const angle = Math.atan2(x - tx, z - tz);
   return {
     x,
     z,
-    height,
+    height: eye,
     angle,
     c: Math.cos(angle),
     s: Math.sin(angle),
-    pitch: Math.atan2(height - ty, Math.hypot(tx - x, tz - z)),
+    pitch: Math.atan2(eye - ty - land(tx, tz), Math.hypot(tx - x, tz - z)),
   };
 }
 export type Framing = {
