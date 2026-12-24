@@ -156,11 +156,9 @@ hold on to it. A new field on `Actor` goes into `createActor` and `blank` there.
 The parts an actor is drawn as are its own and used again too
 (`lib/street/model/parts.ts`).
 
-`lib/street/events.ts` samples four independent conditions at 5 Hz from the
+`lib/street/events.ts` samples three independent conditions at 5 Hz from the
 session seed. Through traffic reacts to speed surges and main junction
-outages. The ramp uses the same dimensions for the model and physics.
-Cars carry their entry velocity into flight, with gravity and landing
-integrated in the existing contact steps. Loose cargo uses the same
+outages. Loose cargo uses the same
 collision sweep and retains its displacement. Hard impacts break lamp
 and signal posts for 48 seconds. Broken street lamps leave the active
 light list, and a damaged main signal also trips its junction circuit.
@@ -206,10 +204,10 @@ and count the cars: it should stay near 40.
 `lib/street/camera.ts` films all this, and most of its shots move. A scout
 (`lib/street/camera/stories.ts`) watches who goes where and lists what there is to
 film, each with a heat: a car is about 15, a bus at its stop 56, a police chase
-74, a car about to fly off the ramp 88, a crash up to 100. The director
+74, a crash up to 100. The director
 (`lib/street/camera/director.ts`) takes the hottest, but likes what has not been
 seen for a while and avoids the same kind of shot or the same person twice in a
-row. A crash, a jump or a siren cuts in. Between two shots that are near each
+row. A crash or a siren cuts in. Between two shots that are near each
 other the camera flies over instead of cutting, and every three to five of them a
 still view gives the eyes a rest. How a shot is filmed is a rig, one function each in
 `lib/street/camera/rigs/`: behind somebody or through their eyes, from above, as a

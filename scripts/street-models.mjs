@@ -165,7 +165,7 @@ const sheets = {
     [from(0, 2.2, 7, 2.4), row(furniture.lamps, 2, (mesh, x) => put(mesh, x, 0, 0.3))],
     [from(0, 2.2, 7, 2.4), row([0, 1.2, 2.2, Math.PI], 2, (angle, x) => put(furniture.lamps[3], x, 0, angle))],
     [from(0, 3, 26, 2.4), row(furniture.lamps, 4, (mesh, x) => put(mesh, x, 0, 0.3))],
-    [from(4, 4.2, 14, 1.4), row([furniture.stump, furniture.deadSignal, furniture.crate, furniture.jump], 2.4, (mesh, x) => put(mesh, x, 0, 0.4))],
+    [from(4, 4.2, 14, 1.4), row([furniture.stump, furniture.deadSignal, furniture.crate], 2.4, (mesh, x) => put(mesh, x, 0, 0.4))],
   ],
   signs: () => {
     const all = (list, gap, angle) => (m) => row(list, gap, (kind, x) => {

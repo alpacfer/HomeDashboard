@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { StreetDirector } from '../lib/street/camera.ts';
 import { Scout } from '../lib/street/camera/stories.ts';
 import { viewpoints } from '../lib/street/camera/viewpoints.ts';
-import { RUN } from '../lib/street/events.ts';
 import { POSE } from '../lib/street/who.ts';
 import { space, stages } from './helpers/street-stage.mjs';
 
@@ -105,20 +104,6 @@ function scouted(actor, more) {
   for (let i = 0; i <= 30; i++) scout.look((at = stage([{ ...actor, x: actor.x + vx * i * FRAME, z: actor.z + vz * i * FRAME }, ...(more ?? [])], i * FRAME)));
   return [scout, at];
 }
-
-test('the ramp is worth a shot when somebody will fly, and not when they roll or are stuck', () => {
-  const ramp = { key: 'ramp', x: 0, z: 0, angle: 0 }, car = { key: 'car:1', kind: 'car', x: -30, z: 0, angle: 0, vx: 9, y: 0, length: 4 };
-  const called = (actor, ...more) => {
-    const [scout, at] = scouted(actor, [ramp, ...more]);
-    return scout.urgent(at).some(({ rig, hot }) => rig === 'jump' && hot);
-  };
-  assert.equal(called(car), true);
-  assert.equal(called({ ...car, vx: 4 }), false);
-  // In the other direction, or in another lane.
-  assert.equal(called({ ...car, x: 10, vx: -9 }), false);
-  assert.equal(called({ ...car, z: 5 }), false);
-  assert.equal(called(car, { ...car, key: 'car:2', x: RUN - 2 }), false, 'somebody stands on it');
-});
 
 test('a siren is worth more than a car, and the sky is left alone when it hides', () => {
   const car = { key: 'car:1', kind: 'car', x: 0, z: 10, angle: 0, vx: 9, y: 0, length: 4, width: 1.8 };

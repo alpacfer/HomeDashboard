@@ -10,14 +10,13 @@ import { chase, portrait, stroll } from '../lib/street/camera/rigs/behind.ts';
 import { flapping, gull, lowpass } from '../lib/street/camera/rigs/flight.ts';
 import { dash, eyes } from '../lib/street/camera/rigs/inside.ts';
 import { roof } from '../lib/street/camera/rigs/low.ts';
-import { RUN } from '../lib/street/events.ts';
-import { incident, jump, stop } from '../lib/street/camera/rigs/tripod.ts';
+import { incident, stop } from '../lib/street/camera/rigs/tripod.ts';
 import { pace, space, stages } from './helpers/street-stage.mjs';
 
 const FRAME = 1 / 30;
 const families = {
   behind: ['chase', 'lead', 'stroll', 'portrait'], inside: ['dash', 'bars', 'eyes', 'seat'], above: ['overhead', 'helicopter', 'swoop', 'soar'],
-  flight: ['gull', 'lowpass', 'flake'], low: ['fender', 'roof', 'trackside', 'spill'], tripod: ['incident', 'jump', 'stop', 'sweep', 'drift'],
+  flight: ['gull', 'lowpass', 'flake'], low: ['fender', 'roof', 'trackside', 'spill'], tripod: ['incident', 'stop', 'sweep', 'drift'],
 };
 const names = Object.values(families).flat();
 
@@ -47,8 +46,7 @@ function reel(seed, weather) {
 const reels = [reel(3, 'clear'), reel(0, 'snow')];
 
 test('every way of filming finds something to film on the real street', () => {
-  // A jump needs somebody in a hurry, which nobody can count on.
-  for (const name of names.filter((name) => name !== 'jump'))
+  for (const name of names)
     assert.ok(reels.some((reel) => reel.find((film) => film.name === name).frames > 90), name);
 });
 
@@ -145,38 +143,6 @@ test('a crash is seen from close by, and the camera looks at it', () => {
     let more = 0;
     while (rig.at(stage([], 8 + more * FRAME), 8 + more * FRAME, FRAME)) assert.ok(++more < 60);
   }
-});
-
-test('the ramp and the car on its way there are in one picture, and then the car alone', () => {
-  const ramp = { key: 'ramp', x: 0, z: 20, angle: Math.PI / 2 }, actor = { ...car(), angle: Math.PI / 2 };
-  for (const salt of [1, 2, 3, 4, 5, 6]) {
-    const rig = jump(ramp, salt);
-    for (let i = 0; i < 110; i++) {
-      actor.z = 20 - 20 + i * 10 * FRAME;
-      const along = actor.z - 20;
-      actor.lift = along > 0 && along < 14 ? 1.5 : 0;
-      const { camera } = rig.at(stage([actor], i * FRAME), i * FRAME, i ? FRAME : 0);
-      if (i < 25) continue;
-      // How far from the middle of the picture, where 1 is its edge.
-      const aside = (x, z) => {
-        const dx = x - camera.x, dz = z - camera.z, deep = -dx * camera.s - dz * camera.c;
-        return deep < 0 ? 9 : Math.abs(dx * camera.c - dz * camera.s) / deep / (0.83 / camera.tele);
-      };
-      assert.ok(aside(actor.x, actor.z) < 1, 'the car is out of it ' + along.toFixed(1) + ' ' + salt);
-      if (along < 0 && along > -12) assert.ok(aside(0, 26) < 1.05, 'the ramp is out of it ' + along.toFixed(1) + ' ' + salt);
-    }
-  }
-});
-
-test('the ramp is only watched from where the whole flight is to be seen', () => {
-  const ramp = { key: 'ramp', x: 39.4, z: 5.6, angle: -Math.PI / 2 }, sides = new Set();
-  for (let salt = 1; salt < 60; salt++) {
-    const { x, z, height } = jump(ramp, salt * 977).at(stage([]), 0, 0).camera;
-    sides.add(Math.sign(x - ramp.x));
-    assert.ok(Math.abs(z - ramp.z) < RUN + 16);
-    for (const along of [-9, 0, 9]) assert.equal(space.reach(x, z, height, ramp.x, ramp.z - along, land(ramp.x, ramp.z - along) + 1.4), 1, 'salt ' + salt);
-  }
-  assert.equal(sides.size, 2);
 });
 
 // Somebody on foot in the open, who walks east for two seconds and then goes in at a door.

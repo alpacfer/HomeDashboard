@@ -6,7 +6,6 @@
 // Everybody is placed on the way ahead first, so that a car round the next corner is
 // ahead and one in the street beside is not.
 import type { StreetEvents } from '@/lib/street/events';
-import { originX, originZ } from '@/lib/street/events';
 import { now, type ObjectState } from '../body';
 import { chance, nextGate, type Driver, type Neighbour } from './driver';
 import { towards, veer } from './motion';
@@ -81,7 +80,7 @@ function sideways(d: Driver, ahead: number) {
 }
 
 export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEvents) {
-  const { way } = d, speed = Math.abs(d.speed), dir = towards(d), { c, s, x, z } = o;
+  const { way } = d, speed = Math.abs(d.speed), { c, s, x, z } = o;
   const front = d.at + (way.gear > 0 ? d.nose : d.tail), rear = d.at - (way.gear > 0 ? d.tail : d.nose);
   const middle = (front + rear) / 2, wide = o.width / 2;
   const gate = nextGate(d);
@@ -137,7 +136,6 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
   }
   // Whoever is off the beaten track looks out for what stands there.
   if (d.by || d.back > 0 || Math.abs(d.off - d.lane) > 1.2 || Math.abs(d.nudge) > 0.3 || (d.stuck > 1 && d.ahead.gap > 5)) feel(d, o, crowd.solid);
-  if (events.ramp && d.nerve < 0.5 && dir > 0) ramp(d, front, events.ramp);
   d.full = !!gate && !d.going && d.beyond - d.taken < gate.clear + d.nose + d.tail + 0.6;
   d.ringed = d.stood > 2 && ring(d);
 }
@@ -405,17 +403,4 @@ function hear(d: Driver, o: ObjectState, b: ObjectState) {
     else d.siren = 1.2;
   } else if (level < -0.6 && ahead > 0 && ahead < 60 && Math.abs(side) < 6.5) d.siren = 1.2;
   else if (Math.abs(level) <= 0.6 && ahead > 0 && ahead < 45 && Math.abs(side) < 60 && b.vx * dx + b.vz * dz < -1) d.heeds = 1;
-}
-
-// The ramp in the lane beside the motorway. To those who would rather not, it is
-// somebody who drives very slowly.
-function ramp(d: Driver, front: number, side: number) {
-  const x = originX(side), z = originZ(side) + 18 * side;
-  const p = locate(d.way, x, z, d.at + 30);
-  if (!Number.isFinite(p.off) || Math.abs(p.off - d.lane) > 1.5) return;
-  const gap = p.at - front;
-  if (gap < -2 || gap > 55 || gap > d.ahead.gap) return;
-  d.ahead.gap = gap + 4;
-  d.ahead.speed = 4.5;
-  d.ahead.who = undefined;
 }

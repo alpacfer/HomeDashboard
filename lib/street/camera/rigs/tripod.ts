@@ -1,15 +1,14 @@
-// For something that happens in one place: a crash, a jump, a bus at its stop, a load
+// For something that happens in one place: a crash, a bus at its stop, a load
 // on the road. And the views that go with no event: a security camera that looks
 // round, and slow moves across the square.
 import type { Actor } from '@/lib/street/model';
-import { RUN } from '@/lib/street/events';
 import { land } from '@/lib/street/land';
 import { localPose } from '@/lib/street/platform';
-import { STOPS, type Bus, type Pose } from '@/lib/street/traffic';
+import { STOPS, type Bus } from '@/lib/street/traffic';
 import { viewpoints } from '../viewpoints';
 import { scenic } from '../moves';
 import { hash, views } from '../framing';
-import { Boom, clamp, ease, either, frame, head, look, mix, part, toward, turn, type Place, type Rig, type Stage } from '../stage';
+import { Boom, clamp, ease, either, frame, look, mix, part, toward, turn, type Place, type Rig } from '../stage';
 
 // Round a place where something has happened. It starts far off with a long lens and
 // comes closer as the lens gets shorter, so what happened keeps its size and the
@@ -43,59 +42,6 @@ export function incident(at: { x: number; z: number }, salt: number, low = false
       const got = boom.hold(stage, dt, pivot, eye, undefined, 3.6);
       if (boom.hidden > 1.6) return;
       return frame(look(got, { ...at, y: ground + (low ? 0.25 : 0.1) }, 1 + 0.9 * shift));
-    },
-  };
-}
-
-// Half the width of the picture over the focal length, for a lens of 1.
-const WIDE = 0.83;
-
-// Beside the ramp that some cars take too fast: right by its lip on the verge of the
-// motorway, or over on the pavement, where the whole of the flight is to be seen. The
-// lens follows each of them through the air.
-export function jump(ramp: Actor, salt: number): Rig {
-  const base = { x: ramp.x, z: ramp.z, angle: ramp.angle }, pan = head();
-  const seen = (space: Stage['space'], from: Pose, up: number) => [-9, -5, 0, 5, 9].every((along) => {
-    const to = localPose(base, along, 0);
-    return space.reach(from.x, from.z, land(from.x, from.z) + up, to.x, to.z, land(to.x, to.z) + 1.4) === 1;
-  });
-  let near = 1 + 2.5 * part(salt, 1), up = 1.45 + 0.5 * part(salt, 2), spot: Pose | undefined;
-  const settle = (space: Stage['space']) => {
-    for (let i = part(salt, 3) < 0.55 ? 8 : 0; i < 8; i++) {
-      const off = 1 + 13 * ((part(salt, 4) + i / 8) % 1), high = 0.9 + 0.12 * i, at = localPose(base, RUN + off, 7.4);
-      if (!seen(space, at, high)) continue;
-      [near, up] = [off, high];
-      return at;
-    }
-    return localPose(base, RUN + near, -3.1);
-  };
-  let ahead = -8, high = 1.2, tele = 1.15, quiet = 0;
-  return {
-    name: 'jump', family: 'tripod', length: 15,
-    at({ actors, space }, age, dt) {
-      spot ??= settle(space);
-      const from = spot, c = Math.cos(base.angle), s = Math.sin(base.angle);
-      let want = -8, lift = 0.6, nearest = Infinity;
-      for (const a of actors) {
-        if (a.kind !== 'car' && a.kind !== 'bus' && a.kind !== 'bike') continue;
-        const dx = a.x - base.x, dz = a.z - base.z, along = dx * c + dz * s, off = dz * c - dx * s;
-        if (Math.abs(off) > 2 || along < -34 || along > RUN + near + 24) continue;
-        // One in the air comes first, then whoever is next.
-        const d = Math.abs(along - RUN) - ((a.lift ?? 0) > 0.2 ? 60 : 0);
-        if (d < nearest) [nearest, want, lift] = [d, along, 0.6 + (a.lift ?? 0)];
-      }
-      quiet = nearest === Infinity ? quiet + dt : 0;
-      if (quiet > 2.5 && age > 6) return;
-      const reach = 26 * dt;
-      ahead += clamp((want - ahead) * toward(9, dt), -reach, reach);
-      high += (lift - high) * toward(6, dt);
-      // Until it leaves the ramp the lip stays in the picture too, so the lens looks
-      // between the two and opens as far as it must to hold both.
-      const at = localPose(base, ahead, 0), lip = localPose(base, RUN, 0), bearing = (p: { x: number; z: number }) => Math.atan2(p.x - from.x, p.z - from.z);
-      const first = bearing(at), apart = ahead < RUN ? turn(bearing(lip) - first) : 0, middle = first + clamp(apart / 2, -0.6, 0.6);
-      const far = Math.hypot(at.x - from.x, at.z - from.z), aim = { x: from.x + far * Math.sin(middle), z: from.z + far * Math.cos(middle) };
-      tele += (Math.min(clamp(far / 12, 0.8, 1.8), WIDE / Math.tan(clamp(Math.abs(apart) / 2 + 0.2, 0.2, 0.82))) - tele) * toward(4, dt);
-      return frame(pan(look({ x: from.x, z: from.z, y: land(from.x, from.z) + up }, { ...aim, y: land(at.x, at.z) + high }, tele), dt));
     },
   };
 }

@@ -1,6 +1,5 @@
 // What goes on in the street that is worth a shot, and which shots would suit it. The
 // director in ./director chooses among these.
-import { RUN } from '@/lib/street/events';
 import type { Actor } from '@/lib/street/model';
 import { CUT } from '@/lib/street/traffic';
 import { POSE, loadOf } from '@/lib/street/who';
@@ -26,9 +25,6 @@ const families: Record<Ridden, Rig['family']> = {
   chase: 'behind', lead: 'behind', stroll: 'behind', portrait: 'behind', dash: 'inside', bars: 'inside', eyes: 'inside', seat: 'inside',
   overhead: 'above', helicopter: 'above', swoop: 'above', soar: 'above', fender: 'low', roof: 'low', trackside: 'tripod',
 };
-
-// How fast a car has to come at the ramp to fly off it, in metres a second.
-const FLIGHT = 6.5;
 
 // How many seconds after a crash it is still worth going there.
 const FRESH = 4;
@@ -104,7 +100,7 @@ export class Scout {
     });
   }
 
-  private accidents({ t, impact, actors }: Stage, offers: Offer[]) {
+  private accidents({ t, impact }: Stage, offers: Offer[]) {
     if (impact && impact.speed > 2.1 && t - impact.time < FRESH && inside(impact.x, impact.z, 0, 0, 0)) {
       const { x, z, speed, time } = impact;
       offers.push({
@@ -112,22 +108,6 @@ export class Scout {
         make: (salt) => rigs.incident({ x, z }, salt),
       });
     }
-    const ramp = actors.find((a) => a.key === 'ramp');
-    if (!ramp) return;
-    // Most cars roll over it at a walk. One that will fly is fast this far out already,
-    // and has nobody in front of it who will make it brake.
-    const c = Math.cos(ramp.angle), s = Math.sin(ramp.angle);
-    let flier = -Infinity, slow = -Infinity;
-    for (const { actor: a, vx, vz } of this.traces.values()) {
-      const dx = a.x - ramp.x, dz = a.z - ramp.z, along = dx * c + dz * s, speed = vx * c + vz * s;
-      if (a.kind !== 'car' || along > RUN + 6 || along < -46 || Math.abs(dz * c - dx * s) > 2) continue;
-      if (speed < FLIGHT - 2) slow = Math.max(slow, along);
-      else if (speed > FLIGHT && along < 2) flier = Math.max(flier, along);
-    }
-    if (flier > slow) offers.push({
-      rig: 'jump', family: 'tripod', about: 'ramp', heat: 88, hot: true,
-      make: (salt) => rigs.jump({ ...ramp }, salt),
-    });
   }
 
   private rescue(trace: Trace, offers: Offer[]) {

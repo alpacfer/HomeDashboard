@@ -59,7 +59,6 @@ export function react(o: ObjectState, events: StreetEvents, crowd: Crowd) {
     slide(o);
     return;
   }
-  if (o.airborne) return;
   if (o.driver) {
     drive(o, o.driver, crowd, events);
     return;

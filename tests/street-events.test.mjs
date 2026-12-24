@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StreetEvents, RISE } from '../lib/street/events.ts';
+import { StreetEvents } from '../lib/street/events.ts';
 import { StreetPhysics } from '../lib/street/physics.ts';
 import { traffic } from '../lib/street/model.ts';
 import { choices } from '../lib/street/physics/cars/network.ts';
-import { LANE } from '../lib/street/physics/cars/ways.ts';
 import { Road } from './helpers/road.mjs';
 
 // Down Lyngbyvej, where z is how far it is to the first junction.
@@ -21,47 +20,21 @@ test('independent events overlap and can be sampled after sleep without replay',
   const resumed = new StreetEvents();
   resumed.update(14, 47129);
   assert.deepEqual(resumed, e);
-  assert.equal(e.ramp, 1);
   assert.ok(e.surge && e.cargo);
   const p = new StreetPhysics();
   const scene = traffic(14, [], false, 47129, 14000, p);
   assert.equal(scene.filter(a => a.kind === 'crate').length, 4);
-  assert.ok(scene.some(a => a.key === 'ramp'));
-  assert.ok(!traffic(196, [], false, 47129, 196000, p).some(a => a.key === 'ramp'));
+  assert.ok(!traffic(196, [], false, 47129, 196000, p).some(a => a.kind === 'crate'));
 });
 
-test('jump height depends on entry speed and path, gravity lands the car at every display cadence', () => {
-  function run(rate, lane, speed) {
-    const road = new Road(), { events } = road.physics;
-    road.hz = rate;
-    events.ramp = 1;
-    const d = road.add(south, { at: along(4), speed, lane, mood: { nerve: 0.95, eager: 1, think: 1e9 } });
-    let peak = 0;
-    road.run(6, () => { peak = Math.max(peak, d.state.lift); });
-    assert.equal(d.state.lift, 0);
-    assert.ok(d.speed > 5 && d.at > along(40), 'and it drives on');
-    return peak;
+test('a car knocks cargo away', () => {
+  const p = new StreetPhysics();
+  let crate;
+  for (let i = 0; i <= 75; i++) {
+    crate = { key: 'box', kind: 'crate', x: 0, z: 29, width: 0.86, length: 0.86, angle: 0 };
+    p.step(i / 30, [car(i * 18 / 30, 18), crate]);
   }
-  for (const rate of [15, 20, 30]) {
-    const normal = run(rate, 0, 9);
-    assert.ok(normal > RISE);
-    assert.ok(run(rate, 0, 14) > normal + 0.25);
-    assert.equal(run(rate, LANE, 14), 0);
-  }
-});
-
-test('a car knocks cargo away and an airborne car can clear the same cargo', () => {
-  for (const ramp of [0, 1]) {
-    const p = new StreetPhysics();
-    p.events.ramp = ramp;
-    let crate;
-    for (let i = 0; i <= 75; i++) {
-      crate = { key: 'box', kind: 'crate', x: 0, z: 29, width: 0.86, length: 0.86, angle: 0 };
-      p.step(i / 30, [car(i * 18 / 30, 18), crate]);
-    }
-    if (ramp) assert.equal(crate.z, 29);
-    else assert.ok(crate.z > 30);
-  }
+  assert.ok(crate.z > 30);
 });
 
 test('a hard strike trips the local signal circuit and queued traffic moves until repairs', () => {

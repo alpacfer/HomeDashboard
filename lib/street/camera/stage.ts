@@ -44,7 +44,7 @@ export function tallness(actor: Actor) {
   if (kind === 'bus') return 3.2;
   if (kind === 'walker') return 1.8 * stature(actor);
   if (kind === 'bike') return 1.8;
-  if (kind === 'crate' && width < 2) return 0.95;
+  if (kind === 'crate') return 0.95;
   return width > 2 ? 3 : 1.6;
 }
 

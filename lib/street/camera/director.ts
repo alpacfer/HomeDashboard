@@ -30,8 +30,8 @@ export type Cue = {
 // ones, as on a device that cannot do better: at least, and how much more at most.
 const REST = [9, 6], STAY = [36, 26];
 // How soon something that cannot wait may cut in, and how soon after the one before. A
-// crash, or a car about to take the ramp, is worth more haste than a siren, but the
-// same shot is not called for again within a minute.
+// crash is worth more haste than a siren, but the same shot is not called for again
+// within a minute.
 const PATIENCE = 5, QUIET = 30, HASTE = 2.5, SPECTACLE = 85, ENOUGH = 60;
 // What a shot loses for being of the same family as the last, or about the same one,
 // and gains for not having been seen for a while.

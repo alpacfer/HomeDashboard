@@ -36,7 +36,6 @@ export class Services {
   // Loose things on the road, and those that somebody is to fetch.
   readonly props = new Map<string, Load>();
   readonly cleanup = new Map<string, Loose>();
-  ramp?: { load: Load; since: number };
   private last = -Infinity;
   private next = 0;
   private lastImpact = -Infinity;
@@ -71,7 +70,7 @@ export class Services {
     this.jobs.clear();
     this.props.clear();
     this.cleanup.clear();
-    this.ramp = this.patient = this.hurt = undefined;
+    this.patient = this.hurt = undefined;
     this.last = this.next = t;
     this.lastImpact = -Infinity;
     this.ready = { police: t, ambulance: t, tow: t };
@@ -83,8 +82,7 @@ export class Services {
 
   // Something lies in the road that should not.
   clearProp(load: Load, t: number) {
-    if (load.key === 'ramp') this.ramp = { load, since: t };
-    else this.cleanup.set(load.key, { load, since: t, worker: undefined, carried: undefined });
+    this.cleanup.set(load.key, { load, since: t, worker: undefined, carried: undefined });
   }
 
   // Send for somebody. Returns the call if anybody comes.

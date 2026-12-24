@@ -130,8 +130,8 @@ export class Sweep {
         if (lateral > range) continue;
         const a = objects[i], b = objects[j];
         if (a.ownerOf === b.key || b.ownerOf === a.key) continue;
-        if (w === ACTIVE && !a.airborne) notice(a, b);
-        if (v === ACTIVE && !b.airborne) notice(b, a);
+        if (w === ACTIVE) notice(a, b);
+        if (v === ACTIVE) notice(b, a);
         if (gap <= close && lateral <= close && (collides(a.kind, b.kind) || (a.driver && b.driver))) {
           pairs[touching++] = a;
           pairs[touching++] = b;

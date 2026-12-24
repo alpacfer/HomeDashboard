@@ -29,11 +29,9 @@ const hit = (street, d, t, speed) => {
 // vehicle is there until they are back in one. Give it the frame, every frame.
 function watchful() {
   const last = new Map();
-  let out = new Map(), ramp = -Infinity;
+  let out = new Map();
   return (street, t) => {
-    const { fleet, events } = street.physics;
-    // While there is a ramp in the road the daring jump, and the police are no better.
-    if (events.ramp) ramp = t;
+    const { fleet } = street.physics;
     const check = (key, x, z, most) => {
       const was = last.get(key);
       if (was && was.t > t - 0.05) assert.ok(Math.hypot(x - was.x, z - was.z) < most, `${key} moves ${Math.hypot(x - was.x, z - was.z).toFixed(2)} m in a frame at ${t.toFixed(1)}`);
@@ -41,7 +39,7 @@ function watchful() {
     };
     for (const d of fleet.drivers) if (d.state) {
       check(d.key, d.state.x, d.state.z, 0.95);
-      if (d.duty && t > ramp + 5) assert.ok(!d.state.lift, `${d.key} is off the ground`);
+      assert.ok(!d.state.lift, `${d.key} is off the ground`);
     }
     const { jobs, calls } = street.services, now = new Map();
     for (const h of [...[...jobs.values()].map((j) => j.hand), ...[...calls.values()].map((c) => c.crew)]) {
@@ -230,12 +228,10 @@ test('what lies in the road is there for whoever is about to fetch, until the cl
   const services = new Services(), scene = new Scene(0), load = { key: 'cargo:1:0', x: 0, z: 40, angle: 0 };
   services.prepare(1, scene);
   services.clearProp(load, 1);
-  services.clearProp({ ...load, key: 'ramp' }, 1);
   services.prepare(1.1, scene);
   assert.equal(scene.loose.get(load.key).load, load);
-  assert.equal(services.ramp.since, 1);
   services.prepare(9000, scene);
-  assert.ok(!scene.loose.size && !services.ramp && !services.calls.size && !services.jobs.size);
+  assert.ok(!scene.loose.size && !services.calls.size && !services.jobs.size);
 });
 
 test('a hard blow needs a truck and a light one does not, and an old engine may go either way', () => {

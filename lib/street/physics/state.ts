@@ -23,7 +23,7 @@ export function createState(body: Body): ObjectState {
     length: body.length, width: body.width, passLane: 0, ownerOf: undefined, urgent: false, disabled: false,
     outlook: 0, stream: key.startsWith('stream:'),
     vx: c * (body.ride?.speed ?? 0), vz: s * (body.ride?.speed ?? 0),
-    airborne: false, lift: 0, vertical: 0, incline: 0, brokenUntil: -Infinity, independent: false, siren: 0,
+    lift: 0, incline: 0, brokenUntil: -Infinity, independent: false, siren: 0,
     massInv: weights[kind], turnInv: 0, driver: undefined, radius: norm(body.length, body.width) / 2,
     spanX: 0, spanZ: 0, shock: 0, alarm: 0, yielding: 0, kickX: 0, kickZ: 0, spin: 0, yaw: 0,
     dx: 0, dz: 0, routeTurn: 0, risk: 0, heed: 0, avoidX: 0, avoidZ: 0, left: false, right: false,

@@ -17,12 +17,11 @@ import { windowPose, entrances, visits } from '@/lib/street/plan';
 import {
   CUT, EAST, SKEW, northSignal, visit, SIGNAL_OFFSET, junctions, signals, type Bus, type Pose,
 } from '@/lib/street/traffic';
-import { turn } from './materials';
 import type { Actor } from './actor';
 import { windowLeaves } from './building';
 import { crowd } from './crowd';
 import { hoses } from './fuel';
-import { deadSignal, lamps, lightMesh, stump, jump, crate } from './furniture';
+import { deadSignal, lamps, lightMesh, stump, crate } from './furniture';
 import { asWalker, inStep } from './people';
 import { riders, asBicycle } from './bicycles';
 import { asBus, lines } from './buses';
@@ -31,20 +30,10 @@ import { pizzaTraffic } from './pizzeria';
 
 type Events = StreetPhysics['events'];
 
-// The ramp and the crates of the street's events.
-// The crates lie in the lane beside the motorway and on the cycle track. The kerb
+// The crates of the street's events. They lie in the lane beside the motorway and on the cycle track. The kerb
 // lane stays open, since it is the only way past.
 const spill = { id: NaN, keys: [''], across: [0.9, -0.5, 0.4, -5.95] };
 function eventProps(cast: Cast, events: Events) {
-  if (events.ramp) {
-    const side = events.ramp, ramp = cast.place();
-    ramp.mesh = jump;
-    ramp.key = 'ramp';
-    ramp.x = originX(side);
-    ramp.z = originZ(side) + 18 * side;
-    ramp.y = 0.11;
-    ramp.angle = side * turn;
-  }
   if (events.cargo) {
     const side = events.cargo;
     if (spill.id !== events.cargoId) {

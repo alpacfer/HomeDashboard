@@ -3,7 +3,6 @@
 // actors, every frame, and draws what has fallen off a lorry. Their vehicles are in the
 // traffic already, and what those show and carry is ./rescue.ts.
 
-import { RISE } from '@/lib/street/events';
 import { LIFT } from '@/lib/street/people';
 import type { Services } from '@/lib/street/services';
 import { DOES, seated, stoop, type Hand } from '@/lib/street/services/crew';
@@ -13,19 +12,19 @@ import type { Mesh } from '@/lib/street/render';
 import { CREW } from '@/lib/street/who';
 import type { Actor } from './actor';
 import { mechanics, medics, motorists, officers } from './crews';
-import { jump, crate } from './furniture';
+import { crate } from './furniture';
 import { beacon, carried, winch } from './rescue';
 import { isTruck } from './trucks';
 import { asCar, doorPanel } from './vehicles';
 
-// Loose cargo, the ramp folding away, and whoever carries a crate.
+// Loose cargo, and whoever carries a crate.
 function loose(services: Services, cast: Cast, seconds: number) {
   // Save the final physical pose of loose cargo, including displacement
   // from impacts. A closed event window requests collection.
   const { props } = services, { list } = cast;
   for (let i = 0; i < list.length; i++) {
     const actor = list[i];
-    if (actor.kind === 'crate' || actor.key === 'ramp') props.set(actor.key!, actor as Actor & Body);
+    if (actor.kind === 'crate') props.set(actor.key!, actor as Actor & Body);
   }
   if (props.size) for (const [key, prop] of props) {
     if (list.includes(prop as Actor)) continue;
@@ -33,20 +32,6 @@ function loose(services: Services, cast: Cast, seconds: number) {
     (prop as Actor).kept = true;
     services.clearProp(prop, seconds);
     props.delete(key);
-  }
-  if (services.ramp) {
-    const { load, since } = services.ramp;
-    const y = 0.11 - (seconds - since) * 1.5;
-    if (y < -RISE || props.has('ramp')) services.ramp = undefined;
-    else {
-      const ramp = cast.place();
-      ramp.mesh = jump;
-      ramp.key = load.key;
-      ramp.x = load.x;
-      ramp.z = load.z;
-      ramp.angle = load.angle;
-      ramp.y = y;
-    }
   }
   if (services.cleanup.size) for (const { load, worker, carried: since } of services.cleanup.values()) {
     if (!worker || since === undefined) cast.add(load as Actor);

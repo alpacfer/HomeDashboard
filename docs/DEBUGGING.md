@@ -178,12 +178,12 @@ Three more readings say where to look.
 - "Handing over" covers the script's side of `putImageData` only. The browser
   uploads the pixels afterwards.
 
-To see a ramp with loose cargo during a speed surge, use this direct
+To see loose cargo during a speed surge, use this direct
 capture. The seed fixes the conditions. Vehicle positions still depend
 on the integration cadence and surrounding traffic.
 
 ```sh
-npm run shot -- --offline --transit-demo --condition clear --sky dusk --street-seed 82616 --street-frame 11.8 --out screenshots/ramp-dusk.png
+npm run shot -- --offline --transit-demo --condition clear --sky dusk --street-seed 82616 --street-frame 11.8 --out screenshots/cargo-dusk.png
 ```
 
 The offline renderer advances up to 90 seconds of traffic at 30 Hz before

@@ -1,9 +1,8 @@
 // What stands on the pavement or is set down on the road: bus shelters, street
-// lamps, traffic lights, and the ramp and crates of the street's events. The
+// lamps, traffic lights, and the crates of the street's events. The
 // shelters and lamps are drawn into the block; a mesh the frame places or swaps
 // is made once here.
 
-import { HALF_WIDTH, RISE, RUN } from '@/lib/street/events';
 import { Model, type Mesh, type Point } from '@/lib/street/render';
 import { streetLights, signal } from '@/lib/street/traffic';
 import { PI, turn, white, metal, dark, gold, letters } from './materials';
@@ -136,27 +135,6 @@ export function lightMesh(t: number, across: boolean) {
   return lamps[colour === 'red' ? 3 : colour === 'amber' ? 2 : walk ? 1 : 0];
 }
 
-export const jump = model(m => {
-  const w = HALF_WIDTH;
-  const strip = (a: number, b: number, colour: number) => {
-    const y = (x: number) => RISE * x / RUN;
-    m.face([[a, y(a), -w], [b, y(b), -w], [b, y(b), w], [a, y(a), w]], colour);
-  };
-  for (const s of [-1, 1]) {
-    m.face([[0, 0, s*w], [RUN, RISE, s*w], [RUN, 0, s*w]], 0xe87523);
-    m.wire([0, 0.03, s*w], [RUN, RISE + 0.03, s*w], white);
-  }
-  m.face([[RUN, 0, -w], [RUN, 0, w], [RUN, RISE, w], [RUN, RISE, -w]], metal);
-  for (let i = 0; i < 3; i++) {
-    strip(i * 2, i * 2 + 1.65, 0x40394d);
-    strip(i * 2 + 1.65, i * 2 + 2, 0xffbc28);
-    for (const s of [-1, 1]) {
-      const p = (x: number, z: number): Point => [x, 0.025 + x * RISE / RUN, s*z];
-      const a = i * 2;
-      m.face([p(a + 0.16, 1), p(a + 0.9, 0), p(a + 1.37, 0), p(a + 0.63, 1)], 0xffda49);
-    }
-  }
-});
 export const crate = model(m => {
   m.box(-0.43, 0, -0.43, 0.86, 0.85, 0.86, 0xb66936);
   for (const s of [-1, 1]) {

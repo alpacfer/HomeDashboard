@@ -1,5 +1,5 @@
 // The conductor: one step of the whole street, in order.
-import { StreetEvents, fly, originX } from '@/lib/street/events';
+import { StreetEvents } from '@/lib/street/events';
 import type { Pose } from '@/lib/street/traffic';
 import { now, type Body, type Impact, type ObjectState } from './body';
 import { bind, Fleet } from './cars/fleet';
@@ -145,13 +145,9 @@ export class StreetPhysics {
     for (let k = 0; k < steps; k++) {
       for (let i = 0; i < movers.length; i++) {
         const o = movers[i];
-        if (!o.vx && !o.vz && !o.lift && !o.incline) continue;
+        if (!o.vx && !o.vz) continue;
         o.x += o.vx * h;
         o.z += o.vz * h;
-        if (o.kind === 'car' && (o.lift || o.incline || (events.ramp &&
-            Math.abs(o.x - originX(events.ramp)) < 2 && events.ramp * o.vz > 0))) {
-          fly(o, o.x, o.z, o.vz, events.ramp, h);
-        }
       }
       this.impact = collide(pairs, movers, events, this.impact);
     }

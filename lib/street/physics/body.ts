@@ -91,9 +91,7 @@ export type ObjectState = State & {
   edge: number;
   order: number;
   frame: number;
-  airborne: boolean;
   lift: number;
-  vertical: number;
   incline: number;
   brokenUntil: number;
   independent: boolean;
