@@ -2,17 +2,18 @@
 // the customers, their car, the delivery bicycle and the sliding door to a
 // frame. Who comes when, and the way they walk, is lib/street/pizza.ts.
 
+import { copyRide } from '@/lib/street/chassis';
 import { pizzaBicycles, pizzaCustomers, pizzaDoor, pizzaTable } from '@/lib/street/pizza';
+import type { Cast } from '@/lib/street/physics';
 import { Model } from '@/lib/street/render';
 import {
   PI, turn, white, metal, dark, red, gold, lamp, green, brick, awning, lawn, paving, letters,
 } from './materials';
 import { model } from './shapes';
-import type { Actor } from './actor';
 import { roof, pane, sliding } from './building';
-import { pizzaBox, walker, personBody } from './people';
-import { riders, parkedBike, cyclistActor } from './bicycles';
-import { doorPanel, vehicle } from './vehicles';
+import { pizzaBox, asWalker } from './people';
+import { riders, parkedBike, asBicycle } from './bicycles';
+import { doorPanel, asCar } from './vehicles';
 
 function pie(m: Model) {
   for (let i = 0; i < 8; i++) {
@@ -130,50 +131,70 @@ const outdoorOrder = model((m) => {
   m.box(0.28, 0.04, -0.31, 0.032, 0.51, 0.62, 0xe3b98e);
   pie(m.at(0, 0.052, 0));
 });
-export function pizzaTraffic(result: Actor[], seconds: number, seed: number) {
+const names = { car: 'pizza-car', terrace: 'pizza-terrace', home: 'pizza-home', bike: 'pizza-bike' };
+const bare = [bikeRack], loaded = [bikeRack, bikeOrder];
+// The records `pizza.ts` fills in for a frame. Nothing is read from them after it.
+const customers: ReturnType<typeof pizzaCustomers> = [];
+const deliveries: ReturnType<typeof pizzaBicycles> = [];
+// The customer's car stands in the parking court, facing the shop.
+const bay = { x: -15, z: 69, angle: turn };
+
+export function pizzaTraffic(cast: Cast, seconds: number, seed: number) {
   let opening = 0;
-  const parked = {
-    x: -15,
-    z: 69,
-    angle: turn,
-    paint: 3,
-    ride: { distance: 0, speed: 0, curvature: 0, roll: 0, pitch: 0 },
-  };
-  for (const customer of pizzaCustomers(seconds, seed)) {
-    const { person, destination, door, carDoor } = customer;
+  pizzaCustomers(seconds, seed, customers);
+  for (let i = 0; i < customers.length; i++) {
+    const { person, destination, door, carDoor, eating } = customers[i];
     opening = Math.max(opening, door);
-    if (person)
-      result.push({
-        ...person,
-        mesh: walker(person.outfit, person.step),
-        y: 0.16 - person.crouch,
-        id: 'pizza-' + destination,
-        ...personBody('pizza-' + destination, person.outfit),
-        ownerOf: destination === 'car' ? 'pizza-parked' : undefined,
-      });
-    if (customer.eating) result.push({ ...pizzaTable, angle: 0, y: 1.174, mesh: outdoorOrder });
+    if (person) {
+      const a = cast.place();
+      asWalker(a, person.outfit, person.step);
+      a.x = person.x;
+      a.z = person.z;
+      a.y = 0.16 - person.crouch;
+      a.angle = person.angle;
+      a.id = a.key = names[destination];
+      if (destination === 'car') a.ownerOf = 'pizza-parked';
+    }
+    if (eating) {
+      const order = cast.place();
+      order.mesh = outdoorOrder;
+      order.x = pizzaTable.x;
+      order.z = pizzaTable.z;
+      order.y = 1.174;
+    }
     if (destination === 'car') {
-      result.push(vehicle(parked, carDoor > 0));
-      if (carDoor > 0) result.push({ ...doorPanel(parked, 3, 0.78 * carDoor, 0.08), parentKey: 'pizza-parked' });
+      const car = cast.place();
+      car.x = bay.x;
+      car.z = bay.z;
+      car.angle = bay.angle;
+      car.paint = 3;
+      car.ride = cast.ride();
+      asCar(car, carDoor > 0);
+      if (carDoor > 0) {
+        const panel = cast.place();
+        doorPanel(panel, bay, 3, 0.78 * carDoor);
+        panel.parentKey = 'pizza-parked';
+      }
     }
   }
-  for (const bike of pizzaBicycles(seconds, seed)) {
-    result.push(
-      cyclistActor(
-        bike,
-        bike.parked ? parkedBike : riders[0][bike.step],
-        'pizza-cycle' + bike.cycle,
-        bike.loaded ? [bikeRack, bikeOrder] : [bikeRack],
-        bike.parked ? undefined : 0,
-      ),
-    );
+  pizzaBicycles(seconds, seed, deliveries);
+  for (let i = 0; i < deliveries.length; i++) {
+    const bike = deliveries[i];
+    const a = cast.place();
+    a.x = bike.x;
+    a.z = bike.z;
+    a.angle = bike.angle;
+    a.id = bike.name;
+    a.ride = cast.ride();
+    copyRide(a.ride, bike.ride!);
+    asBicycle(a, bike.parked ? parkedBike : riders[0][bike.step], bike.parked ? undefined : 0, bike.loaded ? loaded : bare);
   }
-  for (const side of [-1, 1])
-    result.push({
-      x: pizzaDoor.x - side * opening * 0.86,
-      z: pizzaDoor.z - 0.18,
-      y: 0.17,
-      angle: PI,
-      mesh: sliding[1][side === 1 ? 1 : 0],
-    });
+  for (let side = -1; side < 2; side += 2) {
+    const leaf = cast.place();
+    leaf.mesh = sliding[1][side === 1 ? 1 : 0];
+    leaf.x = pizzaDoor.x - side * opening * 0.86;
+    leaf.z = pizzaDoor.z - 0.18;
+    leaf.y = 0.17;
+    leaf.angle = PI;
+  }
 }

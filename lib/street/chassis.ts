@@ -1,6 +1,7 @@
-import type { Pose } from './traffic';
+import { norm, type Pose } from './traffic';
 
-export function chassis(paint: number) {
+// The wheels of a car, by its paint. 0 to 17 are all there are.
+const frames = Array.from({ length: 18 }, (_, paint) => {
   const compact = paint % 5 === 2 && paint < 16;
   return {
     rear: compact ? 1 : 1.34,
@@ -8,13 +9,24 @@ export function chassis(paint: number) {
     radius: compact ? 0.31 : paint % 5 === 4 && paint !== 14 ? 0.39 : 0.35,
     track: 0.82,
   };
-}
+});
+export const chassis = (paint: number) => frames[paint];
 export type Ride = { speed: number; distance: number; curvature: number; pitch: number; roll: number };
+export function copyRide(to: Ride, from: Ride) {
+  to.speed = from.speed;
+  to.distance = from.distance;
+  to.curvature = from.curvature;
+  to.pitch = from.pitch;
+  to.roll = from.roll;
+}
 type Position = Pick<Pose, 'x' | 'z'>;
 const limit = (x: number, max: number) => Math.max(-max, Math.min(max, x));
 
 // The tangent belongs to the rear axle. The centre swings out from it,
 // including when backing up. Sample over a tyre diameter to round joints.
+//
+// `path` may return the same object every time. The result goes into `out`,
+// which needs a `ride` of its own, or into a new object without one.
 export function drivePose(
   paint: number,
   path: (s: number) => Position,
@@ -22,31 +34,34 @@ export function drivePose(
   speed: number,
   acceleration: number,
   bicycle = false,
+  out: { x: number; z: number; angle: number; ride?: Ride } = { x: 0, z: 0, angle: 0 },
 ) {
   const rear = bicycle ? 0.54 : chassis(paint).rear;
   const s = distance - rear;
-  const a = path(s - 0.55),
-    p = path(s),
-    b = path(s + 0.55);
-  const dx = b.x - a.x,
-    dz = b.z - a.z;
+  const behind = path(s - 0.55), ax = behind.x, az = behind.z;
+  const here = path(s), x = here.x, z = here.z;
+  const ahead = path(s + 0.55), bx = ahead.x, bz = ahead.z;
+  const dx = bx - ax,
+    dz = bz - az;
   const angle = Math.atan2(dz, dx);
-  const length = Math.hypot(dx, dz);
+  const length = norm(dx, dz);
   const curvature = limit(
-    (4 * (dx * (a.z + b.z - 2 * p.z) - dz * (a.x + b.x - 2 * p.x))) / Math.max(0.001, length ** 3),
+    (4 * (dx * (az + bz - 2 * z) - dz * (ax + bx - 2 * x))) / Math.max(0.001, length ** 3),
     bicycle ? 0.58 : 0.32,
   );
   const softness = paint % 5 === 3 ? 0.74 : paint === 15 || paint % 5 === 4 ? 1.16 : 1;
-  const ride: Ride = {
-    speed,
-    distance,
-    curvature,
-    pitch: limit(acceleration * 0.009 * softness, 0.055),
-    roll: bicycle
-      ? -limit(Math.atan((speed * speed * curvature) / 9.81), 0.32)
-      : limit(speed * speed * curvature * 0.015 * softness, 0.085),
-  };
-  return { x: p.x + rear * Math.cos(angle), z: p.z + rear * Math.sin(angle), angle, ride };
+  const ride = (out.ride ??= { speed: 0, distance: 0, curvature: 0, pitch: 0, roll: 0 });
+  ride.speed = speed;
+  ride.distance = distance;
+  ride.curvature = curvature;
+  ride.pitch = limit(acceleration * 0.009 * softness, 0.055);
+  ride.roll = bicycle
+    ? -limit(Math.atan((speed * speed * curvature) / 9.81), 0.32)
+    : limit(speed * speed * curvature * 0.015 * softness, 0.085);
+  out.x = x + rear * Math.cos(angle);
+  out.z = z + rear * Math.sin(angle);
+  out.angle = angle;
+  return out as Pose & { ride: Ride };
 }
 
 // Both wheels point along circles about the same instantaneous turn centre.

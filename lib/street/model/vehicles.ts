@@ -1,13 +1,13 @@
 // Every vehicle the frame can place, made once: whole cars, cars seen from far
-// off, open doors, warning lights, and vehicle(), which stands a car on its
-// wheels each frame. The shapes come from ./cars and ./trucks.
+// off, open doors, warning lights, and asCar(), which makes a car of an actor
+// each frame. The shapes come from ./cars and ./trucks.
 //
 // The number that picks a mesh is the car's paint: 0 to 15 are cars, as listed
 // in ./cars. motorwayCars goes on with 16, the goods vehicle, and 17, the
 // ambulance; a new one is 18 and makes that list longer. lib/street/agents.ts
 // decides how often each drives by.
 
-import { chassis, steer, spring, type Ride } from '@/lib/street/chassis';
+import { chassis, steer, spring } from '@/lib/street/chassis';
 import { Model, type Instance } from '@/lib/street/render';
 import type { Pose } from '@/lib/street/traffic';
 import { PI, turn, white, dark, glass, lamp } from './materials';
@@ -50,23 +50,24 @@ export const motorwayCars = Array.from({ length: 18 }, (_, i) =>
 export const distantCars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i)));
 const brakingCars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i, true, true)));
 const cars = Array.from({ length: 16 }, (_, i) => model((m) => car(m, i, false, true)));
+// How long each is, and where along it the driver's door hangs.
+const lengths = distantCars.map((_, i) => (bodyShape(i).compact ? 3.62 : 4.24));
+const hinges = paints.map((_, i) => bodyShape(i).hinge);
 const openCars = paints.map((_, i) => model((m) => car(m, i, false, true, true)));
 // A four-metre car beyond 36 m spans about 21 scene pixels. Reuse
 // the motorway silhouettes for parked cars and distant moving cars.
 for (const [i, mesh] of distantCars.entries()) mesh.distant = motorwayCars[i];
 
-// The driver's door, hung on a car that is built open.
-export function doorPanel(p: Pose, paint: number, opening: number, y: number): Instance {
-  const { hinge } = bodyShape(paint),
+// The driver's door, hung on a car that is built open. `a` is the door.
+export function doorPanel(a: Actor, p: Pose, paint: number, opening: number) {
+  const hinge = hinges[paint],
     c = Math.cos(p.angle),
     s = Math.sin(p.angle);
-  return {
-    mesh: doors[paint],
-    x: p.x + hinge * c + 0.87 * s,
-    z: p.z + hinge * s - 0.87 * c,
-    angle: p.angle + opening,
-    y,
-  };
+  a.mesh = doors[paint];
+  a.x = p.x + hinge * c + 0.87 * s;
+  a.z = p.z + hinge * s - 0.87 * c;
+  a.angle = p.angle + opening;
+  a.y = 0.08;
 }
 
 // All four indicators, for a long car and a compact one.
@@ -89,7 +90,7 @@ export const hazards = [false, true].map((compact) =>
 // A car standing in a bay. With a list of assets it can be pushed.
 export function parkedCar(assets: Actor[] | undefined, m: Model, paint: number) {
   if (!assets) return car(m, paint);
-  asset(assets, m, 'parked', paint % 5 === 2 ? 3.62 : 4.24, 1.86, distantCars[paint]);
+  asset(assets, m, 'parked', lengths[paint], 1.86, distantCars[paint]);
 }
 
 // Two flat silhouettes give airborne vehicles a contact reference without
@@ -99,63 +100,62 @@ const flightShadow = model(m => {
   m.floor(-1.45, 0.01, -0.63, 2.9, 1.26, 0x46424c);
 });
 const underbody = model((m) => m.floor(-1.54, 0.008, -0.74, 3.12, 1.48, 0x403b43));
-export function vehicle(
-  p: Pose & { paint: number; ride?: Ride; id?: string; braking?: boolean; key?: string; style?: string },
-  open = false,
-): Actor {
-  const mesh = (open ? openCars : p.braking ? brakingCars : cars)[p.paint];
-  const y = 0.105;
-  const ride = p.ride;
-  if (!ride) return { ...p, y, mesh };
-  return {
-    ...p,
-    y,
-    mesh,
-    kind: 'car',
-    key: p.key ?? p.id ?? 'pizza-parked',
-    length: bodyShape(p.paint).compact ? 3.62 : 4.24,
-    width: 1.86,
-    assemble(this: Actor, ground, near) {
-      const paint = this.paint!;
-      const lift = this.lift ?? 0, incline = this.incline ?? 0;
-      const body = this.reaction && !open ? brakingCars[paint] : mesh;
-      if (!near)
-        return [{ x: this.x, z: this.z, angle: this.angle, y: ground(this.x, this.z) + lift, pitch: incline, mesh: distantCars[paint] }];
-      const { front, rear, radius, track } = chassis(paint);
-      const wheel = wheels.get(radius)!;
-      const c = Math.cos(this.angle),
-        s = Math.sin(this.angle);
-      const parts: Instance[] = [];
-      if (lift > 0.18) parts.push({
-        x: this.x, z: this.z, y: ground(this.x, this.z), angle: this.angle, mesh: flightShadow,
-      });
-      let sum = 0,
-        longitudinal = 0,
-        lateral = 0,
-        lowest = Infinity;
-      for (const axle of [-rear, front])
-        for (const side of [-1, 1]) {
-          const zOffset = track * side;
-          const x = this.x + c * axle - s * zOffset,
-            z = this.z + s * axle + c * zOffset;
-          const h = ground(x, z);
-          lowest = Math.min(lowest, h);
-          const angle = this.angle + (side < 0 ? PI : 0) + (axle > 0 ? steer(ride, front + rear, zOffset) : 0);
-          const hub = { x, y: h + radius + lift + axle * incline, z, angle };
-          parts.push({ ...hub, mesh: wheel.tyre });
-          parts.push({ ...hub, mesh: wheel.spokes, spin: (-side * ride.distance) / radius });
-          const sprung = spring(h, ride.speed, (d) => ground(x - c * d, z - s * d));
-          sum += sprung;
-          longitudinal += axle > 0 ? sprung : -sprung;
-          lateral += side * sprung;
-        }
-      const pitch = ride.pitch + incline + longitudinal / (2 * (front + rear));
-      const roll = ride.roll + lateral / (4 * track);
-      parts.push(
-        { x: this.x, z: this.z, y: lowest + lift, pitch: incline, angle: this.angle, mesh: underbody },
-        { x: this.x, z: this.z, y: sum / 4 + lift, angle: this.angle, mesh: body, pitch, roll },
-      );
-      return parts;
-    },
-  };
+
+// What a car is made of where it stands: a body on its springs over four wheels.
+// One function for every car, which reads all it needs from the car itself.
+const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, ground, near) {
+  const paint = this.paint!, ride = this.ride!;
+  const lift = this.lift ?? 0, incline = this.incline ?? 0;
+  const body = this.reaction && !this.open ? brakingCars[paint] : this.mesh;
+  if (!near)
+    return [{ x: this.x, z: this.z, angle: this.angle, y: ground(this.x, this.z) + lift, pitch: incline, mesh: distantCars[paint] }];
+  const { front, rear, radius, track } = chassis(paint);
+  const wheel = wheels.get(radius)!;
+  const c = Math.cos(this.angle),
+    s = Math.sin(this.angle);
+  const parts: Instance[] = [];
+  if (lift > 0.18) parts.push({
+    x: this.x, z: this.z, y: ground(this.x, this.z), angle: this.angle, mesh: flightShadow,
+  });
+  let sum = 0,
+    longitudinal = 0,
+    lateral = 0,
+    lowest = Infinity;
+  for (const axle of [-rear, front])
+    for (const side of [-1, 1]) {
+      const zOffset = track * side;
+      const x = this.x + c * axle - s * zOffset,
+        z = this.z + s * axle + c * zOffset;
+      const h = ground(x, z);
+      lowest = Math.min(lowest, h);
+      const angle = this.angle + (side < 0 ? PI : 0) + (axle > 0 ? steer(ride, front + rear, zOffset) : 0);
+      const hub = { x, y: h + radius + lift + axle * incline, z, angle };
+      parts.push({ ...hub, mesh: wheel.tyre });
+      parts.push({ ...hub, mesh: wheel.spokes, spin: (-side * ride.distance) / radius });
+      const sprung = spring(h, ride.speed, (d) => ground(x - c * d, z - s * d));
+      sum += sprung;
+      longitudinal += axle > 0 ? sprung : -sprung;
+      lateral += side * sprung;
+    }
+  const pitch = ride.pitch + incline + longitudinal / (2 * (front + rear));
+  const roll = ride.roll + lateral / (4 * track);
+  parts.push(
+    { x: this.x, z: this.z, y: lowest + lift, pitch: incline, angle: this.angle, mesh: underbody },
+    { x: this.x, z: this.z, y: sum / 4 + lift, angle: this.angle, mesh: body, pitch, roll },
+  );
+  return parts;
+};
+
+// Makes a car of an actor whose journey has said where it is, how it rides, and
+// its paint.
+export function asCar(a: Actor, open = false) {
+  const paint = a.paint!;
+  a.mesh = (open ? openCars : a.braking ? brakingCars : cars)[paint];
+  a.y = 0.105;
+  a.kind = 'car';
+  a.key ??= a.id ?? 'pizza-parked';
+  a.length = lengths[paint];
+  a.width = 1.86;
+  a.open = open;
+  a.assemble = assembleCar;
 }

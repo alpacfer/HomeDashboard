@@ -2,6 +2,7 @@
 import { StreetEvents, fly, originX } from '@/lib/street/events';
 import type { Pose } from '@/lib/street/traffic';
 import type { Body, Impact, ObjectState } from './body';
+import { Cast } from './cast';
 import { collide } from './contact';
 import { react } from './react';
 import { createState, refresh, report } from './state';
@@ -17,7 +18,18 @@ export class StreetPhysics {
   private fixed: ObjectState[] = [];
   private frame = 0;
   private time = -Infinity;
+  private cast = new Cast();
+  private rested = new Cast();
   impact?: Impact;
+
+  // An empty cast for a new frame. The one before stays as it is until the next.
+  stage() {
+    const cast = this.rested;
+    this.rested = this.cast;
+    this.cast = cast;
+    cast.clear();
+    return cast;
+  }
 
   // Commit once, before the front wheels reach the fork. Sample actual
   // queues on the two exits, including buses and vehicles after a crash.

@@ -9,38 +9,48 @@ export const NORTH = -93;
 export const NORTH_BENDS = [-40, 125] as const;
 export const CROSS = Math.atan(SKEW);
 export const SIGNAL_OFFSET = 53;
+export type Pose = { x: number; z: number; angle: number };
+// Math.hypot for two numbers, digit for digit, without the list it makes.
+export function norm(x: number, z: number) {
+  const a = Math.abs(x), b = Math.abs(z), most = a > b ? a : b;
+  if (!most) return 0;
+  const p = a / most, q = b / most;
+  return Math.sqrt(p * p + q * q) * most;
+}
+// The straights of the two bridges, from west to east.
+const heading = (angle: number) => ({ angle, c: Math.cos(angle), s: Math.sin(angle) });
+const southDeck = [heading(WEST), heading(CROSS)] as const;
+const northDeck = [heading(0.41), heading(0), heading(-0.72)] as const;
 // Signed chainage is measured from the west service road, along each deck.
 // Cars, pedestrians, markings and platforms use the same bend locations.
-export function roadPose(distance: number, lane: number, north = false): Pose {
+//
+// A function here that ends in `out` fills that in and returns it, for the sake
+// of those who ask on every frame. Everyone else leaves it out and gets a new one.
+export function roadPose(distance: number, lane: number, far = false, out: Pose = { x: 0, z: 0, angle: 0 }): Pose {
   const [west, east] = NORTH_BENDS;
-  const corner = north ? Math.max(west, Math.min(east, distance)) : 0;
-  const angle = north ? (distance < west ? 0.41 : distance > east ? -0.72 : 0) : distance < 0 ? WEST : CROSS;
-  const along = distance - corner;
   // Lane offsets jump sideways at a sharp joint. Round the vehicle path
   // with a quadratic curve tangent to both straight sections of the road.
-  const bend = north ? (distance < 0 ? west : east) : 0;
-  const radius = north ? 9 : 6;
+  const bend = far ? (distance < 0 ? west : east) : 0;
+  const radius = far ? 9 : 6;
   if (lane !== 0 && Math.abs(distance - bend) < radius) {
-    const from = north ? (bend === west ? 0.41 : 0) : WEST;
-    const to = north ? (bend === west ? 0 : -0.72) : CROSS;
+    const from = far ? northDeck[bend === west ? 0 : 1] : southDeck[0];
+    const to = far ? northDeck[bend === west ? 1 : 2] : southDeck[1];
     const t = (distance - bend + radius) / (2 * radius);
     const a = (1 - t) ** 2 * radius,
       b = t ** 2 * radius;
-    const heading = Math.atan2(
-      (1 - t) * Math.sin(from) + t * Math.sin(to),
-      (1 - t) * Math.cos(from) + t * Math.cos(to),
-    );
-    return {
-      x: bend - a * Math.cos(from) + b * Math.cos(to) - lane * Math.sin(heading),
-      z: (north ? NORTH : 0) - a * Math.sin(from) + b * Math.sin(to) + lane * Math.cos(heading),
-      angle: heading,
-    };
+    const angle = Math.atan2((1 - t) * from.s + t * to.s, (1 - t) * from.c + t * to.c);
+    out.x = bend - a * from.c + b * to.c - lane * Math.sin(angle);
+    out.z = (far ? NORTH : 0) - a * from.s + b * to.s + lane * Math.cos(angle);
+    out.angle = angle;
+    return out;
   }
-  return {
-    x: corner + along * Math.cos(angle) - lane * Math.sin(angle),
-    z: (north ? NORTH : 0) + along * Math.sin(angle) + lane * Math.cos(angle),
-    angle,
-  };
+  const corner = far ? Math.max(west, Math.min(east, distance)) : 0;
+  const { angle, c, s } = far ? northDeck[distance < west ? 0 : distance > east ? 2 : 1] : southDeck[distance < 0 ? 0 : 1];
+  const along = distance - corner;
+  out.x = corner + along * c - lane * s;
+  out.z = (far ? NORTH : 0) + along * s + lane * c;
+  out.angle = angle;
+  return out;
 }
 const westBay = roadPose(-26, -5.7);
 export const STOPS = {
@@ -49,7 +59,6 @@ export const STOPS = {
   west: { x: westBay.x, z: westBay.z, angle: Math.PI + WEST },
 };
 export type Direction = keyof typeof STOPS;
-export type Pose = { x: number; z: number; angle: number };
 export type Bus = Pose & {
   line: string;
   direction: Direction;
@@ -131,9 +140,15 @@ export const signals = junctions.flatMap((j) =>
     ];
   }),
 );
-export function zebra(j: Junction, arm: number, along: number, across = 0) {
-  if (!arm) return { x: j.walkX + across, z: j.mid + along };
-  return { x: j.x + along, z: j.z + arm * j.serviceOffset + along * j.slope + across };
+export function zebra(j: Junction, arm: number, along: number, across = 0, out = { x: 0, z: 0 }) {
+  if (arm) {
+    out.x = j.x + along;
+    out.z = j.z + arm * j.serviceOffset + along * j.slope + across;
+  } else {
+    out.x = j.walkX + across;
+    out.z = j.mid + along;
+  }
+  return out;
 }
 
 export const trackWidth = 1.84;
@@ -143,10 +158,10 @@ export function cycleLane(z: number, side: number) {
   const ramp = Math.max(0, Math.min(1, (18 - Math.abs(z - stop.z)) / 10));
   return (side === 1 ? 0 : EAST) - side * (6.22 + 2.55 * ramp * ramp * (3 - 2 * ramp));
 }
-export function bridgeLane(distance: number, side: number) {
+export function bridgeLane(distance: number, side: number, out?: Pose) {
   // A narrower approach west of the market, past the 164 stop.
   const lane = 8.24 - 0.72 * Math.min(1, Math.max(0, (-distance - 7) / 14));
-  return roadPose(distance, side * lane);
+  return roadPose(distance, side * lane, false, out);
 }
 
 // Stagger riders through both sets of green lights. All motion is derived
@@ -304,7 +319,11 @@ export function bridgeCar(t: number, side: number, rank: number) {
 // A door's local +z points out of the building. A visit starts behind the
 // glass, crosses the threshold, pauses outside and returns through the door.
 // Side trips use the pavement after clearing the shop display.
-export function visit(seconds: number, reach: number, along: number, pause: number, inside: number, speed: number) {
+export type Visit = { x: number; z: number; moving: boolean; angle: number; opening: number };
+export function visit(
+  seconds: number, reach: number, along: number, pause: number, inside: number, speed: number,
+  out: Visit = { x: 0, z: 0, moving: false, angle: 0, opening: 0 },
+) {
   const duration = (reach + 0.65 + Math.abs(along)) / speed;
   const period = duration * 2 + pause + inside;
   const t = seconds % period;
@@ -313,11 +332,10 @@ export function visit(seconds: number, reach: number, along: number, pause: numb
   const walk = elapsed * speed - 0.65;
   const moving = t < duration || (t >= returnStart && t < returnStart + duration);
   const heading = walk > reach ? (along < 0 ? Math.PI : 0) : Math.PI / 2;
-  return {
-    x: Math.sign(along) * Math.max(0, walk - reach),
-    z: Math.min(walk, reach),
-    moving,
-    angle: moving ? heading + (t >= returnStart ? Math.PI : 0) : Math.PI / 2 + 0.35 * Math.sin(t),
-    opening: Math.min(1, Math.max(0, 1.6 - Math.abs(walk - 0.18) * 2.5)),
-  };
+  out.x = Math.sign(along) * Math.max(0, walk - reach);
+  out.z = Math.min(walk, reach);
+  out.moving = moving;
+  out.angle = moving ? heading + (t >= returnStart ? Math.PI : 0) : Math.PI / 2 + 0.35 * Math.sin(t);
+  out.opening = Math.min(1, Math.max(0, 1.6 - Math.abs(walk - 0.18) * 2.5));
+  return out;
 }

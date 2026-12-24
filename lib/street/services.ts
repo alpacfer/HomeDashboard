@@ -1,4 +1,4 @@
-import type { Body, Impact } from './physics';
+import { blank, createBody, createRide, type Body, type Impact } from './physics';
 import { localPose } from './platform';
 import { CROSS, EAST, NORTH, WEST, roadPose, type Pose } from './traffic';
 
@@ -31,7 +31,9 @@ type Call = Route & {
   started: number;
   phase: 'respond' | 'attend' | 'leave';
   point: Pose;
+  // The unit of this frame, and the one of the frame before, which is the next.
   unit: Body;
+  spare: Body;
   lane: number;
   steerTo: number;
   progress: number;
@@ -46,14 +48,39 @@ type Call = Route & {
   side?: number;
 };
 
-function position(route: Route, progress: number, lane: number): Pose {
+function position(route: Route, progress: number, lane: number, out: Pose = { x: 0, z: 0, angle: 0 }): Pose {
   const { dir, road } = route;
   if (road === 'west' || road === 'east') {
-    return { x: (road === 'east' ? EAST : 0) - dir * lane, z: progress * dir, angle: dir * Math.PI / 2 };
+    out.x = (road === 'east' ? EAST : 0) - dir * lane;
+    out.z = progress * dir;
+    out.angle = dir * Math.PI / 2;
+    return out;
   }
-  const p = roadPose(progress * dir, lane * dir, road === 'north');
-  if (dir < 0) p.angle += Math.PI;
-  return p;
+  roadPose(progress * dir, lane * dir, road === 'north', out);
+  if (dir < 0) out.angle += Math.PI;
+  return out;
+}
+// Where somebody has to be next, for as long as it takes to read it.
+const goalpost: Pose = { x: 0, z: 0, angle: 0 };
+// Somebody on foot who belongs to the services.
+function helper(key: string, at: Pose, length: number, width: number, ownerOf?: string) {
+  const body = createBody(key, 'walker', length, width);
+  body.x = at.x;
+  body.z = at.z;
+  body.angle = at.angle;
+  body.ownerOf = ownerOf;
+  return body;
+}
+// A car that lasts longer than a frame, with wheels of its own.
+function vehicle(key: string, at: Pose, length: number, width: number, paint: number) {
+  const body = createBody(key, 'car', length, width);
+  body.x = at.x;
+  body.z = at.z;
+  body.angle = at.angle;
+  body.paint = paint;
+  body.style = 'steady';
+  body.ride = createRide();
+  return body;
 }
 
 function along({ road, dir }: Route, p: Pose) {
@@ -88,6 +115,8 @@ function nearestLane(route: Route | undefined, car: Body) {
   return ((route.road === 'east' ? EAST : 0) - car.x) * route.dir > 1.75 ? 3.5 : 0;
 }
 const find = (bodies: Body[], key: string) => bodies.find(a => a.key === key);
+// A car as the last frame left it. `due` until somebody of this frame has its key.
+type Sighting = { body: Body; due: boolean };
 
 // One unit of each kind. Only dispatch and route selection run at 5 Hz.
 // Steering, braking, contact and momentum use the regular vehicle solver.
@@ -101,7 +130,12 @@ export class Services {
   // A loaded car can still have a scheduled trip. Retire that identity
   // until its trip ends, even if the truck has already left the map.
   readonly retired = new Set<string>();
-  private previous = new Map<string, Body>();
+  // The cars of the last frame that still have to turn up in this one, in order,
+  // and everybody met of late by name. A new map for each frame would be the
+  // largest thing that this class throws away.
+  private readonly missing: Sighting[] = [];
+  private waiting = 0;
+  private readonly sightings = new Map<string, Sighting>();
   private diverted = new Set<Road>();
   private last = -Infinity;
   private next = 0;
@@ -123,7 +157,8 @@ export class Services {
         this.cleanup.clear();
         this.ramp = undefined;
         this.retired.clear();
-        this.previous.clear();
+        this.sightings.clear();
+        this.waiting = 0;
         this.diverted.clear();
       } else if (this.calls.get('police')?.phase === 'leave') this.calls.delete('police');
       this.cooldown = { police: 0, tow: 0, ambulance: 0 };
@@ -180,7 +215,7 @@ export class Services {
       car.pushed = false;
       if (mechanic) {
         const helping = !car.disabled && t < (job.assistUntil ?? 0) && job.stalled > 0;
-        const goal = helping ? localPose(car, car.length / 2 + 0.55, 0, Math.PI) : car.disabled ? car : job.home!;
+        const goal = helping ? localPose(car, car.length / 2 + 0.55, 0, Math.PI, goalpost) : car.disabled ? car : job.home!;
         const dx = goal.x - mechanic.x, dz = goal.z - mechanic.z;
         const gap = Math.hypot(dx, dz);
         const step = Math.min(1.8 * dt, Math.max(0, gap - (car.disabled ? 1.65 : 0)));
@@ -213,7 +248,7 @@ export class Services {
           job.assistUntil = undefined;
         } else job.stalled += dt;
         if (route) {
-          const goal = position(route, along(route, car) + 1.5, job.lane);
+          const goal = position(route, along(route, car) + 1.5, job.lane, goalpost);
           car.laneError = (goal.z - car.z) * Math.cos(goal.angle) - (goal.x - car.x) * Math.sin(goal.angle);
           // Keep the solver's target within one step even off the road.
           const scale = Math.min(1, dt * 10 / Math.max(0.01, Math.sqrt(distance2(car, goal))));
@@ -234,16 +269,26 @@ export class Services {
       const old = call.progress;
       call.progress += Math.min(call.speed * dt, Math.max(0, actual + 3 - old));
       call.lane += Math.max(-2 * dt, Math.min(2 * dt, call.steerTo - call.lane));
-      const p = position(call, call.progress, call.lane);
-      const ride = call.unit.ride!;
-      call.unit = {
-        ...p, key: call.key, service: call.role, kind: 'car', length: call.unit.length,
-        width: call.unit.width, paint: call.unit.paint, style: 'steady',
-        ride: { speed: call.speed, distance: call.progress, pitch: 0, roll: 0, curvature: 0 },
-        urgent: call.phase !== 'leave',
-        pursuit: call.role === 'police' && call.phase === 'respond' ? call.target : undefined,
-        cruise: call.speed,
-      };
+      const last = call.unit, next = call.spare;
+      const ride = last.ride!, wheels = next.ride!;
+      blank(next);
+      position(call, call.progress, call.lane, next);
+      next.key = call.key;
+      next.service = call.role;
+      next.kind = 'car';
+      next.length = last.length;
+      next.width = last.width;
+      next.paint = last.paint;
+      next.style = 'steady';
+      next.ride = wheels;
+      wheels.speed = call.speed;
+      wheels.distance = call.progress;
+      wheels.pitch = wheels.roll = wheels.curvature = 0;
+      next.urgent = call.phase !== 'leave';
+      next.pursuit = call.role === 'police' && call.phase === 'respond' ? call.target : undefined;
+      next.cruise = call.speed;
+      call.unit = next;
+      call.spare = last;
       if (call.medic && call.phase === 'attend') {
         const { medic, point, unit } = call;
         const doorX = unit.x - Math.sin(unit.angle) * call.side!;
@@ -299,13 +344,14 @@ export class Services {
     }
     const key = role + ':' + t;
     const speed = role === 'tow' ? 12 : 18;
-    const unit: Body = {
-      ...p, key, kind: 'car', service: role, urgent: true, cruise: speed,
-      length: role === 'police' ? 4.24 : 6.25, width: role === 'police' ? 1.86 : 2.36,
-      paint: role === 'police' ? 14 : 15, style: 'steady',
-      ride: { speed, distance: progress, pitch: 0, roll: 0, curvature: 0 },
-    };
-    const call: Call = { ...route, role, key, started: t, target: target.key, point, unit, lane, steerTo: lane, progress,
+    const police = role === 'police';
+    const create = () => vehicle(key, p, police ? 4.24 : 6.25, police ? 1.86 : 2.36, police ? 14 : 15);
+    const unit = create(), spare = create();
+    unit.service = role;
+    unit.urgent = true;
+    unit.cruise = unit.ride!.speed = speed;
+    unit.ride!.distance = progress;
+    const call: Call = { ...route, role, key, started: t, target: target.key, point, unit, spare, lane, steerTo: lane, progress,
       speed, work: 0, phase: 'respond', stalled: 0, changeAfter: t };
     if (role === 'tow') call.wreck = target;
     this.calls.set(role, call);
@@ -323,7 +369,7 @@ export class Services {
     const side = west ? 1 : -1;
     const x = centre + side * ((load.x - centre) * side > -2 ? 3.8 : -10);
     const home = { x, z: load.z, angle: x < load.x ? 0 : Math.PI };
-    const worker: Body = { ...home, key: 'porter:' + load.key, kind: 'walker', width: 0.55, length: 0.46 };
+    const worker = helper('porter:' + load.key, home, 0.46, 0.55);
     this.cleanup.set(load.key, { worker, load, home, since: t });
   }
 
@@ -335,10 +381,10 @@ export class Services {
 
   private retain(body: Body, t: number, damage: number) {
     const route = routeTo(body);
-    const car: Body = { key: body.key, kind: 'car', paint: body.paint ?? 0,
-      x: body.x, z: body.z, angle: body.angle, width: body.width, length: body.length,
-      disabled: damage > 0, cruise: 8, style: 'steady',
-      ride: { speed: damage ? 0 : body.ride?.speed ?? 0, distance: 0, pitch: 0, roll: 0, curvature: 0 } };
+    const car = vehicle(body.key, body, body.length, body.width, body.paint ?? 0);
+    car.disabled = damage > 0;
+    car.cruise = 8;
+    car.ride!.speed = damage ? 0 : body.ride?.speed ?? 0;
     this.incidents.set(body.key, { car, since: t, severe: damage > 9.5, work: 0, stalled: 0, route,
       best: -Infinity, lane: nearestLane(route, car) });
   }
@@ -348,31 +394,52 @@ export class Services {
   reconcile(actors: readonly (Pose & { key?: string; kind?: string })[]) {
     // Divert new arrivals upstream of a blocked road. Never remove a
     // driver who has already entered the simulation, even at its edges.
-    for (const actor of actors) {
-      if (!actor.key || this.previous.delete(actor.key) || !this.diverted.size ||
-          actor.kind !== 'car' || !actor.key.startsWith('stream:') || this.incidents.has(actor.key)) continue;
-      const route = routeTo(actor);
-      if (route && this.diverted.has(route.road)) this.retired.add(actor.key);
+    for (let i = 0; i < actors.length; i++) {
+      const { key, kind } = actors[i];
+      if (!key) continue;
+      const seen = this.sightings.get(key);
+      if (seen?.due) {
+        seen.due = false;
+        continue;
+      }
+      if (!this.diverted.size || kind !== 'car' || !key.startsWith('stream:') || this.incidents.has(key)) continue;
+      const route = routeTo(actors[i]);
+      if (route && this.diverted.has(route.road)) this.retired.add(key);
     }
-    for (const body of this.previous.values()) {
+    for (let i = 0; i < this.waiting; i++) {
+      const seen = this.missing[i], { body } = seen;
+      if (!seen.due) continue;
+      seen.due = false;
       if (Math.abs(body.z) < 225 && Math.abs(body.x - 24) < 225 &&
           !this.incidents.has(body.key) && !this.retired.has(body.key)) this.retain(body, this.last, 0);
     }
-    this.previous.clear();
+    this.waiting = 0;
+  }
+
+  // Remember a car for the next frame.
+  private sight(key: string, body: Body) {
+    let seen = this.sightings.get(key);
+    if (!seen) this.sightings.set(key, (seen = { body, due: false }));
+    seen.body = body;
+    if (seen.due) return;
+    seen.due = true;
+    this.missing[this.waiting++] = seen;
   }
 
   update(t: number, bodies: Body[], impact?: Impact) {
     // Capture every contact before throttling dispatch. Camera highlights
     // retain only the strongest impact and can miss the rest of a pile-up.
-    for (const body of bodies) {
+    for (let i = 0; i < bodies.length; i++) {
+      const body = bodies[i];
       if (body.kind !== 'car' || body.service || body.disabled) continue;
       const key = body.key;
       const hit = impact && impact.time === t && (impact.a === key || impact.b === key) ? impact.speed : 0;
       const damage = Math.max(body.impactSpeed ?? 0, hit);
       if (damage > 7 && !body.lift && !this.retired.has(key) && !this.pickups.has(key)) this.retain(body, t, damage);
-      else if (!this.incidents.has(key)) this.previous.set(key, body);
+      else if (!this.incidents.has(key)) this.sight(key, body);
     }
     if (t < this.next) return;
+    for (const [key, seen] of this.sightings) if (!seen.due) this.sightings.delete(key);
     const elapsed = t - this.thinkTime;
     this.thinkTime = t;
     this.next = t + 0.19;
@@ -425,8 +492,7 @@ export class Services {
         const clear = (p: Pose) => !bodies.some(b => b !== car && distance2(b, p) < (b.length / 2 + 0.45) ** 2);
         if (clear(nose) && clear(rear)) {
           job.home = localPose(nose, 0, 5);
-          job.mechanic = { ...job.home, key: 'mechanic:' + car.key, kind: 'walker',
-            width: 0.52, length: 0.46, ownerOf: car.key };
+          job.mechanic = helper('mechanic:' + car.key, job.home, 0.46, 0.52, car.key);
           job.assistUntil = t + 9;
           job.pushTime = 0;
           this.nextHelper = t + 14;
@@ -455,7 +521,7 @@ export class Services {
           ? { x: (side < 0 ? 0 : EAST) + side * 9, z: car.z + 3, angle: 0 }
           : { x: car.x - 7 * Math.sin(car.angle), z: car.z + 7 * Math.cos(car.angle), angle: car.angle };
         job.home = home;
-        job.mechanic = { ...home, key: 'mechanic:' + car.key, kind: 'walker', width: 0.52, length: 0.46 };
+        job.mechanic = helper('mechanic:' + car.key, home, 0.46, 0.52);
       }
       const aid = this.calls.get('ambulance');
       if (job.mechanic && distance2(job.mechanic, car) < 3.1 ** 2 &&
@@ -490,9 +556,12 @@ export class Services {
       if (!actual) continue;
       const target = find(bodies, call.target);
       if (role === 'police') {
-        if (target && !target.disabled && Math.abs(along(call, target) - along(call, unit)) < 110)
-          call.point = target;
-        else call.phase = 'leave';
+        if (target && !target.disabled && Math.abs(along(call, target) - along(call, unit)) < 110) {
+          // The body itself is somebody else's before the next decision.
+          call.point.x = target.x;
+          call.point.z = target.z;
+          call.point.angle = target.angle;
+        } else call.phase = 'leave';
       }
       if (role === 'tow' && call.wreck) call.point = call.wreck;
       const gap = along(call, call.point) - along(call, unit);
@@ -511,8 +580,8 @@ export class Services {
           if (role === 'ambulance' && !call.medic) {
             const c = Math.cos(unit.angle), s = Math.sin(unit.angle);
             call.side = ((call.point.z - unit.z) * c - (call.point.x - unit.x) * s > 0 ? 1 : -1) * 1.65;
-            call.medic = { kind: 'walker', key: 'medic:' + unit.key, width: 0.51, length: 0.44,
-              x: unit.x - s * call.side, z: unit.z + c * call.side, angle: unit.angle, ownerOf: unit.key };
+            call.medic = helper('medic:' + unit.key,
+              { x: unit.x - s * call.side, z: unit.z + c * call.side, angle: unit.angle }, 0.44, 0.51, unit.key);
           }
         }
       }
@@ -531,7 +600,7 @@ export class Services {
             // can prevent the recovery. Wait for medics to finish first.
             const aid = this.calls.get('ambulance');
             if (!aid || aid.phase === 'leave' || distance2(aid.point, call.point) > 36) {
-              if (range > 6.3 ** 2) call.wreck.cable = unit;
+              if (range > 6.3 ** 2) call.wreck.cable = { x: unit.x, z: unit.z, angle: unit.angle };
               else call.work += elapsed;
               if (call.work >= 2 && range <= 6.3 ** 2) {
                 call.loaded = call.wreck.paint;
@@ -557,7 +626,8 @@ export class Services {
         const flight = this.pickups.get(unit.key);
         if (flight) {
           call.speed = 0;
-          flight.load = unit;
+          const { x, z, angle, key, paint, service } = unit;
+          flight.load = { x, z, angle, key, paint, service };
         }
       }
       // Try the neighbouring lane only when its approach and exit are clear.

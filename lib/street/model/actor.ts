@@ -4,9 +4,30 @@
 // drawn into the block as a wall.
 
 import type { Body } from '@/lib/street/physics';
-import { Model, type Instance, type Mesh } from '@/lib/street/render';
+import type { Instance, Mesh, Model } from '@/lib/street/render';
 
-export type Actor = Instance & Partial<Body> & { id?: string; paint?: number; idle?: Mesh; parentKey?: string };
+// Every field here is one in lib/street/physics/cast.ts too, where actors are
+// made and cleared.
+export type Actor = Instance & Partial<Body> & {
+  id?: string;
+  // What it is fixed to, and moves along with.
+  parentKey?: string;
+  // How somebody on foot looks who has stopped.
+  idle?: Mesh;
+  // What its journey says of it: the pose it walks or pedals in, how old it is,
+  // whether it brakes or turns, and what a passenger is about.
+  step?: number;
+  child?: boolean;
+  braking?: boolean;
+  turning?: boolean;
+  action?: string;
+  // For `assemble`: a car with its door open, who rides a bicycle and what is on it.
+  open?: boolean;
+  rider?: number;
+  cargo?: Mesh[];
+  // Somebody needs it beyond the next frame, so it is not used again.
+  kept?: boolean;
+};
 
 // Use the drawing transform for the collision footprint as well. Static
 // walls keep their original baked geometry. Movable props get local meshes.

@@ -2,132 +2,196 @@
 // the order it is drawn; interact() then lets the physics push it about.
 //
 // All of this runs 30 times a second on a slow television. Place meshes that were
-// made once, never build one here, and do not add an array or a closure for
-// every actor.
+// made once and actors out of the cast, never build either here, and do not add
+// an array, a closure or a name put together for every actor. What a function
+// fills in afresh on each call can stand beside it, once, for everybody.
 
+import { copyRide } from '@/lib/street/chassis';
 import { originX, originZ } from '@/lib/street/events';
-import { StreetPhysics, type Body } from '@/lib/street/physics';
+import { Cast, castOf, copyActor, type Body, type StreetPhysics } from '@/lib/street/physics';
 import { platform, ENTRY, EXIT, localPose } from '@/lib/street/platform';
 import { branch, shopper, stream, walkersAt, motorway } from '@/lib/street/agents';
-import { errand, visitors } from '@/lib/street/drives';
+import { createStop, errand, visitors } from '@/lib/street/drives';
 import { windowPose, entrances, fronts, shops, visits } from '@/lib/street/plan';
-import { northSignal, visit, SIGNAL_OFFSET, junctions, signals, type Bus } from '@/lib/street/traffic';
+import { northSignal, visit, SIGNAL_OFFSET, junctions, signals, type Bus, type Pose } from '@/lib/street/traffic';
 import { PI, turn } from './materials';
 import type { Actor } from './actor';
 import { windowLeaves, homeLeaf, sliding } from './building';
 import { hoses } from './fuel';
 import { deadSignal, lamps, lightMesh, stump, jump, crate } from './furniture';
-import { walker, personBody } from './people';
-import { riders, cyclistActor } from './bicycles';
+import { asWalker } from './people';
+import { riders, asBicycle } from './bicycles';
 import { buses, busLeaf } from './trucks';
-import { motorwayCars, doorPanel, hazards, vehicle } from './vehicles';
+import { motorwayCars, doorPanel, hazards, asCar } from './vehicles';
 import { pizzaTraffic } from './pizzeria';
 
 type Events = StreetPhysics['events'];
 
 // The ramp and the crates of the street's events.
-function eventProps(result: Actor[], events: Events) {
+const spill = { id: NaN, keys: [''], across: [0.3, -1.1, -3.2, -5.95] };
+function eventProps(cast: Cast, events: Events) {
   if (events.ramp) {
-    const side = events.ramp;
-    result.push({ mesh: jump, key: 'ramp', x: originX(side), z: originZ(side) + 18 * side,
-      y: 0.11, angle: side * turn });
+    const side = events.ramp, ramp = cast.place();
+    ramp.mesh = jump;
+    ramp.key = 'ramp';
+    ramp.x = originX(side);
+    ramp.z = originZ(side) + 18 * side;
+    ramp.y = 0.11;
+    ramp.angle = side * turn;
   }
   if (events.cargo) {
     const side = events.cargo;
+    if (spill.id !== events.cargoId) {
+      spill.id = events.cargoId;
+      spill.keys = spill.across.map((_, i) => 'cargo:' + events.cargoId + ':' + i);
+    }
     for (let i = 0; i < 4; i++) {
-      result.push({ mesh: crate, kind: 'crate', key: 'cargo:' + events.cargoId + ':' + i,
-        x: originX(side) + side * [0.3, -1.1, -3.2, -5.95][i], y: 0.11,
-        z: originZ(side) + (33 + i * 1.6) * side, angle: i * 0.7, length: 0.86, width: 0.86 });
+      const box = cast.place();
+      box.mesh = crate;
+      box.kind = 'crate';
+      box.key = spill.keys[i];
+      box.x = originX(side) + side * spill.across[i];
+      box.y = 0.11;
+      box.z = originZ(side) + (33 + i * 1.6) * side;
+      box.angle = i * 0.7;
+      box.length = box.width = 0.86;
     }
   }
 }
 
 // Cars calling at the car park and the fuel stations, their drivers, and the
 // doors to the flats. Returns how far the Shell shop's door is open.
-function visitorCars(result: Actor[], visiting: ReturnType<typeof visitors>, seconds: number, seed: number) {
+type Visitor = ReturnType<typeof visitors>[number];
+const visiting: Visitor[] = [];
+const stop = createStop();
+// The names of a car and of its driver, by when it came and where to.
+const places = ['parking', 'circle', 'shell'];
+const visitorNames: { minute: number; destination: string; car: string; owner: string }[] = [];
+function visitorName({ destination, minute }: Visitor) {
+  const slot = 2 * places.indexOf(destination) + (minute & 1);
+  const last = visitorNames[slot];
+  if (last?.minute === minute) return last;
+  const car = destination + minute;
+  return (visitorNames[slot] = { minute, destination, car, owner: 'owner' + car });
+}
+const homes = entrances.parking.map((u) => fronts.parking.at(u - 0.625, 0.117));
+const homeDoors = homes.map(() => 0);
+function visitorCars(cast: Cast, seconds: number, seed: number) {
   let shellDoor = 0;
-  const homeDoors = [0, 0];
-  for (const car of visiting) {
-    const stop = errand(car, seconds, seed);
-    const id = car.destination + car.minute;
-    const skill = (Math.imul(seed + car.minute, 1664525) + car.paint * 31) >>> 0;
-    const style = skill % 11 === 1 ? 'reckless' : skill % 3 === 0 ? 'cautious' : 'steady';
-    result.push(vehicle({ ...car, style, braking: stop.braking, id }, stop.door > 0));
-    if (stop.door > 0)
-      result.push({
-        ...doorPanel(car, car.paint, stop.door * (car.destination === 'parking' ? 0.76 : 1.04), 0.08),
-        parentKey: id,
-      });
-    if (stop.driver) {
-      const d = stop.driver;
-      result.push({
-        ...d,
-        id: 'owner' + id,
-        ...personBody('owner' + id, d.paint),
-        ownerOf: id,
-        mesh: walker(d.paint, d.step),
-        y: 0.16 - d.crouch,
-      });
+  homeDoors.fill(0);
+  for (let i = 0; i < visiting.length; i++) {
+    const car = visiting[i], { paint, minute } = car, home = car.destination === 'parking';
+    errand(car, seconds, seed, stop);
+    const name = visitorName(car);
+    const skill = (Math.imul(seed + minute, 1664525) + paint * 31) >>> 0;
+    const a = cast.place();
+    a.x = car.x;
+    a.z = car.z;
+    a.angle = car.angle;
+    a.ride = cast.ride();
+    copyRide(a.ride, car.ride);
+    a.paint = paint;
+    a.style = skill % 11 === 1 ? 'reckless' : skill % 3 === 0 ? 'cautious' : 'steady';
+    a.braking = stop.braking;
+    a.id = name.car;
+    asCar(a, stop.door > 0);
+    if (stop.door > 0) {
+      const panel = cast.place();
+      doorPanel(panel, car, paint, stop.door * (home ? 0.76 : 1.04));
+      panel.parentKey = name.car;
     }
-    if (stop.fuel) result.push({ ...car, parentKey: id, mesh: hoses[stop.fuel > 0 ? 1 : 0], y: 0.08 });
-    if (car.destination === 'parking')
-      homeDoors[car.minute & 1 ? 0 : 1] = Math.max(homeDoors[car.minute & 1 ? 0 : 1], stop.opening ?? 0);
-    else shellDoor = Math.max(shellDoor, stop.opening ?? 0);
+    if (stop.driver) {
+      const d = stop.driver, owner = cast.place();
+      asWalker(owner, d.paint, d.step);
+      owner.x = d.x;
+      owner.z = d.z;
+      owner.y = 0.16 - d.crouch;
+      owner.angle = d.angle;
+      owner.id = owner.key = name.owner;
+      owner.ownerOf = name.car;
+    }
+    if (stop.fuel) {
+      const hose = cast.place();
+      hose.mesh = hoses[stop.fuel > 0 ? 1 : 0];
+      hose.x = car.x;
+      hose.z = car.z;
+      hose.y = 0.08;
+      hose.angle = car.angle;
+      hose.parentKey = name.car;
+    }
+    if (home) homeDoors[minute & 1 ? 0 : 1] = Math.max(homeDoors[minute & 1 ? 0 : 1], stop.opening);
+    else shellDoor = Math.max(shellDoor, stop.opening);
   }
-  for (const [index, u] of entrances.parking.entries()) {
-    const p = fronts.parking.at(u - 0.625, 0.117);
-    result.push({ ...p, mesh: homeLeaf, y: 0, angle: PI + 1.32 * homeDoors[index] });
+  for (let index = 0; index < homes.length; index++) {
+    const leaf = cast.place();
+    leaf.mesh = homeLeaf;
+    leaf.x = homes[index].x;
+    leaf.z = homes[index].z;
+    leaf.angle = PI + 1.32 * homeDoors[index];
   }
   return shellDoor;
 }
 
 // Everybody passing through: cars, bicycles and the motorway below.
-function passing(
-  result: Actor[],
-  t: number,
-  seed: number,
-  trips: Bus[],
-  obstacles: Parameters<typeof stream>[5],
-  planner?: StreetPhysics,
-) {
-  for (const side of [1, -1]) {
-    for (const bike of [false, true]) {
-      const group = stream(t, seed, side, false, bike, obstacles, false, planner);
-      group.push(...stream(t, seed, side, true, bike, obstacles));
-      if (!bike) group.push(...stream(t, seed, side, true, false, obstacles, true));
-      const arrival = !bike && branch(t, seed, side, trips, planner);
-      if (arrival) group.push(arrival);
-      for (const a of group) {
-        result.push(bike ? cyclistActor(a, riders[a.paint][a.step ?? 0], a.id, [], a.paint) : vehicle(a));
-      }
+const obstacles: Pose[] = [];
+function passing(cast: Cast, t: number, seed: number, trips: Bus[], planner?: StreetPhysics) {
+  const { list } = cast;
+  let count = 0;
+  for (let i = 0; i < visiting.length; i++) obstacles[count++] = visiting[i];
+  for (let i = 0; i < trips.length; i++) obstacles[count++] = trips[i];
+  obstacles.length = count;
+  for (let side = 1; side > -2; side -= 2) {
+    let i = cast.size;
+    stream(t, seed, side, false, false, obstacles, false, planner, cast);
+    stream(t, seed, side, true, false, obstacles, false, undefined, cast);
+    stream(t, seed, side, true, false, obstacles, true, undefined, cast);
+    branch(t, seed, side, trips, planner, cast);
+    for (; i < cast.size; i++) asCar(list[i]);
+    stream(t, seed, side, false, true, obstacles, false, planner, cast);
+    stream(t, seed, side, true, true, obstacles, false, undefined, cast);
+    for (; i < cast.size; i++) {
+      const a = list[i], rider = a.paint!;
+      asBicycle(a, riders[rider][a.step!], rider);
+      a.paint = undefined;
     }
-    for (const a of motorway(t, seed, side)) result.push({ ...a, mesh: motorwayCars[a.paint], y: -5.7 });
+    motorway(t, seed, side, cast);
+    for (; i < cast.size; i++) {
+      const a = list[i];
+      a.mesh = motorwayCars[a.paint!];
+      a.y = -5.7;
+    }
   }
 }
 
 // The traffic lights, and the people waiting at them or crossing.
-function crossings(result: Actor[], t: number, seed: number, events?: Events) {
+const posts = junctions.map((j) => ({
+  junction: j,
+  lights: signals.flatMap((base, index) => (base.j === j ? [{ ...base, key: 'signal:' + index }] : [])),
+}));
+function crossings(cast: Cast, t: number, seed: number, events?: Events) {
   const along = lightMesh(t, false),
     across = lightMesh(t, true);
-  for (const j of junctions) {
-    const { side, north } = j;
-    for (const [index, base] of signals.entries()) {
-      if (base.j !== j) continue;
-      const { x, z, angle, deck } = base;
-      const colour = northSignal(t, side < 0, deck);
-      const mesh = !north && events?.dark(side) ? deadSignal : north ? lamps[colour === 'red' ? 3 : colour === 'amber' ? 2 : 0] : deck ? across : along;
-      result.push({ mesh, kind: 'pole', circuit: north ? undefined : side, key: 'signal:' + index, length: 0.18, width: 0.18, x, z, angle, y: 0 });
+  for (let n = 0; n < posts.length; n++) {
+    const { junction, lights } = posts[n], { side, north } = junction;
+    for (let i = 0; i < lights.length; i++) {
+      const base = lights[i], post = cast.place();
+      const colour = northSignal(t, side < 0, base.deck);
+      post.mesh = !north && events?.dark(side) ? deadSignal : north ? lamps[colour === 'red' ? 3 : colour === 'amber' ? 2 : 0] : base.deck ? across : along;
+      post.kind = 'pole';
+      post.circuit = north ? undefined : side;
+      post.key = base.key;
+      post.length = post.width = 0.18;
+      post.x = base.x;
+      post.z = base.z;
+      post.angle = base.angle;
     }
     if (north) continue;
-    for (const arm of [-1, 0, 1]) {
-      for (const person of walkersAt(t, seed, j, arm)) {
-        result.push({
-          ...person,
-          ...personBody(person.key!, person.paint, person.child),
-          mesh: walker(person.paint, person.step ?? 8, person.child),
-          y: 0.25,
-        });
-      }
+    let i = cast.size;
+    for (let arm = -1; arm < 2; arm++) walkersAt(t, seed, junction, arm, cast);
+    for (; i < cast.size; i++) {
+      const a = cast.list[i];
+      asWalker(a, a.paint!, a.step!, a.child);
+      a.y = 0.25;
     }
   }
 }
@@ -136,87 +200,125 @@ function crossings(result: Actor[], t: number, seed: number, events?: Events) {
 // the corner block come first in `visits` and the Shell shop last, where the
 // customer is the driver of a car.
 const cornerShops = Object.keys(shops).length;
-function doorways(result: Actor[], seconds: number, seed: number, night: boolean, shellDoor: number) {
-  for (const [i, d] of visits.entries()) {
-    const customer = i < cornerShops ? shopper(seconds + d.offset, seed + i * 31, d.reach, d.along, d.pause, d.inside) : null;
-    const person = customer ?? visit(seconds + d.offset, d.reach, d.along, d.pause, d.inside, d.bay ? 0.83 : 1.35);
+const shopperNames = visits.map((_, i) => 'shopper:' + i);
+const guest = { x: 0, z: 0, moving: false, angle: 0, opening: 0, step: 0, paint: 0 };
+function doorways(cast: Cast, seconds: number, seed: number, night: boolean, shellDoor: number) {
+  for (let i = 0; i < visits.length; i++) {
+    const d = visits[i], shop = i < cornerShops, last = i === visits.length - 1;
+    const time = seconds + d.offset;
+    if (shop) shopper(time, seed + i * 31, d.reach, d.along, d.pause, d.inside, guest);
+    else {
+      visit(time, d.reach, d.along, d.pause, d.inside, d.bay ? 0.83 : 1.35, guest);
+      guest.paint = (i + 2) % 12;
+      guest.step = guest.moving ? Math.floor(time * 8) % 8 : 8;
+    }
     const c = Math.cos(d.angle),
       s = Math.sin(d.angle);
     if (d.bay) {
-      const mesh = windowLeaves[d.bay.hand === 1 ? 1 : 0][night && d.bay.lit ? 1 : 0];
+      const leaf = cast.place();
+      leaf.mesh = windowLeaves[d.bay.hand === 1 ? 1 : 0][night && d.bay.lit ? 1 : 0];
       // The resident moves towards the picture window. Keep the hinged
       // leaf open through the stay, until they step back indoors.
-      const openness = Math.min(1, Math.max(0, (person.z + 0.65) / 0.49));
-      result.push({ mesh, ...windowPose(d.bay, openness), y: d.y });
+      windowPose(d.bay, Math.min(1, Math.max(0, (guest.z + 0.65) / 0.49)), leaf);
+      leaf.y = d.y;
     } else {
-      for (const side of [-1, 1]) {
-        const slide = side * (i === visits.length - 1 ? shellDoor : person.opening) * 0.82;
-        const mesh = sliding[i === 0 ? 1 : 0][side === 1 ? 1 : 0];
-        result.push({ mesh, x: d.x + c * slide - s * 0.235, z: d.z + s * slide + c * 0.235, y: d.y, angle: d.angle });
+      for (let side = -1; side < 2; side += 2) {
+        const slide = side * (last ? shellDoor : guest.opening) * 0.82;
+        const leaf = cast.place();
+        leaf.mesh = sliding[i === 0 ? 1 : 0][side === 1 ? 1 : 0];
+        leaf.x = d.x + c * slide - s * 0.235;
+        leaf.z = d.z + s * slide + c * 0.235;
+        leaf.y = d.y;
+        leaf.angle = d.angle;
       }
     }
-    if (person.z < -0.21 || i === visits.length - 1) continue;
-    const step = person.moving ? Math.floor((seconds + d.offset) * 8) % 8 : 8;
-    result.push({
-      ...(d.bay ? {} : personBody('shopper:' + i, customer?.paint ?? (i + 2) % 12)),
-      mesh: walker(customer?.paint ?? (i + 2) % 12, customer?.step ?? step),
-      x: d.x + c * person.x - s * person.z,
-      z: d.z + s * person.x + c * person.z,
-      y: d.y,
-      angle: d.angle + person.angle,
-    });
+    if (guest.z < -0.21 || last) continue;
+    const a = cast.place();
+    asWalker(a, guest.paint, guest.step);
+    // On a balcony there is nobody to bump into.
+    if (d.bay) {
+      a.kind = a.idle = undefined;
+      a.length = a.width = 0;
+    } else a.key = shopperNames[i];
+    a.x = d.x + c * guest.x - s * guest.z;
+    a.z = d.z + s * guest.x + c * guest.z;
+    a.y = d.y;
+    a.angle = d.angle + guest.angle;
   }
 }
 
-function busActors(result: Actor[], trips: Bus[], now: number, seed: number) {
-  for (const trip of trips) {
+// The names of a bus and of its passengers: a trip keeps its own for as long as
+// it is on the map, and no more than a dozen are at once.
+type BusNames = { line: string; direction: string; due: number; bus: string; seats: string[] };
+const busNames: BusNames[] = [];
+let nextName = 0;
+function busName({ line, direction, due }: Bus) {
+  for (let i = 0; i < busNames.length; i++) {
+    const last = busNames[i];
+    if (last.due === due && last.line === line && last.direction === direction) return last;
+  }
+  const bus = 'bus:' + line + ':' + direction + ':' + due;
+  const seats = Array.from({ length: 8 }, (_, i) => bus + ':' + i);
+  return (busNames[nextName++ % 12] = { line, direction, due, bus, seats });
+}
+const busIds = { north: 'bus-north', south: 'bus-south', west: 'bus-west' };
+const passengerIds = { wait: 'passenger-wait', board: 'passenger-board', exit: 'passenger-exit' };
+const boarding: ReturnType<typeof platform> = { opening: 0, people: [], until: 0 };
+function busActors(cast: Cast, trips: Bus[], now: number, seed: number) {
+  for (let i = 0; i < trips.length; i++) {
+    const trip = trips[i];
     const mesh = buses.get(trip.line);
     if (!mesh) continue;
-    const { opening, people } = platform(trip, now, seed);
+    const { opening, people } = platform(trip, now, seed, boarding);
     const y = trip.direction === 'west' ? 0.16 : 0.105;
-    const key = 'bus:' + trip.line + ':' + trip.direction + ':' + trip.due;
-    result.push({
-      mesh,
-      kind: 'bus',
-      key,
-      length: 12,
-      width: 2.7,
-      x: trip.x,
-      z: trip.z,
-      y,
-      angle: trip.angle,
-      id: 'bus-' + trip.direction,
-    });
-    for (const door of [ENTRY, EXIT])
-      for (const side of [-1, 1]) {
-        result.push({ ...localPose(trip, door + side * (0.334 + opening * 0.65), 1.37), mesh: busLeaf, y });
-      }
-    for (const person of people)
-      result.push({
-        ...person,
-        ...personBody(key + ':' + person.index, person.outfit),
-        y: person.height,
-        mesh: walker(person.outfit, person.step),
-        id: 'passenger-' + person.action,
-      });
+    const names = busName(trip);
+    const bus = cast.place();
+    bus.mesh = mesh;
+    bus.kind = 'bus';
+    bus.key = names.bus;
+    bus.length = 12;
+    bus.width = 2.7;
+    bus.x = trip.x;
+    bus.z = trip.z;
+    bus.y = y;
+    bus.angle = trip.angle;
+    bus.id = busIds[trip.direction];
+    for (let k = 0; k < 4; k++) {
+      const leaf = cast.place();
+      leaf.mesh = busLeaf;
+      localPose(trip, (k < 2 ? ENTRY : EXIT) + (k & 1 ? 1 : -1) * (0.334 + opening * 0.65), 1.37, 0, leaf);
+      leaf.y = y;
+    }
+    for (let k = 0; k < people.length; k++) {
+      const person = people[k], a = cast.place();
+      asWalker(a, person.outfit, person.step);
+      a.x = person.x;
+      a.z = person.z;
+      a.y = person.height;
+      a.angle = person.angle;
+      a.key = names.seats[person.index];
+      a.id = passengerIds[person.action];
+      a.action = person.action;
+    }
   }
 }
 
+// The list belongs to the planner, and so do the actors in it. They are good for
+// this frame and the next. Without a planner everything is new.
 export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, now = seconds * 1000, planner?: StreetPhysics) {
-  const result: Actor[] = [];
+  const cast = planner ? planner.stage() : new Cast();
   const events = planner?.events;
   events?.update(seconds, seed);
-  if (events) eventProps(result, events);
-  pizzaTraffic(result, seconds, seed);
-  const visiting = visitors(seconds, seed, trips);
-  const obstacles = [...visiting, ...trips];
-  const shellDoor = visitorCars(result, visiting, seconds, seed);
+  if (events) eventProps(cast, events);
+  pizzaTraffic(cast, seconds, seed);
+  visitors(seconds, seed, trips, visiting);
+  const shellDoor = visitorCars(cast, seconds, seed);
   const t = seconds + SIGNAL_OFFSET;
-  passing(result, t, seed, trips, obstacles, planner);
-  crossings(result, t, seed, events);
-  doorways(result, seconds, seed, night, shellDoor);
-  busActors(result, trips, now, seed);
-  return result;
+  passing(cast, t, seed, trips, planner);
+  crossings(cast, t, seed, events);
+  doorways(cast, seconds, seed, night, shellDoor);
+  busActors(cast, trips, now, seed);
+  return cast.close();
 }
 
 // The solver writes to its bodies, so an asset takes part as a copy. A wall
@@ -229,39 +331,68 @@ function fixturesOf(assets: Actor[]) {
   if (!fixtures) copies.set(assets, (fixtures = []));
   for (let i = 0; i < assets.length; i++) {
     const last = fixtures[i];
-    if (!last || last.kind === 'parked' || last.shock || last.broken) fixtures[i] = { ...assets[i] } as Actor & Body;
+    if (!last || last.kind === 'parked' || last.shock || last.broken) fixtures[i] = copyActor(assets[i], last);
   }
   return fixtures;
 }
 
+const bodyOf = (bodies: Body[], key: string) => {
+  for (let i = 0; i < bodies.length; i++) if (bodies[i].key === key) return bodies[i];
+};
+
+// What is fixed to a body, and how it stood to it before anything moved. The
+// records are used again, and nothing is read from them after the frame.
+const attachments: { part: Actor; car: Pose; x: number; z: number; angle: number }[] = [];
+
 // Moves whatever has bumped into something, takes along what is attached to it,
-// and adds the fixtures that can move and the hazard lights.
+// and adds the fixtures that can move and the hazard lights. What it returns
+// lasts as long as the actors do.
 export function interact(physics: StreetPhysics, seconds: number, actors: Actor[], assets: Actor[], grip = 1) {
-  const moving = actors.filter((a): a is Actor & Body => !!a.kind && !!a.key);
+  const cast = castOf(actors), { moving, bodies } = cast;
   const fixtures = fixturesOf(assets);
-  const bodies = moving.concat(fixtures);
-  const attachments = actors
-    .filter((a) => a.parentKey)
-    .map((part) => {
-      const car = bodies.find((a) => a.key === part.parentKey)!;
-      return { part, car, x: part.x - car.x, z: part.z - car.z, angle: car.angle };
-    });
+  let count = 0;
+  for (let i = 0; i < actors.length; i++) {
+    const a = actors[i];
+    if (a.kind && a.key) moving[count] = bodies[count++] = a as Actor & Body;
+  }
+  moving.length = count;
+  for (let i = 0; i < fixtures.length; i++) bodies[count++] = fixtures[i];
+  bodies.length = count;
+  let attached = 0;
+  for (let i = 0; i < actors.length; i++) {
+    const part = actors[i];
+    if (!part.parentKey) continue;
+    const car = bodyOf(bodies, part.parentKey)!;
+    const a = (attachments[attached++] ??= { part, car, x: 0, z: 0, angle: 0 });
+    a.part = part;
+    a.car = car;
+    a.x = part.x - car.x;
+    a.z = part.z - car.z;
+    a.angle = car.angle;
+  }
   physics.step(seconds, moving, grip, fixtures);
-  for (const { part, car, x, z, angle } of attachments) {
+  for (let i = 0; i < attached; i++) {
+    const { part, car, x, z, angle } = attachments[i];
     const delta = car.angle - angle;
     part.x = car.x + x * Math.cos(delta) - z * Math.sin(delta);
     part.z = car.z + x * Math.sin(delta) + z * Math.cos(delta);
     part.angle += delta;
   }
   const hazard = Math.floor(seconds * 3) % 2;
-  for (const a of bodies) {
+  for (let i = 0; i < bodies.length; i++) {
+    const a = bodies[i];
     if (a.kind === 'wall') continue;
     if (a.broken) a.mesh = stump;
     if (a.lift) a.y += a.lift;
-    if (a.key.startsWith('asset:') && a.mesh.length) actors.push(a);
+    if (a.key.startsWith('asset:') && a.mesh.length) cast.add(a);
     if (a.idle && a.reaction && a.reaction !== 'dodge') a.mesh = a.idle;
     if (hazard && (a.kind === 'car' || a.kind === 'parked') && (a.disabled || (a.shock ?? 0) > 0.025)) {
-      actors.push({ mesh: hazards[Number(a.length < 4)], x: a.x, z: a.z, angle: a.angle, y: a.y });
+      const lights = cast.place();
+      lights.mesh = hazards[Number(a.length < 4)];
+      lights.x = a.x;
+      lights.z = a.z;
+      lights.y = a.y;
+      lights.angle = a.angle;
     }
   }
   return bodies;

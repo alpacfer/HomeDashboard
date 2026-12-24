@@ -1,11 +1,10 @@
 // Bicycles and the people on them. The frame and rider are one mesh for each of
 // 16 pedal positions; the wheels, spokes and fork are placed on their own, so
-// that they can turn and steer. cyclistActor() puts them together every frame.
+// that they can turn and steer. asBicycle() makes one of an actor each frame.
 
 import { localPose } from '@/lib/street/platform';
-import { pedal, steer, type Ride } from '@/lib/street/chassis';
+import { pedal, steer } from '@/lib/street/chassis';
 import { Model, type Instance, type Mesh, type Point } from '@/lib/street/render';
-import type { Pose } from '@/lib/street/traffic';
 import { PI, white, metal, dark, gold } from './materials';
 import { model, limb } from './shapes';
 import type { Actor } from './actor';
@@ -145,56 +144,50 @@ const fork = model((m) => {
   m.box(-0.165, 0.526, -0.043, 0.08, 0.077, 0.086, 0x1fffed4);
 });
 const bikeShadow = model((m) => m.floor(-0.83, 0.006, -0.072, 1.66, 0.144, 0x43414a));
-export function cyclistActor(
-  p: Pose & { ride?: Ride; key?: string; passLane?: number },
-  mesh: Mesh,
-  id?: string,
-  cargo: Mesh[] = [],
-  style?: number,
-): Actor {
-  const { x, z, angle, ride } = p;
-  return {
-    x,
-    z,
-    angle,
-    mesh,
-    y: 0.14,
-    id,
-    ride,
-    key: p.key ?? id,
-    passLane: p.passLane,
-    kind: 'bike',
-    length: 1.8,
-    width: 0.54,
-    assemble(this: Actor, ground, near) {
-      const { x, z, angle } = this;
-      const roll = ride?.roll ?? 0;
-      const turn = ride ? steer(ride, 1.1, 0) : 0;
-      const rear = localPose(this, -0.54, 0);
-      const front = localPose(localPose(this, 0.36, 0, turn), 0.2, 0);
-      const parts: Instance[] = [];
-      const back = ground(rear.x, rear.z),
-        nose = ground(front.x, front.z);
-      const height = back + ((nose - back) * 0.54) / 1.1;
-      const frame = { x, z, angle, y: height, roll, pitch: (nose - back) / 1.1, pivot: 0 };
-      const rider =
-        style !== undefined && ride && this.reaction
-          ? riders[style][ride.speed < 0.4 ? 0 : Math.floor((ride.distance * 16) / 4.8) & 15]
-          : mesh;
-      parts.push({ ...frame, mesh: bikeShadow, roll: 0 }, { ...frame, mesh: rider });
-      for (const load of cargo) parts.push({ ...frame, mesh: load });
-      for (const axle of [rear, front]) {
-        const hub = {
-          ...localPose(axle, 0, -0.35 * Math.sin(roll)),
-          y: (axle === front ? nose : back) + 0.35 * Math.cos(roll),
-          roll,
-          pivot: 0,
-        };
-        parts.push({ ...hub, mesh: cycleRim });
-        if (near) parts.push({ ...hub, mesh: spokes, spin: -(ride?.distance ?? 0) / 0.35 });
-        if (axle === front) parts.push({ ...hub, mesh: fork });
-      }
-      return parts;
-    },
-  };
+
+// What a bicycle is made of where it stands: the frame with whoever is on it,
+// what it carries, and two wheels.
+const assembleBike: NonNullable<Actor['assemble']> = function (this: Actor, ground, near) {
+  const { x, z, angle, ride, rider: style } = this;
+  const roll = ride?.roll ?? 0;
+  const turn = ride ? steer(ride, 1.1, 0) : 0;
+  const rear = localPose(this, -0.54, 0);
+  const front = localPose(localPose(this, 0.36, 0, turn), 0.2, 0);
+  const parts: Instance[] = [];
+  const back = ground(rear.x, rear.z),
+    nose = ground(front.x, front.z);
+  const height = back + ((nose - back) * 0.54) / 1.1;
+  const frame = { x, z, angle, y: height, roll, pitch: (nose - back) / 1.1, pivot: 0 };
+  const rider =
+    style !== undefined && ride && this.reaction
+      ? riders[style][ride.speed < 0.4 ? 0 : Math.floor((ride.distance * 16) / 4.8) & 15]
+      : this.mesh;
+  parts.push({ ...frame, mesh: bikeShadow, roll: 0 }, { ...frame, mesh: rider });
+  for (const load of this.cargo ?? []) parts.push({ ...frame, mesh: load });
+  for (const axle of [rear, front]) {
+    const hub = {
+      ...localPose(axle, 0, -0.35 * Math.sin(roll)),
+      y: (axle === front ? nose : back) + 0.35 * Math.cos(roll),
+      roll,
+      pivot: 0,
+    };
+    parts.push({ ...hub, mesh: cycleRim });
+    if (near) parts.push({ ...hub, mesh: spokes, spin: -(ride?.distance ?? 0) / 0.35 });
+    if (axle === front) parts.push({ ...hub, mesh: fork });
+  }
+  return parts;
+};
+
+// Makes a bicycle of an actor whose journey has said where it is and how it
+// rides. `rider` is who sits on it, for whom there are more poses than `mesh`.
+export function asBicycle(a: Actor, mesh: Mesh, rider?: number, cargo?: Mesh[]) {
+  a.mesh = mesh;
+  a.y = 0.14;
+  a.kind = 'bike';
+  a.key ??= a.id;
+  a.length = 1.8;
+  a.width = 0.54;
+  a.rider = rider;
+  a.cargo = cargo;
+  a.assemble = assembleBike;
 }

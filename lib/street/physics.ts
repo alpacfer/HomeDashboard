@@ -3,6 +3,7 @@
 // ./physics/, in the order a step runs them:
 //
 //   body.ts     what a body is, and the record kept of each
+//   cast.ts     the actors of a frame, and the pool they come from
 //   state.ts    that record: how it starts, its new frame, and what is shown
 //   sweep.ts    who is near whom
 //   notice.ts   what one road user sees of another
@@ -13,4 +14,5 @@
 //
 // What happens to the street as a whole, such as an outage, is ./events.ts.
 export type { Body, Impact } from './physics/body';
+export { Cast, blank, castOf, copyActor, createBody, createRide } from './physics/cast';
 export { StreetPhysics } from './physics/solver';

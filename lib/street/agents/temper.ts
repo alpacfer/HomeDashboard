@@ -1,7 +1,5 @@
 // What the journeys have in common: the luck of a trip, how it sets off and
 // keeps its distance, and the four tempers of a driver.
-import type { Ride } from '@/lib/street/chassis';
-import type { Pose } from '@/lib/street/traffic';
 
 // A trip owns its random choices from entry to exit. Sampling by trip and
 // distance makes skipping hidden frames and replaying a camera cut cheap.
@@ -35,16 +33,3 @@ const styles = [
 export function temperament(pace: number) {
   return styles[pace < 0.23 ? 0 : pace < 0.71 ? 1 : pace < 0.89 ? 2 : 3];
 }
-
-export type Traveller = Pose & {
-  key?: string;
-  ride?: Ride;
-  braking?: boolean;
-  style?: (typeof styles)[number]['name'];
-  id?: string;
-  paint: number;
-  step?: number;
-  child?: boolean;
-  turning?: boolean;
-  passLane?: number;
-};

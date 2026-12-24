@@ -16,6 +16,7 @@
 // stance(), the place of the hand that holds it in freeArm(), and STEPS raised to match.
 
 import { Model, texture, solid, type Mesh } from '@/lib/street/render';
+import type { Actor } from './actor';
 import { PI, white, metal, dark, gold, letters } from './materials';
 import { model, limb } from './shapes';
 
@@ -266,6 +267,12 @@ export function walker(outfit: number, step: number, child = false) {
   return walkers[key];
 }
 
-export function personBody(key: string, outfit: number, child = false) {
-  return { kind: 'walker' as const, length: 0.44, width: child ? 0.36 : 0.51, key, idle: walker(outfit, 8, child) };
+// Makes somebody on foot of an actor: how they look in the step they are in, and
+// standing still, and the room they take.
+export function asWalker(a: Actor, outfit: number, step: number, child = false) {
+  a.mesh = walker(outfit, step, child);
+  a.idle = walker(outfit, 8, child);
+  a.kind = 'walker';
+  a.length = 0.44;
+  a.width = child ? 0.36 : 0.51;
 }

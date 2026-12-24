@@ -5,8 +5,9 @@
 
 import { RISE } from '@/lib/street/events';
 import type { Services } from '@/lib/street/services';
-import type { Body } from '@/lib/street/physics';
+import { castOf, type Body, type Cast } from '@/lib/street/physics';
 import { localPose } from '@/lib/street/platform';
+import type { Pose } from '@/lib/street/traffic';
 import { steer } from '@/lib/street/chassis';
 import type { Instance, Mesh } from '@/lib/street/render';
 import { PI, white, metal, dark } from './materials';
@@ -16,7 +17,7 @@ import { jump, crate } from './furniture';
 import { pedestrian } from './people';
 import { wheels } from './cars';
 import { ambulanceBody, recoveryTruck } from './trucks';
-import { motorwayCars, distantCars, vehicle } from './vehicles';
+import { motorwayCars, distantCars, asCar } from './vehicles';
 
 const assembleAmbulance: NonNullable<Actor['assemble']> = function (this: Actor, ground, near) {
   const { x, z, angle, ride } = this;
@@ -71,15 +72,18 @@ const lifters = [0.38, 0.96].map(span => Array.from({ length: 4 }, (_, phase) =>
 })));
 
 // Loose cargo, the ramp folding away, workers carrying a crate, and the lifts.
-function pickups(services: Services, actors: Actor[], seconds: number) {
+function pickups(services: Services, cast: Cast, seconds: number) {
   // Save the final physical pose of loose cargo, including displacement
   // from impacts. A closed event window requests collection.
-  const props = services.props;
-  for (const actor of actors) {
+  const { props } = services, { list } = cast;
+  for (let i = 0; i < list.length; i++) {
+    const actor = list[i];
     if (actor.kind === 'crate' || actor.key === 'ramp') props.set(actor.key!, actor as Actor & Body);
   }
-  for (const [key, prop] of props) {
-    if (actors.includes(prop as Actor)) continue;
+  if (props.size) for (const [key, prop] of props) {
+    if (list.includes(prop as Actor)) continue;
+    // It is the actor of the last frame, and from here on it is the crew's.
+    (prop as Actor).kept = true;
     services.clearProp(prop, seconds);
     props.delete(key);
   }
@@ -87,81 +91,104 @@ function pickups(services: Services, actors: Actor[], seconds: number) {
     const { load, since } = services.ramp;
     const y = 0.11 - (seconds - since) * 1.5;
     if (y < -RISE || props.has('ramp')) services.ramp = undefined;
-    else actors.push({ ...load, mesh: jump, y });
+    else {
+      const ramp = cast.place();
+      ramp.mesh = jump;
+      ramp.key = load.key;
+      ramp.x = load.x;
+      ramp.z = load.z;
+      ramp.angle = load.angle;
+      ramp.y = y;
+    }
   }
-  for (const { load, worker, carried } of services.cleanup.values()) {
+  if (services.cleanup.size) for (const { load, worker, carried } of services.cleanup.values()) {
     const step = Math.floor(seconds * 8) % 8;
-    actors.push(Object.assign(worker, { mesh: mechanics[carried === undefined ? step : step + 9], y: 0.105 }));
-    if (carried === undefined) actors.push(load as Actor);
+    crew(cast, worker, mechanics[carried === undefined ? step : step + 9]);
+    if (carried === undefined) cast.add(load as Actor);
     else {
       const lift = Math.min(1, (seconds - carried) / 0.6);
-      actors.push({ mesh: crate, parentKey: worker.key, ...localPose(worker, 0.8, 0), y: 0.105 + lift * 0.64 });
+      const box = cast.place();
+      box.mesh = crate;
+      box.parentKey = worker.key;
+      localPose(worker, 0.8, 0, 0, box);
+      box.y = 0.105 + lift * 0.64;
     }
   }
-  for (const { load, altitude, approach, loaded } of services.pickups.values()) {
-    const { x, z, angle, key, service } = load;
-    const small = key.startsWith('cargo:');
+  if (services.pickups.size) for (const { load, altitude, approach, loaded } of services.pickups.values()) {
+    const small = load.key.startsWith('cargo:');
     const y = 0.105 + altitude;
-    const rotor = lifters[small ? 0 : 1][Math.floor(seconds * 19) & 3];
-    actors.push({ mesh: rotor, x, z, angle, y: y + approach });
+    stand(cast, load, lifters[small ? 0 : 1][Math.floor(seconds * 19) & 3], y + approach);
     if (altitude === 0) {
-      if (small) actors.push(load as Actor);
+      if (small) cast.add(load as Actor);
       continue;
     }
-    const mesh = small ? crate : service === 'tow' ? recoveryTruck :
-      service === 'ambulance' ? motorwayCars[17] : distantCars[load.paint!];
-    actors.push({ x, y, z, angle, mesh });
-    if (loaded !== undefined) actors.push({ ...localPose(load, -0.95, 0), y: y + 0.83, mesh: distantCars[loaded] });
+    stand(cast, load, small ? crate : load.service === 'tow' ? recoveryTruck :
+      load.service === 'ambulance' ? motorwayCars[17] : distantCars[load.paint!], y);
+    if (loaded !== undefined) localPose(load, -0.95, 0, 0, stand(cast, load, distantCars[loaded], y + 0.83));
   }
+}
+
+function stand(cast: Cast, at: Pose, mesh: Mesh, y: number) {
+  const a = cast.place();
+  a.mesh = mesh;
+  a.x = at.x;
+  a.z = at.z;
+  a.angle = at.angle;
+  a.y = y;
+  return a;
+}
+// Somebody of a crew, who lasts for as long as the job does.
+function crew(cast: Cast, body: Body, mesh: Mesh) {
+  const a = body as Actor & Body;
+  a.mesh = mesh;
+  a.y = 0.105;
+  cast.add(a);
 }
 
 // Cars that have broken down or are being helped replace their scheduled selves.
-function brokenDown({ incidents, retired }: Services, seconds: number, actors: Actor[]) {
-  for (const key of retired) if (!actors.some(a => a.key === key)) retired.delete(key);
-  for (let i = actors.length - 1; i >= 0; i--) {
-    const a = actors[i], key = a.parentKey ?? a.ownerOf ?? a.key;
-    if (key && (incidents.has(key) || retired.has(key))) actors.splice(i, 1);
-  }
+function brokenDown({ incidents, retired }: Services, seconds: number, cast: Cast) {
+  for (const key of retired) if (!cast.list.some(a => a.key === key)) retired.delete(key);
+  cast.dismiss((a) => {
+    const key = a.parentKey ?? a.ownerOf ?? a.key;
+    return !!key && (incidents.has(key) || retired.has(key));
+  });
   for (const { car, mechanic, work } of incidents.values()) {
     // Keep using the original paint, suspension and tyre geometry.
     const actor = car as Actor & Body;
-    if (!actor.assemble) {
-      const model = vehicle({ ...car, paint: car.paint! });
-      actor.mesh = model.mesh;
-      actor.assemble = model.assemble;
-    }
-    actor.y = 0.105;
-    actors.push(actor);
+    if (!actor.assemble) asCar(actor);
+    crew(cast, car, actor.mesh);
     if (mechanic) {
       const step = work && car.disabled ? 8 : (car.pushed ? 9 : 0) + Math.floor(seconds * 8) % 8;
-      actors.push(Object.assign(mechanic, { mesh: mechanics[step], y: 0.105 }));
+      crew(cast, mechanic, mechanics[step]);
     }
   }
 }
 
-function dispatched(services: Services, seconds: number, actors: Actor[]) {
+// Something on a unit of the services, `x` along it.
+function mount(cast: Cast, unit: Body, mesh: Mesh, x: number, y: number) {
+  const a = cast.place();
+  a.mesh = mesh;
+  a.x = unit.x + x * Math.cos(unit.angle);
+  a.z = unit.z + x * Math.sin(unit.angle);
+  a.y = y + 0.105;
+  a.angle = unit.angle;
+  a.parentKey = unit.key;
+}
+function dispatched(services: Services, seconds: number, cast: Cast) {
   for (const call of services.calls.values()) {
     const { unit, role, wreck } = call;
     if (wreck?.cable) {
-      const cable = model(m => m.wire([0, 0.62, 0], [unit.x - wreck.x, 0.75, unit.z - wreck.z], dark));
-      actors.push({ mesh: cable, x: wreck.x, y: 0.105, z: wreck.z, angle: 0 });
+      stand(cast, wreck, model(m => m.wire([0, 0.62, 0], [unit.x - wreck.x, 0.75, unit.z - wreck.z], dark)), 0.105).angle = 0;
     }
     const police = role === 'police', tow = role === 'tow';
-    const mesh = police ? distantCars[14] : tow ? recoveryTruck : motorwayCars[17];
-    const actor = Object.assign(unit, { mesh, y: 0.105 });
-    if (role === 'ambulance') Object.assign(actor, { assemble: assembleAmbulance });
-    actors.push(actor);
-    const c = Math.cos(unit.angle), s = Math.sin(unit.angle);
-    const place = (part: Mesh, x: number, y: number, z: number) => actors.push({
-      mesh: part, x: unit.x + x*c - z*s, z: unit.z + x*s + z*c,
-      angle: unit.angle, y: y + 0.105, parentKey: unit.key,
-    });
-    place(beacons[Number(tow)][Math.floor(seconds * 5) & 1], police ? 0 : tow ? 1.94 : 1.73,
-      police ? 1.49 : tow ? 2.29 : 2.58, 0);
-    if (call.loaded !== undefined) place(distantCars[call.loaded], -0.95, 0.83, 0);
+    if (role === 'ambulance') (unit as Actor).assemble = assembleAmbulance;
+    crew(cast, unit, police ? distantCars[14] : tow ? recoveryTruck : motorwayCars[17]);
+    mount(cast, unit, beacons[Number(tow)][Math.floor(seconds * 5) & 1], police ? 0 : tow ? 1.94 : 1.73,
+      police ? 1.49 : tow ? 2.29 : 2.58);
+    if (call.loaded !== undefined) mount(cast, unit, distantCars[call.loaded], -0.95, 0.83);
     if (call.medic && call.phase === 'attend') {
       const walking = call.returning || call.work === 0;
-      actors.push(Object.assign(call.medic, { mesh: medics[walking ? Math.floor(seconds * 8) % 8 : 8], y: 0.105 }));
+      crew(cast, call.medic, medics[walking ? Math.floor(seconds * 8) % 8 : 8]);
     }
   }
 }
@@ -170,7 +197,8 @@ function dispatched(services: Services, seconds: number, actors: Actor[]) {
 // sees where the unit ended up, even after an impact or a blocked merge.
 export function responders(services: Services, seconds: number, actors: Actor[]) {
   services.reconcile(actors);
-  pickups(services, actors, seconds);
-  if (services.incidents.size || services.retired.size) brokenDown(services, seconds, actors);
-  dispatched(services, seconds, actors);
+  const cast = castOf(actors);
+  pickups(services, cast, seconds);
+  if (services.incidents.size || services.retired.size) brokenDown(services, seconds, cast);
+  dispatched(services, seconds, cast);
 }
