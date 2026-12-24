@@ -102,7 +102,8 @@ test('those that come to rest one after another join together, and twins in one 
   const { made } = still, twins = [...cars, cars[2], cars[2]];
   for (let i = 0; i < 40; i++) show(twins);
   assert.equal(still.size, 8);
-  assert.equal(still.made, made + 1);
+  // Without the one that now has company, and a second later with all three.
+  assert.equal(still.made, made + 2);
   show([...cars, cars[2]]);
   assert.equal(still.size, 7);
 });
@@ -304,4 +305,18 @@ test('the next shot can be drawn a little at a time beside the one on screen', (
     } else pieces(height, 17, (from, to) => sunlight(lens, pixels, depth, shadows, sun, undefined, from, to));
     assert.equal(pixels.findIndex((colour, at) => colour !== next.lit[at]), -1, light + ' ' + i);
   }
+});
+
+test('a car whose hazard lights flash is not at rest, since they are flush with it and drawn before it', () => {
+  const { show, rest, still } = stage('night');
+  // As flush as they come: the same corners, so every pixel is a tie.
+  const lights = shape((m) => m.box(-2, 0.1, -0.9, 4, 0.5, 1.8, 0xffaa22)), car = place(van, -3, -10), flash = place(lights, -3, -10);
+  rest([place(person, 2, -8), car]);
+  assert.equal(still.size, 2);
+  for (let i = 0; i < 40; i++) {
+    show([...(i % 6 < 3 ? [flash] : []), place(person, 2, -8), car]);
+    assert.equal(still.size, 1);
+  }
+  rest([place(person, 2, -8), car]);
+  assert.equal(still.size, 2);
 });
