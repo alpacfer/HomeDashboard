@@ -290,7 +290,7 @@ test('an ambulance does not wait for ever for a medic who cannot get back to it'
     const t = i / 5;
     fleet.prepare(t);
     // Beside the patient from the start, and the medic behind a row of cars.
-    if (call.phase === 'respond') Object.assign(call.unit, { x: call.point.x, z: call.point.z - 7 }), (call.unit.ride.speed = 0);
+    if (call.phase === 'respond') Object.assign(call.unit, { x: call.point.x, z: call.point.z - 7 }).ride.speed = 0;
     if (call.medic) Object.assign(call.medic, { x: call.point.x + 12, z: call.point.z });
     fleet.update(t, [driver(0), call.unit]);
     if (call.returning) returning ||= t;
