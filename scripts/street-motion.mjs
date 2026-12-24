@@ -25,8 +25,10 @@ if (values.help) {
   --seconds 300      duration per seed, from time zero, at 30 frames a second
   --weather clear    a condition, as in ?condition=
   --examples 4       how many cases of each fault to name: seed@second key (x,z)
-  --census           only count the cars, every ten minutes: with --seconds 7200 it
-                     tells whether the street slowly fills up. It stays near 40.
+  --census           only the traffic: the cars every ten minutes, and every jam with
+                     how long it lasted. Use --seconds 7200. Jams are part of the
+                     street, and all of them must clear by themselves: exits 1 when
+                     somebody has stood in one place for ten minutes.
   --time 15:30       when the run begins, in Copenhagen
   --save before.json     keep the counts
   --compare before.json  print the counts beside those kept
@@ -98,7 +100,7 @@ function look(a, p, seconds, seed) {
 
 function play(seed) {
   const street = new Street(seed), weather = forecastView(demoWeatherHours(new Date(epoch), values.weather), new Date(epoch));
-  const cars = [];
+  const cars = [], traffic = watch();
   let transit, slot = -1, last = new Map();
   for (let i = 0; i < seconds * HZ; i++) {
     const t = i / HZ, now = epoch + t * 1000;
@@ -106,6 +108,7 @@ function play(seed) {
     const { actors } = street.advance({ seconds: t, now, time: now, weather, transit, light: 'day' }), next = new Map();
     if (values.census) {
       if (i % (600 * HZ) === 0 || i === seconds * HZ - 1) cars.push(actors.filter((a) => a.kind === 'car').length);
+      if (i % HZ === 0) traffic.look(actors, t);
       continue;
     }
     for (const a of actors) {
@@ -116,7 +119,48 @@ function play(seed) {
     }
     last = next;
   }
-  return { counts, examples, samples, cars };
+  return { counts, examples, samples, cars, traffic: traffic.done(seconds) };
+}
+
+// Who stands where, once a second. Longer than a whole round of the lights is more
+// than waiting for green, and five of those at once are a jam.
+function watch() {
+  const ROUND = 75, MANY = 5, FOR_EVER = 600;
+  let standing = new Map(), jam;
+  const jams = [], stuck = new Map(), longest = { seconds: 0 };
+  const close = (t) => {
+    if (jam && jam.most >= MANY) jams.push({ ...jam, until: t });
+    jam = undefined;
+  };
+  return {
+    look(actors, t) {
+      const now = new Map();
+      let held = 0, x = 0, z = 0;
+      for (const a of actors) {
+        // The car outside the pizzeria is parked for good.
+        if ((a.kind !== 'car' && a.kind !== 'bus') || !a.key || a.key === 'pizza-parked') continue;
+        let s = standing.get(a.key);
+        if (!s || Math.hypot(a.x - s.x, a.z - s.z) > 1) s = { x: a.x, z: a.z, since: t };
+        now.set(a.key, s);
+        const waited = t - s.since;
+        if (waited > longest.seconds) Object.assign(longest, { seconds: waited, key: a.key, at: s.since, x: s.x, z: s.z });
+        if (waited >= FOR_EVER) stuck.set(a.key, s);
+        if (waited < ROUND) continue;
+        held++;
+        x += a.x;
+        z += a.z;
+      }
+      standing = now;
+      if (held && !jam) jam = { from: t, most: 0 };
+      if (!held) close(t);
+      else if (held > jam.most) Object.assign(jam, { most: held, x: x / held, z: z / held });
+    },
+    done(t) {
+      const open = jam && jam.most >= MANY;
+      close(t);
+      return { jams, open, longest, stuck: [...stuck] };
+    },
+  };
 }
 
 // Each seed is a street of its own, so they are played side by side, a process
@@ -136,8 +180,17 @@ await Promise.all(Array.from({ length: Math.max(1, availableParallelism() >> 1) 
   for (let next = queue.shift(); next; next = queue.shift()) results[next[0]] = await one(next[1]);
 }));
 if (values.census) {
-  results.forEach(({ cars }, i) => console.log(`seed ${seeds[i]} from ${values.time}, cars every ten minutes: ${cars.join(' ')}`));
-  process.exit(0);
+  const place = ({ x, z }) => `(${x.toFixed(0)},${z.toFixed(0)})`, clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  let faults = 0;
+  results.forEach(({ cars, traffic: { jams, open, longest, stuck } }, i) => {
+    console.log(`seed ${seeds[i]} from ${values.time}, cars every ten minutes: ${cars.join(' ')}`);
+    const jammed = jams.reduce((sum, j) => sum + j.until - j.from, 0) / seconds;
+    console.log(`  ${jams.length} jams, ${Math.round(100 * jammed)} % of the time${jams.length ? ':' : ''} ${jams.map((j) => `${clock(j.from)}-${clock(j.until)} ${j.most} held at ${place(j)}`).join(', ')}${open ? ' and the last goes on' : ''}`);
+    if (longest.key) console.log(`  longest standstill ${longest.seconds} s, ${longest.key} at ${place(longest)} from ${clock(longest.at)}`);
+    for (const [key, s] of stuck) console.log(`  STUCK ${key} at ${place(s)} from ${clock(s.since)}`);
+    faults += stuck.length;
+  });
+  process.exit(faults ? 1 : 0);
 }
 for (const r of results) {
   for (const [name, n] of Object.entries(r.counts)) counts[name] = (counts[name] ?? 0) + n;

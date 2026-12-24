@@ -42,9 +42,12 @@ npm run street:motion -- --census --seconds 7200 --seeds 0,58,7 --time 06:30
 Most counts are frames, so one case of a second counts thirty. A few are right:
 somebody who is hit does jump. Compare with the numbers before, not with zero.
 
-**`--census` after any change to how cars drive or queue.** A car that waits for
-ever holds the ones behind it, and after an hour the street is full. No short run
-shows it. It counts the cars every ten minutes, which stay near 40.
+**`--census` after any change to how cars drive or queue.** It counts the cars
+and lists every jam: when it began and ended, how many it held, and who stood
+longest. Jams belong to the street, and every one must clear by itself, because
+nobody reloads the display. It exits 1 when somebody has stood in one place for
+ten minutes, and says what share of the time was jammed: a street that is
+always jammed has stopped being one.
 
 ## Looking at the street's models
 
