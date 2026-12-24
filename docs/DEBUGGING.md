@@ -21,6 +21,7 @@ npm run check:rules           the AGENTS.md rules a script can check
 /?time=08:46                  pin the clock to a Copenhagen time
 /?sky=night                   pin the studio window's light
 /?transit=demo                synthetic departures, with a disruption in them
+/?perf=1                      the street with its frame rate and the device written over it
 ```
 
 ## Finding street simulation bugs
@@ -106,6 +107,25 @@ Use `/?quality=full` to compare the original 640 × 360 world with the
 default 320 × 180 street. Both keep the same 640 × 360 instruments. Direct
 captures also accept `--url "/?quality=full"`.
 
+The page is two canvases: `.tv-screen` is the street, painted every frame, and
+`.street-instruments` over it is the clock, the weather and the bus board,
+painted only when they change. `npm run motion` watches the first unless given
+`--selector .street-instruments`, which over 20 seconds should show a paint
+every few seconds and never one a frame. Direct frames hold both in one picture.
+
+### Measuring the Fire TV
+
+Open `/?perf=1` in Silk on the stick, wait half a minute for the rate to
+settle, and read the panel. Add `&weather=demo&condition=heavy-rain&sky=night`
+for the dearest street. Three readings say where to look.
+
+- Frames below the rate aimed for, with the usual work well under a frame (33
+  ms at 30): the time goes outside the script, in compositing or the driver.
+- A longest gap far over the usual one: something runs now and then, such as
+  the minute's planning or a garbage collection.
+- "Handing over" covers the script's side of `putImageData` only. The browser
+  uploads the pixels afterwards.
+
 To see a ramp with loose cargo during a speed surge, use this direct
 capture. The seed fixes the conditions. Vehicle positions still depend
 on the integration cadence and surrounding traffic.
@@ -164,6 +184,7 @@ can never leave the wall display stuck. They combine:
 | `?transit=stale`, `expired`, `down` | `stale` dates the synthetic answer four minutes back, still inside the five-minute expiry, so its times still show; `expired` dates it seven, so the ticker shows dashes rather than times that may be wrong; `down` makes the route answer 503, so the browser takes its real failure path and the ticker says the bus times are off the air. |
 | `?time=HH:MM` | The clock reads that Copenhagen time; seconds still tick. Everything that reads the clock follows: the greeting, the window's light, the forecast's window, LEAVE NOW's quiet hours. The departures are moved by the same offset, so their countdowns stay true at the pinned time. |
 | `?sky=night`, `dawn`, `day`, `dusk` | Pins the light in the studio window, which otherwise follows the sun's real elevation. |
+| `/?perf=1` | The street only: a panel over the picture, refreshed once a second, to be read off the television itself. It shows the frames a second and the rate the page has settled on; the usual and worst script time of a frame over five seconds, split into simulation, drawing and handing the pixels to the browser; and what the device is: Chromium and Silk version, viewport and pixel ratio, cores, WebGL and OffscreenCanvas support, and the graphics chip. The code for it is downloaded only with the flag. See [Measuring the Fire TV](#measuring-the-fire-tv). |
 | `/level?at=NN` | The level only ([LEVEL.md](LEVEL.md)): runs it NN seconds with a fixed seed and holds it there, so one moment of its loop can be photographed and the same URL is the same picture. Parsed by `levelHold` in `lib/level-world.ts`. |
 | `/level?wish=a,b` | The level only: asks its generator for these things by name instead of rolling them, every time they come up (a way onto a bus, a roof moment, a way off, a rider, what a forecast hour is made of; all listed in `WISHES`), so one can be looked at on purpose. Unknown names are ignored. Parsed by `levelWish` in `lib/level-world.ts`; `npm run strip -- --wish` takes the same names. |
 | `?source=google`, `dmi`, `open-meteo`, `met` | Puts that provider's credit link in the page while the weather is a placeholder, so each one can be checked without asking anyone for a forecast. **Ignored when the weather is live**, where the credit names whoever actually answered. |

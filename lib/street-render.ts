@@ -440,6 +440,8 @@ export class StreetView {
   private strip?: Uint32Array;
   readonly frame: Frame = createFrame(WIDTH, HEIGHT);
   private pixels = new Uint32Array(this.frame.data.buffer);
+  // Off, a 320 x 180 world is left as drawn, packed at the start of the buffer.
+  doubled = true;
   private readonly depth: Float32Array;
   private readonly materials: Uint8Array;
   private readonly width: number;
@@ -777,7 +779,7 @@ export class StreetView {
         lampReflections(buffer, this.maps, this.activeLamps);
       if (climate.snow || climate.rain) precipitation(buffer, this.maps);
     }
-    if (zoom === 2) this.doublePixels();
+    if (zoom === 2 && this.doubled) this.doublePixels();
     return this.frame;
   }
 

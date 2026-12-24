@@ -51,7 +51,7 @@ The implementation and operational notes are split by responsibility:
 - [Home TV](docs/HOME_TV.md) — the grid, the palette, Ramona, the scenes, what she says and when LEAVE NOW fires.
 - [AGENTS.md](AGENTS.md) — the working contract for AI coding agents. `CLAUDE.md` imports it.
 
-The display has three page routes, each one canvas (`/` for the street,
+The display has three page routes, each drawn on canvas (`/` for the street,
 `/level` for [the level](docs/LEVEL.md) and `/tv` for Home TV), and two server API
 routes (`/api/departures` and `/api/weather`, each holding one credential).
 There is no client-side router.

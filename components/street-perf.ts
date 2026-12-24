@@ -1,0 +1,47 @@
+import { StreetMeter, perfText, type Device } from '@/lib/street-perf';
+import type { StreetCadence } from '@/lib/street-pace';
+
+// The ?perf=1 panel of the street page: what the device is and how it copes,
+// written over the picture to be read from the sofa. The page imports this file
+// only with the flag, so the display downloads and runs none of it.
+
+function describe(): Device {
+  const probe = document.createElement('canvas');
+  const second = probe.getContext('webgl2');
+  // A canvas keeps the first kind of context it gives out.
+  const first = document.createElement('canvas').getContext('webgl');
+  const gl = second ?? first;
+  const names = gl?.getExtension('WEBGL_debug_renderer_info');
+  const gpu = gl ? String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : '';
+  // Give the graphics memory back now, not when the garbage is collected.
+  for (const context of [first, second]) context?.getExtension('WEBGL_lose_context')?.loseContext();
+  return {
+    agent: navigator.userAgent,
+    width: window.innerWidth,
+    height: window.innerHeight,
+    ratio: window.devicePixelRatio,
+    cores: navigator.hardwareConcurrency,
+    webgl: !!first,
+    webgl2: !!second,
+    offscreen: 'OffscreenCanvas' in window,
+    gpu,
+  };
+}
+
+export function openPerf(beside: HTMLElement, cadence: StreetCadence) {
+  const panel = document.createElement('pre');
+  panel.className = 'street-perf';
+  beside.after(panel);
+  const device = describe(), meter = new StreetMeter();
+  let simulated = 0, shown = -Infinity;
+  return {
+    simulated() { simulated = performance.now(); },
+    frame(stamp: number, began: number, drawn: number, done: number) {
+      meter.add(stamp, began, simulated, drawn, done);
+      if (stamp - shown < 1000) return;
+      shown = stamp;
+      panel.textContent = perfText(meter.read(), { rate: cadence.rate, hertz: cadence.hertz }, device);
+    },
+    close() { panel.remove(); },
+  };
+}
