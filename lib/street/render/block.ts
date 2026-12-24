@@ -1,0 +1,149 @@
+// The block: everything that stands still. What is worked out once from its
+// mesh, and the drawing of it once per shot.
+import { PAVEMENT, ROAD } from '@/lib/street/weather';
+import { halfX, halfY, NEAR, planeX, planeY, type Lens } from './lens';
+import type { Face, Ground, Mesh } from './mesh';
+import { scratch, type Raster } from './raster';
+
+// Index the actual driveable quads once. Street markings are paint, and
+// the motorway has its own level below both bridges.
+export function roadSurface(mesh: Mesh): Ground {
+  const tiles = new Map<number, Face[]>();
+  for (const face of mesh) {
+    const { surface, points } = face;
+    if (
+      (surface !== ROAD && surface !== PAVEMENT) ||
+      points.length !== 4 ||
+      points[0][1] < 0.05 ||
+      points[0][1] > 0.25 ||
+      !points.every((p) => p[1] === points[0][1])
+    )
+      continue;
+    const xs = points.map((p) => Math.floor(p[0] / 12)),
+      zs = points.map((p) => Math.floor(p[2] / 12));
+    for (let i = Math.min(...xs); i <= Math.max(...xs); i++)
+      for (let j = Math.min(...zs); j <= Math.max(...zs); j++) {
+        const key = i * 128 + j;
+        if (!tiles.has(key)) tiles.set(key, []);
+        tiles.get(key)!.push(face);
+      }
+  }
+  return (x, z) => {
+    let height = 0.08;
+    for (const { points } of tiles.get(Math.floor(x / 12) * 128 + Math.floor(z / 12)) ?? []) {
+      if (points[0][1] <= height) continue;
+      let signs = 0;
+      for (let i = 0; i < 4; i++) {
+        const a = points[i],
+          b = points[(i + 1) % 4];
+        const cross = (b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0]);
+        signs |= cross > 0 ? 1 : cross < 0 ? 2 : 0;
+      }
+      if (signs !== 3) height = points[0][1];
+    }
+    return height;
+  };
+}
+
+// Neighbouring faces usually belong to the same building or prop. Bound
+// consecutive runs so entirely invisible groups can skip vertex transforms
+// without reordering coplanar details or changing the collision mesh.
+const GROUP = 16;
+export type Bound = { x: number; y: number; z: number; radius: number };
+export function blockBounds(mesh: Mesh) {
+  const bounds: Bound[] = [];
+  for (let start = 0; start < mesh.length; start += GROUP) {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity;
+    let x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let i = start; i < Math.min(start + GROUP, mesh.length); i++) {
+      for (const p of mesh[i].points) {
+        x0 = Math.min(x0, p[0]);
+        y0 = Math.min(y0, p[1]);
+        z0 = Math.min(z0, p[2]);
+        x1 = Math.max(x1, p[0]);
+        y1 = Math.max(y1, p[1]);
+        z1 = Math.max(z1, p[2]);
+      }
+    }
+    bounds.push({
+      x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2,
+      radius: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 1e-6,
+    });
+  }
+  return bounds;
+}
+
+// The farthest thing in every 8 x 8 pixels of the block. An actor whose
+// nearest point is behind all of its tiles cannot show.
+export class Tiles {
+  readonly across: number;
+  readonly farthest: Float32Array;
+
+  constructor(private readonly lens: Lens) {
+    this.across = Math.ceil(lens.width / 8);
+    this.farthest = new Float32Array(this.across * Math.ceil(lens.height / 8));
+  }
+
+  read(depth: Float32Array) {
+    const { farthest, across } = this, { width } = this.lens;
+    farthest.fill(Infinity);
+    for (let i = 0; i < depth.length; i++) {
+      const tile = (((i / width) | 0) >> 3) * across + ((i % width) >> 3);
+      if (depth[i] < farthest[tile]) farthest[tile] = depth[i];
+    }
+  }
+}
+
+// Straight into the frame. The view keeps a copy for the rest of the shot.
+export function drawBlock(raster: Raster, mesh: Mesh, bounds: Bound[]) {
+  const { width: WIDTH, height: HEIGHT, focal: FOCAL, camera, cp, sp } = raster.lens;
+  const { x, z, height, c, s } = camera, points = scratch;
+  raster.depth.fill(0);
+  raster.materials.fill(0);
+  let inside = false;
+  for (let index = 0; index < mesh.length; index++) {
+    if (index % GROUP === 0) {
+      const group = bounds[index / GROUP];
+      const dx = group.x - x, dy = group.y - height, dz = group.z - z;
+      const forward = -s * dx - c * dz, d = cp * forward - sp * dy;
+      const marginX = d * halfX - Math.abs(c * dx - s * dz);
+      const marginY = d * halfY - Math.abs(sp * forward + cp * dy);
+      if (d + group.radius < NEAR || marginX < -group.radius * planeX || marginY < -group.radius * planeY) {
+        index += GROUP - 1;
+        continue;
+      }
+      // Only groups straddling a plane need per-vertex rejection.
+      inside = d - group.radius > NEAR && marginX > group.radius * planeX && marginY > group.radius * planeY;
+    }
+    const face = mesh[index];
+    if (face.outward) {
+      const a = face.points[0], b = face.points[1];
+      if (height >= face.points[2][1] &&
+          (b[0] - a[0]) * (z - a[2]) < (b[2] - a[2]) * (x - a[0])) continue;
+    }
+    let mask = inside ? 0 : 31,
+      near = false;
+    const count = face.points.length;
+    for (let i = 0; i < count; i++) {
+      const p = face.points[i],
+        q = points[i];
+      const dx = p[0] - x,
+        dy = p[1] - height,
+        dz = p[2] - z;
+      const forward = -s * dx - c * dz;
+      const u = (q[0] = c * dx - s * dz),
+        v = (q[1] = -(sp * forward + cp * dy)),
+        d = (q[2] = cp * forward - sp * dy);
+      q[3] = p[3];
+      q[4] = p[4];
+      if (d < NEAR) near = true;
+      // Once no plane excludes the whole face, only near clipping matters.
+      if (!mask) continue;
+      const w = (d * WIDTH) / (2 * FOCAL),
+        h = (d * HEIGHT) / (2 * FOCAL);
+      mask &= (u < -w ? 1 : 0) | (u > w ? 2 : 0) | (v < -h ? 4 : 0) | (v > h ? 8 : 0) | (d < NEAR ? 16 : 0);
+    }
+    if (mask || (count === 2 && near)) continue;
+    raster.project(face, count, near, face.surface);
+  }
+}
