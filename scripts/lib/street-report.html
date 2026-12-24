@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Street simulation · Review</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1450px;background:#101722;color:#edf4fc;font:15px/1.5 system-ui;padding:24px}
+h1,h2,p{margin:0 0 10px}h1{font-size:28px}h2{font-size:18px}small,p,label{color:#b4c3d6}small{font-size:13px}
+header,form,nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+header{justify-content:space-between}strong{color:#79e0ce}select,input,button,pre{font:inherit;background:#202d40;border:1px solid #40536a;color:inherit;padding:7px;border-radius:6px;max-width:100%}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(330px,1fr);gap:22px}
+section,aside{min-width:0}aside{background:#192435;padding:16px;border-radius:10px;align-self:start;position:sticky;top:10px}
+canvas{width:100%;display:block;background:#111b29;border-radius:6px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;font:13px/1.45 ui-monospace,monospace;text-align:left}
+th,td{border-bottom:1px solid #2c394d;padding:8px 5px}th{color:#9eafc6}td button{color:#7ee6d7;padding:3px 6px}
+tr[data-selected]{background:#263c52}pre{font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+#list{overflow:auto}#detail{overflow-wrap:anywhere}nav{margin-top:12px}
+@media(max-width:900px){main{display:flex;flex-direction:column-reverse}aside{position:static;width:100%}body{padding:10px}}
+</style>
+<header><div><h1>Street simulation review</h1><p id="stats"></p></div><strong id="total"></strong></header>
+<form id="filters">
+<label>Event <select id="type"><option value="">All types</option></select></label>
+<label>Run <select id="run"><option value="">All runs</option></select></label>
+<label>Show <select id="scope"><option value="review">Unlabelled</option><option value="visible">Visible transitions</option><option value="all">Everything</option><option value="label">Context only</option></select></label>
+<label>Order <select id="order"><option value="pixels">Visible pixels</option><option value="peak">Metres</option><option value="duration">Duration</option><option value="id">Case ID</option></select></label>
+<label>Find <input id="query" type="search" placeholder="Actor, context or #ID"></label></form>
+<main><section><div id="list"><table><thead><tr><th>Case</th><th>Event</th><th>Time (s)</th><th>Actors</th><th>m</th><th>px</th></tr></thead><tbody id="rows"></tbody></table></div>
+<nav><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></nav>
+<p>Metres show peak penetration or distance jumped. Pixels estimate the actor's contribution to the director's view above the timetable. A dash means unmeasured. Select a case to inspect its location and replay command.</p>
+<p>These are candidates. A path interpolated between clear frames can cross an obstacle even when the solver deflected the actor. Doorways, crowds, boarding, handoffs and other labelled cases remain available under Everything.</p>
+</section>
+<aside><h2 id="heading">Location</h2><canvas width="840" height="480" id="map"></canvas>
+<p id="detail"></p><canvas width="840" height="350" id="local"></canvas>
+<small>Local footprints at peak. Dashed outlines show the previous tick. The street map shows actor centres, with the selected case in gold.</small>
+<pre id="command"></pre><small>Run from the repository root. Add --angle 2.4 to change the viewpoint. The three panels show the preceding tick, event and aftermath.</small></aside></main>
+<script>
+const {events,runs,out}=/*DATA*/;
+const el=id=>document.getElementById(id);
+const runName=r=>'Seed '+r.seed+' · '+r.hz+' Hz · '+r.weather;
+const key=e=>e.actors.map(a=>a.key).join(' / ');
+const focus=e=>e.actors.find(a=>a.kind==='walker')||e.actors.find(a=>!['pole','wall','parked'].includes(a.kind))||e.actors[0];
+events.forEach((e,i)=>{e.id=i+1;e.duration=(e.end-e.start+1)/runs[e.run].hz});
+el('stats').textContent=runs.length+' runs · '+runs.reduce((n,r)=>n+r.ticks+1,0)+' frames · '+events.length+' recorded events';
+for(const type of new Set(events.map(e=>e.type)))el('type').add(new Option(type,type));
+runs.forEach((r,i)=>el('run').add(new Option(runName(r),i)));
+let matches=[],offset=0,selected;
+function map(){
+  const g=el('map').getContext('2d'); g.clearRect(0,0,840,480);
+  const x=v=>420+(v-24)*1.62,z=v=>240+v*1.12;
+  g.strokeStyle='#34455d';g.lineWidth=9;
+  for(const [a,b,c,d] of [[0,-210,0,210],[49,-210,49,210],[-240,-84.9,0,0],[0,0,270,164.7],[-40,-93,125,-93],[-40,-93,-240,-180],[125,-93,250,-203]]){
+    g.beginPath();g.moveTo(x(a),z(b));g.lineTo(x(c),z(d));g.stroke()
+  }
+  for(const e of matches){const a=focus(e);g.fillStyle=e===selected?'#ffd27a':'#64cdbb80';g.fillRect(x(a.x)-3,z(a.z)-3,6,6)}
+  if(selected){const a=focus(selected);g.strokeStyle='#ffd27a';g.lineWidth=4;g.beginPath();g.arc(x(a.x),z(a.z),12,0,Math.PI*2);g.stroke()}
+}
+function show(e){
+  selected=e;map();
+  const g=el('local').getContext('2d');g.clearRect(0,0,840,350);
+  for(const row of el('rows').children)row.toggleAttribute('data-selected',Number(row.dataset.id)===e?.id);
+  if(!e){el('heading').textContent='No matching events';el('detail').textContent=el('command').textContent='';return}
+  const a=focus(e),r=runs[e.run];
+  el('heading').textContent='#'+e.id+' · '+e.type+' · '+(e.tick/r.hz).toFixed(3)+' s';
+  el('detail').textContent=runName(r)+' · frames '+e.start+'–'+e.end+' · '+key(e)+' · x '+a.x+', z '+a.z+' m'+(e.context?' · '+e.context:'');
+  el('command').textContent="npm run street:scan -- --out '"+out.replaceAll("'","'\\''")+"' --replay "+e.id;
+  for(const group of [e.before,e.actors])group.forEach((b,i)=>{
+    if(!b)return;
+    const scale=30;g.save();g.translate(420+(b.x-a.x)*scale,175+(b.z-a.z)*scale);g.rotate(b.angle);
+    g.strokeStyle=i?'#ffbd67':'#68e4d3';g.fillStyle=g.strokeStyle+'33';g.lineWidth=3;
+    const box=[-b.length*15,-b.width*15,b.length*30,b.width*30];
+    if(group===e.before)g.setLineDash([6,5]);else g.fillRect(...box);
+    g.strokeRect(...box);g.restore()
+  });
+}
+function render(){
+  const rows=el('rows');rows.replaceChildren();
+  for(const e of matches.slice(offset,offset+30)){
+    const row=rows.insertRow();row.dataset.id=e.id;
+    const btn=document.createElement('button');btn.textContent='#'+e.id;row.insertCell().append(btn);
+    for(const text of [e.type,(e.tick/runs[e.run].hz).toFixed(2),key(e),e.peak||'–',e.pixels??'–'])row.insertCell().textContent=text;
+    row.onclick=()=>show(e)
+  }
+  el('page').textContent=matches.length?(offset+1)+'–'+Math.min(matches.length,offset+30)+' of '+matches.length:'0 cases';
+  el('prev').disabled=!offset;el('next').disabled=offset+30>=matches.length;
+  el('total').textContent=matches.length+' matches';show(matches[offset])
+}
+function update(){
+  const [type,run,scope,order,q]=['type','run','scope','order','query'].map(id=>el(id).value.trim());
+  matches=events.filter(e=>(!type||type===e.type)&&(!run||Number(run)===e.run)&&
+    (scope==='all'||(scope==='visible'?e.pixels>0:scope==='review'?!e.context:e.context))&&
+    (q.startsWith('#')?e.id===Number(q.slice(1)):(key(e)+' '+e.context).toLowerCase().includes(q.toLowerCase())));
+  matches.sort((a,b)=>order==='id'?a.id-b.id:(b[order]??-1)-(a[order]??-1)||b.duration-a.duration);
+  offset=0;render()
+}
+el('filters').oninput=update;el('filters').onsubmit=e=>e.preventDefault();
+el('prev').onclick=()=>{offset-=30;render()};el('next').onclick=()=>{offset+=30;render()};update();
+</script></html>

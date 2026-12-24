@@ -191,7 +191,7 @@ function simulate(state: StreetState, seed: number, physics: StreetPhysics, asse
   }
   const bodies = interact(physics, seconds, actors, assets, grip);
   services?.update(seconds, bodies, physics.impact);
-  return { actors, seconds, night };
+  return { actors, bodies, seconds, night };
 }
 
 export function drawStreet(
@@ -250,8 +250,11 @@ export class Street {
   // every intermediate frame. The live display never replays lost frames.
   advance(state: Omit<StreetState, 'trips'>) {
     const prepared = this.prepare(state, false);
-    const { actors, seconds } = simulate(prepared, this.seed, this.physics, this.assets, this.services);
-    this.director?.frame(seconds, actors, this.seed, this.physics.impact, prepared.trips, state.now);
+    const world = simulate(prepared, this.seed, this.physics, this.assets, this.services);
+    const framing = this.director?.frame(world.seconds, world.actors, this.seed, this.physics.impact, prepared.trips, state.now);
+    // Offline probes must copy any poses they keep. The next step can
+    // mutate service vehicles, workers and other persistent bodies.
+    return { ...world, camera: framing?.camera };
   }
   draw(state: Omit<StreetState, 'trips'>, reduced: boolean) {
     const prepared = this.prepare(state, reduced);

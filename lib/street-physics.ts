@@ -30,6 +30,8 @@ export type Body = Pose & {
   urgent?: boolean;
   pursuit?: string;
   cruise?: number;
+  laneError?: number;
+  pushed?: boolean;
   disabled?: boolean;
   cable?: Pose;
 };
@@ -61,9 +63,10 @@ type ObjectState = State & {
   handlebar: number;
   dodgeSide: number;
   dodgeHold: number;
-  recovery?: { reverse: boolean; side: number; remaining: number; reach: number };
+  recovery?: { reverse: boolean; side: number; remaining: number; reach: number; x: number; z: number };
   rearGap: number;
   frontGap: number;
+  facing?: boolean;
   exitLeft: boolean;
   exitRight: boolean;
   bias: number;
@@ -168,10 +171,13 @@ function notice(a: ObjectState, b: ObjectState) {
     if (forward > 0 && Math.abs(side) < width + 0.1 && (bike || !vulnerable(b.body)) &&
         Math.abs(b.vx) + Math.abs(b.vz) < 1.1 && forward - reach < a.frontGap) {
       a.frontGap = forward - reach;
+      a.facing = kind === 'car' && b.body.kind === 'car' && a.c * b.c + a.s * b.s < -0.75;
       a.bias = side > 0 ? -1 : 1;
     }
     const bypass = bike ? 1.65 : 3.25;
-    if (forward > -reach - (bike ? 2 : 4) && forward < reach + (bike ? 3 : 6)) {
+    const closing = b.vx * a.c + b.vz * a.s;
+    if (forward > -reach - (bike ? 2 : 4) - Math.max(0, closing) &&
+        forward < reach + (bike ? 3 : 6) - Math.min(0, closing)) {
       if (Math.abs(side + bypass) < width + 0.2 || (side < -0.5 && side > -width - 0.3)) a.exitLeft = false;
       if (Math.abs(side - bypass) < width + 0.2 || (side > 0.5 && side < width + 0.3)) a.exitRight = false;
     }
@@ -269,9 +275,19 @@ function notice(a: ObjectState, b: ObjectState) {
     (b.body.kind === 'car' || b.body.kind === 'bus' || b.body.kind === 'parked') &&
     (a.body.style !== 'reckless' || a.shock > 0.01 || speed < 2)
   ) {
-    const gap = Math.max(0, forward - reach - 0.56);
-    const leader = Math.max(0, b.vx * a.c + b.vz * a.s);
-    a.maxSpeed = Math.min(a.maxSpeed ?? Infinity, leader + Math.sqrt(9 * gap));
+    // Let an oncoming driver finish backing out. Following their bumper
+    // in reverse would consume every metre of space they just made.
+    const opposed = a.c * b.c + a.s * b.s < -0.75;
+    const leader = opposed ? 0 : Math.max(0, b.vx * a.c + b.vz * a.s);
+    // Leave steering room when joining a stationary queue. Once the
+    // leader moves, close the extra space progressively.
+    const queued = !a.recovery && !a.lane &&
+      (a.body.cruise !== undefined || a.body.key.startsWith('stream:') ||
+        a.body.key.startsWith('branch:') || a.c * b.c + a.s * b.s > 0.8);
+    const buffer = 0.56 + (queued ? Math.max(0, 2 - leader) : 0);
+    const gap = Math.max(0, forward - reach - buffer);
+    const backing = opposed && b.body.kind === 'car' && b.recovery?.reverse;
+    a.maxSpeed = Math.min(a.maxSpeed ?? Infinity, backing ? 0 : leader + Math.sqrt(9 * gap));
   }
   const outlook =
     a.body.style === 'reckless' ? 0.28 : a.body.style === 'impatient' ? 0.67 : a.body.style === 'cautious' ? 1.7 : 1.15;
@@ -430,7 +446,7 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
       s = Math.sin(o.goal.angle);
     const current = o.vx * o.c + o.vz * o.s;
     const demand = o.dx * c + o.dz * s;
-    let direction = Math.sign(demand || a.ride?.speed || current || 1);
+    let direction = a.cruise !== undefined ? 1 : Math.sign(demand || a.ride?.speed || current || 1);
     let dodge = a.reaction === 'dodge' ? o.avoidZ * o.c - o.avoidX * o.s : 0;
     if (bike) {
       // Keep a chosen side across brief gaps in the collision prediction.
@@ -506,24 +522,38 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
     // Re-check the rear on every step, then steer around the original
     // obstacle until the rear axle has cleared it.
     {
-      const wantsOut = (a.cruise ?? demand) > 0.6 || (o.shock > 0.008 && demand >= 0);
-      if (!o.recovery && wantsOut && o.frontGap < (bike ? 1.45 : 2.8) && Math.abs(current) < 0.9) {
+      const wantsOut = !a.pushed && ((a.cruise ?? demand) > 0.6 || (o.shock > 0.008 && demand >= 0));
+      if (!o.recovery && wantsOut && o.frontGap < (bike ? 1.45 : 3.1) && Math.abs(current) < 0.9) {
         o.trapped += dt;
         if (o.frontGap < 0.6) target = 0;
-        if (!o.alarm && o.trapped > (o.shock > 0.005 ? 0.22 : 1.1) && (o.exitLeft || o.exitRight)) {
+        const patience = !bike && (a.cruise !== undefined || a.key.startsWith('stream:')) ? 3 + 2 * (1 - o.nerve) : 1.1;
+        const displaced = Math.abs(a.laneError ?? 0) > 1.2;
+        if (!o.alarm && o.trapped > (o.shock > 0.005 ? 0.22 : patience) &&
+            (o.exitLeft || o.exitRight || displaced)) {
           // On the two service roads, use the other traffic lane before
           // considering a wider dodge. Never deliberately steer into the
           // cycle track or through the central barrier.
-          if (!bike && (a.key.startsWith('stream:') || a.service) && Math.abs(s) > 0.9) {
+          if (!bike && (a.key.startsWith('stream:') || a.service || a.laneError !== undefined) && Math.abs(s) > 0.9) {
             const centre = o.x < 24 ? 0 : originX(-1);
             const lane = (centre - o.x) * Math.sign(s);
-            if (lane - 3.25 < -4.1) o.exitLeft = false;
+            if (lane - 3.25 < -1) o.exitLeft = false;
             if (lane + 3.25 > 4.1) o.exitRight = false;
+          } else if (!bike && a.laneError !== undefined) {
+            // Return to the correct side before considering a pass.
+            if (a.laneError > 1) o.exitLeft = false;
+            else o.exitRight = false;
           }
+          // A collision can strand a car across the centre line. Back
+          // straight out of the conflict and aim for its own lane first.
           const preferred = a.passLane ? Math.sign(a.passLane) : o.bias;
           const side = !o.exitLeft ? 1 : !o.exitRight ? -1 : preferred;
-          if ((o.exitLeft || o.exitRight) && (o.rearGap > (bike ? 0.85 : 1.55) || o.frontGap > (bike ? 1.2 : 2.2))) {
-            o.recovery = { reverse: o.frontGap < (bike ? 1.2 : 2.2), side,
+          if (o.facing && !displaced) {
+            o.exitLeft = o.exitRight = false;
+          }
+          if (displaced && o.rearGap > 1.8) {
+            o.recovery = { reverse: true, side: 0, x: o.x, z: o.z, remaining: 4.5 - o.frontGap, reach: 8 };
+          } else if ((o.exitLeft || o.exitRight) && (o.rearGap > (bike ? 0.85 : 1.55) || o.frontGap > (bike ? 1.2 : 2.2))) {
+            o.recovery = { reverse: o.frontGap < (bike ? 1.2 : 3.3) && o.rearGap > (bike ? 0.85 : 1.55), side, x: o.x, z: o.z,
               remaining: (bike ? 2 : 3.8) - o.frontGap, reach: (bike ? 5 : 11) + a.length };
             o.lane = 0;
             o.passing = undefined;
@@ -559,15 +589,27 @@ function react(o: ObjectState, dt: number, grip: number, events: StreetEvents) {
         }
       }
     }
+    // A helper at the bonnet can roll a wedged car back at walking
+    // speed. Keep checking behind even after the helper starts pushing.
+    if (a.pushed) {
+      o.recovery = undefined;
+      direction = -1;
+      target = o.alarm ? 0 : -Math.min(0.85, Math.max(0, o.rearGap - 1));
+      a.intent = 'reverse';
+    }
     const limit = bike ? 9 : a.style === 'reckless' ? 6.4 : 13;
     const speed = current + clamp(target - current, limit * grip * dt);
     const travel = speed * dt;
     const giveRoom = o.siren > 0 && !o.right && !o.lane ? (bike ? 0.2 : 0.42) : 0;
-    const offset = errorZ * c - errorX * s + (o.recovery ? (bike ? 1.65 : 3.25) * o.recovery.side : o.lane + giveRoom);
+    // A live journey's goal is refreshed at the bumper every frame.
+    // Anchor a bypass to its starting lane so the target cannot drift.
+    const offset = o.recovery?.side && !bike
+      ? (o.recovery.z - o.z) * c - (o.recovery.x - o.x) * s + 3.25 * o.recovery.side
+      : (a.laneError ?? (errorZ * c - errorX * s)) + (o.recovery ? 1.65 * o.recovery.side : o.lane + giveRoom);
     // Wait for the rear bumper to clear before turning back into lane.
     const hold = bike ? (!o.recovery && dodge) || o.yielding : offset > 0 ? o.right : o.left;
     const lateral = (hold ? 0 : offset) + (o.clearance ?? 0) * 0.85;
-    let steer = o.recovery?.reverse ? -0.18 * o.recovery.side : clamp(
+    let steer = a.pushed ? 0 : o.recovery?.reverse ? -0.18 * o.recovery.side : clamp(
       lateral / Math.max(bike ? 1.4 : 2.7, Math.abs(speed) * 0.46) + dodge * Math.min(0.65, o.risk * 1.6),
       bike ? 0.65 : 0.52,
     );
@@ -729,10 +771,11 @@ export class StreetPhysics {
           o.retry = 2;
         }
       }
-      o.inspect = (kind === 'car' || kind === 'bike') && !body.disabled && (!!o.recovery ||
+      o.inspect = (kind === 'car' || kind === 'bike') && !body.disabled && (body.pushed || !!o.recovery ||
         ((o.thinkAt <= 0 || o.trapped > 0 || o.alarm > 0) && Math.abs(o.vx) + Math.abs(o.vz) < 3));
       o.obstacle = false;
       o.frontGap = o.rearGap = Infinity;
+      o.facing = false;
       o.exitLeft = o.exitRight = true;
       o.leader = undefined;
       if (!body.passLane) o.passed = false;

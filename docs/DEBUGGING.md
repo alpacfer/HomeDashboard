@@ -23,6 +23,54 @@ npm run check:rules           the AGENTS.md rules a script can check
 /?transit=demo                synthetic departures, with a disruption in them
 ```
 
+## Finding street simulation bugs
+
+`npm run street:scan` runs the real simulation in Node from tick zero with
+demo departures and weather. It needs no server, browser or provider quota.
+Use `--help` for the flags. A short scan and a wider survey look like this.
+
+```sh
+npm run street:scan -- --seconds 60 --pixels
+npm run street:scan -- --seconds 120 --seeds 0,8,82616 --hz 30,15 --weather clear,snow --pixels --out screenshots/street-survey
+npm run street:scan -- --out screenshots/street-survey --replay 47 --angle 1.4
+npm run street:scan -- --seconds 60 --fail invalid,duplicate,identity
+```
+
+Open the printed HTML file locally. Choose **Visible transitions** for people
+popping in or out, or **Everything** to include possible door, crew, crowd
+and recovery interactions. Search for an actor or a case such as `#47`.
+Each row shows the location, oriented footprints and replay command.
+Replay integrates the same history at the recorded rate, even after 90
+seconds. The PNG uses a fixed close-up one tick before, at the peak and
+0.4 seconds later, clamped to the run. Use `--angle=-1.7` for a negative
+camera angle. Case numbers belong to one report. Use a fresh output folder
+to preserve an earlier scan. The JSON alongside the HTML contains the
+run settings and every event, including those hidden by the current filter.
+
+- **Appear and vanish** compare keyed bodies across consecutive ticks.
+  Camera cuts and occlusion do not remove a body. With `--pixels`, a second
+  run renders each transition with and without the actor under the director's
+  camera. The count estimates affected pixels in the top 268 rows of the
+  640 × 360 scene before instrument overlays. It can include shadows.
+- **Overlap** means more than 8 cm of penetration after physics. The scanner
+  independently checks oriented footprints, even for pairs the solver
+  skips. A continuous overlap is one event with the deepest tick saved.
+  **Tunnel** means both endpoints were clear but interpolated positions
+  intersected. Check the replay since an impulse can change direction
+  between samples. These tests use approximate heights and collision boxes.
+- **Jump** flags movement over a per-kind speed allowance plus 25 cm in a
+  tick. A jump is excluded from swept checks. **Unsupported** flags actors
+  at street height over the motorway cut outside the two bridge decks.
+  **Duplicate**, **identity** and **invalid** flag repeated keys, changes
+  of body kind and malformed positions or dimensions.
+
+The scanner covers keyed solver bodies, including invisible collision walls.
+It cannot establish exact mesh intersections or detect every rendering bug.
+Decorative geometry, motorway traffic below the bridges and people rendered
+only on balconies have no solver body. A labelled event can still be a bug.
+The default command records findings without failing. Use `--fail` to return
+status 1 on selected unlabelled types.
+
 ## Street view
 
 The browser tools default to Home TV. Pass the main URL for the street.

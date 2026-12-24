@@ -83,9 +83,19 @@ flatbed from observed speeds and impacts. Each unit rechecks progress on its
 road at 5 Hz. The ordinary solver handles motion between decisions. A hard
 crash can immobilise a through car. A flatbed waits for medics and winches
 the car within loading range before removing its independent footprint.
-Calls expire after 80 seconds or on resume. Blocked drivers use nearby
-footprints to check the rear and side corridors before reversing and
-steering back around a persistent obstruction.
+Drivers leave space in a queue, check behind and beside them before backing
+out, and return to their lane after a pass. Oncoming drivers wait for a
+reversing car. Three disabled or stalled cars on one road divert new through
+traffic upstream until the queue eases. Cars already on the road stay in play.
+
+A metre of forward progress resets the delay for a driver whose scheduled
+trip has ended. At the head of a jam a mechanic can help push the car back
+after 14 seconds. After 35 seconds a flatbed can approach along the clearer
+lane or from the other end of a two-way road. A lift is a last resort after
+two minutes without progress, or three minutes of unsuccessful roadside
+repair. Departing service vehicles get 150 seconds. Workers carry dropped
+crates to the roadside and the ramp retracts. A worker blocked for a minute
+can request a lift for the crate. Lifts are spaced at least 30 seconds apart.
 
 `lib/street-camera.ts` selects a fixed view every 36–61 seconds. The
 director weighs nearby activity, avoids recent angles and can frame a

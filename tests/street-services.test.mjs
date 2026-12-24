@@ -99,19 +99,154 @@ test('delayed traffic continues on the first frame after the scheduled trip ends
   assert.equal(actors[0].ride.speed, 2);
 });
 
-test('expired cargo stays on the road until a lift reaches it and then rises out of view', () => {
+test('a delayed driver backs out, passes a parked car and rejoins without help', () => {
+  for (const hz of [15, 30]) {
+    const fleet = new Services(), physics = new StreetPhysics();
+    fleet.prepare(0);
+    fleet.update(0, [driver(0)]);
+    let reversed = false, passed = false, car;
+    for (let i = 1; i <= 12 * hz; i++) {
+      const t = i / hz;
+      fleet.prepare(t);
+      const actors = [{ ...driver(0, 'obstacle'), kind: 'parked', z: 6.8 }];
+      responders(fleet, t, actors);
+      fleet.update(t, interact(physics, t, actors, []));
+      car = fleet.incidents.get('stream:1').car;
+      reversed ||= car.intent === 'reverse' && car.ride.speed < -1;
+      passed ||= car.intent === 'bypass' && car.x < -2.5 && car.z > 7;
+      assert.equal(fleet.calls.size + fleet.pickups.size, 0);
+    }
+    assert.ok(reversed && passed && car.z > 20 && Math.abs(car.x) < 0.3);
+    assert.equal(physics.impact, undefined);
+  }
+});
+
+test('a mechanic pushes at the bonnet, stops for a pedestrian behind and lets the driver leave', () => {
+  const fleet = new Services(), physics = new StreetPhysics();
+  fleet.prepare(0);
+  fleet.update(0, [driver(0)]);
+  let pushed = false, stopped = false, job;
+  for (let i = 1; i <= 28 * 30; i++) {
+    const t = i / 30;
+    fleet.prepare(t);
+    const actors = t < 21 ? [
+      { ...driver(0, 'block'), kind: 'parked', z: 6.8 },
+      { ...driver(0, 'beside'), kind: 'parked', x: -3.5, z: 5 },
+    ] : [];
+    if (t >= 18 && t < 21) actors.push({ key: 'walker', kind: 'walker', x: 0, z: -3.9,
+      width: 0.5, length: 0.45, angle: 0 });
+    responders(fleet, t, actors);
+    fleet.update(t, interact(physics, t, actors, []));
+    job = fleet.incidents.get('stream:1');
+    if (job.car.pushed) {
+      assert.ok(Math.abs(job.mechanic.z - job.car.z - 2.67) < 0.4);
+      pushed ||= job.car.ride.speed < -0.5;
+      stopped ||= t > 18.5 && Math.abs(job.car.ride.speed) < 0.1;
+    }
+    assert.equal(fleet.pickups.size, 0);
+  }
+  assert.ok(pushed && stopped && job.car.z > 20 && !job.mechanic);
+});
+
+test('slow progress keeps a long queue on the ground, even after several minutes', () => {
   const fleet = new Services();
-  const box = { key: 'cargo:1', kind: 'crate', x: 2, z: 4, angle: 0 };
+  fleet.prepare(0);
+  fleet.update(0, [driver(0.1)]);
+  fleet.prepare(0.2);
+  fleet.reconcile([]);
+  const { car } = fleet.incidents.get('stream:1');
+  for (let i = 1; i <= 1000; i++) {
+    const t = 0.2 + i / 5;
+    fleet.prepare(t);
+    car.z = 0.1 * t;
+    fleet.update(t, [car]);
+    assert.equal(fleet.calls.size + fleet.pickups.size, 0);
+    assert.ok(!car.disabled && !car.pushed);
+  }
+});
+
+test('a flatbed approaches a two-way road from the clear end', () => {
+  const fleet = new Services();
+  fleet.prepare(0);
+  const wreck = { ...driver(0), angle: 0, x: 30, z: -91.25, impactSpeed: 12 };
+  fleet.update(0, [wreck, { ...driver(0, 'queue'), angle: 0, x: 19, z: -91.25 }]);
+  const truck = fleet.calls.get('tow');
+  assert.equal(truck.dir, -1);
+  assert.ok(truck.unit.x > wreck.x);
+});
+
+test('only the head of a motionless queue gets a tow attempt and eventual extraction', () => {
+  const fleet = new Services();
+  const front = driver(0), behind = { ...driver(0, 'stream:2'), z: -6 };
+  fleet.prepare(0);
+  fleet.update(0, [front, behind]);
+  fleet.prepare(0.1);
+  fleet.reconcile([]);
+  const cars = [...fleet.incidents.values()].map(job => job.car);
+  // Hold the truck outside the scene to simulate an unreachable crash.
+  for (let i = 1; i <= 610; i++) {
+    const t = i / 5;
+    fleet.prepare(t);
+    cars[0].z = 0;
+    cars[1].z = -6;
+    fleet.update(t, cars);
+    if (t === 40) assert.equal(fleet.calls.get('tow')?.wreck, cars[0]);
+    if (t <= 120) assert.equal(fleet.pickups.size, 0);
+  }
+  assert.deepEqual([...fleet.pickups.keys()], [front.key]);
+  assert.ok(!cars[1].disabled);
+});
+
+test('a worker reaches loose cargo before carrying it back to the kerb', () => {
+  const fleet = new Services();
+  const box = { key: 'cargo:1', kind: 'crate', x: -3, z: 4, angle: 0 };
   fleet.prepare(0);
   responders(fleet, 0, [box]);
-  for (let i = 1; i <= 150; i++) {
+  for (let i = 1; i <= 200; i++) {
     const actors = [];
     fleet.prepare(i / 10);
     responders(fleet, i / 10, actors);
-    if (i < 30) assert.ok(actors.includes(box));
-    if (i === 40) assert.ok(actors.some(a => a.x === 2 && a.z === 4 && a.y > 0.2 && a.y < 4));
-    if (i === 150) assert.equal(actors.length, 0);
+    if (i < 35) assert.ok(actors.includes(box));
+    if (i === 70) {
+      assert.ok(actors.some(a => a.key === 'porter:cargo:1'));
+      assert.ok(actors.some(a => a.x < 0 && a.z === 4 && a.y > 0.6 && a.y < 1));
+    }
+    assert.equal(fleet.pickups.size, 0);
+    if (i === 200) assert.equal(actors.length, 0);
   }
+});
+
+test('an unreachable crate gets a lift only after the ground crew fails to reach it', () => {
+  const fleet = new Services();
+  const box = { key: 'cargo:1', kind: 'crate', x: 2, z: 4, angle: 0 };
+  fleet.prepare(0);
+  fleet.clearProp(box, 0);
+  for (let i = 1; i <= 600; i++) {
+    fleet.prepare(i / 10);
+    fleet.cleanup.get(box.key).worker.x = -10;
+    assert.equal(fleet.pickups.size, 0);
+  }
+  fleet.prepare(60.1);
+  assert.equal(fleet.pickups.get(box.key).load, box);
+  assert.equal(fleet.cleanup.size, 0);
+});
+
+test('a blocked road diverts new traffic only and reopens when the queue clears', () => {
+  const fleet = new Services();
+  const old = driver(5, 'stream:old'), arrival = driver(5, 'stream:new');
+  fleet.prepare(0);
+  fleet.update(0, [old, ...[0, 7, 14].map(z => ({ ...driver(0, 'wreck:' + z), z, impactSpeed: 8 }))]);
+  fleet.prepare(0.1);
+  const actors = [old, arrival];
+  responders(fleet, 0.1, actors);
+  assert.ok(actors.includes(old) && !actors.includes(arrival));
+  fleet.incidents.clear();
+  fleet.prepare(0.3);
+  fleet.update(0.3, [old]);
+  const next = driver(5, 'stream:next');
+  const reopened = [old, arrival, next];
+  responders(fleet, 0.3, reopened);
+  assert.deepEqual(reopened, [old, next]);
 });
 
 test('medics reach a collision before the flatbed removes the actual wreck', () => {

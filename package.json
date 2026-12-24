@@ -25,7 +25,8 @@
     "strip": "node --import tsx scripts/level-strip.mjs",
     "probe": "node --import tsx scripts/probe-forecast.mjs",
     "probe:transit": "node --import tsx scripts/probe-transit.mjs",
-    "audit": "node scripts/audit-ui.mjs"
+    "audit": "node scripts/audit-ui.mjs",
+    "street:scan": "node --import tsx scripts/street-scan.mjs"
   },
   "dependencies": {
     "next": "16.5.1",

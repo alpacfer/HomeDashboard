@@ -1681,7 +1681,7 @@ const jackets = [
   0xc9473b, 0x236779, 0xe29b38, 0x626438, 0xad6d98, 0x39435d, 0xe4ddca, 0x38856b, 0x80483b, 0x5076a9, 0xc97934,
   0x373341,
 ];
-function pedestrian(m: Model, step: number, i: number, child = false, distant = false) {
+function pedestrian(m: Model, step: number, i: number, child = false, distant = false, pushing = false) {
   const jacket = jackets[i];
   const senior = i === 4 && !child;
   const carry = step >= 19 && step <= 26,
@@ -1756,6 +1756,13 @@ function pedestrian(m: Model, step: number, i: number, child = false, distant = 
     limb(m, -0.02, hip, knee, ky - 0.035, z, 0.093, trousers);
     limb(m, knee, ky + 0.03, stride, 0.08 + lift, z, 0.082, trousers);
     m.box(stride - 0.102, lift, z - 0.088, 0.29, 0.125, 0.176, i % 3 ? dark : 0xd9d3bb);
+    if (pushing) {
+      const arm = s * 0.27;
+      limb(body, 0, 1.415, 0.25, 1.17, arm, 0.08, jacket);
+      limb(body, 0.25, 1.17, 0.53, 1.04, arm, 0.069, jacket);
+      body.box(0.49, 0.98, arm - 0.06, 0.13, 0.14, 0.12, skin);
+      continue;
+    }
     const cane = senior && s === -1 && !bag && !carry && !eat;
     const bite = eat && s === 1;
     const hold = carry || cane || bite || (bag ? s === -1 : s === 1 && (pump || phone));
@@ -2422,10 +2429,12 @@ const medics = Array.from({ length: 9 }, (_, step) => model(m => {
   m.box(-0.17, 1, -0.23, 0.34, 0.08, 0.46, white);
 }));
 
-const mechanics = Array.from({ length: 9 }, (_, step) => model(m => {
-  pedestrian(m, step, 4, false);
+const mechanics = Array.from({ length: 17 }, (_, step) => model(m => {
+  const pushing = step >= 9;
+  pedestrian(m, pushing ? step - 9 : step, 4, false, false, pushing);
   m.box(-0.17, 0.85, -0.23, 0.34, 0.49, 0.46, 0xed7729);
   m.box(-0.18, 0.99, -0.24, 0.36, 0.08, 0.48, white);
+  if (pushing) return;
   m.box(-0.18, 0.48, 0.26, 0.36, 0.24, 0.16, 0xb33526);
   m.box(-0.09, 0.72, 0.31, 0.18, 0.06, 0.05, dark);
 }));
@@ -2452,22 +2461,35 @@ function pickups(services: Services, actors: Actor[], seconds: number) {
   }
   for (const [key, prop] of props) {
     if (actors.includes(prop as Actor)) continue;
-    services.recover(prop);
+    services.clearProp(prop, seconds);
     props.delete(key);
+  }
+  if (services.ramp) {
+    const { load, since } = services.ramp;
+    const y = 0.11 - (seconds - since) * 1.5;
+    if (y < -RISE || props.has('ramp')) services.ramp = undefined;
+    else actors.push({ ...load, mesh: jump, y });
+  }
+  for (const { load, worker, carried } of services.cleanup.values()) {
+    const step = Math.floor(seconds * 8) % 8;
+    actors.push(Object.assign(worker, { mesh: mechanics[carried === undefined ? step : step + 9], y: 0.105 }));
+    if (carried === undefined) actors.push(load as Actor);
+    else {
+      const lift = Math.min(1, (seconds - carried) / 0.6);
+      actors.push({ mesh: crate, parentKey: worker.key, ...localPose(worker, 0.8, 0), y: 0.105 + lift * 0.64 });
+    }
   }
   for (const { load, altitude, approach, loaded } of services.pickups.values()) {
     const { x, z, angle, key, service } = load;
     const small = key.startsWith('cargo:');
-    const ramp = key === 'ramp';
     const y = 0.105 + altitude;
-    const offset = ramp ? RUN / 2 : 0;
     const rotor = lifters[small ? 0 : 1][Math.floor(seconds * 19) & 3];
-    actors.push({ mesh: rotor, ...localPose(load, offset, 0), y: y + approach });
+    actors.push({ mesh: rotor, x, z, angle, y: y + approach });
     if (altitude === 0) {
-      if (small || ramp) actors.push(load as Actor);
+      if (small) actors.push(load as Actor);
       continue;
     }
-    const mesh = small ? crate : ramp ? jump : service === 'tow' ? recoveryTruck :
+    const mesh = small ? crate : service === 'tow' ? recoveryTruck :
       service === 'ambulance' ? motorwayCars[17] : distantCars[load.paint!];
     actors.push({ x, y, z, angle, mesh });
     if (loaded !== undefined) actors.push({ ...localPose(load, -0.95, 0), y: y + 0.83, mesh: distantCars[loaded] });
@@ -2497,7 +2519,7 @@ export function responders(services: Services, seconds: number, actors: Actor[])
       actor.y = 0.105;
       actors.push(actor);
       if (mechanic) {
-        const step = work && car.disabled ? 8 : Math.floor(seconds * 8) % 8;
+        const step = work && car.disabled ? 8 : (car.pushed ? 9 : 0) + Math.floor(seconds * 8) % 8;
         actors.push(Object.assign(mechanic, { mesh: mechanics[step], y: 0.105 }));
       }
     }
