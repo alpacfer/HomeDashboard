@@ -25,6 +25,8 @@ export function leave(call: Call) {
   duty.urgent = false;
   duty.pursuit = undefined;
   duty.busy = call.loaded !== undefined;
+  // The rope comes along.
+  if (call.role === 'tow' && call.target) call.target.cable = undefined;
   if (call.role === 'police' && call.target) call.target.chased = 0;
 }
 // Here, wherever that is, and out.
@@ -171,7 +173,8 @@ function recover(call: Call, job: Job | undefined, crew: Hand, t: number, scene:
   if (!job || !car?.state || job.done) return void go(call, crew, undefined, scene);
   const gap = rope(call, car);
   if (gap < 0 || gap > 9) {
-    // No way past it: they get it going where it stands.
+    // No way past it, or it has been pushed off the rope: they get it going where it stands.
+    car.cable = undefined;
     if (go(call, crew, workplace(crew, vehicleOf(car), scene, goalpost), scene) || t - call.arrived > 40) call.work += dt;
     if (call.work > 7) {
       job.severe = false;

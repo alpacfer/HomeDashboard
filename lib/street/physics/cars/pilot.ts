@@ -4,7 +4,7 @@
 // junctions and dents are what comes of it when everybody does this at once.
 import type { StreetEvents } from '@/lib/street/events';
 import { now, type ObjectState } from '../body';
-import { between, chance, nextGate, type Driver } from './driver';
+import { between, chance, nextGate, strays, type Driver } from './driver';
 import { flees } from './duty';
 import { follow } from './gap';
 import { giveUp } from './journeys';
@@ -108,8 +108,7 @@ function light(d: Driver, events: StreetEvents) {
   }
   // Left over on the wrong side, or on the middle of the road, there is nothing to wait
   // for: whoever is over there wants to come out. Across, and back in on the other side.
-  const { way } = d, there = Math.min(way.count - 1, Math.round(gate.line / way.step));
-  if (d.lane < -way.left[there] - 0.6 && d.facing.gap > 4 && v < 3) {
+  if (strays(d) && d.facing.gap > 4 && v < 3) {
     if (left < 2) d.lane = d.from = 0;
     return Infinity;
   }
@@ -164,7 +163,10 @@ function unstick(d: Driver) {
   const here = Math.max(0, Math.min(way.count - 1, Math.round((d.at + d.nose) / way.step)));
   // Whether there is any way round at all. If not it is no use to shunt.
   const round = way.left[here] + way.right[here] > 1 || way.over[here] > LANE - 0.2;
-  if (d.waits && !d.ringed) d.stuck = Math.max(0, d.stuck - dt);
+  // On the wrong side of the road, and somebody comes: back in behind what they wanted
+  // to pass.
+  const wrong = blocked && strays(d) && !!d.ahead.who && d.ahead.who.c * way.c[here] + d.ahead.who.s * way.s[here] < -0.5;
+  if (d.waits && !d.ringed && !wrong) d.stuck = Math.max(0, d.stuck - dt);
   else d.stuck += dt;
   // Whoever is boxed in asks for room, and those behind make it if they can.
   // So does a cyclist who is wedged in before the bumper.
@@ -172,9 +174,6 @@ function unstick(d: Driver) {
   // Against something that they had not seen, or right in front of something that will
   // never move.
   const pushes = d.vain > 1.3 || (lingers(d) && d.stuck > 3 && d.behind.gap > 2.5) || (d.stuck > 1 && d.ahead.gap < 2.6 && isFixed(d.ahead.who));
-  // On the wrong side of the road, and somebody comes: back in behind what they wanted
-  // to pass.
-  const wrong = blocked && d.lane < -way.left[here] - 0.6 && !!d.ahead.who && d.ahead.who.c * way.c[here] + d.ahead.who.s * way.s[here] < -0.5;
   // In a ring the one with the least nerve gives way, but not those who wait before the
   // junction in their own lane. They are in nobody's way there.
   const yields = d.ringed && (!d.full || d.off < -way.left[here] - 0.8);
@@ -276,7 +275,7 @@ function decide(d: Driver, events: StreetEvents) {
   const closer = d.siren > 0 ? Math.min(1, 0.55 * d.gap) : 0;
   let wish = follow(d, Math.max(0.3, d.ahead.gap - coach + closer), d.ahead.speed);
   // Let somebody in: easy on the pedal, but no more than that, and not for ever.
-  const other = d.merging.who?.driver, out = !!other?.emerges;
+  const other = d.merging.who?.driver, out = !!other && (other.emerges || strays(other));
   if (d.merging.gap < 25 && d.polite > 0.3 && (out || d.stood < 8) && d.stuck < (out ? 60 : 12) && time > d.enough) {
     wish = Math.min(wish, Math.max(-1.2, follow(d, d.merging.gap + (out ? 0 : 1), d.merging.speed)));
     // Out of a yard they need a gap, and while the light is red there is none to give. So it

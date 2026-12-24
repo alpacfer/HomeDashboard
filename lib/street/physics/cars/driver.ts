@@ -124,6 +124,10 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
 // before `until`. `since` is when the car came to rest there.
 export type Call = { at: number; since: number; until: number; stay: number };
 export const nextGate = (d: Driver): Gate | undefined => d.way.gates[d.gate];
+// Whether they are on the wrong side of the road, where they went to pass somebody. They
+// still are when they mean to go back and nobody has made room yet.
+export const strays = ({ way, at, nose, lane, off }: Driver) =>
+  Math.min(lane, off + 0.6) < -way.left[Math.max(0, Math.min(way.count - 1, Math.round((at + nose) / way.step)))] - 0.6;
 
 // Four tempers, as in ../../agents/temper, and no two drivers alike within one.
 const tempers: Record<Temper, {

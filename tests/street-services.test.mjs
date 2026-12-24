@@ -119,6 +119,30 @@ test('a wreck is fetched by a truck that comes through the traffic, up on its be
   assert.equal(done, 2, 'two of the four at least are fetched');
 });
 
+test('a wreck that is pushed away from the truck is off the rope, and drives on in the end', () => {
+  let d, pushed = 0, off = 0, on;
+  live(8, 230, (fleet, t, street) => {
+    if (!d) {
+      if (t < 4 || !(d = passing(fleet))) return false;
+      hit(street, d, t, 14);
+      return false;
+    }
+    if (d.cable && !pushed) {
+      // Somebody shoves it back down the road, further than the rope is long.
+      pushed = t;
+      d.at -= 12;
+      d.state.x -= 12 * d.state.c;
+      d.state.z -= 12 * d.state.s;
+    }
+    if (pushed && !d.cable) off ||= t;
+    on = pushed > 0 && !d.broken && d.speed > 1;
+    return on || d.gone;
+  });
+  assert.ok(pushed, 'the rope was on');
+  assert.ok(off && off - pushed < 1, `and is off again after ${(off - pushed).toFixed(1)} s`);
+  assert.ok(on, 'they have it going where it stands');
+});
+
 test('whoever drives as one should not is stopped and spoken to, and is wiser after it', () => {
   let stopped = 0, d, before;
   const watch = watchful();
@@ -252,8 +276,10 @@ test('a unit that has done its job goes home without lights, and a loaded truck 
     unit.call = { at: 5, since: 0, until: Infinity, stay: 0 };
     const call = createCall(unit, 'tow', target, { x: 0, z: 0, angle: 0 }, 0);
     call.loaded = loaded;
+    target.cable = { x: 0, z: 0 };
     leave(call);
     assert.equal(call.phase, 'leave');
+    assert.equal(target.cable, undefined, 'and does not leave its rope behind');
     assert.deepEqual(unit.duty, { role: 'tow', urgent: false, busy: loaded !== undefined, pursuit: undefined });
     assert.equal(unit.call, undefined);
   }
