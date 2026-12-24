@@ -210,8 +210,12 @@ seen for a while and avoids the same kind of shot or the same person twice in a
 row. A crash or a siren cuts in. Between two shots that are near each
 other the camera flies over instead of cutting, and every three to five of them a
 still view gives the eyes a rest. How a shot is filmed is a rig, one function each in
-`lib/street/camera/rigs/`: behind somebody or through their eyes, from above, as a
-gull, along the motorway, from a wheel or a tripod. `lib/street/camera/clearance.ts`
+`lib/street/camera/rigs/`: behind somebody or through their eyes, from above, behind
+a gull, along the motorway, from a wheel or a tripod. The inside of the bus
+(`lib/street/camera/cabin.ts`) is drawn once, through the lens of the street, so
+the passenger must sit still. The gull (`lib/street/model/gull.ts`) is in the
+`cast` of the shot: the renderer draws it, but nothing else in the street knows
+of it. `lib/street/camera/clearance.ts`
 knows where walls, trees and roofs are, and keeps the camera out of them. The
 earlier timed views are available in diagnostic captures only.
 

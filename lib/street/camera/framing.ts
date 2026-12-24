@@ -69,7 +69,9 @@ export function aim(x: number, z: number, height: number, tx: number, tz: number
 export type Framing = {
   camera: Camera;
   hide?: Actor;
-  overlay?: 'wheel' | 'bars' | 'cam1' | 'cam2' | 'seat' | 'sky' | 'wings';
+  // Who is only there for this picture, and nobody the street knows of.
+  cast?: Actor[];
+  overlay?: 'wheel' | 'bars' | 'cam1' | 'cam2' | 'seatLeft' | 'seatRight' | 'sky';
 };
 // Hold a single view of a substantial impact and the following traffic.
 export function impactCamera(event: Impact | undefined, seconds: number): Framing | undefined {

@@ -6,7 +6,8 @@ export const WIDTH = 640,
   HEIGHT = 360;
 // Nothing nearer than this is drawn.
 export const NEAR = 0.65;
-const FOCAL = 386;
+// How far away something is that is as many pixels wide as it is metres, with the usual lens.
+export const FOCAL = 386;
 
 // Eight seconds between camera marks. Interpolate the viewing angles rather
 // than the target. Passing a nearby target otherwise whips the view around.

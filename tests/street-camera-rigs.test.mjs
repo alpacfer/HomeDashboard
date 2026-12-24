@@ -8,7 +8,8 @@ import * as rigs from '../lib/street/camera/rigs.ts';
 import { overhead } from '../lib/street/camera/rigs/above.ts';
 import { chase, portrait, stroll } from '../lib/street/camera/rigs/behind.ts';
 import { flapping, gull, lowpass } from '../lib/street/camera/rigs/flight.ts';
-import { dash, eyes } from '../lib/street/camera/rigs/inside.ts';
+import { dash, eyes, seat } from '../lib/street/camera/rigs/inside.ts';
+import { PASSENGER } from '../lib/street/camera/cabin.ts';
 import { roof } from '../lib/street/camera/rigs/low.ts';
 import { incident, stop } from '../lib/street/camera/rigs/tripod.ts';
 import { pace, space, stages } from './helpers/street-stage.mjs';
@@ -103,15 +104,50 @@ test('straight down is straight down, from higher over whoever goes faster', () 
   assert.ok(heights[1] > heights[0] + 4, heights.join(' '));
 });
 
-test('the gull stays above every roof, and flaps now and then', () => {
-  for (const salt of [1, 7, 22, 91]) {
-    const rig = gull(space, salt);
-    for (let age = 0; age < rig.length; age += FRAME) {
-      const { camera, overlay } = rig.at(stage([], age), age, age ? FRAME : 0);
-      assert.ok(camera.height > space.roof(camera.x, camera.z) + 1, 'through a roof');
-      assert.equal(overlay, 'wings');
+test('a passenger sits still in the bus, by the windows of either side, and looks out and ahead', () => {
+  const sides = new Set();
+  for (const salt of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const bus = { ...car(), key: 'bus:1', kind: 'bus', length: 12, width: 2.7 }, rig = seat(new Subject(bus, 9, 0), salt);
+    for (let i = 0; i < 90; i++) {
+      bus.x = i * 9 * FRAME;
+      const { camera, hide, overlay } = rig.at(stage([bus], i * FRAME), i * FRAME, i ? FRAME : 0), hand = overlay === 'seatRight' ? 1 : -1;
+      sides.add(overlay);
+      assert.equal(hide, bus);
+      // The inside of the bus is drawn once, so nothing of this may change on the way.
+      assert.ok(Math.abs(camera.x - bus.x - PASSENGER.x) < 0.05 && Math.abs(camera.z - bus.z - hand * PASSENGER.z) < 1e-6);
+      assert.ok(-camera.s > 0.7 && -camera.c * hand > 0.5, 'looks ahead and out');
+      assert.equal(camera.pitch, PASSENGER.pitch);
+      assert.equal(camera.tele, PASSENGER.tele);
     }
   }
+  assert.deepEqual([...sides].sort(), ['seatLeft', 'seatRight']);
+});
+
+// Where on the screen something is, from its middle.
+const onScreen = ({ x, z, height, c, s, pitch }, actor) => {
+  const dx = actor.x - x, dz = actor.z - z, dy = actor.y + land(actor.x, actor.z) - height, forward = -s * dx - c * dz;
+  const depth = Math.cos(pitch) * forward - Math.sin(pitch) * dy;
+  return { depth, x: (386 * (c * dx - s * dz)) / depth, y: (-386 * (Math.sin(pitch) * forward + Math.cos(pitch) * dy)) / depth };
+};
+test('the camera flies above every roof behind a gull that stays in the picture, and that flaps now and then', () => {
+  let others = 0;
+  for (const salt of [1, 7, 22, 91]) {
+    const rig = gull(space, salt);
+    let before;
+    for (let age = 0; age < rig.length; age += FRAME) {
+      const { camera, cast, overlay } = rig.at(stage([], age), age, age ? FRAME : 0), [bird, other] = cast;
+      assert.ok(camera.height > space.roof(camera.x, camera.z) + 1, 'through a roof');
+      assert.equal(overlay, undefined);
+      for (const { x, y, z } of cast) assert.ok(y + land(x, z) > space.roof(x, z) + 0.4, 'a gull through a roof');
+      others += !!other;
+      // Clear of the board with the buses, which begins 88 rows below the middle.
+      const at = onScreen(camera, bird);
+      assert.ok(at.depth > 1.8 && at.depth < 3.4 && Math.abs(at.x) < 110 && at.y > 0 && at.y < 60, JSON.stringify(at));
+      if (before) assert.ok(Math.hypot(at.x - before.x, at.y - before.y) < 6, 'it leaps');
+      before = at;
+    }
+  }
+  assert.ok(others);
   const beats = Array.from({ length: 46 }, (_, i) => flapping(i / 10));
   assert.ok(Math.max(...beats) > 0.6 && beats.filter((beat) => !beat).length > 20);
 });

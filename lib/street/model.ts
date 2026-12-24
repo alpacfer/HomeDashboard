@@ -14,6 +14,7 @@
 //   signs           road signs, what they hang on, and the islands in the road
 //   people          people, what they wear, do and carry
 //   bicycles        bicycles and their riders
+//   gull            a gull in flight, for the camera that goes with it
 //   cars            the shape of a car; its parts are in cars/
 //   trucks          lorries, the ambulance with a box, and the recovery trucks
 //   buses           the buses, old and new
@@ -34,4 +35,5 @@
 export { neighbourhood } from './model/neighbourhood';
 export { interact, populationOf, traffic } from './model/frame';
 export { responders } from './model/emergency';
+export { gullOf, type Flight } from './model/gull';
 export type { Actor } from './model/actor';

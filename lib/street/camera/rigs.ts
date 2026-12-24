@@ -11,6 +11,6 @@
 export { chase, lead, portrait, stroll } from './rigs/behind';
 export { bars, dash, eyes, seat } from './rigs/inside';
 export { between, helicopter, overhead, soar, swoop } from './rigs/above';
-export { flake, flapping, gull, lowpass } from './rigs/flight';
+export { flake, gull, lowpass } from './rigs/flight';
 export { fender, roof, trackside } from './rigs/low';
 export { drift, incident, stop, sweep } from './rigs/tripod';
