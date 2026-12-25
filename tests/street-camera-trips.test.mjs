@@ -159,6 +159,12 @@ function shows(focus, at, { x, z, height, s, c, pitch, tele = 1 }, high) {
   return deep > 0.3 && Math.abs((386 * tele * (c * dx - s * dz)) / deep) < 320 && Math.abs((386 * tele * (Math.sin(pitch) * f + Math.cos(pitch) * dy)) / deep) < 180;
 }
 
+// Whether they are a step from the door that they go in at, where no take begins any more.
+function goingIn({ actors, outings: [{ key, leg, home }] }) {
+  const me = actors.find((actor) => actor.key === key), door = leg === 'walking there' ? lidl.door : leg === 'walking home' ? home : undefined;
+  return !!door && !!me?.guided && Math.hypot(me.x - door.x, me.z - door.z) < 2.5;
+}
+
 test('one long take after another is with somebody from door to door, whatever they go by', () => {
   for (const by of Object.keys(trips)) {
     const next = trip({ by }), told = new Set(), known = new Map(), legs = new Set(), openings = ['along', 'aloft', 'close'];
@@ -239,7 +245,7 @@ test('in every part of a trip there are several ways to film it, and all of them
       // Two seconds into each part of it, and twelve.
       if (paceOf(whoIs(one.key)(stage)?.key) && [2, 12].some((s) => Math.abs(t - since - s) < 0.016)) {
         const offers = tripOffers(stage, one, paceOf, known);
-        assert.ok(offers.length >= (leg.startsWith('waiting') ? 1 : 3), `${by}, ${leg}: ${offers.length}`);
+        assert.ok(offers.length >= (leg.startsWith('waiting') ? 1 : goingIn(stage) ? 0 : 3), `${by}, ${leg}: ${offers.length}`);
         for (const offer of offers) {
           assert.ok(offer.story && offer.about === one.key && offer.where, offer.rig);
           running.push({ name: `${by}, ${leg}: ${offer.rig}`, short: offer.rig, rig: offer.make(112 + running.length), began: t, frames: 0, lost: 0 });
@@ -286,7 +292,7 @@ test('the star stays the star until they are home, and the next one is somebody 
     const told = about(stage);
     // Not while they are inside: then there is time to look at somebody else.
     if (at.outings[0].leg === 'inside') break;
-    assert.deepEqual([...told], ['person:1000'], at.outings[0].leg);
+    assert.deepEqual([...told], goingIn(at) ? [] : ['person:1000'], at.outings[0].leg);
   }
   // Home again. Whoever goes by something else is next.
   assert.deepEqual([...about({ ...stage, outings: others, actors: extras })], ['person:7']);
@@ -309,4 +315,16 @@ test('the director stays with a trip, and comes back to it after a siren', () =>
   assert.ok(theirs > total * 0.55, `${theirs} of ${total}: ${about.join(', ')}`);
   const other = about.findIndex((whom) => whom !== 'person:1000' && whom !== 'still');
   assert.ok(other < 0 || about.slice(other).includes('person:1000'), about.join(', '));
+});
+
+test('no take begins with somebody who is on their way in at a door', () => {
+  const { x, z, angle } = lidl.door, person = { key: 'person:1', kind: 'walker', mesh: [], x: x + 2 * Math.cos(angle), z: z + 2 * Math.sin(angle), y: 0, angle: angle + Math.PI };
+  const offered = (guided, leg) => {
+    const one = { key: 'person:1', who: 1, by: 'foot', to: 'lidl', leg, x: person.x, z: person.z };
+    return tripOffers({ t: 1, ahead: 0, actors: [Object.assign(person, { guided })], space, trips: [], outings: [one], now: 0, light: 'day' }, one, () => ({ vx: -1, vz: -0.7 }), new Shown());
+  };
+  assert.ok(offered(false, 'walking there').length > 2);
+  assert.equal(offered(true, 'walking there').length, 0);
+  // Out of it they may be met.
+  assert.ok(offered(true, 'walking back').length > 2);
 });

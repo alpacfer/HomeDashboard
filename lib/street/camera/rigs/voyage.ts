@@ -8,7 +8,7 @@
 // in at a door, or on down the road.
 import { angleOf, between, crown, goes, into, names, outOf, soft, timeFor, wishOf, type Angle, type AngleName, type Wish } from '../angles';
 import { gaitOf, kindOf, type Focus } from '../focus';
-import { ends } from '../ways';
+import { ends, roofed } from '../ways';
 import { clamp, frame, look, mix, part, toward, turn, type Eye, type Rig, type Stage, type Subject } from '../stage';
 import { Crane } from './crane';
 
@@ -67,8 +67,8 @@ export function voyage(focus: Focus, salt: number, { opening, length, unseen = (
   const along = (held: Held, age: number) => (age - held.began) / (held.takes + held.hold + 3);
   // How much of the way from them to where the camera would be is free.
   const sight = ({ space }: Stage, wish: Wish, ahead: number) => {
-    const at = focus.place(ahead, 0, heading), way = heading! + wish.round, y = focus.up(0.8 * focus.high);
-    return space.reach(at.x, at.z, y, at.x - wish.far * Math.cos(way) - wish.off * Math.sin(heading!), at.z - wish.far * Math.sin(way) + wish.off * Math.cos(heading!), focus.up(wish.up));
+    const at = focus.place(ahead, 0, heading), way = heading! + wish.round, eye = { x: at.x - wish.far * Math.cos(way) - wish.off * Math.sin(heading!), z: at.z - wish.far * Math.sin(way) + wish.off * Math.cos(heading!), y: focus.up(wish.up) }, y = focus.up(0.8 * focus.high);
+    return roofed({ ...at, y }, eye) ? 0 : space.reach(at.x, at.z, y, eye.x, eye.z, eye.y);
   };
   // How far a place is from where the camera would be.
   const away = ({ far, round }: Wish, { x, z }: { x: number; z: number }) => {
@@ -191,7 +191,8 @@ export function voyage(focus: Focus, salt: number, { opening, length, unseen = (
           else best = undefined;
         }
       }
-      if (crane.hidden > LOST || waited > WAITS) return;
+      // Too late for another angle, it is over at once.
+      if (crane.hidden > (left > LAST ? LOST : HIDDEN) || waited > WAITS) return;
 
       let eye = crane.place(stage, dt, focus, heading, wish, close);
       // In at a door, off down the road at the end: it stays where it is and looks after them.

@@ -2,7 +2,7 @@
 // one that leads there from the square, from any place on them to any other, and how it gets
 // along such a way without being late for a bend.
 import { EDGE, land } from '@/lib/street/land';
-import { along, nearest, roads, type RoadName } from '@/lib/street/town';
+import { along, lidl, nearest, roads, type RoadName } from '@/lib/street/town';
 import { JOIN, roadPose } from '@/lib/street/traffic';
 import { clamp, mix, type Place } from './stage';
 
@@ -112,4 +112,17 @@ export function staysOn(who: Spot & { vx: number; vz: number }, seconds: number,
   const { angle } = at(mark), on = Math.sign(vx * Math.cos(angle) + vz * Math.sin(angle));
   // The avenue and the bridge lead on to other roads.
   return on < 0 || mark.road === 'avenue' || mark.road === 'bridge' || mark.away > 14 || mark.d + speed * seconds < roads[mark.road].length;
+}
+
+// The roof before the doors of the Lidl is as thin as a board, and so not among what stands in
+// a camera's way (see `shop` in lib/street/model/town/lidl.ts). In metres from the door: how far
+// it goes to the left and to the right of whoever comes out, how far out, and how high it is.
+const { door } = lidl, PORCH = { left: 6.6, right: 10.5, out: 2.6, up: 3.2 };
+// Whether it is between somebody under it and a camera above it.
+export function roofed(from: Place, to: Place) {
+  if (Math.abs(from.x - door.x) + Math.abs(from.z - door.z) > 18) return false;
+  const y = land(door.x, door.z) + PORCH.up, u = (y - from.y) / (to.y - from.y);
+  if (from.y >= y || to.y <= y) return false;
+  const x = mix(from.x, to.x, u) - door.x, z = mix(from.z, to.z, u) - door.z, c = Math.cos(door.angle), s = Math.sin(door.angle), out = x * c + z * s, left = x * s - z * c;
+  return out > -0.3 && out < PORCH.out && left > -PORCH.right && left < PORCH.left;
 }

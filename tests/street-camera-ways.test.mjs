@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Airway, at, markOf, SQUARE, way } from '../lib/street/camera/ways.ts';
-import { centres, roads } from '../lib/street/town.ts';
+import { Airway, at, markOf, roofed, SQUARE, way } from '../lib/street/camera/ways.ts';
+import { land } from '../lib/street/land.ts';
+import { centres, lidl, roads } from '../lib/street/town.ts';
 
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -42,4 +43,14 @@ test('a camera on its way goes on evenly, and knows of the bends', () => {
   }
   assert.ok(sharp > 0.02 && sharp < 0.12, String(sharp));
   assert.equal(new Airway(way({ road: 'allé', d: 60 }, { road: 'allé', d: 260 }), () => 9).bend(20) < 0.01, true);
+});
+
+test('whoever walks under the roof at the doors of the Lidl is not seen through it', () => {
+  const { x, z, angle } = lidl.door, ground = land(x, z), spot = (out, left, up) => ({ x: x + out * Math.cos(angle) + left * Math.sin(angle), z: z + out * Math.sin(angle) - left * Math.cos(angle), y: ground + up });
+  const them = spot(1.2, 0, 1.4);
+  // From above it and from over it along the front, but not from out on the car park, nor
+  // from under it, and nobody who is still out there.
+  for (const eye of [spot(1.2, 0.2, 14), spot(0.3, 5.3, 4.4), spot(2, -6, 6)]) assert.ok(roofed(them, eye));
+  for (const eye of [spot(9, 0, 5), spot(5, 6, 2.5), spot(2, 5, 1.6)]) assert.ok(!roofed(them, eye));
+  assert.ok(!roofed(spot(6, 0, 1.4), spot(6, 0, 14)) && !roofed({ x: 0, z: 0, y: 1.4 }, { x: 0, z: 0, y: 14 }));
 });

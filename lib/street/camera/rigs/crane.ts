@@ -5,6 +5,7 @@ import { land } from '@/lib/street/land';
 import { Boom, clamp, look, toward, turn, vehicle, type Eye, type Place, type Stage } from '../stage';
 import { by, kept, type Wish } from '../angles';
 import type { Focus } from '../focus';
+import { roofed } from '../ways';
 import { Over } from './above';
 
 // Up to so high above the ground it is drawn in where a wall would be in between, and from so
@@ -79,13 +80,15 @@ export class Crane {
 
   // Whether there is anything to see of them from where it is.
   private watch({ space, actors }: Stage, dt: number, pivot: Place, at: Place, free: number, close: number, actor: Actor) {
+    const under = roofed(pivot, at);
     let blocked: boolean;
     if (close > 0.6) blocked = space.stands(at.x, at.z, at.y + 0.1) || vehicle(actors, at.x, at.z, 0.1, actor) + land(at.x, at.z) > at.y;
     else if (free > 0.5) blocked = space.reach(pivot.x, pivot.z, pivot.y, at.x, at.z, at.y) < 1;
     else blocked = this.boom.blind() || space.stands(at.x, at.z, at.y);
+    blocked ||= under;
     // Whatever scrapes along a car is over sooner than a tree that goes by.
     this.hidden = blocked ? this.hidden + dt * (close > 0.6 ? 3 : 1) : Math.max(0, this.hidden - 2 * dt);
-    this.more = clamp(this.more + (blocked && free > 0.5 && close < 0.5 ? CLIMBS : -SINKS) * dt, 0, HIGHER * free);
+    this.more = clamp(this.more + (blocked && !under && free > 0.5 && close < 0.5 ? CLIMBS : -SINKS) * dt, 0, HIGHER * free);
   }
 
   // Over the roofs that it comes to, and not only over the one below.

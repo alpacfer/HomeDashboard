@@ -8,7 +8,7 @@
 import type { Actor } from '@/lib/street/model';
 import type { Leg, Outing as Errand } from '@/lib/street/people/town/outing';
 import { EDGE } from '@/lib/street/land';
-import { homes } from '@/lib/street/town';
+import { homes, lidl } from '@/lib/street/town';
 import { garden } from './flights';
 import { Focus, type Who } from './focus';
 import { doorstep, fromTheirCar, lampPost, longLens, ridge, type Mover } from './posts';
@@ -26,6 +26,8 @@ export const worths: Record<Leg, number> = {
 };
 // From this on somebody is worth coming back for, whatever else is on.
 export const MUST = 60;
+// How close to a door somebody is as good as inside, in metres.
+const AT_THE_DOOR = 2.5;
 // How long a take is, by how it begins: at least and at most.
 const LASTS: Record<Opening, readonly [number, number]> = { along: [26, 44], aloft: [24, 42], close: [22, 38] };
 const families: Record<Opening, Rig['family']> = { along: 'behind', aloft: 'above', close: 'low' };
@@ -50,6 +52,9 @@ export function tripOffers(stage: Stage, one: Errand, paceOf: (key: string) => P
     return at ? perch(at, focus(), salt) : none;
   });
 
+  // It is too late for whoever is on their way in at a door.
+  const door = one.leg === 'walking there' ? lidl.door : one.leg === 'walking home' ? one.home : undefined;
+  if (door && actor.guided && speed > 0.25 && Math.hypot(actor.x - door.x, actor.z - door.z) < AT_THE_DOOR) return offers;
   const waits = one.leg === 'waiting' || one.leg === 'waiting there', foot = actor.kind === 'walker';
   // Whoever stands at the stop is looked at now and then, but not for long.
   if (waits) {
