@@ -2,7 +2,7 @@
 // an actor in each frame. The body is drawn in ./buses/body. A bus stands on its
 // springs like a car, and carries its doors along.
 
-import { spring, steer } from '@/lib/street/chassis';
+import { spring, steer, tread } from '@/lib/street/chassis';
 import { ENTRY, EXIT } from '@/lib/street/platform';
 import type { Mesh } from '@/lib/street/render';
 import type { Bus } from '@/lib/street/traffic';
@@ -56,7 +56,7 @@ export const leafAt = (i: number, opening: number) => (i < 2 ? ENTRY : EXIT) + (
 const shadow = model((m) => m.floor(-5.9, 0.008, -1.24, 11.8, 2.48, 0x35313a));
 
 const track = { x: 0, z: 0, c: 1, s: 0, ground: (() => 0) as Parameters<NonNullable<Actor['assemble']>>[0] };
-const under = (d: number) => track.ground(track.x - track.c * d, track.z - track.s * d);
+const under = (d: number) => tread(track.ground, track.x - track.c * d, track.z - track.s * d, track.c, track.s, WHEELS.radius);
 
 const assembleBus: NonNullable<Actor['assemble']> = function (this: Actor, ground, near) {
   const { x, z, angle, ride, step: opening = 0 } = this, kind = kindOf.get(this.mesh)!;
@@ -77,7 +77,7 @@ const assembleBus: NonNullable<Actor['assemble']> = function (this: Actor, groun
       const axle = corner < 2 ? rear : front, side = corner & 1 ? 1 : -1, across = half * side;
       track.x = x + c * axle - s * across;
       track.z = z + s * axle + c * across;
-      const h = ground(track.x, track.z);
+      const h = under(0);
       const heading = angle + (side < 0 ? PI : 0) + (axle > 0 && ride ? steer(ride, base, across) : 0);
       for (let i = 0; i < 2; i++) {
         const part = parts.add(i ? kind.wheels.spokes : kind.wheels.tyre);
@@ -122,7 +122,7 @@ export function asBus(a: Actor, trip: Bus, opening = 0) {
   a.width = 2.7;
   a.x = trip.x;
   a.z = trip.z;
-  a.y = trip.direction === 'west' ? 0.16 : 0.105;
+  a.stands = true;
   a.angle = trip.angle;
   a.step = opening;
   a.assemble = assembleBus;

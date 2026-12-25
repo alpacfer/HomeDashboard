@@ -9,8 +9,10 @@ import { between, chance, nextGate, strays, type Driver } from './driver';
 import { flees } from './duty';
 import { follow } from './gap';
 import { giveUp } from './journeys';
+import { ASTRIDE, kerbAhead, MOUNTS } from './kerbs';
 import { choose, indicate, room } from './lanes';
 import { move, towards } from './motion';
+import { ASIDE } from './passage';
 import { forGood, isFixed, look, type Crowd } from './sight';
 import { nextLeg } from './visits';
 import { EASES, LANE, LEANS } from './ways';
@@ -51,8 +53,10 @@ function pace(d: Driver, events: StreetEvents) {
   if (d.siren > 0) v *= 0.55;
   // Those who had to have it mended on the spot do not trust it.
   if (d.woes) v *= 0.8;
-  // Close past somebody who stands there.
-  if (d.by) v = Math.min(v, Math.abs(d.by) > 1 ? 3 : 5.5);
+  // Close past somebody who stands there, and at a walking pace if that is over the kerb.
+  if (d.by) v = Math.min(v, d.by > ASIDE ? 1.5 : Math.abs(d.by) > 1 ? 3 : 5.5);
+  // Over a kerb nobody drives fast, and they slow down before they get to it.
+  if (d.climbs || d.wheels || Math.abs(d.nudge) > ASTRIDE) v = Math.min(v, Math.sqrt(MOUNTS * MOUNTS + 2.4 * Math.max(0, Math.min(30, kerbAhead(d, d.lane + d.nudge + d.bias) - 0.6))));
   // Eyes on the telephone: they slow down without knowing it.
   if (d.dreams > 0) v *= 0.93;
   return Math.max(0.6, v);
@@ -126,8 +130,9 @@ function setOff(d: Driver, wish: number) {
     d.wake = -1;
     return wish;
   }
-  // A foot's breadth is not worth the trouble.
-  const worth = d.ahead.gap - d.gap > (d.siren > 0 ? -0.3 : 0.5) + 0.9 * (1 - d.nerve) || d.ahead.speed > 0.7;
+  // A foot's breadth is not worth the trouble, unless it is all there is to steer in: a post
+  // does not drive on.
+  const worth = (isFixed(d.ahead.who) && d.ahead.gap > d.gap + 0.3) || d.ahead.gap - d.gap > (d.siren > 0 ? -0.3 : 0.5) + 0.9 * (1 - d.nerve) || d.ahead.speed > 0.7;
   if (wish < 0.25 || !worth) {
     d.wake = -1;
     return Math.min(wish, -0.6);
@@ -149,11 +154,15 @@ function hoot(d: Driver) {
 // Somebody on foot stands in the way, and has for so long that they are not going to move.
 const lingers = (d: Driver) => d.stood > 8 && d.halt < 3 && d.held?.kind === 'walker' && !d.held.vx && !d.held.vz;
 
+// How much room it takes to get from one side of the road to the other, from a standstill.
+const TURNS = 7;
+
 // Standing where there is no reason to stand. First the other lane, or that of those
 // who come the other way, if need be after backing a little; and if it is hopeless,
 // somebody has to come and help.
 function unstick(d: Driver) {
-  const { dt } = now, still = Math.abs(d.speed) < 0.25;
+  // A car that crawls with the pedal down has something before it that the driver has not seen.
+  const { dt } = now, shoves = d.pull > 1 && Math.abs(d.speed) < 0.6, still = shoves || Math.abs(d.speed) < 0.25;
   d.vain = still && d.pull > 0.4 ? d.vain + dt : 0;
   if (!still) {
     d.stuck = Math.max(0, d.stuck - 2 * dt);
@@ -163,32 +172,38 @@ function unstick(d: Driver) {
   const his = d.ahead.who?.driver, blocked = d.ahead.gap < 7, { way } = d;
   const here = Math.max(0, Math.min(way.count - 1, Math.round((d.at + d.nose) / way.step)));
   // Whether there is any way round at all. If not it is no use to shunt.
-  const round = way.left[here] + way.right[here] > 1 || way.over[here] > LANE - 0.2;
+  const round = way.left[here] + way.right[here] > 1 || way.over[here] > LANE - 0.2 || d.climbs;
   // On the wrong side of the road, and somebody comes: back in behind what they wanted
   // to pass.
-  const wrong = blocked && strays(d) && !!d.ahead.who && d.ahead.who.c * way.c[here] + d.ahead.who.s * way.s[here] < -0.5;
+  const wrong = d.faces < 7 && (d.returns || (blocked && strays(d)));
   if (d.waits && !d.ringed && !wrong) d.stuck = Math.max(0, d.stuck - dt);
   else d.stuck += dt;
   // Whoever is boxed in asks for room, and those behind make it if they can.
   // So does a cyclist who is wedged in before the bumper.
-  const asked = (d.ahead.gap < 3 && !!(his ?? d.ahead.who?.cyclist)?.pleads) || (d.merging.gap < 3 && !!d.merging.who?.driver?.pleads);
+  const turns = !!his?.returns && d.faces < TURNS, asked = (d.ahead.gap < (turns ? TURNS - 1 : 3) && !!(his ?? d.ahead.who?.cyclist)?.pleads) || (d.merging.gap < 3 && !!d.merging.who?.driver?.pleads);
   // Against something that they had not seen, or right in front of something that will
   // never move.
   const pushes = d.vain > 1.3 || (lingers(d) && d.stuck > 3 && d.behind.gap > 2.5) || (d.stuck > 1 && d.ahead.gap < 2.6 && (isFixed(d.ahead.who) || d.ahead.who?.cyclist?.doing === ON.away));
   // In a ring the one with the least nerve gives way, but not those who wait before the
   // junction in their own lane. They are in nobody's way there.
   const yields = d.ringed && (!d.full || d.off < -way.left[here] - 0.8);
-  const wants = pushes || (wrong && d.stuck > 1) || (yields ? d.stuck > 1 + 5 * d.nerve :
-    blocked && round && d.ahead.gap < room(d) && d.stuck > 2 + 4 * (1 - d.nerve) && forGood(d.ahead.who));
+  // Over the kerb is further to the side than round it, and takes more of a run.
+  const short = d.by > ASIDE && Math.abs(d.off - d.lane) < 0.6 && d.straight < room(d) + 2.6;
+  const needs = isFixed(d.ahead.who) ? Math.max(room(d), d.gap + 0.4) : room(d), left = Math.min(d.ahead.gap, d.straight);
+  const wants = pushes || short || (wrong && d.stuck > (d.hemmed ? 7 : 1)) || (yields ? d.stuck > 1 + 5 * d.nerve :
+    blocked && round && left < needs && d.stuck > 2 + 4 * (1 - d.nerve) && forGood(d.ahead.who));
   if ((!wants && !asked) || d.back > 0) {
-    if (d.back <= 0) d.pleads = false;
+    // Whoever stands nose to nose with somebody, and wants back in, asks them for room.
+    if (d.back <= 0) d.pleads = d.returns && d.faces < TURNS;
     return;
   }
   const free = d.behind.gap - 0.9;
   d.pleads = free < 1.2;
   if (free <= 0.7) return;
-  d.back = Math.min(free, wrong ? 8 + Math.max(0, room(d) - d.rightAhead.gap) : asked ? 2.6 : pushes || yields ? 3.4 : room(d) + 0.5 - d.ahead.gap);
-  d.swings = pushes && !wrong && !yields;
+  d.back = Math.min(free, wrong ? 8 + Math.max(0, room(d) - d.rightAhead.gap) : turns ? TURNS - d.ahead.gap : asked ? 2.6 : pushes || yields ? 3.4 : short ? room(d) + 3 - d.straight : needs + 0.5 - left);
+  // As in turning a car round in a narrow street: back with the wheel the other way, or all
+  // that was gained is lost again. Not if it is somebody else who needs the room.
+  d.swings = (pushes || !asked) && !wrong && !yields;
   d.vain = 0;
   if (wrong) d.lane = d.from = 0;
   // Halfway into another lane, with a post before the nose: the nearer lane will do for now.
@@ -198,7 +213,7 @@ function unstick(d: Driver) {
     d.wants = 0;
     d.changed = now.time + 9;
   }
-  if (yields || (asked && !his)) d.lets = d.back / 1.2 + 2.5 + 3 * d.polite;
+  if (yields || (asked && !his) || (pushes && shoves && !isFixed(d.ahead.who))) d.lets = d.back / 1.2 + 2.5 + 3 * d.polite;
 }
 
 // Whether somebody who drives straight on in this lane gets by a thing that stands there.
@@ -286,18 +301,37 @@ function decide(d: Driver, events: StreetEvents) {
   if (d.back > 0) return backing(d);
   if (d.lets > 0) return v > 0.05 ? -2 : -1;
   d.pace = pace(d, events);
-  // Nobody wants to stand right behind a bus.
-  const coach = d.ahead.who?.kind === 'bus' ? 2 : 0;
-  // Closer up than they like, to get out of somebody's way.
-  const closer = d.siren > 0 ? Math.min(1, 0.55 * d.gap) : 0;
+  // Nobody wants to stand right behind a bus. And before something that is going to stay
+  // there they leave themselves the room to steer out.
+  const stays = (d.shut < Infinity || (d.bides && !d.on)) && forGood(d.ahead.who), leaves = Math.abs(d.lane + d.nudge + d.bias - d.off) > 0.6;
+  // Nose to nose with somebody who wants back to their own side, they leave the room for that.
+  // And behind the one who stands before it, enough for them to back and steer out.
+  const next = d.ahead.who?.driver, steers = !!next && next.straight < 6 && Math.abs(next.speed) < 1.5 && !stays;
+  const coach = next?.returns && d.faces < 20 ? TURNS - 2 : steers ? 2.5 : stays && !leaves ? Math.max(0, room(d) + 0.8 - d.gap) : d.ahead.who?.kind === 'bus' ? 2 : 0;
+  // Closer up than they like, to get out of somebody's way, or on their way round it.
+  const closer = d.siren > 0 ? Math.min(1, 0.55 * d.gap) : stays && leaves ? 0.7 * d.gap : 0;
   let wish = follow(d, Math.max(0.3, d.ahead.gap - coach + closer), d.ahead.speed);
-  // Let somebody in: easy on the pedal, but no more than that, and not for ever.
-  const other = d.merging.who?.driver, out = !!other && (other.emerges || strays(other));
-  if (d.merging.gap < 25 && d.polite > 0.3 && (out || d.stood < 8) && d.stuck < (out ? 60 : 12) && time > d.enough) {
+  // Where a lane is shut they go one and one, like the teeth of a zip: whoever stands at the
+  // end of it gets in here, and the next one behind this car. And so does whoever is still
+  // on the wrong side of the road, where somebody comes.
+  const comer = d.merging.who, joiner = comer?.driver, left = joiner ? (joiner.returns ? joiner.faces : joiner.shut) : 0;
+  const place = d.merging.gap + Math.min(9, Math.max(0, left - 5)) - (v * v) / 3.6;
+  if (d.zips && (d.ahead.who === d.zips || comer !== d.zips || place < 0.8)) {
+    if (d.ahead.who === d.zips) d.enough = time + 7;
+    d.zips = undefined;
+  }
+  if (joiner && (joiner.returns || (joiner.shut < 16 && joiner.joins)) && d.merging.gap < 14 && place > 0.8 && d.nerve < 0.88 && time > d.enough && d.shut === Infinity) {
+    d.zips = comer;
+    wish = Math.min(wish, Math.max(-1.8, follow(d, d.merging.gap + 0.5, d.merging.speed)));
+  }
+  // Let somebody in: easy on the pedal, but no more than that, and not for ever. Nor by
+  // stopping right beside them, where neither gets by the other.
+  const out = !!joiner?.emerges;
+  if (d.merging.gap < 25 && (out || place > 0.8) && d.polite > 0.3 && (out || d.stood < 8) && d.stuck < (out ? 60 : 12) && time > d.enough) {
     wish = Math.min(wish, Math.max(-1.2, follow(d, d.merging.gap + (out ? 0 : 1), d.merging.speed)));
     // Out of a yard they need a gap, and while the light is red there is none to give. So it
     // counts only while they could go. After that the rest of the queue has to get on.
-    if (out && !other.full) d.gave += now.dt;
+    if (out && !joiner.full) d.gave += now.dt;
     if (d.gave > 7) {
       d.enough = time + 60;
       d.gave = 0;
@@ -342,6 +376,9 @@ function decide(d: Driver, events: StreetEvents) {
   }
   const { who } = d.ahead, his = who?.driver;
   d.waits = reason || (d.ahead.gap < 7 && !!who && !forGood(who) && (his ? his.waits || his.speed > 0.5 : who.waits || Math.abs(who.vx) + Math.abs(who.vz) > 0.5));
+  // At the end of a queue for the other lane nobody is stuck, unless none of it moves. But
+  // whoever stands too close to steer out makes room for that first.
+  if (d.joins && d.stood < 40 && d.straight > room(d)) d.waits = true;
   hoot(d);
   unstick(d);
   aside(d);
@@ -351,16 +388,19 @@ function decide(d: Driver, events: StreetEvents) {
 }
 
 // To the edge of the lane for a siren: those in the inner lane to the left and all the
-// others to the right, and so there is a way through between them.
+// others to the right, and so there is a way through between them. Whoever is slow enough
+// goes up with two wheels: on the kerb of the cycle track, if nobody rides there, and on
+// the islands in the middle.
 function aside(d: Driver) {
   d.nudge = d.by;
   if (d.by || d.duty?.urgent || (!d.siren && (!d.chased || flees(d)))) return;
   const { way } = d, i = Math.max(0, Math.min(way.count - 1, Math.round((d.at + d.nose) / way.step)));
   // Not in a yard, nor in a bend.
   if (way.pace[i] < 6) return;
-  const most = Math.max(0.3, Math.min(0.75, 1.68 - d.make.width / 2));
-  // On the left there may be the posts of a traffic island.
-  d.nudge = way.right[i] > d.lane + 1 && !d.chased ? -Math.max(0, Math.min(0.45, 1.58 - d.make.width / 2 + d.bias)) : most;
+  const half = d.make.width / 2, up = d.make.mass < 6000 && Math.abs(d.speed) < (d.wheels ? 7 : 4.5);
+  // On the left there are the posts of the islands, right in the middle of them.
+  if (way.right[i] > d.lane + 1 && !d.chased) d.nudge = -Math.max(0, Math.min(up ? 0.7 : 0.45, 1.58 - half + d.bias));
+  else d.nudge = up && d.rightBehind.gap > 9 && d.rightAhead.gap > 4 ? 2.3 - half - d.bias : Math.max(0.3, Math.min(0.75, 1.68 - half));
 }
 
 // How far it is to where the lane they are in comes to an end.

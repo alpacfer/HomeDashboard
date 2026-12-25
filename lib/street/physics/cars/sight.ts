@@ -10,6 +10,7 @@ import { now, type ObjectState } from '../body';
 import { ON } from '../bikes/rider';
 import { chance, nextGate, strays, type Driver, type Neighbour } from './driver';
 import { towards, veer } from './motion';
+import { forget, lies, mounts, passages, solids } from './passage';
 import { LANE, locate, type Foe, type Gate } from './ways';
 import { free } from './yards';
 
@@ -72,12 +73,14 @@ function nearer(n: Neighbour, gap: number, who: ObjectState) {
 }
 
 // How far to the side the car will be `ahead` metres on, on its way into its lane. The
-// wheel leads and the car follows, the later the faster it goes.
+// wheel leads and the car follows, the later the faster it goes. As far as the bow it is
+// where the car points already.
 function sideways(d: Driver, ahead: number) {
   const goal = d.lane + d.nudge + d.bias - d.off, speed = Math.abs(d.speed), to = Math.sign(goal);
   const slant = 0.78 * Math.min(0.8, 1.45 / Math.max(0.1, speed)), late = 2.6 + 0.98 * speed;
   const begun = Math.max(0, Math.min(1, (to * d.askew) / slant));
-  return d.off + to * Math.min(Math.abs(goal), slant * Math.max(0, ahead - late * (1 - begun)));
+  const turned = to * d.askew * Math.max(0, Math.min(ahead, d.nose));
+  return d.off + to * Math.min(Math.abs(goal), Math.max(turned, slant * Math.max(0, ahead - late * (1 - begun))));
 }
 
 export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEvents) {
@@ -98,14 +101,14 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
   clearOf(d.leftBehind);
   clearOf(d.rightAhead);
   clearOf(d.rightBehind);
-  d.halt = d.beyond = Infinity;
+  d.halt = d.beyond = d.faces = Infinity;
+  d.returns = way.gear > 0 && d.lane > d.off + 1.8 && d.off < -way.left[at(d, d.nose)] - 0.9;
   d.held = d.last = undefined;
-  posts = crowd.solid;
+  solids.list = crowd.solid;
+  forget();
   d.on = d.by;
-  d.by = 0;
-  beside.gap = 24;
   d.taken = 0;
-  d.busy = false;
+  d.busy = d.flanked = d.hemmed = false;
   // Not everybody judges a distance well, and nobody the same way twice.
   const yard = !!d.legs && way.pace[Math.max(0, Math.min(way.count - 1, Math.round(d.at / way.step)))] < 6;
   const guess = 1 + (chance(d) - 0.5) * 0.24 * (1.15 - d.care);
@@ -137,6 +140,8 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
       }
     }
   }
+  d.climbs = mounts(d);
+  passages(d, front);
   // Whoever is off the beaten track looks out for what stands there.
   if (!yard && (d.by || d.back > 0 || Math.abs(d.off - d.lane) > 1.2 || Math.abs(d.nudge) > 0.3 || (d.stuck > 1 && d.ahead.gap > 5))) feel(d, o, crowd.solid);
   d.full = !!gate && !d.going && d.beyond - d.taken < gate.clear + d.nose + d.tail + 0.6;
@@ -164,21 +169,23 @@ function place(d: Driver, b: ObjectState, at: number, off: number, front: number
 
 // Somebody who drives along the same road, or stands on it.
 function along(d: Driver, b: ObjectState, middle: number, gate: Gate | undefined, guess: number) {
-  const { at, off, gap, back, clear, level } = seen, opposed = level < -0.5 && seen.along < -0.5;
-  const before = at > middle, room = seen.wide + d.make.width / 2;
+  const { at, half, off, gap, back, clear, level } = seen, opposed = level < -0.5 && seen.along < -0.5;
+  const before = at > middle, room = seen.wide + d.make.width / 2, stands = forGood(b);
+  // What they are still beside counts as well, until the tail is past it.
+  if (stands && back < 0.3) lies(d, b, at, half, off, seen.wide, 0.3);
+  if (before && level < -0.5 && gap > -1 && Math.abs(off - d.off) < room) d.faces = Math.min(d.faces, gap);
   if (before) {
-    if (gap < beside.gap && !opposed && forGood(b)) squeeze(d, b, room + 0.3);
-    // Whoever is beside already can stay there, however close that is.
-    const margin = gap < -0.4 ? 0.03 : seen.along > 1 ? 0.18 : 0.24 + 0.012 * Math.abs(d.speed);
+    // Whoever is beside already can stay there, however close that is. And who goes round
+    // something looks closely, and is content with less the slower they go.
+    const margin = gap < -0.4 ? 0.03 : stands && d.by ? 0.1 + 0.035 * Math.abs(d.speed) : seen.along > 1 ? 0.18 : 0.24 + 0.012 * Math.abs(d.speed);
     if (clear < margin) {
       if (opposed) nearer(d.oncoming, gap * guess, b);
       else nearer(d.ahead, gap > 6 ? gap * guess : gap, b);
     } else {
       // Close beside, but not in the way: a little to the other side is enough.
-      const his = b.driver;
-      if (his && his.wants && his.way === d.way && Math.abs(his.lane + his.wants * LANE - d.lane) < 1 && gap > -3 && gap < 22) nearer(d.merging, gap, b);
-      // So does whoever stands on the wrong side and does not get back in.
-      if (his && his.stood > 2 && level > 0.7 && off < d.lane && gap > -3 && gap < 22 && strays(his)) nearer(d.merging, gap, b);
+      // Whoever is on the wrong side wants back in, even if they would rather go on just now.
+      const his = b.driver, over = !his ? 0 : his.returns || (his.stood > 2 && strays(his)) ? 1 : his.wants;
+      if (over && level > 0.9 && Math.abs(off + over * LANE - d.lane) < 1.3 && gap > -3 && gap < 22) nearer(d.merging, gap, b);
     }
     if (gate && !opposed && clear < 0.5 && at - seen.half > gate.line - 1) {
       // Whoever goes slowly there will soon stand, a little further on.
@@ -195,59 +202,18 @@ function along(d: Driver, b: ObjectState, middle: number, gate: Gate | undefined
     if (before && Math.abs(off - d.lane + 3.5) < room + 0.4) nearer(d.facing, gap, b);
     return;
   }
-  // A lane in which there is a way round them is as good as one where they are further on.
-  const stands = before && forGood(b);
+  if (gap < 0.5 && Math.abs(off - d.lane) < room + 0.1) {
+    if (back < 0.5) d.flanked = true;
+    if (d.returns && back < 9) d.hemmed = true;
+  }
+  // Those who stand there are counted together: see `passages`.
+  if (before && stands) return;
   if (Math.abs(off - d.lane + LANE) < room + 0.2) {
-    nearer(before ? d.leftAhead : d.leftBehind, before ? gap + (stands && past(d, b, d.lane - LANE, room + 0.3) ? 15 : 0) : back, b);
+    nearer(before ? d.leftAhead : d.leftBehind, before ? gap : back, b);
   }
   if (Math.abs(off - d.lane - LANE) < room + 0.2) {
-    nearer(before ? d.rightAhead : d.rightBehind, before ? gap + (stands && past(d, b, d.lane + LANE, room + 0.3) ? 15 : 0) : back, b);
+    nearer(before ? d.rightAhead : d.rightBehind, before ? gap : back, b);
   }
-}
-
-// How far to the side of the middle of a lane somebody has to keep to get by whoever
-// stands there, between them and the edge of the road. NaN if there is no room, and 0 if
-// the lane is free anyway.
-function past(d: Driver, b: ObjectState, lane: number, room: number) {
-  const { way, bias } = d, { off, at } = seen, own = d.make.width / 2, middle = lane + bias;
-  if (Math.abs(off - middle) > room) return 0;
-  const i = Math.max(0, Math.min(way.count - 1, Math.round(at / way.step)));
-  // Two wheels on the kerb, if it is a wreck and not only somebody who has stopped, and
-  // never between a bus and those who get off.
-  const kerb = b.disabled || d.on || d.stood > 12 ? 1 : 0.1;
-  const left = off - room, right = off + room;
-  let by = Infinity;
-  if (left > -Math.max(way.left[i], way.over[i]) - LANE / 2 + own - kerb / 2) by = left - middle;
-  if (b.kind !== 'bus' && right < way.right[i] + LANE / 2 - own + kerb && right - middle < Math.abs(by)) by = right - middle;
-  return Math.abs(by) > 1.8 ? NaN : by;
-}
-// Whether a post, or anything else as small, stands where somebody would drive who keeps
-// so far to the side from here to `until`. What is longer runs beside the road.
-const SMALL = 1.8;
-let posts: readonly ObjectState[] = [];
-export function posted(d: Driver, by: number, until: number) {
-  const { way, make } = d, o = d.state!, reach = until - d.at + 3;
-  for (let i = 0; i < posts.length; i++) {
-    const w = posts[i], dx = w.x - o.x, dz = w.z - o.z;
-    if (w.length > SMALL || w.width > SMALL || Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
-    const p = locate(way, w.x, w.z, d.at + (dx * o.c + dz * o.s) * way.gear);
-    if (p.at > d.at + make.rear && p.at < until && Math.abs(p.off - d.lane - d.bias - by) < make.width / 2 + Math.max(w.length, w.width) / 2 + 0.15) return true;
-  }
-  return false;
-}
-// The nearest of those who stand in the way is who matters.
-const beside = { gap: 24 };
-function squeeze(d: Driver, b: ObjectState, room: number) {
-  const by = past(d, b, d.lane, room), n = by < 0 ? d.leftBehind : d.rightBehind;
-  if (!by) return;
-  beside.gap = seen.gap;
-  if (by && posted(d, by, seen.at + seen.half + 3)) {
-    d.by = 0;
-    return;
-  }
-  // Not into those who drive beside, but whoever is out there already goes on.
-  if (Math.abs(d.bias + by) + d.make.width / 2 > LANE / 2 + 0.2 && n.gap < 1.5) d.by = d.on;
-  else d.by = by || 0;
 }
 
 // Somebody who crosses the way, and whether both would be there at once.
@@ -296,7 +262,7 @@ function person(d: Driver, b: ObjectState, front: number, middle: number, length
   crosses(d, b, front, middle, length, still && (d.stood > 3 || d.on) ? 0.4 : 0.5);
   // In the end they drive round them, and do not change their mind half way, even if the
   // other takes a step back.
-  if (still && (d.stood > 8 || d.on) && gap > 0 && gap < beside.gap) squeeze(d, b, seen.wide + d.make.width / 2 + 0.4);
+  if (still && (d.stood > 8 || d.on)) lies(d, b, seen.at, seen.half, seen.off, seen.wide, 0.4);
 }
 
 // Whether one of those who have the right of way gets to `foe` too soon.
@@ -345,6 +311,8 @@ const at = ({ way, at }: Driver, ahead: number) => Math.max(0, Math.min(way.coun
 // matters. A post fits between them, and between two looks at the road, so where that
 // stands is measured.
 const FEELS = 4.6;
+// A post, or anything else as small. What is longer runs beside the road.
+const SMALL = 1.8;
 const close: ObjectState[] = [];
 function feel(d: Driver, o: ObjectState, solid: readonly ObjectState[]) {
   let n = 0;

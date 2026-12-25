@@ -21,7 +21,7 @@ export type Plan = { link: Link; legs: Leg[] };
 // Metres of a step, the tightest that anybody turns here, how near to something they dare
 // to come, and how much room they like to have. Then what backing costs, a change of
 // gear, turning the wheel, and every metre right beside something.
-const STEP = 1.1, TIGHT = 5.2, SPARE = 0.13, ROOM = 0.55;
+const STEP = 1.1, TIGHT = 5.2, SPARE = 0.2, ROOM = 0.55;
 const BACKING = 2.2, CHANGE = 5, STEERING = 0.4, SQUEEZE = 2;
 // After so many thoughts they take a corner however little room it leaves.
 const LONG = 1200;
@@ -109,6 +109,7 @@ export class Planner {
   private tight = SPARE;
   private room = 0;
   private base = 2.6;
+  private wheel = 0.8;
   // Whom it is for, while somebody is.
   busy: object | undefined;
   tried = 0;
@@ -121,6 +122,7 @@ export class Planner {
     this.into = into;
     this.found = undefined;
     this.base = make.rear + make.front;
+    this.wheel = make.track;
     const { start, along } = this, tail = make.length / 2 - make.rear, piece = make.length / 4;
     for (let i = 0; i < 4; i++) along[i] = piece * (i + 0.5) - tail;
     this.round = Math.hypot(piece / 2, make.width / 2);
@@ -175,8 +177,10 @@ export class Planner {
     return least;
   }
   private fits(x: number, z: number, angle: number) {
-    const { open, box } = this.yard, { along, round, spare, base } = this, c = Math.cos(angle), s = Math.sin(angle);
-    if (!open(x, z) || !open(x + base * c, z + base * s)) return false;
+    const { open, box } = this.yard, { along, round, spare, base, wheel } = this, c = Math.cos(angle), s = Math.sin(angle);
+    // All four wheels.
+    const u = wheel * s, v = wheel * c, bx = x + base * c, bz = z + base * s;
+    if (!open(x + u, z - v) || !open(x - u, z + v) || !open(bx + u, bz - v) || !open(bx - u, bz + v)) return false;
     this.room = ROOM;
     for (let i = 0; i < 4; i++) {
       const u = x + along[i] * c, v = z + along[i] * s;
@@ -331,12 +335,12 @@ export class Planner {
   // As round as it can be without touching anything. `way` is whether the nose is ahead.
   private smooth(leg: Leg, way: number) {
     const x = leg.x.slice(), z = leg.z.slice();
-    for (const times of [6, 3, 1]) {
+    for (const times of [12,6,3]) {
       soften(leg, times);
       let fits = true;
       for (let i = 1; fits && i < x.length; i++) {
         const dx = leg.x[i] - leg.x[i - 1], dz = leg.z[i] - leg.z[i - 1];
-        this.spare = Math.hypot(leg.x[i] - this.start.x, leg.z[i] - this.start.z) < 2.6 ? this.tight - 0.03 : 0.08;
+        this.spare = Math.hypot(leg.x[i] - this.start.x, leg.z[i] - this.start.z) < 2.6 ? this.tight - 0.03 : 0.16;
         fits = this.fits(leg.x[i], leg.z[i], Math.atan2(dz * way, dx * way));
       }
       if (fits) return;
@@ -346,12 +350,14 @@ export class Planner {
   }
 }
 
+const KEPT = 5;
 // The hands do not turn the wheel at a stroke. Takes the corners off a leg, but leaves the
-// first and the last metre of it as they are.
+// first and the last two metres of it as they are: after a change of gear the car stands the
+// way it came.
 function soften({ x, z }: Leg, times: number) {
   for (let k = 0; k < times; k++) {
-    let wasX = x[1], wasZ = z[1];
-    for (let i = 2; i < x.length - 2; i++) {
+    let wasX = x[KEPT - 1], wasZ = z[KEPT - 1];
+    for (let i = KEPT; i < x.length - KEPT; i++) {
       const u = x[i], v = z[i];
       x[i] += 0.5 * ((wasX + x[i + 1]) / 2 - u);
       z[i] += 0.5 * ((wasZ + z[i + 1]) / 2 - v);

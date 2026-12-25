@@ -21,8 +21,9 @@
 //     yards.ts, planner.ts            the places to stop, and how to find a way in and out
 //     fleet.ts, journeys.ts, buses.ts, visits.ts, duty.ts   who comes, and where to
 //     driver.ts                       one driver: their character, and all they know
-//     sight.ts, gap.ts, lanes.ts, pilot.ts   what they see, and what they make of it
-//     motion.ts                       what the car does when they do that
+//     sight.ts, passage.ts            what they see, and where there is a way round it
+//     gap.ts, lanes.ts, pilot.ts      what they make of it
+//     motion.ts, kerbs.ts             what the car does when they do that, and at a kerb
 //   contact.ts  what happens to those that touch
 //   solver.ts   StreetPhysics, which runs all of these in order
 //

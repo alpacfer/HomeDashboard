@@ -2,49 +2,73 @@
 // mesh, and the drawing of it once per shot.
 import { PAVEMENT, ROAD } from '@/lib/street/weather';
 import { flat } from '@/lib/street/land';
+import { area, boxOf, half, heightOn, inner, turning } from '@/lib/street/plan/clip';
 import { NEAR, type Lens } from './lens';
-import type { Ground, Mesh, Vertex } from './mesh';
+import type { Ground, Mesh } from './mesh';
 import { inkOf, slots, type Raster } from './raster';
 
-// Index the actual driveable quads once. Street markings are paint, an
-// overlay lies on the road that counts, and the motorway has its own level
-// below both bridges.
+// How high somebody stands at a place, above the land: on the road, the pavement or an
+// island, whatever is highest there. Paint, an overlay, lies on what counts, and the
+// motorway has its own level below both bridges.
+//
+// Sorted into squares of the ground the first time anybody asks for one of them. Most
+// are on one level all over, and that is all there is to know about those.
+const SIDE = 2, ACROSS = 280, HALF = (ACROSS * SIDE) / 2;
+const LOWEST = 0.015, HIGHEST = 0.25;
+type Floor = { corners: number[][]; most: number; flat: boolean };
+const surfaces = new WeakMap<Mesh, Ground>();
 export function roadSurface(mesh: Mesh): Ground {
-  const tiles = new Map<number, { points: Vertex[]; height: number }[]>(), land = mesh.land ?? flat;
-  for (const face of mesh) {
-    const { surface, points, texture } = face;
-    if (
-      (surface !== ROAD && surface !== PAVEMENT) ||
-      texture.overlay ||
-      points.length < 3
-    )
-      continue;
-    const height = points[0][1] - land(points[0][0], points[0][2]);
-    if (height < 0.05 || height > 0.25 || !points.every((p) => Math.abs(p[1] - land(p[0], p[2]) - height) < 1e-9)) continue;
-    const xs = points.map((p) => Math.floor(p[0] / 12)),
-      zs = points.map((p) => Math.floor(p[2] / 12));
-    for (let i = Math.min(...xs); i <= Math.max(...xs); i++)
-      for (let j = Math.min(...zs); j <= Math.max(...zs); j++) {
-        const key = i * 128 + j;
-        if (!tiles.has(key)) tiles.set(key, []);
-        tiles.get(key)!.push({ points, height });
-      }
+  let ground = surfaces.get(mesh);
+  if (!ground) surfaces.set(mesh, (ground = groundOf(mesh)));
+  return ground;
+}
+function groundOf(mesh: Mesh): Ground {
+  const land = mesh.land ?? flat, blocks = new Map<number, Floor[]>(), BLOCK = 8;
+  for (const { surface, points, texture } of mesh) {
+    if ((surface !== ROAD && surface !== PAVEMENT) || texture.overlay || points.length < 3) continue;
+    const corners = points.map((p) => [p[0], p[1] - land(p[0], p[2]), p[2]]);
+    if (!corners.every((p) => p[1] >= LOWEST && p[1] <= HIGHEST)) continue;
+    if (turning(corners) < 0) corners.reverse();
+    const most = Math.max(...corners.map((p) => p[1])), level = corners.every((p) => most - p[1] < 1e-6);
+    const floor = { corners, most, flat: level }, box = boxOf(corners).map((v) => Math.floor((Math.max(-HALF, Math.min(HALF, v)) + HALF) / SIDE / BLOCK));
+    for (let i = box[0]; i <= box[2]; i++) for (let j = box[1]; j <= box[3]; j++) {
+      const list = blocks.get(j * 64 + i);
+      if (list) list.push(floor);
+      else blocks.set(j * 64 + i, [floor]);
+    }
   }
+  // Those that reach into a square, the highest first, or how high it is all over.
+  const squares: (readonly Floor[] | number | undefined)[] = new Array(ACROSS * ACROSS).fill(undefined);
+  const sort = (i: number, j: number) => {
+    const x = i * SIDE - HALF, z = j * SIDE - HALF;
+    const square = [[x, 0, z], [x + SIDE, 0, z], [x + SIDE, 0, z + SIDE], [x, 0, z + SIDE]];
+    const here: Floor[] = [];
+    for (const floor of blocks.get(Math.floor(j / BLOCK) * 64 + Math.floor(i / BLOCK)) ?? []) {
+      let part = square;
+      for (let k = 0; k < floor.corners.length && part.length; k++)
+        part = half(part, floor.corners[k], floor.corners[(k + 1) % floor.corners.length], 1);
+      if (part.length > 2 && area(part) > 1e-6) here.push(floor);
+    }
+    here.sort((a, b) => b.most - a.most);
+    const [top] = here, whole = !top || (top.flat && square.every((p) => holds(top.corners, p[0], p[2])));
+    return (squares[j * ACROSS + i] = whole ? (top?.most ?? 0) : here);
+  };
   return (x, z) => {
-    let highest = 0.08;
-    for (const { points, height } of tiles.get(Math.floor(x / 12) * 128 + Math.floor(z / 12)) ?? []) {
-      if (height <= highest) continue;
-      let signs = 0;
-      for (let i = 0; i < points.length; i++) {
-        const a = points[i],
-          b = points[(i + 1) % points.length];
-        const cross = (b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0]);
-        signs |= cross > 0 ? 1 : cross < 0 ? 2 : 0;
-      }
-      if (signs !== 3) highest = height;
+    const i = Math.floor((x + HALF) / SIDE), j = Math.floor((z + HALF) / SIDE);
+    if (i < 0 || j < 0 || i >= ACROSS || j >= ACROSS) return 0;
+    const here = squares[j * ACROSS + i] ?? sort(i, j);
+    if (typeof here === 'number') return here;
+    let highest = 0;
+    for (let k = 0; k < here.length && here[k].most > highest; k++) {
+      const { corners, most, flat } = here[k];
+      if (holds(corners, x, z)) highest = Math.max(highest, flat ? most : heightOn(corners, x, z));
     }
     return highest;
   };
+}
+function holds(corners: number[][], x: number, z: number) {
+  for (let i = corners.length - 1, j = 0; j < corners.length; i = j++) if (inner(corners[i], corners[j], x, z) < 0) return false;
+  return true;
 }
 
 // Neighbouring faces usually belong to the same building or prop. Bound

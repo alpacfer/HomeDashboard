@@ -181,7 +181,7 @@ const assembleBike: NonNullable<Actor['assemble']> = function (this: Actor, grou
 // rides. `rider` is who sits on it, for whom there are more poses than `mesh`.
 export function asBicycle(a: Actor, mesh: Mesh, rider?: number, cargo?: Mesh[]) {
   a.mesh = mesh;
-  a.y = 0.14;
+  a.stands = true;
   a.kind = 'bike';
   a.key ??= a.id;
   a.length = 1.8;

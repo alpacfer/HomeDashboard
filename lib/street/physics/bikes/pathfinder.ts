@@ -3,7 +3,7 @@
 // the bicycles and people that stand about, think of a bend that would take them there,
 // and ride the first one that the whole bicycle fits through. If something has been put
 // in the way since, they think again from where they are.
-import type { ObjectState } from '../body';
+import { now, type ObjectState } from '../body';
 import type { Crowd } from '../cars/sight';
 import { Draft } from '../cars/network';
 import type { Pose } from '@/lib/street/traffic';
@@ -62,8 +62,31 @@ let points = 0;
 // one part in so many metres; and half of a handlebar with a little to spare.
 const RIDES = 0.6, BACKS = 0.75, HALF = 0.3;
 // They look for a bend with room to spare first, and squeeze through where there is none.
-const ROOMY = [0.42, HALF];
-let half = HALF;
+// Only then do they think of one over a high kerb.
+const ROOMY = [0.42, HALF, HALF];
+let half = HALF, high = true;
+function dare(k: number) {
+  half = ROOMY[k];
+  high = k > 1;
+}
+// Up a low kerb they ride, if they come to it at a crawl and not too much from the side, or
+// the front wheel would slip along it. A high one they keep away from while they can.
+const KERB = 0.03, HIGH = 0.1, ACROSS = 0.45;
+function rides() {
+  let last = now.surface(px[0], pz[0]);
+  for (let i = 1; i < points; i++) {
+    const height = now.surface(px[i], pz[i]), up = Math.abs(height - last);
+    last = height;
+    if (up < KERB) continue;
+    if (up > HIGH) return false;
+    // Which way it is highest from here is straight at it.
+    const x = (px[i] + px[i - 1]) / 2, z = (pz[i] + pz[i - 1]) / 2, dx = px[i] - px[i - 1], dz = pz[i] - pz[i - 1];
+    const u = now.surface(x + SIDE, z) - now.surface(x - SIDE, z), v = now.surface(x, z + SIDE) - now.surface(x, z - SIDE), steep = Math.hypot(u, v);
+    if (steep > 0 && Math.abs(u * dx + v * dz) < ACROSS * steep * Math.hypot(dx, dz)) return false;
+  }
+  return true;
+}
+const SIDE = 0.35;
 // `lead` and `tail` say how long it keeps the first heading, and how early it takes on
 // the last one, as shares of the distance. `gear` is -1 for backing. Returns whether the
 // bicycle gets through.
@@ -87,15 +110,18 @@ function bend(a: Pose, b: Pose, lead: number, tail: number, gear: 1 | -1) {
     if ((free[i] = room(px[i], pz[i], (gear * vx) / v, (gear * vz) / v)) < half) return false;
   }
   points = count + 1;
-  return true;
+  return high || rides();
 }
-const CALMLY = 2.1, SLOWLY = 1.6;
+const CALMLY = 2.1, SLOWLY = 1.6, BUMP = 1.15;
 // Put the bend that has just been found into a way. To either side of it there is as much
 // room as there is, up to half a metre.
 function keep(draft: Draft, limit: number) {
   for (let i = 0; i < points; i++) {
     const side = Math.max(0, Math.min(0.5, free[i] - HALF - 0.05));
-    draft.add(px[i], pz[i], limit, side, side);
+    // The kerb is at one wheel and then at the other.
+    let up = 0;
+    for (let k = Math.max(1, i - 1); k <= Math.min(points - 1, i + 4); k++) up = Math.max(up, Math.abs(now.surface(px[k], pz[k]) - now.surface(px[k - 1], pz[k - 1])));
+    draft.add(px[i], pz[i], up > KERB ? Math.min(limit, BUMP) : limit, side, side);
   }
 }
 
@@ -130,8 +156,8 @@ export function wayIn(d: Cyclist, o: ObjectState, spot: Spot, crowd: Crowd, astr
   look(d, o, spot.x, spot.z, crowd);
   hub(spot, 0.7, to);
   const { way } = d, pass = astray ? -1 : passing(way, spot), first = d.at + 0.4 + 0.25 * Math.max(0, d.speed), whim = Math.floor(chance(d) * 2) + (d.nerve > 0.6 ? 1 : 0);
-  for (let k = 0; k < 2 * LONG.length; k++) {
-    half = ROOMY[k < LONG.length ? 0 : 1];
+  for (let k = 0; k < ROOMY.length * LONG.length; k++) {
+    dare(Math.floor(k / LONG.length));
     const starts = pass >= 0 ? pass - LONG[(k + whim) % LONG.length] : first;
     if (starts < first - 1e-6) continue;
     on(way, starts, d.off, from);
@@ -153,8 +179,7 @@ export function wayIn(d: Cyclist, o: ObjectState, spot: Spot, crowd: Crowd, astr
       return into;
     }
     // From where they are there is one beginning and no other.
-    if (pass < 0 && k < LONG.length) k = LONG.length - 1;
-    else if (pass < 0) break;
+    if (pass < 0) k += LONG.length - 1;
   }
   return undefined;
 }
@@ -162,11 +187,13 @@ export function wayIn(d: Cyclist, o: ObjectState, spot: Spot, crowd: Crowd, astr
 // Out again and onto the track, forwards if that goes, and otherwise backwards first.
 const OUT = [8, 10, 6.5, 12, 14, 5];
 function forwards(track: Track, start: Pose, pass: number) {
-  for (let k = 0; k < 2 * OUT.length; k++) {
-    half = ROOMY[k < OUT.length ? 0 : 1];
+  for (let k = 0; k < ROOMY.length * OUT.length; k++) {
+    dare(Math.floor(k / OUT.length));
+    // The third time round it is the bends of the second again.
+    const shape = k < 2 * OUT.length ? k : k - OUT.length;
     const joins = pass + OUT[k % OUT.length];
     on(track, joins, 0, to);
-    for (let n = 0; n < ROUND.length; n++) if (bend(start, to, ROUND[n], ROUND[(n + k) % ROUND.length], 1)) return joins;
+    for (let n = 0; n < ROUND.length; n++) if (bend(start, to, ROUND[n], ROUND[(n + shape) % ROUND.length], 1)) return joins;
   }
   return -1;
 }
@@ -196,13 +223,13 @@ export function wayOut(d: Cyclist, o: ObjectState, spot: Spot, crowd: Crowd): Tr
     back.x = start.x - far * Math.cos(mean);
     back.z = start.z - far * Math.sin(mean);
     back.angle = start.angle + turn;
-    half = HALF;
+    dare(2);
     if (!bend(start, back, 0.4, 0.4, -1)) continue;
     joins = forwards(track, back, pass);
     if (joins < 0) continue;
     const last = join(track, joins, spot), draft = new Draft();
     // It was written over by the bend after it.
-    half = HALF;
+    dare(2);
     if (!bend(start, back, 0.4, 0.4, -1)) continue;
     keep(draft, SLOWLY);
     return [lay('back from ' + spot.kind + spot.index, draft, -1), last];

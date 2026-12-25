@@ -3,6 +3,7 @@
 // ground one can drive on, the bays and the pumps, and which roads pass by. How to get
 // into one of them and out again is for the driver to find (./planner).
 import { stations } from '@/lib/street/plan';
+import { HALFWAY, ROUND, baldrianvej, crossovers, gate } from '@/lib/street/plan/paving';
 import { bayZ, driveway, lanes, lot, parked, parkingBay } from '@/lib/street/plan/lot';
 import { pizzaBay, pizzaLot } from '@/lib/street/pizza';
 import { CROSS, cycleLane, roadPose, type Pose } from '@/lib/street/traffic';
@@ -39,6 +40,8 @@ export const bays: Bay[] = [];
 export const links: Link[] = [];
 
 const DOOR = 1.3, END = 2.5;
+// How near to a kerb a wheel goes.
+const SHY = 0.2;
 function bay(yard: Yard, { x, z, angle }: Pose, end: Bay['end'], pump: Bay['pump'] = 0) {
   const c = Math.cos(angle), s = Math.sin(angle), u = end * END;
   bays.push({ index: bays.length, yard, x, z, angle, pump, end, footX: x + u * c + DOOR * s, footZ: z + u * s - DOOR * c });
@@ -61,7 +64,8 @@ const within = (list: readonly Rect[], x: number, z: number) => {
 // Behind the corner block, over the setts from Kongelysvej.
 const east: Pose = { x: -31, z: lanes.out, angle: 0 }, west: Pose = { x: -31, z: lanes.in, angle: Math.PI };
 const ground: Rect[] = [
-  [lot.west + 0.3, lot.north + 0.3, lot.east - 0.4, lot.south - 0.4], [driveway.west + 0.2, driveway.kerb - 1, driveway.east - 0.2, lot.north + 1],
+  // Whoever backs out of the first bay swings a front wheel over the edge.
+  [lot.west - 0.5, lot.north + 0.1, lot.east - 0.1, lot.south - 0.1], [driveway.west + SHY, driveway.kerb - 1, driveway.east - SHY, lot.north + 1],
   [-58, -99.6, -8, -92.6], [driveway.west - 0.9, -93, driveway.east + 0.9, driveway.kerb],
 ];
 const parking: Yard = {
@@ -79,24 +83,31 @@ for (let i = 0; i < lot.bays; i++) if (!taken(parkingBay(i), bayZ)) bay(parking,
 bay(parking, { x: -37, z: -81.85, angle: -Math.PI / 2 }, -1);
 for (const z of [-79.1, -76.6, -74.1]) if (!taken(-13.45, z)) bay(parking, { x: -13.75, z, angle: 0 }, -1);
 
-// The forecourts, along Kildegårdsvej as it lies: over the pavement by one of two ways,
-// and round the pumps.
-const RIDERS = 7.9, KERB = INNER + LANE;
+// The forecourts, along Kildegårdsvej as it lies: over the track and the pavement where the
+// kerb is low, by one of two ways, and round the pumps. `SLOPE` is
+// how far beside it on the track a wheel can be, where that goes up again.
+const RIDERS = 7.9, KERB = INNER + LANE, SLOPE = 0.6;
 const deck = (u: number, v: number, dir: 1 | -1, turn = 0): Pose => {
   const p = roadPose(u, v);
   return { x: p.x, z: p.z, angle: p.angle + (dir > 0 ? 0 : Math.PI) + turn };
 };
 const dc = Math.cos(CROSS), ds = Math.sin(CROSS);
-function station(name: 'circle' | 'shell', gates: readonly number[], floor: Rect, side: 1 | -1): Yard {
-  const list: Rect[] = [floor, ...gates.map((u): Rect => [u - 3.4, side > 0 ? 9 : -20, u + 3.4, side > 0 ? 20 : -9])];
+function station(name: 'circle' | 'shell', floor: Rect, side: 1 | -1): Yard {
+  const list: Rect[] = [floor], gates: number[] = [];
+  const over = (from: number, to: number, near: number, far: number) => list.push([from, side > 0 ? near : -far, to, side > 0 ? far : -near]);
+  for (const [a, b, hand] of crossovers) if (hand === side) {
+    gates.push((a + b) / 2);
+    over(a - SLOPE, b + SLOPE, 7, 9.2);
+    over(a + SHY, b - SHY, 9, 20);
+  }
   const from = gates[0] - 9, to = gates[1] + 9;
-  list.push([from - 12, side > 0 ? 1.4 : -10.2, to + 12, side > 0 ? 10.2 : -1.4]);
+  list.push([from - 12, side > 0 ? 1.4 : -7.2, to + 12, side > 0 ? 7.2 : -1.4]);
   const corners = [[from - 12, side], [to + 12, side], [from - 12, side * 45], [to + 12, side * 45]].map(([u, v]) => roadPose(u, v));
   const bikes = { p: deck(gates[0], side * RIDERS, side), bikes: true }, cars = { p: deck(gates[0], side * KERB, side), bikes: false };
   return {
     name, box: [Math.min(...corners.map((p) => p.x)), Math.min(...corners.map((p) => p.z)), Math.max(...corners.map((p) => p.x)), Math.max(...corners.map((p) => p.z))],
     open: (x, z) => within(list, x * dc + z * ds, z * dc - x * ds),
-    mouths: gates.map((u) => deck(u, side * 13, side, Math.PI / 2)),
+    mouths: gates.map((u) => deck(u, side * 9, side, Math.PI / 2)),
     links: [link(side > 0 ? 'east' : 'west', 1, side > 0 ? from : -to, side > 0 ? to : -from, 1, 1, [bikes], [bikes, cars])],
   };
 }
@@ -105,13 +116,13 @@ const BESIDE = 2.42;
 const [circleK, shellCo] = stations;
 {
   const { x, z, canopy, forecourt } = circleK, middle = x + forecourt[0], v = z + forecourt[1];
-  const yard = station('circle', [middle + 5.2, middle + 15.4], [middle - 13, z + 1.6, middle + 21.5, -17], -1);
+  const yard = station('circle', [middle - 13, z + 1.6, middle + 21.5, -17], -1);
   for (const island of [-1, 1]) for (const side of [-1, 1] as const)
     bay(yard, deck(middle + island * canopy * 0.31 + side * BESIDE, v, 1, -Math.PI / 2), 1, side > 0 ? -1 : 1);
 }
 {
   const { x, z, canopy, forecourt } = shellCo, middle = x - forecourt[0], v = z - forecourt[1];
-  const yard = station('shell', [middle - 10, middle + 12], [middle - 14, 14, middle + 23, z - 1.6], 1);
+  const yard = station('shell', [middle - 14, 14, middle + 23, z - 1.6], 1);
   // On the side of the shop there is no room beside the second one.
   for (const [island, side] of [[-1, -1], [-1, 1], [1, -1]] as const)
     bay(yard, deck(middle, v + island * canopy * 0.31 + side * BESIDE, 1), -1, side > 0 ? -1 : 1);
@@ -121,15 +132,25 @@ const [circleK, shellCo] = stations;
 const court = (x: number, z: number) => {
   for (let i = 0; i < 4; i++) {
     const [ax, az] = pizzaLot[i], [bx, bz] = pizzaLot[(i + 1) % 4], long = Math.hypot(bx - ax, bz - az);
-    if (((bx - ax) * (z - az) - (bz - az) * (x - ax)) / long < 0.7) return false;
+    if (((bx - ax) * (z - az) - (bz - az) * (x - ax)) / long < 0.1) return false;
   }
   return true;
 };
-const lane: Rect[] = [[-42, 42.7, -8, 49.9], [-9, 40.6, -1.9, 52], [-5.6, 29, -1.7, 66], [-26.2, 49, -19.5, 55]];
+// The street as far as its kerbs, over the track where that is low, the lanes of Lyngbyvej,
+// and the gate.
+const [sx, sz, su, sv] = baldrianvej, long = Math.hypot(su - sx, sv - sz), sc = (su - sx) / long, ss = (sv - sz) / long;
+const street = (x: number, z: number) => x > sx && x < su && Math.abs((z - sz) * sc - (x - sx) * ss) < HALFWAY - SHY;
+const edge = -7.2, wide = HALFWAY + 1.2;
+// The kerb goes round the two corners.
+const corner = (x: number, z: number) => {
+  const a = ROUND - (edge - x), b = ROUND - Math.abs(z - sv) + HALFWAY;
+  return a > 0 && a <= ROUND && b > 0 && a * a + b * b > (ROUND + SHY) ** 2;
+};
+const lane: Rect[] = [[edge - 0.2, sv - wide, -5, sv + wide], [-5.3, 29, -1.7, 66], [gate.from + SHY, 48, gate.to - SHY, 55]];
 const riders = { p: { x: cycleLane(46, 1), z: 46, angle: Math.PI / 2 }, bikes: true }, others = { p: { x: -KERB + INNER, z: 46, angle: Math.PI / 2 }, bikes: false };
 const pizza: Yard = {
-  name: 'pizza', open: (x, z) => court(x, z) || within(lane, x, z), box: [-42, 28, 0, 86],
-  mouths: [{ x: -23, z: 52.5, angle: Math.PI / 2 }],
+  name: 'pizza', open: (x, z) => street(x, z) || corner(x, z) || court(x, z) || within(lane, x, z), box: [-42, 28, 0, 86],
+  mouths: [{ x: edge - 1.5, z: sv, angle: Math.PI }],
   links: [link('south', 1, 31, 64, 1, 1, [riders], [riders, others])],
 };
 for (const p of [

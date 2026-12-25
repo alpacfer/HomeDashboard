@@ -61,6 +61,8 @@ const looks = [
 ];
 // How long ago the last frame may be, and what counts as one step at most.
 const GAP = 0.6;
+// How far ahead of them they set a foot down.
+const REACH = 0.22;
 const swing = (t: number) => Math.max(0, Math.min(1, t)) ** 2 * (3 - 2 * Math.max(0, Math.min(1, t)));
 
 export class People {
@@ -70,6 +72,8 @@ export class People {
   private readonly saddle: Saddle;
   private readonly wheel: Wheel;
   private last = -Infinity;
+  // Whether they have stood on this ground before.
+  private lifted = false;
   private slow = 0;
 
   constructor(seed = 0) {
@@ -281,6 +285,10 @@ export class People {
     this.last = time;
     scene.time = time;
     scene.lights = time + SIGNAL_OFFSET;
+    // On a street that has just been laid out they stand where they are.
+    const { surface } = physics ?? {};
+    this.lifted = surface === undefined || surface === scene.surface;
+    if (surface) scene.surface = surface;
     scene.night = night;
     scene.wet = wet;
     scene.darkWest = !!physics?.events.dark(1);
@@ -633,8 +641,12 @@ export class People {
       : p.pose === POSE.sit && p.state === DO.visit ? POSE.sit
         : moves || led || load || p.state === DO.watch && !p.pose ? load : p.pose;
     const hop = p.state === DO.over ? 0.75 * Math.sin(Math.PI * Math.max(0, Math.min(1, (time - p.since) / (p.until - p.since)))) : 0;
-    const floor = p.state === DO.over ? 0.15 : place && (led || p.state === DO.visit) ? place.y + levelOf(place) : legOf(p)?.way === 'road' ? 0.1 : 0.15;
-    p.level += Math.max(-0.6 * dt, Math.min(0.6 * dt, floor - p.level));
+    // A foot is on the kerb before the rest of them is, and the other one still is when
+    // they step off it.
+    const { surface } = this.scene, at = place && place.kind !== 'bike' && place.kind !== 'car' && (led || p.state === DO.visit) && p.state !== DO.over;
+    const floor = at ? place.y + levelOf(place)
+      : Math.max(surface(p.x, p.z), surface(p.x + REACH * Math.cos(p.facing), p.z + REACH * Math.sin(p.facing)));
+    p.level = this.lifted ? p.level + Math.max(-0.9 * dt, Math.min(0.9 * dt, floor - p.level)) : floor;
     body.y = p.level + hop - 0.6 * this.wheel.low(p);
   }
 }

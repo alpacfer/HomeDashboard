@@ -10,10 +10,11 @@ import { Riders } from '../lib/street/physics/bikes/riders.ts';
 import { choices } from '../lib/street/physics/bikes/tracks.ts';
 import { StreetPhysics } from '../lib/street/physics.ts';
 import { neighbourhood } from '../lib/street/model.ts';
+import { roadSurface } from '../lib/street/render.ts';
 import { Road } from './helpers/road.mjs';
 
 const fixed = [];
-neighbourhood(false, fixed);
+const ground = roadSurface(neighbourhood(false, fixed));
 const wayOf = (spot) => choices[spot.line][0].way();
 // How far apart two of them are, by the sides of either: less than nothing is inside.
 function apart(a, b) {
@@ -65,6 +66,34 @@ test('a rider gets into every one of the places and out again, without touching 
     if (!d.spot && !road.run(8, () => d.speed > 2.5)) faults.push(name + ': does not ride on');
   }
   assert.deepEqual(faults, []);
+});
+
+test('a rider takes a kerb slowly, and a high one only where there is no other way', () => {
+  let kerbs = 0;
+  const high = new Set(), fast = [];
+  for (const spot of spots) {
+    const road = new Road(), way = wayOf(spot), d = road.ride(way, { at: passing(way, spot) - 32, speed: 4, seed: spot.index * 31 + 3 });
+    road.fixed = fixed;
+    road.physics.surface = ground;
+    road.run(0.1);
+    sendTo(d, spot);
+    d.light = way.lights.length;
+    let last;
+    assert.ok(road.run(45, () => {
+      const height = ground(d.state.x, d.state.z), up = Math.abs(height - (last ?? height));
+      last = height;
+      if (up > 0.03 && d.way !== way) {
+        kerbs++;
+        if (up > 0.1) high.add(spot.kind + spot.index);
+        if (d.speed > 2.4) fast.push(`${spot.kind}${spot.index} at ${d.speed.toFixed(1)} m/s`);
+      }
+      return d.doing === ON.away;
+    }), `${spot.kind}${spot.index}: never gets there`);
+  }
+  assert.ok(kerbs > 20, kerbs + ' kerbs');
+  assert.deepEqual(fast, []);
+  // The one on the grass.
+  assert.ok(high.size <= 1, [...high].join());
 });
 
 test('a rider finds another way when something stands in the first one, and drives on when there is none', () => {

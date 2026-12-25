@@ -10,6 +10,8 @@
 //   building        what buildings are made of: windows, doors, balconies, roofs
 //   roads           the ground, the roads and the two bridges
 //   markings        crossings, stop bars and cycle tracks
+//   kerbs           what is paved, a kerb higher than the road, and the stones along it
+//   ground          how high the ground is where something stands
 //   furniture       shelters, street lamps, traffic lights, crates
 //   signs           road signs, what they hang on, and the islands in the road
 //   people          people, what they wear, do and carry

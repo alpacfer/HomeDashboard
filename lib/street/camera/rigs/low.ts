@@ -39,6 +39,7 @@ export function roof(subject: Subject, salt: number): Rig {
   };
 }
 
+const NEAR = 1.2;
 // By the kerb with a long lens, as at a race: they come up from afar, go past, and are
 // gone.
 export function trackside(subject: Subject, salt: number): Rig {
@@ -62,7 +63,8 @@ export function trackside(subject: Subject, salt: number): Rig {
       aim = { x: mix(aim.x, subject.x, k), z: mix(aim.z, subject.z, k) };
       const pivot = { x: subject.x, z: subject.z, y: subject.up(1) };
       seen.hold(stage, dt, pivot, spot, subject.actor);
-      if (seen.hidden > 1.4 || far > 60) return;
+      // Somebody who turns off right past the tripod is no picture, only a blur.
+      if (seen.hidden > 1.4 || far > 60 || far < NEAR + subject.width / 2) return;
       zoom += (clamp(far / (subject.length > 8 ? 17 : 8.5), 0.95, 3.2) - zoom) * toward(3.5, dt);
       return frame(pan(look(spot, { ...aim, y: subject.up(0.35) }, zoom), dt));
     },

@@ -157,6 +157,8 @@ function court(m: Model, assets?: Actor[]) {
 export function pizzeria(m: Model, night: boolean, assets?: Actor[]) {
   court(m, assets);
   m.floor(-23.5, 0.11, 78, 15.7, 34, 0xb9ad99, paving);
+  // From the pavement to the bicycle stand.
+  m.floor(-17.2, 0.11, 75.4, 6.8, 2.6, 0xb9ad99, paving);
   building(m, night);
   besides(m, assets);
   for (const { x, z } of pizzaTables) table(m, x, z, assets);

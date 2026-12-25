@@ -136,7 +136,16 @@ export class Scout {
       if (a.disabled && a.kind === 'car')
         offers.push({ rig: 'incident', family: 'tripod', about: a.key!, heat: 46, make: (salt) => rigs.incident({ x: a.x, z: a.z }, salt) });
     }
-    if (n) offers.push({ rig: 'spill', family: 'low', about: 'cargo', heat: 52, make: (salt) => rigs.incident({ x: x / n, z: z / n }, salt, true) });
+    if (!n) return;
+    // In the middle of them, or at the one that is nearest to that if they lie far apart.
+    const at = { x: x / n, z: z / n };
+    let least = Infinity, one = at;
+    for (const a of actors) {
+      const away = a.kind === 'crate' && !a.parentKey ? Math.hypot(a.x - x / n, a.z - z / n) : Infinity;
+      if (away < least) [least, one] = [away, a];
+    }
+    if (least > 4) [at.x, at.z] = [one.x, one.z];
+    offers.push({ rig: 'spill', family: 'low', about: 'cargo', heat: 52, make: (salt) => rigs.incident(at, salt, true) });
   }
 
   private people(trace: Trace, offers: Offer[]) {

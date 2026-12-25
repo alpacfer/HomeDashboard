@@ -43,6 +43,6 @@ test('the bicycle that waits outside is the one the pizzas go out on', () => {
   assert.equal(parkedBike.dyes, riders[0][0].dyes);
   const a = { id: 'bike', x: 0, z: 0, angle: 0 };
   asBicycle(a, parkedBike);
-  assert.deepEqual([a.kind, a.length, a.width, a.y, a.key], ['bike', 1.8, 0.54, 0.14, 'bike']);
+  assert.deepEqual([a.kind, a.length, a.width, a.stands, a.key], ['bike', 1.8, 0.54, true, 'bike']);
   assert.equal(a.assemble(() => 0, true).filter((part) => part.mesh === parkedBike).length, 1);
 });

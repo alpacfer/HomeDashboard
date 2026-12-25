@@ -4,15 +4,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chassis, makes } from '../lib/street/chassis.ts';
 import { neighbourhood } from '../lib/street/model.ts';
+import { roadSurface } from '../lib/street/render.ts';
 import { read } from '../lib/street/physics/cars/ways.ts';
 import { choices } from '../lib/street/physics/cars/network.ts';
-import { Planner } from '../lib/street/physics/cars/planner.ts';
+import { OVER, Planner } from '../lib/street/physics/cars/planner.ts';
 import { CAR, createVisit, fedUp, reachOf, takeCarBack } from '../lib/street/physics/cars/visits.ts';
 import { bays, free, links, yards } from '../lib/street/physics/cars/yards.ts';
 import { Road, abandoned, live } from './helpers/road.mjs';
 
 const fixed = [];
-neighbourhood(false, fixed);
+const ground = roadSurface(neighbourhood(false, fixed));
 const record = (o) => ({ ...o, vx: 0, vz: 0, c: Math.cos(o.angle), s: Math.sin(o.angle), radius: Math.hypot(o.length, o.width) / 2 });
 const crowd = (more = []) => ({ count: 0, who: [], x: [], z: [], solid: [...fixed, ...more].map(record) });
 // By the sides of either, how far apart two of them are: less than nothing is inside.
@@ -79,6 +80,24 @@ test('a driver finds a way into every bay and out of it, whatever the car, and i
     if (least < 0.02) faults.push(`${name}: ${least.toFixed(2)} m from ${thing}`);
     // Nobody backs onto a road, or off it.
     if ((into ? plan.legs[0] : plan.legs.at(-1)).gear !== 1) faults.push(name + ': backs across the kerb');
+  }
+  assert.deepEqual(faults, []);
+});
+
+test('no wheel goes over a kerb on the way in or out, but where it is low', () => {
+  const faults = [];
+  for (const bay of bays) for (const make of [small, longest]) for (const into of [true, false]) for (const { gear, x, z } of find(bay, make, into).legs) {
+    let was;
+    // Both ends go on for a little after the place where the car stops.
+    const ends = Math.ceil((OVER + make.rear + make.front) / 0.5);
+    for (let i = ends; i < x.length - ends; i++) {
+      const dx = (x[i] - x[i - 1]) * gear, dz = (z[i] - z[i - 1]) * gear, far = Math.hypot(dx, dz), c = dx / far, s = dz / far, base = make.rear + make.front;
+      const wheels = [[0, 1], [0, -1], [base, 1], [base, -1]].map(([u, side]) => [x[i] + u * c - side * make.track * s, z[i] + u * s + side * make.track * c]);
+      const height = wheels.map(([u, v]) => ground(u, v));
+      const step = was ? Math.max(...height.map((y, k) => Math.abs(y - was[k]))) : 0;
+      if (step > 0.075) faults.push(`${bay.yard.name} ${bay.index} ${into ? 'in' : 'out'} by ${make.style}: ${step.toFixed(2)} m at ${x[i].toFixed(1)}, ${z[i].toFixed(1)}`);
+      was = height;
+    }
   }
   assert.deepEqual(faults, []);
 });
