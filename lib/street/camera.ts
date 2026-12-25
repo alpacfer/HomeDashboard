@@ -7,6 +7,7 @@
 //   viewpoints.ts  the shots that stand still
 //   stage.ts       what a shot is told, whom it follows, and how it is held
 //   clearance.ts   the walls and roofs that a camera must not run into
+//   town.ts        the same past the edge of the square
 //   framing.ts     what a picture is, and the two shots that follow an event
 //   moves.ts       views on a road user, after one, and drifting across a scene
 //   timed.ts       the timed library: the same second gives the same shot

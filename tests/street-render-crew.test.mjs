@@ -139,3 +139,35 @@ test('a plate nobody waits for any more is not shown, and its memory is used aga
   // Night: everybody has to get ready again.
   assert.equal(crew.open('night', 9), false);
 });
+
+test('the hands get ready for a place that will be cut to, one piece after the other', () => {
+  const asked = [], crew = new Crew([0, 1].map((hand) => ({ warm() {}, make() {}, soon: (place, number) => asked.push({ hand, place, number }) })));
+  const place = (x, more) => ({ camera: { x, z: 0, angle: 0, height: 2 }, light: 'day', climate: { kind: 'clear' }, ...more });
+  crew.open('day', 1);
+  // One that is not warm yet has nothing to do with it.
+  crew.ready(0, 10);
+  crew.soon(place(-500));
+  assert.deepEqual(asked.map(({ hand }) => hand), [0]);
+  crew.ready(1, 10);
+  assert.equal(crew.soon(place(-500)), false);
+  assert.deepEqual(asked.splice(0).map(({ hand }) => hand), [0, 1], 'asked again before there was an answer');
+  crew.prepared(0, 1, false);
+  crew.prepared(1, 1, true);
+  assert.equal(crew.soon(place(-500)), false);
+  assert.deepEqual(asked.splice(0).map(({ hand }) => hand), [0]);
+  crew.prepared(0, 1, true);
+  assert.equal(crew.soon(place(-500)), true);
+  assert.equal(asked.length, 0);
+  // Another place, and an answer about the last one that comes too late.
+  assert.equal(crew.soon(place(-600)), false);
+  crew.prepared(0, 1, true);
+  crew.prepared(1, 2, true);
+  assert.equal(crew.soon(place(-600)), false);
+  crew.prepared(0, 2, true);
+  assert.equal(crew.soon(place(-600)), true);
+  // Rain takes maps that nobody has made yet, and a hand that is gone is not waited for.
+  assert.equal(crew.soon(place(-600, { climate: { kind: 'rain', wet: 0.2 } })), false);
+  crew.prepared(0, 3, true);
+  crew.lost(1);
+  assert.equal(crew.soon(place(-600, { climate: { kind: 'rain', wet: 0.3 } })), true);
+});

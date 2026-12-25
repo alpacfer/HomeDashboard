@@ -29,7 +29,7 @@ export function precipitation(b: WeatherBuffer, maps: SurfaceMaps) {
 
 function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, flake: boolean) {
   const zoom = b.zoom ?? 1;
-  const { climate, camera, depth, pixels, width, height, focal, cp, sp, shelter, material, sky, land = flat } = b;
+  const { climate, camera, depth, pixels, width, height, focal, cp, sp, shelter, afar, material, sky, land = flat } = b;
   const { seconds, wx, wz, wet } = climate;
   const { x, z, c, s } = camera;
   const { x: startX, y: startY, z: startZ, speed, gleam, number, starts } = swarm;
@@ -78,7 +78,7 @@ function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, 
       const hidden = depth[at] * d > 1;
       const street = land(u, v);
       if (hidden && (flake || y > street + 0.3)) continue;
-      const roof = overhead(shelter, u, v);
+      const roof = overhead(shelter, u, v, afar);
       const ground = Math.max(roof, street + (u > CUT.west && u < CUT.east ? CUT.floor : 0.12));
       if (y < ground) {
         // Expanding rings where drops have just hit open water.

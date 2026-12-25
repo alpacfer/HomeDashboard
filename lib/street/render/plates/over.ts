@@ -8,9 +8,10 @@ import { headlights } from '../beams';
 import { findGlows, lampGlows, lampPools } from '../lamps';
 import { Lens } from '../lens';
 import type { Ground, Instance } from '../mesh';
+import { blockEnd, hazeEnd, hazeStart } from '../needs';
 import { Raster, type Shades } from '../raster';
 import { sunlight } from '../shadows';
-import { hazeStart, weatherBuffer, type Scene } from '../shot';
+import { weatherBuffer, type Scene } from '../shot';
 import type { Plate } from './plate';
 
 export class Foreground implements Stage {
@@ -28,7 +29,7 @@ export class Foreground implements Stage {
   // which nobody sees.
   draw(plate: Plate, scene: Scene, ground: Ground, land: Land, light: Light, actors: Instance[], beams = actors) {
     const { order, pixels, depth, marks } = plate, { shades, cast } = this;
-    const lens = (this.lens = this.lenses[order.zoom]), { air, climate, lamps, shadows, maps } = scene;
+    const lens = (this.lens = this.lenses[order.zoom]), { air, climate, lamps, shadows, maps, afar } = scene;
     lens.aim(order.camera);
     const raster = (this.raster = new Raster(lens, pixels, shades, undefined, depth, marks));
     raster.hazeStart = hazeStart(order.camera, air);
@@ -38,12 +39,15 @@ export class Foreground implements Stage {
     this.farthest = plate.farthest;
     gather(this, actors, cast);
     for (let i = 0; i < cast.count; i++) drawActor(this, raster, cast, i);
+    const town = afar.parts && afar;
     if (light === 'night') {
-      lampPools(lens, pixels, depth, lamps.pools, land, raster);
+      lampPools(lens, pixels, depth, lamps.pools, land, raster, 0, lens.height, town?.pools);
       // What stands in front of a bulb by now hides its halo.
-      lampGlows(lens, pixels, depth, findGlows(lens, depth, lamps.active, air.kind === 'fog'));
+      const far = hazeEnd(order.camera, air), fog = air.kind === 'fog', glows = findGlows(lens, depth, lamps.active, fog, blockEnd(order.camera, far));
+      for (const { lights } of afar.seen(lens, far)) findGlows(lens, depth, lights, fog, far, glows);
+      lampGlows(lens, pixels, depth, glows);
       headlights(lens, pixels, depth, beams, land);
-    } else if (air.sun > 0) sunlight(lens, pixels, depth, shadows.whole, air.sun, raster);
+    } else if (air.sun > 0) sunlight(lens, pixels, depth, shadows.whole, air.sun, raster, 0, lens.height, town?.sun);
     if (climate.rain || climate.snow) precipitation(weatherBuffer(raster, scene), maps);
   }
 

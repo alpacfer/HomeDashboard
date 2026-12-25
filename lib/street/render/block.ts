@@ -23,7 +23,7 @@ export function roadSurface(mesh: Mesh): Ground {
   return ground;
 }
 function groundOf(mesh: Mesh): Ground {
-  const land = mesh.land ?? flat, blocks = new Map<number, Floor[]>(), BLOCK = 8;
+  const land = mesh.land ?? flat, { beyond } = mesh, blocks = new Map<number, Floor[]>(), BLOCK = 8;
   for (const { surface, points, texture } of mesh) {
     if ((surface !== ROAD && surface !== PAVEMENT) || texture.overlay || points.length < 3) continue;
     const corners = points.map((p) => [p[0], p[1] - land(p[0], p[2]), p[2]]);
@@ -54,6 +54,7 @@ function groundOf(mesh: Mesh): Ground {
     return (squares[j * ACROSS + i] = whole ? (top?.most ?? 0) : here);
   };
   return (x, z) => {
+    if (beyond && x < beyond.edge) return beyond.floor(x, z);
     const i = Math.floor((x + HALF) / SIDE), j = Math.floor((z + HALF) / SIDE);
     if (i < 0 || j < 0 || i >= ACROSS || j >= ACROSS) return 0;
     const here = squares[j * ACROSS + i] ?? sort(i, j);
@@ -125,8 +126,8 @@ export class Tiles {
 
 // Straight into a raster, of which the view keeps a copy for the rest of the shot.
 // All of it, or some faces at a time in the order of the mesh, starting from 0,
-// which clears the raster, and in whole GROUPs.
-export function drawBlock(raster: Raster, mesh: Mesh, bounds: Bound[], from = 0, to = mesh.length) {
+// which clears the raster, and in whole GROUPs. Nothing that is all farther ahead than `far`.
+export function drawBlock(raster: Raster, mesh: Mesh, bounds: Bound[], from = 0, to = mesh.length, far = Infinity) {
   const { width: WIDTH, height: HEIGHT, focal: FOCAL, camera, cp, sp, halfX, halfY, planeX, planeY } = raster.lens;
   const { x, z, height, c, s } = camera, corner = slots;
   if (from === 0) {
@@ -141,7 +142,7 @@ export function drawBlock(raster: Raster, mesh: Mesh, bounds: Bound[], from = 0,
       const forward = -s * dx - c * dz, d = cp * forward - sp * dy;
       const marginX = d * halfX - Math.abs(c * dx - s * dz);
       const marginY = d * halfY - Math.abs(sp * forward + cp * dy);
-      if (d + group.radius < NEAR || marginX < -group.radius * planeX || marginY < -group.radius * planeY) {
+      if (d + group.radius < NEAR || d - group.radius > far || marginX < -group.radius * planeX || marginY < -group.radius * planeY) {
         index += GROUP - 1;
         continue;
       }

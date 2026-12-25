@@ -65,20 +65,28 @@ function even(points: Mesh[number]['points']) {
 const made = new WeakMap<Mesh, Packed>();
 export function packed(mesh: Mesh): Packed {
   let pack = made.get(mesh);
-  if (!pack) made.set(mesh, (pack = build(mesh)));
+  if (!pack) {
+    const steps = packing(mesh, mesh.length);
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    made.set(mesh, (pack = step.value));
+  }
   return pack;
 }
 
-function build(mesh: Mesh): Packed {
-  const faces = mesh.length, bounds = blockBounds(mesh), groups = Math.ceil(faces / GROUP);
+// The same in steps of so many faces, for a mesh that comes while the camera moves.
+export function* packing(mesh: Mesh, faces: number): Generator<void, Packed> {
+  const all = mesh.length, bounds = blockBounds(mesh), groups = Math.ceil(all / GROUP);
   let total = 0;
   for (const face of mesh) total += face.points.length;
-  const corners = new Float32Array(total * 5), starts = new Uint32Array(faces + 1);
-  const kinds = new Uint8Array(faces), inks = new Uint16Array(faces), shades = new Uint8Array(faces);
-  const sizes = new Float32Array(faces), surfaces = new Uint8Array(faces), skins = new Uint16Array(faces), spheres = new Float32Array(groups * 4);
+  const corners = new Float32Array(total * 5), starts = new Uint32Array(all + 1);
+  const kinds = new Uint8Array(all), inks = new Uint16Array(all), shades = new Uint8Array(all);
+  const sizes = new Float32Array(all), surfaces = new Uint8Array(all), skins = new Uint16Array(all), spheres = new Float32Array(groups * 4);
   const textures: Texture[] = [], known = new Map<Texture, number>();
+  bounds.forEach(({ x, y, z, radius }, i) => spheres.set([x, y, z, radius], i * 4));
   let n = 0;
-  for (let i = 0; i < faces; i++) {
+  for (let i = 0; i < all; i++) {
+    if (i && i % faces === 0) yield;
     const { points, texture, colour, shade, surface, outward } = mesh[i];
     let skin = known.get(texture);
     if (skin === undefined) known.set(texture, (skin = textures.push(texture) - 1));
@@ -95,6 +103,5 @@ function build(mesh: Mesh): Packed {
     }
     starts[i + 1] = n;
   }
-  bounds.forEach(({ x, y, z, radius }, i) => spheres.set([x, y, z, radius], i * 4));
-  return { faces, corners, starts, kinds, inks, shades, surfaces, sizes, skins, textures, spheres, groups };
+  return { faces: all, corners, starts, kinds, inks, shades, surfaces, sizes, skins, textures, spheres, groups };
 }

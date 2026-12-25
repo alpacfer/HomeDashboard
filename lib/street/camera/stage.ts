@@ -21,6 +21,10 @@ export type Stage = {
   now: number;
   light: Light;
   weather?: ConditionKind;
+  // Whether a picture from a place can be had at once. In the town that takes a few seconds
+  // of getting ready: name the place in `Cue.soon` until this says yes. Nobody to ask, and
+  // it can.
+  near?(x: number, z: number): boolean;
 };
 
 export const clamp = (v: number, low = 0, high = 1) => Math.max(low, Math.min(high, v));

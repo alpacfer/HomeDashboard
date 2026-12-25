@@ -1,6 +1,8 @@
 // Where water gathers and where snow drifts.
+import { EDGE } from '@/lib/street/land';
 import { CUT, EAST, MOTORWAY_LANES, NORTH, SKEW, WEST } from '@/lib/street/traffic';
 import { clamp } from './colour';
+import { offLane } from './lanes';
 import { PAVEMENT, ROAD } from './surface';
 import { Terrain } from './terrain';
 
@@ -24,15 +26,19 @@ function off(x: number) {
 // The place comes in an array and not as arguments: this is asked twenty thousand
 // times a frame, and every fraction that crosses such a call becomes an object.
 const spot = new Float64Array(4);
+// Over so many metres they begin at the edge of the town.
+const BEGIN = 15;
+const wheels = (lane: number, drift: number) => clamp((0.33 + drift * 0.13 - Math.abs(lane - 0.76 + drift * 0.29)) * 4.7);
 function tracks() {
   const x = spot[0], z = spot[1], y = spot[2], drift = spot[3];
+  if (x < EDGE) return wheels(offLane(spot), drift) * Math.min(1, (EDGE - x) / BEGIN);
   let lane = Math.min(Math.abs(x), Math.abs(x - EAST));
   if (y < -3) lane = Math.abs(Math.min(half, Math.max(-half, off(x))));
   else if (lane < 5.3) lane = Math.min(lane, Math.abs(lane - 3.54));
   const crossing = Math.abs(z - (x < 0 ? westSlope : SKEW) * x) * (x < 0 ? westCos : eastCos);
   if (y >= 0 && crossing < 7.3) lane = Math.min(lane, Math.abs(crossing - 1.75), Math.abs(crossing - 5.3));
   if (y >= 0 && Math.abs(z - NORTH) < 5.3) lane = Math.min(lane, Math.abs(Math.abs(z - NORTH) - 1.72));
-  return clamp((0.33 + drift * 0.13 - Math.abs(lane - 0.76 + drift * 0.29)) * 4.7);
+  return wheels(lane, drift);
 }
 
 // How readily each material whitens, how far a cell is from the average, and
