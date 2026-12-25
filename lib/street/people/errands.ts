@@ -22,7 +22,7 @@ function worth(p: Person, place: Place, scene: Scene, party: number) {
   if (index === p.goal || index === p.last || index === p.before) return -Infinity;
   if (scene.taken[index] + party > Math.max(place.room, party)) return -Infinity;
   if (place.home && place.name !== 'rover' && index !== p.home) return -Infinity;
-  if (kind === 'table' || kind === 'spill') return -Infinity;
+  if (kind === 'table' || kind === 'spill' || kind === 'bike' || kind === 'car') return -Infinity;
   if (scene.wet && place.open && kind !== 'stop') return -Infinity;
   // A stop is no use unless a bus still comes.
   if (kind === 'stop' && !scene.service[place.stop!]) return -Infinity;

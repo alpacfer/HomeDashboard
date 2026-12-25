@@ -1,12 +1,12 @@
 // Independent post-solver checks. No solver contact flags or camera culling.
 import { places } from '../../lib/street/people.ts';
 import { visits } from '../../lib/street/plan.ts';
-import { pizzaDoor, pizzaRack } from '../../lib/street/pizza.ts';
+import { pizzaDoor } from '../../lib/street/pizza.ts';
 import { ENTRY, EXIT } from '../../lib/street/platform.ts';
 import { CROSS, CUT, NORTH } from '../../lib/street/traffic.ts';
 
 // Where somebody may come from or go to: the inside of a door, and the far end of a road.
-const doors = [...visits.filter(v => !v.bay), pizzaDoor, pizzaRack,
+const doors = [...visits.filter(v => !v.bay), pizzaDoor,
   ...places.filter(p => p.kind === 'door').map(p => ({ x: p.inX, z: p.inZ }))];
 const ends = places.filter(p => p.kind === 'edge');
 const seats = places.filter(p => p.inX !== p.x || p.inZ !== p.z).filter(p => p.kind !== 'door');
@@ -73,9 +73,10 @@ function transition(a, frame, transfers) {
   if (a.kind === 'walker') {
     for (const bus of frame.values()) if (atBusDoor(a, bus)) return 'bus door';
     if (ends.some(e => distance(a,e) < 3)) return 'end of the road';
+    // Out of the seat of a car or the saddle of a bicycle, and back into it.
     const owner = frame.get(a.ownerOf);
     if (owner && distance(a, owner) < owner.radius + 0.6) return 'owner';
-    if (doors.some(d => distance(a,d) < 1.3)) return 'door or rack';
+    if (doors.some(d => distance(a,d) < 1.3)) return 'door';
   }
   return '';
 }

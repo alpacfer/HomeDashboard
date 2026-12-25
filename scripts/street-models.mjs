@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { Model, StreetView } from '../lib/street/render.ts';
 import { viewpoints } from '../lib/street/camera/viewpoints.ts';
 import { neighbourhood } from '../lib/street/model.ts';
-import { asBicycle, riders } from '../lib/street/model/bicycles.ts';
+import { asBicycle, bikeBag, bikeOrder, carrier, left, riders, seated } from '../lib/street/model/bicycles.ts';
 import * as furniture from '../lib/street/model/furniture.ts';
 import { mechanics, medics, motorists, officers } from '../lib/street/model/crews.ts';
 import { walker } from '../lib/street/model/people.ts';
@@ -18,7 +18,7 @@ import { asCar, blinkers, distantCars, doorPanel, motorwayCars } from '../lib/st
 import { garage, makes } from '../lib/street/chassis.ts';
 import { Cast } from '../lib/street/physics.ts';
 import { Street, streetDemo } from '../lib/street/street.ts';
-import { CREW, LOOKS, POSE } from '../lib/street/who.ts';
+import { CREW, LOOKS, POSE, SEAT } from '../lib/street/who.ts';
 import { demoTransitData } from '../lib/data/transit-demo.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
 import { forecastView } from '../lib/data/forecast-view.ts';
@@ -38,9 +38,11 @@ const wheeled = (paint, x, angle, more) => {
   asCar(a);
   return a;
 };
-const cyclist = (rider, step, x, angle) => {
-  const a = { x, y: 0, z: 0, angle, step, ride: { ...ride(), speed: 5, distance: step / 3 } };
-  asBicycle(a, riders[rider][step], rider);
+// Somebody on a bicycle, or without a `step` just the bicycle.
+const cyclist = (rider, step, x, angle, lean = 0, speed = 5, cargo) => {
+  const a = { x, y: 0, z: 0, angle, step, ride: { ...ride(), speed, distance: (step ?? 0) / 3, roll: lean } };
+  if (step === undefined) asBicycle(a, left(rider), undefined, cargo);
+  else asBicycle(a, seated(rider, step), rider, cargo);
   return a;
 };
 const row = (list, gap, make) => list.map((item, i) => make(item, (i - (list.length - 1) / 2) * gap, i));
@@ -161,6 +163,13 @@ const sheets = {
       put(version(walker(who, who % 3 ? who % 8 : 8)), (who % 16 - 7.5) * 1.1 * Math.max(0.8, away / 26), (1.5 - (who >> 4)) * away * 0.1, who % 2 ? 0.4 : Math.PI - 0.5))]),
   bicycles: () => Array.from({ length: riders.length / 4 }, (_, i) => i * 4).flatMap((first) => [0.4, 0.4 - 2 * quarter].map((angle) =>
     [from(0, 1.7, 5.5, 0.9), row([0, 1, 2, 3], 2.2, (r, x) => cyclist(first + r, r * 2, x, angle))])),
+  // What else somebody does on one: a foot down, an arm out, in a bend, at speed; and the
+  // bicycle by itself, and with what they have bought.
+  riding: () => [0.4, Math.PI - 0.5, quarter].flatMap((angle) => [
+    [from(0, 1.6, 4.6, 0.8), row([SEAT.left, SEAT.right, SEAT.armLeft, SEAT.armRight], 1.9, (seat, x) => cyclist(5, seat, x, angle))],
+    [from(0, 1.6, 4.6, 0.8), [cyclist(2, 3, -2.8, angle, 0.3), cyclist(9, 11, -0.9, angle, -0.3), cyclist(6, 0, 1, angle, 0, 7), cyclist(1, undefined, 2.9, angle, 0.15)]],
+    [from(0, 1.6, 4.6, 0.8), [cyclist(7, undefined, -2.8, angle, -0.15), cyclist(8, undefined, -0.9, angle, 0.06, 0, [carrier, bikeOrder]), cyclist(3, undefined, 1, angle, 0.06, 0, [bikeBag]), cyclist(12, 5, 2.9, angle, 0, 5, [bikeBag])]],
+  ]),
   signals: () => [
     [from(0, 2.2, 7, 2.4), row(furniture.lamps, 2, (mesh, x) => put(mesh, x, 0, 0.3))],
     [from(0, 2.2, 7, 2.4), row([0, 1.2, 2.2, Math.PI], 2, (angle, x) => put(furniture.lamps[3], x, 0, angle))],

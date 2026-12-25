@@ -7,8 +7,10 @@
 // ahead and one in the street beside is not.
 import type { StreetEvents } from '@/lib/street/events';
 import { now, type ObjectState } from '../body';
+import { ON } from '../bikes/rider';
 import { chance, nextGate, strays, type Driver, type Neighbour } from './driver';
 import { towards, veer } from './motion';
+import { outline, touch } from './outline';
 import { forget, lies, mounts, passages, solids } from './passage';
 import { LANE, locate, type Foe, type Gate } from './ways';
 import { free } from './yards';
@@ -50,7 +52,7 @@ export const isFixed = (who: ObjectState | undefined) => who?.kind === 'wall' ||
 export function forGood(who: ObjectState | undefined) {
   if (!who || Math.abs(who.vx) + Math.abs(who.vz) > 0.4) return false;
   if (isFixed(who)) return true;
-  if (who.disabled || who.kind === 'parked' || who.kind === 'crate') return true;
+  if (who.disabled || who.kind === 'parked' || who.kind === 'crate' || who.cyclist?.doing === ON.away) return true;
   const his = who.driver;
   if (!his) return who.kind === 'car' && !who.waits;
   return his.dazed > 0 || his.stalled > 0 || his.stuck > 7 || (!!his.call && his.call.since < Infinity);
@@ -109,13 +111,15 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
   d.taken = 0;
   d.busy = d.flanked = d.hemmed = false;
   // Not everybody judges a distance well, and nobody the same way twice.
+  const yard = !!d.legs && way.pace[Math.max(0, Math.min(way.count - 1, Math.round(d.at / way.step)))] < 6;
   const guess = 1 + (chance(d) - 0.5) * 0.24 * (1.15 - d.care);
   for (let i = 0; i < crowd.count; i++) {
     const dx = crowd.x[i] - x, dz = crowd.z[i] - z;
     if (Math.abs(dx) > range || Math.abs(dz) > range) continue;
     const b = crowd.who[i], ahead = (dx * c + dz * s) * way.gear;
     if (b === o || ahead < -34 || b.ownerOf === d.key) continue;
-    if (b.body.planned && b.kind === 'parked') continue;
+    // Off the road they have thought about whatever stands there (./planner).
+    if (yard && (b.kind === 'parked' ? !b.vx && !b.vz : b.driver?.visit?.stands)) continue;
     const p = locate(way, crowd.x[i], crowd.z[i], d.at + ahead);
     if (Math.abs(p.off) > 14) continue;
     place(d, b, p.at, p.off, front, rear, wide);
@@ -140,7 +144,11 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
   d.climbs = mounts(d);
   passages(d, front);
   // Whoever is off the beaten track looks out for what stands there.
-  if (d.by || d.back > 0 || Math.abs(d.off - d.lane) > 1.2 || Math.abs(d.nudge) > 0.3 || (d.stuck > 1 && d.ahead.gap > 5)) feel(d, o, crowd.solid);
+  if (d.back > 0 || (!yard && (d.by || Math.abs(d.off - d.lane) > 1.2 || Math.abs(d.nudge) > 0.3 || (d.stuck > 1 && d.ahead.gap > 5)))) feel(d, o, crowd.solid);
+  if (d.legs && d.back <= 0 && outline(d, o, crowd)) {
+    seen.along = 0;
+    nearer(d.ahead, touch.gap, touch.who!);
+  }
   d.full = !!gate && !d.going && d.beyond - d.taken < gate.clear + d.nose + d.tail + 0.6;
   d.ringed = d.stood > 2 && ring(d);
 }

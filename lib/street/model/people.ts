@@ -16,8 +16,9 @@
 
 import type { Mesh, Model, Point } from '@/lib/street/render';
 import { worn } from '@/lib/street/render/mesh';
-import { LOOKS, POSES, POSE, isChild, isSenior, loadOf } from '@/lib/street/who';
+import { CYCLISTS, LOOKS, POSES, POSE, isChild, isSenior, loadOf } from '@/lib/street/who';
 import type { Actor } from './actor';
+import { cyclists } from './people/cyclists';
 import { figure } from './people/figure';
 import { looks } from './people/looks';
 import { stanceOf } from './people/stance';
@@ -37,10 +38,12 @@ export function pedestrian(m: Model, step: number, who: number, distant = false,
 // Every person is one of these, made the first time they take that step. Room for
 // everybody from the start. Filled in here and there as they turn up, a list that
 // grew would be slow to look things up in.
-const walkers = new Array<Mesh | undefined>(LOOKS * POSES);
+// Those who came by bicycle are after all the others.
+const walkers = new Array<Mesh | undefined>((LOOKS + CYCLISTS) * POSES);
+const lookOf = (who: number) => (who < LOOKS ? looks[who] : cyclists[who - LOOKS]);
 export function walker(who: number, step: number) {
   const key = who * POSES + step;
-  return (walkers[key] ??= figure(looks[who], stanceOf(step)));
+  return (walkers[key] ??= figure(lookOf(who), stanceOf(step)));
 }
 
 // Makes somebody on foot of an actor: how they look in the step their journey has

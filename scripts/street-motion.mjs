@@ -98,7 +98,9 @@ function look(a, p, seconds, seed) {
   if (Math.abs(change) > 9) fault(kind + ' speed jumps (> 9 m/s2)', at + ` ${p.v.toFixed(2)} -> ${v.toFixed(2)} ${a.reaction ?? ''}`);
   if (Math.abs(turn) > 2.2) fault(kind + ' spins (> 2.2 rad/s)', at + ' ' + turn.toFixed(1));
   if (v > 0.8 && side > 0.3 * v) fault(kind + ' slips sideways', at + ` ${side.toFixed(2)} of ${v.toFixed(2)}`);
-  if (a.kind !== 'bus' && !a.disabled && q.still > 45 && p.still <= 45) fault(kind + ' stands for 45 s (cases)', at);
+  // A bicycle that nobody sits on has been left there, and so has a car in a bay.
+  const left = a.kind === 'bike' ? a.step === undefined : a.driver?.visit?.stands;
+  if (a.kind !== 'bus' && !a.disabled && !left && q.still > 45 && p.still <= 45) fault(kind + ' stands for 45 s (cases)', at);
   if (a.kind === 'car' && q.still > 5 && p.still <= 5) for (const j of junctions) for (const arm of [-1, 1])
     if (Math.abs(a.x - j.x) < 6 && Math.abs(zebra(j, arm, a.x - j.x, 0).z - a.z) < 2.4) fault(kind + ' stops on a zebra (cases)', at);
   return q;

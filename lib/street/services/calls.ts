@@ -67,7 +67,8 @@ function aim(call: Call) {
 // After somebody who did what one should not. Returns whether they have them.
 function chase(call: Call, t: number) {
   const { unit } = call, target = call.target!, a = unit.state!, b = target.state;
-  if (target.gone || !b || t - call.since > 80) return leave(call);
+  // Off the road and into a bay: they have got away with it.
+  if (target.gone || !b || target.legs || t - call.since > 80) return leave(call);
   if (target.way !== unit.way) rejoin(unit, target.way, 0.9);
   const gap = apart(a, b), ahead = (b.x - a.x) * a.c + (b.z - a.z) * a.s;
   if ((ahead < -8 && gap < 60) || (target.way !== unit.way && t - call.since > 30 && gap > 60)) return leave(call);

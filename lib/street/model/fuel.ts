@@ -1,6 +1,6 @@
 // The two fuel stations, Circle K and Shell, and the hose while a driver is
 // filling up. Where they are is `stations` in lib/street/plan.ts, and what a
-// visitor does there is in lib/street/drives.ts.
+// visitor does there is in lib/street/people/wheel.ts.
 
 import { Model } from '@/lib/street/render';
 import { stations } from '@/lib/street/plan';

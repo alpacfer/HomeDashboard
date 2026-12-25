@@ -1,5 +1,5 @@
-// Who drives through the street, by which ways, and where they stop: the roads, the
-// yards, the journeys, the buses and those who can be sent for.
+// Who drives through the street, and by which ways: the roads, the journeys, the buses and
+// those who can be sent for. Those who stop here are in street-physics-visits.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chassis, garage } from '../lib/street/chassis.ts';
@@ -10,9 +10,7 @@ import { flees, send } from '../lib/street/physics/cars/duty.ts';
 import { PATIENCE, breakDown, comeBack } from '../lib/street/physics/cars/fleet.ts';
 import { bustle, onto, pose, roadAt, settle } from '../lib/street/physics/cars/journeys.ts';
 import { choices } from '../lib/street/physics/cars/network.ts';
-import { Visits, nextLeg } from '../lib/street/physics/cars/visits.ts';
 import { LANE, locate, read } from '../lib/street/physics/cars/ways.ts';
-import { free, yardOf } from '../lib/street/physics/cars/yards.ts';
 import { live } from './helpers/road.mjs';
 
 const every = Object.values(choices).flat();
@@ -46,31 +44,6 @@ test('a place beside a way is found again, from anywhere near', () => {
   }
 });
 
-test('the ways in and out of the yards join up, and end where the car is left', () => {
-  for (const destination of ['parking', 'circle', 'shell']) for (let minute = 0; minute < 8; minute++) {
-    const { ways, stand } = yardOf(destination, minute);
-    let least = Infinity;
-    ways.forEach((way, i) => {
-      const next = ways[i + 1];
-      for (let k = 0; k < way.count; k++) least = Math.min(least, Math.hypot(way.x[k] - stand.x, way.z[k] - stand.z));
-      if (!next) return;
-      let gap = Infinity;
-      for (let k = 0; k < way.count; k++) gap = Math.min(gap, Math.hypot(way.x[k] - next.x[0], way.z[k] - next.z[0]));
-      assert.ok(gap < 1.2, `${destination} ${minute}: ${gap.toFixed(1)} m between two of the ways`);
-    });
-    assert.ok(least < 2.2, `${destination} ${minute} passes ${least.toFixed(1)} m from its place`);
-  }
-  const d = createDriver('v', chassis(0), yardOf('parking', 2).ways[0], 1, 0);
-  d.legs = yardOf('parking', 2).ways;
-  nextLeg(d);
-  assert.equal(d.leg, 0, 'not before it stands somewhere');
-  const p = read(d.legs[1], 0);
-  d.state = { x: p.x + d.make.rear * p.c, z: p.z + d.make.rear * p.s, c: p.c, s: p.s };
-  nextLeg(d);
-  assert.equal(d.way, d.legs[1]);
-  assert.equal(d.leg, 1);
-});
-
 test('the traffic swells and ebbs, but there is always some', () => {
   const lots = Array.from({ length: 400 }, (_, i) => bustle(i * 30, 5));
   assert.ok(Math.min(...lots) > 0.4 && Math.max(...lots) < 1.9);
@@ -93,7 +66,7 @@ test('a car knows which road it is on, and drives on from wherever it was left',
 });
 
 test('a visitor who cannot take the turn drives on, and does not go through with the errand on the road', () => {
-  const { ways } = yardOf('parking', 1), north = choices.north[0].way(), p = { ...read(north, 100) };
+  const ways = [choices.south[1].way(), choices.south[0].way()], north = choices.north[0].way(), p = { ...read(north, 100) };
   const d = createDriver('parking1', chassis(0), ways[0], 1, 0);
   Object.assign(d, { legs: ways, leg: 0, call: { at: 90, since: Infinity, until: 0, stay: 20 } });
   assert.ok(settle(d, p.x, p.z, p.c, p.s));
@@ -103,29 +76,6 @@ test('a visitor who cannot take the turn drives on, and does not go through with
   const bus = createDriver('bus', chassis(0), ways[0], 1, 0);
   bus.call = { at: 150, since: Infinity, until: 0, stay: 20 };
   assert.ok(settle(bus, p.x, p.z, p.c, p.s) && bus.call);
-});
-
-test('a visitor who stands before a driveway that is taken has enough of it in the end, and drives on', () => {
-  // Right at the line, or as far from it as a car across the way in keeps them.
-  for (const place of ['parking', 'circle', 'shell']) for (const short of [1, 5]) {
-    const { ways } = yardOf(place, 1), [way] = ways, d = createDriver(place + 1, chassis(0), way, 1, 0);
-    const turn = way.gates.findIndex((g) => g.way === free), at = way.gates[turn].hold - d.nose - short, p = { ...read(way, at) };
-    const stand = (stood) => {
-      onto(d, way, at, 0);
-      const x = p.x + d.make.rear * p.c, z = p.z + d.make.rear * p.s;
-      Object.assign(d, { legs: ways, leg: 0, call: { at: at + 20, since: Infinity, until: 0, stay: 20 }, stood, state: { x, z, c: p.c, s: p.s } });
-      const visits = new Visits();
-      visits.live.push({ driver: d, destination: place, minute: 1, arrives: 0, leaves: 60 });
-      // Nobody new comes, because there is no room for them.
-      visits.run(70, 1, false, () => 0, [d]);
-      assert.equal(visits.live.length, 1, 'and is not forgotten');
-    };
-    stand(30);
-    assert.ok(d.legs && d.call && d.way === way, `${place}: half a minute is nothing`);
-    stand(100);
-    assert.ok(!d.legs && !d.call && d.way !== way, `${place}: is still there`);
-    assert.ok(Math.abs(d.off - d.lane) < 1 && !d.way.gates.some((g) => g.way === free), `${place}: goes straight on`);
-  }
 });
 
 test('the street is full from the first frame, and nobody stands in anybody', () => {

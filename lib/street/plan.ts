@@ -177,41 +177,22 @@ export function windowPose(
   return out;
 }
 
-const door = (
-  x: number,
-  y: number,
-  z: number,
-  angle: number,
-  reach: number,
-  along: number,
-  pause: number,
-  inside: number,
-  offset: number,
-  bay?: (typeof balconyBays)[number],
-) => ({ x, y, z, angle, reach, along, pause, inside, offset, bay, kind: bay ? ('window' as const) : ('shop' as const) });
-function shopVisit(shop: typeof shops.market, along: number, offset: number) {
-  const { front, u } = shop;
+// The doors of the shops, and the windows of the balconies whose residents come out for
+// some air: how far, how far to the side, and for how long they stay out and in. The order
+// counts: lib/street/people/places.ts and lib/street/model/crowd.ts go by it.
+const shopDoor = (x: number, y: number, z: number, angle: number) => ({ x, y, z, angle, bay: undefined, kind: 'shop' as const });
+const shopAt = ({ front, u }: typeof shops.market) => {
   const { x, z } = front.at(u);
-  return door(x, 0.18, z, front.angle, front === market ? 2.3 : 1.55, along, 3, 6, offset);
-}
+  return shopDoor(x, 0.18, z, front.angle);
+};
+const windowDoor = (bay: (typeof balconyBays)[number], [along, pause, inside, offset]: Resident) => ({
+  x: bay.x, y: FLOOR + block.level - land(bay.x, bay.z), z: bay.z, angle: bay.angle, reach: 0.65, along, pause, inside, offset, bay, kind: 'window' as const,
+});
 export const visits = [
-  shopVisit(shops.market, -4.5, 2.95),
-  shopVisit(shops.salon, -6, 2),
-  shopVisit(shops.waxing, -4.2, 1),
-  shopVisit(shops.wellness, 5.3, 7),
-  ...balconyBays.flatMap((bay) => (bay.resident ? [door(bay.x, FLOOR + block.level - land(bay.x, bay.z), bay.z, bay.angle, 0.65, ...bay.resident, bay)] : [])),
-  ...stations.map(({ x, z, angle }, i) =>
-    door(
-      x * Math.cos(CROSS) - z * Math.sin(CROSS),
-      0.17,
-      x * Math.sin(CROSS) + z * Math.cos(CROSS),
-      angle + CROSS,
-      8.5,
-      2.8,
-      4,
-      // Visitors are in the shop when the Circle K car passes the door.
-      i ? 6 : 26 - (2 * (8.5 + 0.65 + 2.8)) / 1.35,
-      i ? 6 : 11,
-    ),
-  ),
+  shopAt(shops.market),
+  shopAt(shops.salon),
+  shopAt(shops.waxing),
+  shopAt(shops.wellness),
+  ...balconyBays.flatMap((bay) => (bay.resident ? [windowDoor(bay, bay.resident)] : [])),
+  ...stations.map(({ x, z, angle }) => shopDoor(x * Math.cos(CROSS) - z * Math.sin(CROSS), 0.17, x * Math.sin(CROSS) + z * Math.cos(CROSS), angle + CROSS)),
 ];

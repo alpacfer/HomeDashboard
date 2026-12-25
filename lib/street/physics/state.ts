@@ -1,9 +1,10 @@
 // A record from one frame to the next: how it starts, what is read into it
 // before anything moves, and what is written back to the body afterwards.
 import { norm } from '@/lib/street/traffic';
+import { showRider } from './bikes/riders';
 import { show } from './cars/fleet';
 import { chassis } from '@/lib/street/chassis';
-import { clamp, extent, now, wrap, type Body, type ObjectState } from './body';
+import { clamp, extent, now, type Body, type ObjectState } from './body';
 
 // How easily each gives way when pushed: 1 is a car of this many kilograms, and nothing
 // moves a 0. One that is parked has its wheels locked.
@@ -20,20 +21,16 @@ export function createState(body: Body): ObjectState {
     body.style === 'impatient' ? 0.8 : (id >>> 0) / 4294967296;
   return {
     x, z, angle, c, s, body, key, kind, goal: { x, z, angle }, goalC: c, goalS: s, frame: 0, still: false, edge: 0, order: 0,
-    length: body.length, width: body.width, passLane: 0, ownerOf: undefined, urgent: false, disabled: false,
-    outlook: 0, stream: key.startsWith('stream:'),
+    length: body.length, width: body.width, ownerOf: undefined, urgent: false, disabled: false,
     vx: c * (body.ride?.speed ?? 0), vz: s * (body.ride?.speed ?? 0),
-    lift: 0, incline: 0, brokenUntil: -Infinity, independent: false, siren: 0,
-    massInv: weights[kind], turnInv: 0, driver: undefined, radius: norm(body.length, body.width) / 2,
+    lift: 0, incline: 0, brokenUntil: -Infinity,
+    massInv: weights[kind], turnInv: 0, driver: undefined, cyclist: undefined, radius: norm(body.length, body.width) / 2,
     spanX: 0, spanZ: 0, shock: 0, alarm: 0, yielding: 0, kickX: 0, kickZ: 0, spin: 0, yaw: 0,
-    dx: 0, dz: 0, routeTurn: 0, risk: 0, heed: 0, avoidX: 0, avoidZ: 0, left: false, right: false,
+    dx: 0, dz: 0, risk: 0, avoidX: 0, avoidZ: 0, left: false, right: false,
     wishX: 0, wishZ: 0, going: false, striding: false, walked: (id & 7) / 5.6, detour: false, leap: 0, led: false, minded: false, guided: false, known: 0,
-    nerve, thinkAt: (id & 255) / 1280, lane: 0, delay: 0, fear: 0, watch: 0, social: 0, sidestep: 0,
-    thrust: 0, held: 0, waits: false, pleads: false, front: undefined, lean: 0, handlebar: 0, dodgeSide: 0, dodgeHold: 0,
-    inspect: false, obstacle: false, trapped: 0, rearGap: Infinity, frontGap: Infinity, exitLeft: true, exitRight: true, bias: 1,
-    ahead: 0, blocked: false, passed: false, canPass: false, motorThreat: false,
-    retry: 0, maxSpeed: Infinity, clearance: 0,
-    recovery: undefined, leader: undefined, passing: undefined, turn: undefined, gaze: undefined,
+    nerve, thinkAt: (id & 255) / 1280, delay: 0, fear: 0, watch: 0, social: 0, sidestep: 0,
+    thrust: 0, waits: false, dodgeSide: 0, dodgeHold: 0,
+    trapped: 0, retry: 0, gaze: undefined,
   };
 }
 
@@ -48,18 +45,16 @@ function weigh(o: ObjectState) {
 }
 
 // Everything that is measured afresh each frame, and what wears off with time.
-export function refresh(o: ObjectState, states: Map<string, ObjectState>) {
+export function refresh(o: ObjectState) {
   const { dt, decay } = now;
   const { body, kind } = o, { x, z, angle } = body;
   o.length = body.length;
   o.width = body.width;
-  o.passLane = body.passLane ?? 0;
   o.ownerOf = body.ownerOf;
   o.urgent = !!body.urgent;
   o.disabled = !!body.disabled;
-  const style = body.style;
-  o.outlook = style === 'reckless' ? 0.28 : style === 'impatient' ? 0.67 : style === 'cautious' ? 1.7 : 1.15;
   o.driver = body.driver;
+  o.cyclist = body.cyclist;
   weigh(o);
   o.led = !!body.led;
   o.minded = !!body.minded;
@@ -80,52 +75,27 @@ export function refresh(o: ObjectState, states: Map<string, ObjectState>) {
     }
     o.known++;
   }
-  o.routeTurn = 0;
   if (angle !== o.goal.angle) {
-    o.routeTurn = wrap(angle - o.goal.angle);
     o.goalC = Math.cos(angle);
     o.goalS = Math.sin(angle);
   }
   o.goal.x = x;
   o.goal.z = z;
   o.goal.angle = angle;
-  const behind = (x - o.x) * o.goalC + (z - o.z) * o.goalS;
-  if (behind > 3) o.held += dt * Math.min(1, (behind - 3) / 2);
-  else if (behind < -4 && o.independent && o.held > -12) o.held -= dt * Math.min(1.5, (-4 - behind) / 4);
   o.shock = o.shock > 0.0001 ? o.shock * decay : 0;
   o.alarm = Math.max(0, o.alarm - dt);
   o.yielding = Math.max(0, o.yielding - dt);
-  o.siren = Math.max(0, o.siren - dt);
   o.watch = Math.max(0, o.watch - dt);
   o.social = Math.max(0, o.social - dt);
   o.sidestep = Math.sign(o.sidestep) * Math.max(0, Math.abs(o.sidestep) - dt * 2.5);
   if (o.watch <= 0) o.gaze = undefined;
   o.thinkAt -= dt;
   if (o.retry) o.retry = Math.max(0, o.retry - dt);
-  if (o.passing && o.thinkAt <= 0) {
-    const leader = states.get(o.passing);
-    if (!leader || !o.lane || (leader.x - o.x) * o.c + (leader.z - o.z) * o.s < -o.length - 1.5) {
-      o.passed = !!o.lane;
-      o.lane = 0;
-      o.passing = undefined;
-      o.retry = 2;
-    }
-  }
-  o.inspect = kind === 'bike' && !o.disabled && (!!o.recovery ||
-    ((o.thinkAt <= 0 || o.trapped > 0 || o.alarm > 0) && Math.abs(o.vx) + Math.abs(o.vz) < 3));
-  o.obstacle = false;
-  o.frontGap = o.rearGap = Infinity;
-  o.exitLeft = o.exitRight = true;
-  o.leader = o.front = undefined;
-  if (!o.passLane) o.passed = false;
-  o.ahead = 7;
-  o.blocked = o.left = o.right = false;
+  o.left = o.right = false;
   o.risk = 0;
-  // Somebody on foot who jumps aside keeps to that side.
+  // Whoever jumps aside keeps to that side.
   if (!o.leap) o.avoidX = o.avoidZ = 0;
-  o.clearance = 0;
-  o.maxSpeed = Infinity;
-  o.canPass = o.motorThreat = o.detour = false;
+  o.detour = false;
   if (!o.massInv) {
     o.vx = o.dx;
     o.vz = o.dz;
@@ -135,7 +105,7 @@ export function refresh(o: ObjectState, states: Map<string, ObjectState>) {
   o.edge = o.x - o.spanX;
 }
 
-// What the body shows of all this: its place, its wheels and its lean.
+// What the body shows of all this: its place and its wheels.
 export function report(movers: ObjectState[]) {
   const { time, dt } = now;
   for (let i = 0; i < movers.length; i++) {
@@ -149,6 +119,11 @@ export function report(movers: ObjectState[]) {
       a.lift = o.lift;
       a.incline = o.incline;
       show(o.driver, a);
+      continue;
+    }
+    if (o.cyclist) {
+      a.lift = o.lift;
+      showRider(o.cyclist, a);
       continue;
     }
     if (o.kind === 'pole') a.broken = o.brokenUntil > time;
@@ -169,11 +144,6 @@ export function report(movers: ObjectState[]) {
       a.ride.speed = forward;
       a.ride.pitch += 0.075 * o.shock * (o.kickX * o.c + o.kickZ * o.s);
       a.ride.roll += 0.12 * o.shock * (o.kickZ * o.c - o.kickX * o.s);
-      if (o.kind === 'bike') {
-        const lean = forward < 0.8 ? 0 : clamp(a.ride.roll, 0.32);
-        o.lean += clamp((lean - o.lean) * now.answer, dt * 0.86);
-        a.ride.roll = o.lean;
-      }
     }
     if (o.shock > 0.005 && !a.ride) {
       const tilt = o.kind === 'pole' ? 0.14 : o.kind === 'walker' ? 0.52 : 0.075;

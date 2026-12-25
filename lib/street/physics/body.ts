@@ -3,6 +3,7 @@ import type { Pose } from '@/lib/street/traffic';
 import type { Service } from './cars/duty';
 import type { Ride } from '@/lib/street/chassis';
 import type { Driver } from './cars/driver';
+import type { Cyclist } from './bikes/rider';
 
 export type Kind = 'car' | 'parked' | 'bus' | 'walker' | 'bike' | 'pole' | 'wall' | 'crate';
 export type Body = Pose & {
@@ -11,8 +12,6 @@ export type Body = Pose & {
   length: number;
   width: number;
   style?: string;
-  // Signed lateral target in the neighbouring same-direction lane.
-  passLane?: number;
   intent?: 'pass' | 'yield' | 'observe' | 'hurry' | 'chat' | 'sidestep' | 'reverse' | 'bypass';
   ownerOf?: string;
   ride?: Ride;
@@ -46,6 +45,8 @@ export type Body = Pose & {
   braking?: boolean;
   // Somebody who drives this car themselves, instead of being moved by a timetable.
   driver?: Driver;
+  // And somebody who rides this bicycle, or has left it here.
+  cyclist?: Cyclist;
   // Which way it says that it is going, -1 being left and 1 right.
   signal?: -1 | 0 | 1;
   // How far somebody on foot has walked, in metres, and nothing while they stand.
@@ -78,13 +79,9 @@ export type ObjectState = State & {
   kind: Kind;
   length: number;
   width: number;
-  passLane: number;
   ownerOf?: string;
   urgent: boolean;
   disabled: boolean;
-  outlook: number;
-  // Through traffic, which can leave its schedule.
-  stream: boolean;
   // A wall or post at rest. Nothing about it changes until it is hit.
   still: boolean;
   // The low end of its extent along x, by which the sweep is ordered.
@@ -94,43 +91,18 @@ export type ObjectState = State & {
   lift: number;
   incline: number;
   brokenUntil: number;
-  independent: boolean;
-  inspect: boolean;
-  obstacle: boolean;
   trapped: number;
-  // For how many seconds in all it was held up, whether it waits at a stop line or
-  // behind somebody who does, and who that is.
-  held: number;
+  // Whether it waits at a stop line, or behind somebody who does.
   waits: boolean;
-  // Nose to nose with somebody, and with no room to back up until whoever is behind
-  // does.
-  pleads: boolean;
-  front?: ObjectState;
   // How hard it pulls, or brakes if that is under 0.
   thrust: number;
-  lean: number;
-  handlebar: number;
   dodgeSide: number;
   dodgeHold: number;
-  recovery: undefined | { reverse: boolean; side: number; remaining: number; reach: number; wait: number };
-  rearGap: number;
-  frontGap: number;
-  exitLeft: boolean;
-  exitRight: boolean;
-  bias: number;
-  siren: number;
   nerve: number;
   delay: number;
   fear: number;
   thinkAt: number;
-  lane: number;
-  leader?: string;
-  passing?: string;
-  turn?: boolean;
   retry: number;
-  passed: boolean;
-  ahead: number;
-  blocked: boolean;
   watch: number;
   social: number;
   sidestep: number;
@@ -143,11 +115,10 @@ export type ObjectState = State & {
   // How easily it is turned round by a blow, where that is worked out. Otherwise 0.
   turnInv: number;
   driver?: Driver;
+  cyclist?: Cyclist;
   dx: number;
   dz: number;
   risk: number;
-  // The risk of late, which wears off.
-  heed: number;
   // On foot: where the journey would take them if nobody were in the way, whether
   // that is anywhere, and how far they have come. `detour` is round what stands
   // there, by the way that `avoid` points, and `leap` how long a jump aside still lasts.
@@ -165,12 +136,7 @@ export type ObjectState = State & {
   known: number;
   avoidX: number;
   avoidZ: number;
-  maxSpeed: number;
-  clearance: number;
-  routeTurn: number;
   gaze?: number;
-  canPass: boolean;
-  motorThreat: boolean;
   left: boolean;
   right: boolean;
 };

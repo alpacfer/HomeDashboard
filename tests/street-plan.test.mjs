@@ -92,11 +92,12 @@ test('the three façades meet the diagonal market and keep residential entrances
   }
 });
 
-test('four shops, four balconies and both forecourts have complete return paths through a door', () => {
+test('four shops and both forecourts have a door, and those on the four balconies go back in through theirs', () => {
   assert.equal(visits.filter((d) => d.y > 1).length, 4);
   assert.equal(visits.filter((d) => d.y < 1).length, 6);
   for (const d of visits) {
-    const speed = d.y > 1 ? 0.83 : 1.35;
+    if (!d.bay) continue;
+    const speed = 0.83;
     const duration = (0.65 + d.reach + Math.abs(d.along)) / speed;
     const at = (t) => visit(t, d.reach, d.along, d.pause, d.inside, speed);
     assert.ok(at(0).z < 0);

@@ -1,7 +1,7 @@
 // The conductor: one step of the whole street, in order.
 import { StreetEvents } from '@/lib/street/events';
-import type { Pose } from '@/lib/street/traffic';
 import { level, now, type Body, type Impact, type ObjectState } from './body';
+import { mount, Riders } from './bikes/riders';
 import { bind, Fleet } from './cars/fleet';
 import { Cast } from './cast';
 import { collide } from './contact';
@@ -17,9 +17,14 @@ export class StreetPhysics {
   readonly events = new StreetEvents();
   // Those who drive through the street by themselves.
   readonly fleet = new Fleet();
+  // And those who ride a bicycle.
+  readonly riders = new Riders();
   private states = new Map<string, ObjectState>();
   private near = new Sweep();
   private fixed: ObjectState[] = [];
+  // The same with the posts of the traffic lights, which are listed every frame because
+  // their lamps change: whoever looks for a way has to see those as well.
+  private solid: ObjectState[] = [];
   private frame = 0;
   private time = -Infinity;
   private cast = new Cast();
@@ -42,36 +47,6 @@ export class StreetPhysics {
     return this.near.objects;
   }
 
-  // Commit once, before the front wheels reach the fork. Sample actual
-  // queues on the two exits, including buses and vehicles after a crash. Somebody
-  // who is `past` the fork when first seen has already chosen.
-  chooseExit(time: number, key: string, preferred: boolean, straight: Pose, bend: Pose, past = false) {
-    const driver = this.states.get(key);
-    if (!driver || time < this.time || time - this.time > 0.6) return preferred;
-    if (driver.turn !== undefined) return driver.turn;
-    if (past) return (driver.turn = preferred);
-    const preference = 0.28 + driver.nerve * 0.76;
-    let cost = preferred ? -preference : preference;
-    const { objects } = this.near;
-    for (let i = 0; i < objects.length; i++) {
-      const other = objects[i];
-      if (other === driver || (other.kind !== 'car' && other.kind !== 'bus' && other.kind !== 'bike')) continue;
-      const weight = other.shock > 0.15 ? 4 : other.kind === 'bus' ? 3 :
-        Math.abs(other.vx) + Math.abs(other.vz) < 2 ? 1.5 : 0.38;
-      if ((other.x - straight.x) ** 2 + (other.z - straight.z) ** 2 < 49) cost -= weight;
-      if ((other.x - bend.x) ** 2 + (other.z - bend.z) ** 2 < 49) cost += weight;
-    }
-    driver.turn = cost < 0;
-    return driver.turn;
-  }
-
-  // For how many seconds in all somebody was held up on this trip, less than 0 if
-  // they ran ahead. Their timetable waits for them, or hurries, so that it is never
-  // far off, round the next bend.
-  late(key: string) {
-    return this.states.get(key)?.held ?? 0;
-  }
-
   // Bring the state of one body up to this frame, before anything moves.
   private enter(body: Body, order: number) {
     const { x, z, angle, key, kind } = body;
@@ -79,10 +54,9 @@ export class StreetPhysics {
     if (kind === 'car') body.impactSpeed = 0;
     let o = this.states.get(key);
     const leap = o ? (o.goal.x - x) ** 2 + (o.goal.z - z) ** 2 : 0, leapt = leap > (1 + now.dt * 28) ** 2;
-    if (o && leapt && (o.stream || key.startsWith('branch:') || (kind === 'car' && o.kind === kind && leap < 36))) {
-      // The one in front has gone, and the timetable makes up for it. Or the buses on
-      // the board have changed, and the way past them with it. The car or the bicycle
-      // itself stays where it is, and follows.
+    if (o && leapt && kind === 'car' && o.kind === kind && leap < 36) {
+      // It was put somewhere else, and not far off. The car itself stays where it is,
+      // and follows.
       o.goal.x = x;
       o.goal.z = z;
       o.goal.angle = angle;
@@ -105,8 +79,9 @@ export class StreetPhysics {
       if (kind === 'pole') body.broken = false;
       return o;
     }
-    refresh(o, this.states);
+    refresh(o);
     if (o.driver && o.driver.state !== o) bind(o.driver, o);
+    if (o.cyclist && o.cyclist.state !== o) mount(o.cyclist, o);
     return o;
   }
 
@@ -131,17 +106,23 @@ export class StreetPhysics {
     now.settle = Math.exp(-4 * dt);
     now.grip = grip;
     now.surface = this.surface ?? level;
-    for (let i = 0; i < bodies.length; i++) this.enter(bodies[i], i);
+    const { solid } = this;
+    solid.length = 0;
+    for (let i = 0; i < bodies.length; i++) {
+      const o = this.enter(bodies[i], i);
+      if (o.kind === 'pole') solid.push(o);
+    }
     this.fixed.length = fixtures.length;
     for (let i = 0; i < fixtures.length; i++) {
       const o = this.fixed[i];
       if (o?.still && o.body === fixtures[i]) o.frame = this.frame;
       else this.fixed[i] = this.enter(fixtures[i], LISTED_LAST + i);
+      solid.push(this.fixed[i]);
     }
     near.arrange(this.states, this.frame);
     near.sweep(dt);
-    watch(time, movers);
-    this.fleet.crowd.gather(movers, this.fixed);
+    watch(time);
+    this.fleet.crowd.gather(movers, solid);
     for (let i = 0; i < movers.length; i++) react(movers[i], events, this.fleet.crowd);
     const steps = Math.max(1, Math.ceil(dt * 40)),
       h = dt / steps;

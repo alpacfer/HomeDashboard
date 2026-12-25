@@ -1,14 +1,15 @@
-// Cars and bicycles through the two junctions: the waves of each green light,
-// and the one car a minute that may turn right.
+// Who is in the street at the first moment: cars through the two junctions in the waves
+// of each green light, and the one a minute that may turn right. From then on they all
+// drive for themselves (lib/street/physics/cars/). Riders set out from where their
+// bicycles stand.
 //
 // What a trip decides by lot it decides once, when it is first seen, and that
 // is kept. Every frame then only works out how far along it is.
-import { drivePose, pedalStep } from '@/lib/street/chassis';
-import { Cast, type StreetPhysics } from '@/lib/street/physics';
+import { drivePose } from '@/lib/street/chassis';
+import { Cast } from '@/lib/street/physics';
 import {
-  CROSS, EAST, SKEW, SIGNAL_OFFSET, WEST, bridgeLane, cycleLane, junctionAt, keepRight, roadPose, type Bus, type Pose,
+  CROSS, EAST, SKEW, WEST, junctionAt, keepRight, roadPose, type Bus, type Pose,
 } from '@/lib/street/traffic';
-import { CYCLISTS } from '@/lib/street/who';
 import { car, follow, random, roll, smooth, temperament } from './temper';
 import { clearTime } from './walkers';
 
@@ -22,13 +23,11 @@ const cosCross = Math.cos(CROSS), sinCross = Math.sin(CROSS);
 // The journey being worked out. One for everybody and filled in afresh for each,
 // because a path of its own for every driver would be thrown away every frame.
 const trip = {
-  side: 1, across: false, bike: false, north: false,
+  side: 1, across: false, north: false,
   // The way it leaves: round the corner, and how wide.
   turning: false, reach: 0,
   // Its place in the lane, and how it wanders about that.
   bias: 0, drift: 0, stride: 1, phase: 0,
-  // The rider in front, for a rider who has one.
-  behind: false, leader: 0,
   // The point of it that is wanted: how far along, and how far to the side. In
   // here because each number handed to a function would be allocated.
   d: 0, offset: 0,
@@ -40,16 +39,15 @@ const here: Pose = { x: 0, z: 0, angle: 0 };
 // The middle of the lane, `d` along it. The angle is that of the road, which
 // those who come from the east drive the other way.
 function middle() {
-  const { side, across, bike, north, d } = trip;
+  const { side, across, north, d } = trip;
   if (across) {
     const s = (side > 0 ? 0 : north ? EAST : span) + side * d;
-    if (bike) bridgeLane(s, side, here);
-    else roadPose(s, side * LANE, north, here);
+    roadPose(s, side * LANE, north, here);
     return;
   }
   const x = side > 0 ? 0 : EAST;
   here.z = x * SKEW + side * d;
-  here.x = bike ? cycleLane(here.z, side) : x;
+  here.x = x;
   here.angle = side * halfPi;
 }
 function aside() {
@@ -67,24 +65,24 @@ function aside() {
 // the zebra is there: a car swings wide of it, and eases into the lane behind it.
 const WIDE = 1.15;
 function right() {
-  const { side, bike, bias, reach, d } = trip;
+  const { side, bias, reach, d } = trip;
   const x = side > 0 ? 0 : EAST;
-  const start = bike ? 6.22 : 3.55;
+  const start = 3.55;
   const c = side > 0 ? cosWest : cosCross, s = side > 0 ? sinWest : sinCross;
-  const end = (bike ? (side > 0 ? 7.52 : 8.24) : 1.76 + WIDE) + bias;
+  const end = 1.76 + WIDE + bias;
   const corner = -(end + start * s) / c;
 
   const a = corner - reach;
   const b = (start + end * s) / c + reach;
   if (d < a) {
     here.z = x * SKEW + side * d;
-    here.x = bike ? cycleLane(here.z, side) + bias * smooth((a - d) / 5) : x - side * start;
+    here.x = x - side * start;
     return here;
   }
   const u = Math.min(1, (d - a) / (2 * reach));
   const tail = Math.max(0, d - a - 2 * reach);
   const out = b - reach + reach * u * u + tail;
-  const lane = bike ? end : end - WIDE * smooth((out - 14) / 14);
+  const lane = end - WIDE * smooth((out - 14) / 14);
   // Ellegårdsvej bends once the turn is over.
   if (side > 0 && u === 1) return roadPose(-out, -lane, false, here);
   here.x = x - side * (out * c - lane * s);
@@ -116,88 +114,63 @@ function steerClear() {
 
 // The path of the journey, `s` metres along it.
 function path(s: number) {
-  const { side, across, bike } = trip;
+  const { side, across } = trip;
   trip.d = s;
   if (trip.turning) return right();
   trip.offset = trip.bias + trip.drift * Math.sin(s / trip.stride + trip.phase);
   middle();
-  if (!bike && !trip.north && trip.obstacles.length) steerClear();
+  if (!trip.north && trip.obstacles.length) steerClear();
   // Whatever else moves a car about in its lane, it stays clear of the islands,
   // and inside the line on its other side.
-  if (across && !bike) {
+  if (across) {
     const lane = Math.max(1, Math.min(2.55, LANE + side * trip.offset));
     trip.offset = side * (keepRight((side > 0 ? 0 : trip.north ? EAST : span) + side * s, lane, trip.north) - LANE);
   }
-  // Riders move out to the left when catching a slower bicycle.
-  if (trip.behind) trip.offset += (across ? -side : side) * 0.23 * smooth((7 - (trip.leader - s)) / 4);
   return aside();
 }
 
-// Everything one driver or rider of a wave is, from the light that lets them go.
+// Everything one driver of a wave is, from the light that lets them go.
 function draw(
-  k: number, i: number, side: number, across: boolean, bike: boolean, north: boolean, stop: number, release: number,
+  k: number, i: number, side: number, across: boolean, north: boolean, stop: number, release: number,
 ) {
   const pace = random(k + 1);
   const style = temperament(pace);
   const reckless = style.name === 'reckless';
-  const speed = bike
-    ? across
-      ? 5.55 + pace * 0.55
-      : side > 0
-        ? 5.12 + pace * 0.36
-        : 3.89 + pace * 0.17
-    : north
-      ? 11.7 + pace * 1.55
-      : 9.5 + pace * 2.55 + (reckless ? 0.6 : 0);
-  const reaction = north
-    ? random(k + 3) * 0.13
-    : bike
-      ? random(k + 3) * 0.58
-      : (1 - pace) * 0.58 + random(k + 3) * 0.14;
+  const speed = north ? 11.7 + pace * 1.55 : 9.5 + pace * 2.55 + (reckless ? 0.6 : 0);
+  const reaction = north ? random(k + 3) * 0.13 : (1 - pace) * 0.58 + random(k + 3) * 0.14;
   // The camera finds its subjects by name.
-  const role = north ? '' : bike ? (i === 2 ? (across ? 'bridgeBike' : 'bike') : '') :
-    i === 0 ? (across ? 'windscreen' : 'driver') : i === 1 ? (across ? 'bridge' : 'car') : '';
+  const role = north ? '' : i === 0 ? (across ? 'windscreen' : 'driver') : i === 1 ? (across ? 'bridge' : 'car') : '';
   return {
     key: 'stream:' + k, name: role ? role + side : undefined, pace, style, speed, reaction, stop, release,
-    gap: bike ? 2.3 + random(k + 2) : style.gap + random(k + 2) * 0.48,
-    ramp: bike ? 1.6 : style.ramp + random(k + 4) * 0.22,
-    rolling: bike ? i === 2 : i >= 4,
+    gap: style.gap + random(k + 2) * 0.48,
+    ramp: style.ramp + random(k + 4) * 0.22,
+    rolling: i >= 4,
     pause: random(k + 5) * 0.45,
-    bias: (random(k + 6) - 0.5) * (bike ? 0.44 : 0.75),
-    drift: bike ? 0.095 : style.drift,
-    stride: bike ? 4 : reckless ? 6 : 10,
-    paint: bike ? Math.floor(random(k + 7) * CYCLISTS) : car(random(k + 7)),
-    turns: bike && !across && i === 0 && random(k + 8) < 0.44,
-    reach: 2.4 + random(k + 9) * 0.82,
-    // The two exits as a rider sees them on the approach.
-    straight: { x: 0, z: 0, angle: 0 }, bend: { x: 0, z: 0, angle: 0 },
+    bias: (random(k + 6) - 0.5) * 0.75,
+    drift: style.drift,
+    stride: reckless ? 6 : 10,
+    paint: car(random(k + 7)),
   };
 }
 type Wave = { seed: number; wave: number; trips: ReturnType<typeof draw>[] };
-// Five waves of each of the sixteen streams. The seed and the number of the
+// Five waves of each of the eight streams. The seed and the number of the
 // wave say everything about it, so it does not matter whose street asks.
 const waves: Wave[] = [];
-function waveOf(seed: number, wave: number, side: number, across: boolean, bike: boolean, north: boolean) {
-  const slot = 5 * (Number(side > 0) + 2 * Number(across) + 4 * Number(bike) + 8 * Number(north)) + (((wave % 5) + 5) % 5);
+function waveOf(seed: number, wave: number, side: number, across: boolean, north: boolean) {
+  const slot = 5 * (Number(side > 0) + 2 * Number(across) + 4 * Number(north)) + (((wave % 5) + 5) % 5);
   const last = waves[slot];
   if (last?.wave === wave && last.seed === seed) return last.trips;
-  const key = seed + wave * 7919 + side * 331 + Number(across) * 107 + Number(bike) * 307 + Number(north) * 151;
-  const count = north ? 2 : bike ? 3 : across ? 4 : 4 + Math.floor(random(key) * 3);
+  const key = seed + wave * 7919 + side * 331 + Number(across) * 107 + Number(north) * 151;
+  const count = north ? 2 : across ? 4 : 4 + Math.floor(random(key) * 3);
   const trips: Wave['trips'] = [];
   const { stop: line, deckStop } = junctionAt(side, north);
-  let stop = across ? deckStop - (bike ? 3 : 0) : line - (bike ? 1 : 0);
-  let release = bike ? (across ? 0.1 : side > 0 ? 3.5 : 6.9) : 0.15;
+  let stop = across ? deckStop : line;
+  let release = 0.15;
   for (let i = 0; i < count; i++) {
-    const one = draw(key + i * 19, i, side, across, bike, north, stop, release);
+    const one = draw(key + i * 19, i, side, across, north, stop, release);
     trips.push(one);
     stop -= one.gap + 0.45;
-    release += (bike ? 1.7 : north ? 1.28 : 1.42) + one.pause;
-    if (!bike || across || i) continue;
-    Object.assign(trip, { side, across, bike, north, bias: one.bias, reach: 2.8, d: 12 });
-    middle();
-    Object.assign(one.straight, here);
-    trip.d = 10;
-    Object.assign(one.bend, right());
+    release += (north ? 1.28 : 1.42) + one.pause;
   }
   waves[slot] = { seed, wave, trips };
   return trips;
@@ -213,63 +186,40 @@ export function stream(
   seed: number,
   side: number,
   across: boolean,
-  bike: boolean,
   obstacles: readonly Pose[],
   north = false,
-  planner?: StreetPhysics,
   cast = new Cast(),
 ) {
   const green = north ? (side > 0 ? 28 : 29) : across ? 30 : 0;
   const cycle = Math.floor((t - green + 30) / 60);
-  // Both adjacent waves can be visible on a long approach, and somebody who was
-  // held up is later still.
-  for (let wave = cycle - (planner ? 3 : 1); wave <= cycle + 1; wave++) {
-    const due = t - green - wave * 60;
-    if (due < (bike ? -68 : -38)) continue;
-    const trips = waveOf(seed, wave, side, across, bike, north);
-    let front = Infinity, lateness = 0, before = 0;
+  // Both adjacent waves can be visible on a long approach.
+  for (let wave = cycle - 1; wave <= cycle + 1; wave++) {
+    const phase = t - green - wave * 60;
+    if (phase < -38 || phase > 46) continue;
+    const trips = waveOf(seed, wave, side, across, north);
+    let front = Infinity;
     for (let i = 0; i < trips.length; i++) {
       const one = trips[i];
       const { speed, reaction, ramp, rolling, pace, style } = one;
-      const late = planner ? planner.late(one.key) : 0, phase = due - late;
-      if (phase > (bike ? 75 : 46)) {
-        front = Infinity;
-        continue;
-      }
       const launch = one.release + reaction;
-      const early = bike && !across && side > 0 ? 2.4 : 9;
       const free = rolling
-        ? speed * (phase - (bike ? (across ? 7.3 : side > 0 ? 10.6 : 15.2) : 11.25 + (i - 4) * 1.55) - reaction)
+        ? speed * (phase - 11.25 - (i - 4) * 1.55 - reaction)
         : one.stop +
           speed *
             (roll(phase - launch, ramp) -
-              roll(-phase - early + i * 1.45 + reaction, ramp));
-      const previous = front;
-      // Somebody in front who is later than this one counts as if they were not. That
-      // they really are held up shows on the road, where they may have been passed.
-      front += Math.max(0, lateness - late) * before;
-      const d = (front = follow(free, front, one.gap, bike ? 1.9 : style.buffer));
-      lateness = late;
-      before = speed;
+              roll(-phase - 9 + i * 1.45 + reaction, ramp));
+      const d = (front = follow(free, front, one.gap, style.buffer));
       if (Math.abs(d) > 245) continue;
-      let turning = one.turns;
-      if (planner && bike && !across && i === 0 && phase >= -1) {
-        turning = planner.chooseExit(t - SIGNAL_OFFSET, one.key, turning, one.straight, one.bend, d > -10);
-      }
       trip.side = side;
       trip.across = across;
-      trip.bike = bike;
       trip.north = north;
-      trip.turning = turning;
-      trip.reach = one.reach;
+      trip.turning = false;
       trip.bias = one.bias;
       trip.drift = one.drift;
       trip.stride = one.stride;
       trip.phase = pace * 7;
-      trip.behind = bike && i > 0;
-      trip.leader = previous;
       trip.obstacles = obstacles;
-      const brakingTime = -early + i * 1.45 + reaction - phase;
+      const brakingTime = -9 + i * 1.45 + reaction - phase;
       const movingTime = phase - launch;
       let now = speed, gained = 0;
       if (!rolling) {
@@ -279,16 +229,12 @@ export function stream(
       }
       const a = cast.place();
       a.ride = cast.ride();
-      drivePose(one.paint, path, d, now, gained / 0.3, bike, a);
+      drivePose(one.paint, path, d, now, gained / 0.3, a);
       a.key = one.key;
-      // Riders pass on the left.
-      a.passLane = turning || !bike ? undefined : across ? -0.63 : -0.66;
-      a.turning = turning;
       a.id = wave === cycle ? one.name : undefined;
-      a.style = bike ? undefined : style.name;
-      a.braking = !bike && !rolling && phase > -9 + i * 1.45 + reaction - ramp && phase < launch;
+      a.style = style.name;
+      a.braking = !rolling && phase > -9 + i * 1.45 + reaction - ramp && phase < launch;
       a.paint = one.paint;
-      a.step = bike ? pedalStep(d + pace * 4.8) : undefined;
     }
   }
   return cast.list;
@@ -367,14 +313,14 @@ export function branch(
   }
   if (d < -210 || d > 210) return null;
   trip.side = side;
-  trip.across = trip.bike = trip.north = trip.behind = false;
+  trip.across = trip.north = false;
   trip.turning = turning;
   trip.reach = one.reach;
   trip.bias = one.bias;
   const now = paceAt(0);
   const a = cast.place();
   a.ride = cast.ride();
-  drivePose(one.paint, branchPath, d, now, (now - paceAt(-0.3)) / 0.3, false, a);
+  drivePose(one.paint, branchPath, d, now, (now - paceAt(-0.3)) / 0.3, a);
   a.key = one.key;
   a.style = style.name;
   a.braking = d < free - 0.1 || (phase > 6 - style.ramp && phase - release < 0);

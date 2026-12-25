@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { area, heightOn, inner, turning } from '../lib/street/plan/clip.ts';
-import { LEVEL, crossovers, decks, paved } from '../lib/street/plan/paving.ts';
+import { LEVEL, crossovers, decks, gate, mouths, paved } from '../lib/street/plan/paving.ts';
 import { EAST, NORTH, islands, junctions } from '../lib/street/traffic.ts';
 
 // Whose ground a place is, and how high that is there.
@@ -52,6 +52,23 @@ test('a car park and the fuel stations can be driven into without a kerb', () =>
     const drops = paved.filter((a) => a.kind === kind);
     assert.ok(drops.length);
     for (const { corners } of drops) assert.ok(Math.min(...corners.map((p) => p[1])) <= LEVEL.drop + 1e-9);
+  }
+});
+
+test('the track is low where a side street comes out over it, and nothing stands in the way there', () => {
+  assert.ok(mouths.length >= 5 && mouths.some((m) => m.side === 1) && mouths.some((m) => m.side === -1));
+  for (const { side, z } of mouths) for (const off of [-3, 0, 3]) {
+    const edge = side > 0 ? 0 : EAST;
+    for (const across of [5.4, 6.2, 7]) assert.ok(at(edge - side * across, z + off).y <= LEVEL.drop + 1e-9, `${across} m out at ${z + off}`);
+    // The lane before it is no higher than it was.
+    assert.equal(at(edge - side * 4.5, z + off).y, LEVEL.road);
+  }
+  // And up to the car park of the pizzeria there is no kerb at all.
+  let last = LEVEL.drop;
+  for (let z = 49.6; z < 53; z += 0.1) {
+    const { y } = at((gate.from + gate.to) / 2, z);
+    assert.ok(y >= last - 1e-9 && y - last < 0.02, `${y} at ${z.toFixed(1)}`);
+    last = y;
   }
 });
 

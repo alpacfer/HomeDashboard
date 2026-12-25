@@ -45,6 +45,14 @@ export const EASES = 1.7;
 // A row of places turned into a way. `limit` is how fast one may go at each.
 export type Row = { x: number[]; z: number[]; limit: number[]; left: number[]; right: number[]; over: number[] };
 export function pave(name: string, row: Row, step: number, gear: 1 | -1 = 1): Way {
+  const way = curve(name, row, step, gear);
+  for (const [n, junction] of approaches.entries()) for (let k = 0; k < 3; k++) gate(way, junction, k, n);
+  way.gates.sort((a, b) => a.line - b.line);
+  return way;
+}
+// The same without its junctions, which are others for whoever is not in a car. `leans`
+// and `eases` are what somebody asks of the tyres in a bend, and of the brakes before it.
+export function curve(name: string, row: Row, step: number, gear: 1 | -1 = 1, leans = LEANS, eases = EASES): Way {
   const along = [0];
   for (let i = 1; i < row.x.length; i++) along.push(along[i - 1] + norm(row.x[i] - row.x[i - 1], row.z[i] - row.z[i - 1]));
   const count = Math.max(4, Math.floor(along[along.length - 1] / step) + 1);
@@ -78,10 +86,8 @@ export function pave(name: string, row: Row, step: number, gear: 1 | -1 = 1): Wa
   }
   for (let i = count - 1; i >= 0; i--) {
     const next = i < count - 1 ? way.pace[i + 1] : Infinity;
-    way.pace[i] = Math.min(limit[i], Math.sqrt(LEANS / Math.max(1e-4, Math.abs(way.bend[i]))), Math.sqrt(next * next + 2 * EASES * step));
+    way.pace[i] = Math.min(limit[i], Math.sqrt(leans / Math.max(1e-4, Math.abs(way.bend[i]))), Math.sqrt(next * next + 2 * eases * step));
   }
-  for (const [n, junction] of approaches.entries()) for (let k = 0; k < 3; k++) gate(way, junction, k, n);
-  way.gates.sort((a, b) => a.line - b.line);
   return way;
 }
 

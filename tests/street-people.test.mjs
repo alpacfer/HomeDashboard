@@ -19,8 +19,9 @@ const track = (run) => {
 test('among cars and buses nobody appears or vanishes in the open, jumps, or goes through a thing', () => {
   const fixtures = [];
   neighbourhood(false, fixtures);
-  // By a door, off a bus, or at the far end of the street.
-  const gate = (x, z, buses) => places.some((p) => (p.kind === 'door' && Math.hypot(x - p.inX, z - p.inZ) < 0.6) || (p.kind === 'edge' && Math.hypot(x - p.x, z - p.z) < 2.5)) ||
+  // By a door, off a bus, a bicycle or out of a car, or at the far end of the street.
+  const gate = (x, z, buses, road) => road.some((o) => (o.kind === 'bike' || o.kind === 'car') && Math.hypot(o.vx, o.vz) < 0.3 && Math.hypot(x - o.x, z - o.z) < 1.5) ||
+    places.some((p) => (p.kind === 'door' && Math.hypot(x - p.inX, z - p.inZ) < 0.6) || (p.kind === 'edge' && Math.hypot(x - p.x, z - p.z) < 2.5)) ||
     buses.some((b) => Math.abs((x - b.x) * Math.cos(b.angle) + (z - b.z) * Math.sin(b.angle)) < 6 && Math.abs((z - b.z) * Math.cos(b.angle) - (x - b.x) * Math.sin(b.angle)) < 1.5);
   let came = 0, went = 0;
   for (const seed of [0, 8]) {
@@ -38,10 +39,10 @@ test('among cars and buses nobody appears or vanishes in the open, jumps, or goe
         const before = last?.get(p.index);
         if (before) {
           if (!(Math.hypot(x - before.x, z - before.z) < 0.12 || shock > 0.02 || p.body.reaction)) assert.fail(at() + ' jumps');
-        } else if (last && ++came && !gate(x, z, trips)) assert.fail(at() + ' comes from nowhere');
+        } else if (last && ++came && !gate(x, z, trips, physics.road)) assert.fail(at() + ' comes from nowhere');
         if (!guided && !shock) for (const block of scene.ground.around(x, z)) if (!(away(block, x, z) > -0.05)) assert.fail(at() + ' is inside something');
       }
-      if (last) for (const [index, { x, z }] of last) if (!seen.has(index) && ++went) assert.ok(gate(x, z, trips), `${seed}@${t.toFixed(2)} person ${index} vanishes at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      if (last) for (const [index, { x, z }] of last) if (!seen.has(index) && ++went) assert.ok(gate(x, z, trips, physics.road), `${seed}@${t.toFixed(2)} person ${index} vanishes at ${x.toFixed(1)}, ${z.toFixed(1)}`);
       last = seen;
     }
   }
@@ -56,6 +57,8 @@ test('everybody has something to do, and not the same as the last time or as the
     states.add(p.state);
     if (p.state === DO.chat && last.get(p.index) !== DO.chat) chats++;
     last.set(p.index, p.state);
+    // Whoever is not in the street, because their bicycle or their car is not.
+    if (p.goal < 0) continue;
     if (p.state !== DO.visit && p.state !== DO.inside && p.state !== DO.away) continue;
     const been = visits.get(p.index) ?? [];
     if (been.at(-1) !== p.goal) been.push(p.goal);

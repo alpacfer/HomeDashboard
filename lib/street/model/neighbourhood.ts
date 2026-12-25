@@ -35,7 +35,7 @@ function driveways(m: Model, east: Model) {
   m.floor(EAST + 7.85, 0.072, -30, 12, 45, 0xaaa493, asphalt);
   m.floor(EAST + 7.85, 0.072, 52, 13, 36, 0xaaa493, asphalt);
   const [circleK] = stations;
-  east.floor(circleK.x + circleK.forecourt[0] - 9, 0.074, -18, 30, 8, 0xaaa493, asphalt);
+  east.floor(circleK.x + circleK.forecourt[0] - 9, 0.074, -18.2, 30, 8.2, 0xaaa493, asphalt);
   east.floor(76, 0.074, 10, 40, 10, 0xaaa493, asphalt);
 }
 

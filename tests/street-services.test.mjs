@@ -145,6 +145,7 @@ test('a wreck that is pushed away from the truck is off the rope, and drives on 
 });
 
 test('whoever drives as one should not is stopped and spoken to, and is wiser after it', () => {
+  // They do not catch everybody, so it takes more than one street.
   let stopped = 0, d, before;
   // Most of them are out of the street before anybody has caught up with them.
   for (const seed of [0, 4, 6, 5]) {

@@ -4,6 +4,7 @@
 // junctions and dents are what comes of it when everybody does this at once.
 import type { StreetEvents } from '@/lib/street/events';
 import { now, type ObjectState } from '../body';
+import { ON } from '../bikes/rider';
 import { between, chance, nextGate, strays, type Driver } from './driver';
 import { flees } from './duty';
 import { follow } from './gap';
@@ -161,6 +162,8 @@ const TURNS = 7;
 // somebody has to come and help.
 function unstick(d: Driver) {
   // A car that crawls with the pedal down has something before it that the driver has not seen.
+  // Whoever is parked stands in nobody's way.
+  if (d.visit?.stands) return;
   const { dt } = now, shoves = d.pull > 1 && Math.abs(d.speed) < 0.6, still = shoves || Math.abs(d.speed) < 0.25;
   d.vain = still && d.pull > 0.4 ? d.vain + dt : 0;
   if (!still) {
@@ -179,10 +182,10 @@ function unstick(d: Driver) {
   else d.stuck += dt;
   // Whoever is boxed in asks for room, and those behind make it if they can.
   // So does a cyclist who is wedged in before the bumper.
-  const turns = !!his?.returns && d.faces < TURNS, asked = (d.ahead.gap < (turns ? TURNS - 1 : 3) && !!(his ?? d.ahead.who)?.pleads) || (d.merging.gap < 3 && !!d.merging.who?.driver?.pleads);
+  const turns = !!his?.returns && d.faces < TURNS, asked = (d.ahead.gap < (turns ? TURNS - 1 : 3) && !!(his ?? d.ahead.who?.cyclist)?.pleads) || (d.merging.gap < 3 && !!d.merging.who?.driver?.pleads);
   // Against something that they had not seen, or right in front of something that will
   // never move.
-  const pushes = d.vain > 1.3 || (lingers(d) && d.stuck > 3 && d.behind.gap > 2.5) || (d.stuck > 1 && d.ahead.gap < 2.6 && isFixed(d.ahead.who));
+  const pushes = d.vain > 1.3 || (lingers(d) && d.stuck > 3 && d.behind.gap > 2.5) || (d.stuck > 1 && d.ahead.gap < 2.6 && (isFixed(d.ahead.who) || d.ahead.who?.cyclist?.doing === ON.away));
   // In a ring the one with the least nerve gives way, but not those who wait before the
   // junction in their own lane. They are in nobody's way there.
   const yields = d.ringed && (!d.full || d.off < -way.left[here] - 0.8);
@@ -355,9 +358,9 @@ function decide(d: Driver, events: StreetEvents) {
   if (call) {
     const left = call.at - d.at;
     if (left < 3) call.near ??= now.time;
-    // Out of a bay, somewhere there is good enough. So it is in the road for whoever has
-    // tried for a while and cannot get nearer.
-    const there = left < 0.4 || (d.way.gear < 0 && left < 4 && d.stood > 1) || (left < 3 && !d.legs && now.time > call.near! + TRIES);
+    // In the road, somewhere there is good enough for whoever has tried for a while and
+    // cannot get nearer. In a yard they look for another way: see ./visits.
+    const there = left < 0.4 || (left < 3 && !d.legs && now.time > call.near! + TRIES);
     if (there && v < 0.05 && call.since === Infinity) {
       call.since = now.time;
       call.until = Math.max(call.until, now.time + call.stay);

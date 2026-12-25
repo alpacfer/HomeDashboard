@@ -10,9 +10,15 @@
 //   junctions.ts  who has to wait at a stop line
 //   react.ts    what cargo and parked cars do about it, and who goes on to
 //   walk.ts     what people on foot do about it
-//   ride.ts     what riders do about it
+//   bikes/      those who ride, who go by no timetable either:
+//     tracks.ts, parking.ts           where they ride, and where they can leave it
+//     riders.ts, rider.ts             everybody, and one of them
+//     sight.ts, pilot.ts              what they see, and what they make of it
+//     motion.ts                       what the bicycle does when they do that
+//     errand.ts, pathfinder.ts        off the track to a place for it, and back
 //   cars/       the drivers of cars, buses and rescue vehicles, who go by no timetable:
-//     ways.ts, network.ts, yards.ts   the roads, and the ways through them
+//     ways.ts, network.ts             the roads, and the ways through them
+//     yards.ts, planner.ts            the places to stop, and how to find a way in and out
 //     fleet.ts, journeys.ts, buses.ts, visits.ts, duty.ts   who comes, and where to
 //     driver.ts                       one driver: their character, and all they know
 //     sight.ts, passage.ts            what they see, and where there is a way round it
@@ -28,3 +34,9 @@ export { StreetPhysics } from './physics/solver';
 export { breakDown, comeBack, show } from './physics/cars/fleet';
 export { rejoin } from './physics/cars/journeys';
 export { chance, type Driver } from './physics/cars/driver';
+export { CAR, createVisit, reachOf, takeCarBack, type Visit } from './physics/cars/visits';
+export { bays, type Bay } from './physics/cars/yards';
+export { ON, type Cyclist } from './physics/bikes/rider';
+export { Riders } from './physics/bikes/riders';
+export { spots, type Spot } from './physics/bikes/parking';
+export { ahead, sendTo, takeBack } from './physics/bikes/errand';

@@ -50,12 +50,10 @@ function slide(cast: Cast, place: Place, open: number) {
 // How far the leaf of a flat stands off the middle of its door.
 const HINGE = 0.625, PROUD = 0.117, INSIDE = 0.7;
 
-// `drivers` says how far those who came by car have a door open, by its name.
-export function crowd(cast: Cast, people: People, drivers: { shell: number; homes: readonly number[] }) {
+export function crowd(cast: Cast, people: People) {
   const { list, scene } = people, { openings } = scene;
   for (let i = 0; i < shops.length; i++) {
-    const place = shops[i], last = place.visit === visits.length - 1;
-    slide(cast, place, Math.max(openings[place.index], last ? drivers.shell : 0));
+    slide(cast, shops[i], openings[shops[i].index]);
   }
   for (let i = 0; i < flats.length; i++) {
     const place = flats[i], angle = angles[place.index], c = Math.cos(angle), s = Math.sin(angle);
@@ -64,7 +62,7 @@ export function crowd(cast: Cast, people: People, drivers: { shell: number; home
     // From just inside the threshold, which is all that is known of the door here.
     leaf.x = place.inX - s * (INSIDE + PROUD) - c * HINGE;
     leaf.z = place.inZ + c * (INSIDE + PROUD) - s * HINGE;
-    leaf.angle = angle + 1.32 * Math.max(openings[place.index], drivers.homes[i] ?? 0);
+    leaf.angle = angle + 1.32 * openings[place.index];
   }
   follow(list);
   for (let i = 0; i < list.length; i++) {

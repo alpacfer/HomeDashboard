@@ -33,21 +33,6 @@ function trial(style, kind, blocked = false) {
   return frames;
 }
 
-test('cars and cyclists change destination for a blocked exit and remember it until the trip ends', () => {
-  for (const kind of ['car', 'bike']) {
-    const p = new StreetPhysics();
-    const direct = actor('queue', 'parked', 14);
-    const turn = actor('turn', 'car', 0, 14);
-    p.step(0, [actor('agent', kind, -14), actor('queue', 'car', 14)]);
-    assert.equal(p.chooseExit(0.1, 'agent', false, direct, turn), true);
-    p.step(0.1, [actor('agent', kind, -13), turn]);
-    assert.equal(p.chooseExit(0.2, 'agent', false, direct, turn), true);
-    assert.equal(p.chooseExit(5, 'agent', false, direct, turn), false);
-    p.step(0.2, []);
-    assert.equal(p.chooseExit(0.3, 'agent', false, direct, turn), false);
-  }
-});
-
 test('approaching pedestrians sidestep locally and resume their route once clear', () => {
   const p = new StreetPhysics();
   p.step(0, [actor('one', 'walker', 0), actor('two', 'walker', 1.6, 0, Math.PI)]);
@@ -149,61 +134,6 @@ test('a car that nobody drives stays where it is, whatever a timetable says', ()
   }
 });
 
-function rider(key, x, z, speed) {
-  return { ...actor(key, 'bike', x, z), ride: { speed, distance: x, pitch: 0, roll: 0.3, curvature: 0.4 } };
-}
-
-test('riders back up only with room, clear the post and limit lean changes during avoidance', () => {
-  for (const rate of [15, 30, 60]) for (const blocked of [true, false]) {
-    const p = new StreetPhysics();
-    let backed = false, bypass = false, lean = 0, bike;
-    for (let i = 0; i <= 7 * rate; i++) {
-      const t = i / rate;
-      bike = rider('cyclist', 4 * t, 0, 4);
-      const bodies = [bike, actor('post', 'pole', 1.15)];
-      if (blocked) bodies.push(actor('rear', 'pole', -1.32));
-      p.step(t, bodies);
-      assert.ok(Math.abs(bike.ride.roll - lean) <= 0.861 / rate);
-      lean = bike.ride.roll;
-      if (bike.intent === 'reverse' && bike.ride.speed < -0.5) backed = true;
-      if (bike.intent === 'bypass') bypass = true;
-    }
-    assert.equal(backed, !blocked);
-    assert.equal(bypass, !blocked);
-    assert.ok(blocked ? Math.abs(bike.x) < 0.5 : bike.x > 4);
-  }
-});
-
-test('close parallel riders keep their sides and settle upright despite planned lean', () => {
-  for (const hz of [15, 30]) {
-    const physics = new StreetPhysics();
-    for (let i = 0; i <= hz * 4; i++) {
-      const a = rider('left', (5 * i) / hz, -0.28, 5),
-        b = rider('right', (5 * i) / hz, 0.28, 5);
-      physics.step(i / hz, i % 2 ? [a, b] : [b, a]);
-      assert.ok(b.z - a.z >= 0.55);
-      assert.equal(physics.impact, undefined);
-      if (i > hz)
-        for (const bike of [a, b]) {
-          assert.ok(Math.abs(bike.ride.roll) < 0.01);
-          assert.ok(Math.abs(bike.angle) < 0.01);
-          assert.ok(Math.abs(bike.ride.speed - 5) < 0.05);
-        }
-    }
-  }
-});
-
-test('a faster rider matches a slower leader without pushing it or weaving', () => {
-  const physics = new StreetPhysics();
-  for (let i = 0; i < 150; i++) {
-    const a = rider('leader', 5 + (3 * i) / 30, 0, 3),
-      b = rider('follower', (6 * i) / 30, 0, 6);
-    physics.step(i / 30, [a, b]);
-    assert.ok(a.x - b.x > 2);
-    assert.equal(b.z, 0);
-    assert.ok(Math.abs(a.ride.speed - 3) < 1e-8);
-  }
-});
 test('fixtures that are kept between frames take a blow like fresh ones, and recover from it', () => {
   const post = { ...actor('asset:0', 'pole', 12), mesh: [0], y: 0 };
   const fence = { ...actor('asset:1', 'wall', 0, 6), mesh: [], y: 0 };
@@ -321,10 +251,10 @@ test('somebody on foot who waits for a car stops once, faces the way they walk a
   assert.ok(physics.states.get('person').z > 306);
 });
 
-test('walkers and cyclists get out of the way of a driver who sees them late or not at all, and resume after that', () => {
-  for (const kind of ['walker', 'bike']) {
+test('people on foot get out of the way of a driver who sees them late or not at all, and resume after that', () => {
+  for (const kind of ['walker']) {
     const road = new Road(), frames = [];
-    road.add(straight({ z: 300, lanes: 1, limit: 11 }), { at: 10, speed: 10, mood: { eager: 1, next: kind === 'bike' ? 1.9 : 1e9 } });
+    road.add(straight({ z: 300, lanes: 1, limit: 11 }), { at: 10, speed: 10, mood: { eager: 1, next: 1e9 } });
     road.others = () => [(frames[frames.length] = actor('target', kind, 40, 300))];
     road.run(8);
     assert.ok(frames.some((o) => o.reaction === 'dodge' && Math.abs(o.z - 300) > 0.2), kind + ' dodges');

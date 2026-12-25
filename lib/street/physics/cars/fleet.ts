@@ -1,8 +1,8 @@
 // Everybody who drives through the street, and nobody who stands in it. The cars are
 // here from the moment they come in at one edge of the map until they leave it at
 // another. In between nobody moves them but their drivers, and whoever hits them.
+import { chassis, visiting } from '@/lib/street/chassis';
 import type { Actor } from '@/lib/street/model';
-import type { Visitor } from '@/lib/street/drives';
 import type { Bus } from '@/lib/street/traffic';
 import type { Cast } from '../cast';
 import type { ObjectState } from '../body';
@@ -14,6 +14,7 @@ import { curvature } from './motion';
 import { Crowd } from './sight';
 import { Visits } from './visits';
 import type { Way } from './ways';
+import type { Bay } from './yards';
 
 // The names by which the camera finds the first two of each stream.
 const names: Record<string, string[]> = {
@@ -28,7 +29,7 @@ export class Fleet {
   readonly crowd = new Crowd();
   private readonly journeys = new Journeys();
   private readonly buses = new Buses();
-  private readonly visits = new Visits();
+  readonly visits = new Visits();
   private readonly sent = { count: 0 };
   private cold = true;
   private last = -Infinity;
@@ -55,16 +56,26 @@ export class Fleet {
     }
   }
 
+  // A car that stands in a bay already, no longer than that.
+  leave(bay: Bay, random: () => number, longest: number) {
+    const paint = visiting[Math.floor(random() * visiting.length)];
+    if (chassis(paint).length > longest) return undefined;
+    const d = this.visits.park('left:' + bay.index, bay, paint, Math.floor(random() * 1e6));
+    this.drivers.push(d);
+    return d.visit;
+  }
+
   // Those who have left go, and those who come in come in.
   update(t: number, seed: number) {
     const { drivers } = this;
     let n = 0;
     for (let i = 0; i < drivers.length; i++) {
       const d = drivers[i];
-      if (!d.gone && ((d.legs && d.leg < d.legs.length - 1) || d.at < (d.way.count - 4) * d.way.step)) drivers[n++] = d;
+      if (!d.gone && (d.visit?.stands || (d.legs && d.leg < d.legs.length - 1) || d.at < (d.way.count - 4) * d.way.step)) drivers[n++] = d;
       else d.gone = true;
     }
     drivers.length = n;
+    this.visits.update(t, this.crowd);
     const d = this.journeys.arrive(t, seed, n, this.free);
     if (!d) return;
     const list = names[d.way.name.split('-')[0]];
@@ -75,11 +86,6 @@ export class Fleet {
   // are. `now` is the time of day in milliseconds.
   schedule(trips: Bus[], t: number, now: number) {
     this.buses.run(trips, t, now, this.cold, this.free, this.drivers);
-  }
-  // Those who come to the car park or for petrol, and how far they are: into `out`.
-  visitors(seconds: number, seed: number, out: Visitor[]) {
-    this.visits.run(seconds, seed, this.cold, this.free, this.drivers);
-    this.visits.report(seconds, out);
   }
   // Send for somebody, to a place where the road runs along `c` and `s`.
   send(role: Service, x: number, z: number, c: number, s: number, luck: number) {
@@ -134,7 +140,7 @@ export class Fleet {
 // others have to know about it.
 export function show(d: Driver, a: Partial<Actor>) {
   const { ride } = a, { duty } = d;
-  a.braking = d.brakes && !d.broken;
+  a.braking = d.brakes && !d.broken && !d.visit?.stands;
   a.signal = d.signal;
   a.disabled = d.broken || undefined;
   if (duty) {

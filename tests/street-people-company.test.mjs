@@ -4,14 +4,17 @@ import { People, places } from '../lib/street/people.ts';
 import { LIFT, lifted, spillAt } from '../lib/street/people/fetch.ts';
 import { links, nodes } from '../lib/street/people/paths.ts';
 import { struck } from '../lib/street/people/company.ts';
+import { taken } from '../lib/street/people/doors.ts';
 import { DO, outdoors } from '../lib/street/people/person.ts';
 import { legOf } from '../lib/street/people/way.ts';
 import { POSE, loadOf } from '../lib/street/who.ts';
+import { quiet } from './helpers/quiet.mjs';
 
 const RATE = 15;
 function* play(people, from, seconds, road = []) {
+  const physics = quiet(road);
   for (let i = 0; i <= seconds * RATE; i++) {
-    people.step(from + i / RATE, [], (from + i / RATE) * 1000, { road, events: { dark: () => false } });
+    people.step(from + i / RATE, [], (from + i / RATE) * 1000, physics);
     yield from + i / RATE;
   }
 }
@@ -148,6 +151,16 @@ test('with everybody carrying their shopping, somebody goes after a while and ke
   assert.ok(went - since > 14, 'gone for after ' + (went - since));
   assert.ok(!loose.size && !worker.task, 'never picked up');
   assert.equal(worker.load, POSE.bag);
+});
+
+test('two who wait on the same side of a door stand beside each other, not on one spot', () => {
+  const at = (x, z, goal = 3, state = DO.queue) => ({ x, z, goal, state });
+  const near = at(0.1, 0), far = at(0.5, 0.2);
+  assert.ok(taken(far, 0, 0, [near, far]), 'the one further off stops');
+  assert.ok(!taken(near, 0, 0, [near, far]), 'the nearer one goes on to it');
+  // Not for somebody at another door, who only walks past, or while they are still far off.
+  assert.ok(!taken(far, 0, 0, [at(0.1, 0, 4), at(0.1, 0, 3, DO.walk), far]));
+  assert.ok(!taken(at(0.9, 0), 0, 0, [near]));
 });
 
 test('a crate that somebody drops lies there until the next one has picked it up', () => {

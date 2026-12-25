@@ -171,7 +171,7 @@ export class Scout {
     }
     if (kind === 'bike') {
       if (speed < 2) return;
-      const more = (key.startsWith('pizza') ? 16 : 0) + (intent === 'pass' || intent === 'bypass' || intent === 'reverse' ? 6 : 0);
+      const more = (actor.cargo ? 16 : 0) + (intent === 'pass' || intent === 'bypass' || intent === 'reverse' ? 6 : 0);
       give('bars', 18 + more);
       give('chase', 12 + more);
       give('overhead', 9 + more);

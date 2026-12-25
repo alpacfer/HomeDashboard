@@ -12,14 +12,16 @@ import { straights } from '../plan';
 import { turning, type Corner } from './clip';
 import { streets } from './houses';
 import { driveway, lot } from './lot';
+import { pizzaLot } from '../pizza';
 
 // Metres above the land. What is on the road lies in layers, a few millimetres apart:
 // the asphalt, the lines, the bridge over that with lines of its own, the patch where two
 // roads cross, the cycle track that goes over it, its blue, and the marks on that.
 export const LEVEL = {
   road: 0.02, line: 0.023, deck: 0.026, deckLine: 0.029, patch: 0.032, crossing: 0.035, paint: 0.038, over: 0.041,
-  // Where cars drive over a pavement and a track, and the pavement of a side street.
-  drop: 0.05, track: 0.09, side: 0.12, pavement: 0.15, island: 0.17,
+  // Where cars drive over a pavement and a track, the car park of the pizzeria, and the
+  // pavement of a side street.
+  drop: 0.05, track: 0.09, court: 0.1, side: 0.12, pavement: 0.15, island: 0.17,
 } as const;
 
 // `rank` says whose ground it is where two of them meet: an island, then a road, then a
@@ -67,6 +69,27 @@ for (const piece of decks) roads.push({ kind: 'road', rank: 1, corners: lengthwi
 // on which side of it.
 export const crossovers = [[60.4, 66.15, -1], [70.4, 76.15, -1], [81.7, 87.45, 1], [103.7, 109.45, 1]] as const;
 
+// Where the side streets come out into Lyngbyvej, on which side, and the way into them.
+export const mouths = streets.flatMap(([x, z, u, v]) => {
+  const long = Math.hypot(u - x, v - z), c = (u - x) / long, s = (v - z) / long;
+  return [1, -1].flatMap((side) => [
+    ...(Math.abs(x - cycleLane(z, side)) < 2 ? [{ side, x, z, c, s }] : []), ...(Math.abs(u - cycleLane(v, side)) < 2 ? [{ side, x: u, z: v, c: -c, s: -s }] : []),
+  ]);
+});
+// Where the cars of the pizzeria leave Baldrianvej, from one bollard to the other: how far
+// the street and the car park are along z there.
+export const gate = { from: -26.3, to: -19.5 } as const;
+// The last part of it, up to Lyngbyvej.
+export const baldrianvej = streets[3];
+const slant = ([x, z]: readonly [number, number], [u, w]: readonly [number, number], at: number) => z + ((at - x) * (w - z)) / (u - x);
+// Half of a side street, from kerb to kerb.
+export const HALFWAY = 3.3;
+const kerbOf = (at: number) => {
+  const [x, z, u, v] = baldrianvej;
+  return slant([x, z], [u, v], at) + (HALFWAY * Math.hypot(u - x, v - z)) / (u - x);
+};
+const hedge = (at: number) => slant(pizzaLot[0], pizzaLot[1], at) + 0.05;
+
 // A track goes down to the road where cars cross it. These are the stretches where it is
 // low, and how low. It takes a metre and a bit to get there.
 type Low = readonly [from: number, to: number, height: number];
@@ -94,11 +117,18 @@ for (const side of [1, -1]) {
     const { z, arms, slope } = junctionAt(side, north), centre = z - side * 6.22 * slope;
     return [centre + arms[0] + 1.3, centre + arms[1] - 1.3, LEVEL.crossing];
   });
+  // And where a side street comes out over it: cars cut the corner there.
+  for (const mouth of mouths) if (mouth.side === side) lows.push([mouth.z - HALFWAY - 1.2, mouth.z + HALFWAY + 1.2, LEVEL.drop]);
   const stop = (side > 0 ? STOPS.south : STOPS.north).z;
   lay('track', [-FAR, ...steps(stop - 18, stop + 18, 2), FAR], lows, (z, y) => {
     const x = cycleLane(z, side), near = (side * trackWidth) / 2;
     return [[x - near, y, z], [x + near, y, z]];
   });
+  // The island of a bus stop, which is between the track and the road, ends before it.
+  const kerb = kerbside(side), away = ([x]: Corner) => (kerb - x) * side;
+  for (const { corners: [, , c, b] } of tracks.filter((o) => o.kind === 'track'))
+    if (mouths.some((m) => m.side === side && b[2] > m.z - HALFWAY - 1.3 && c[2] < m.z + HALFWAY + 1.3) && Math.max(away(b), away(c)) > 0.03 && away(b) < 3)
+      tracks.push({ kind: 'crossover', rank: 2, corners: [b, c, ...(away(c) > 0.01 ? [[kerb, c[1], c[2]] as Corner] : []), ...(away(b) > 0.01 ? [[kerb, b[1], b[2]] as Corner] : [])] });
 }
 // The same beside the road across: low from one zebra to the next, on the way over
 // Lyngbyvej. What is so far along the road, for a place so far to the right of its middle:
@@ -122,12 +152,16 @@ for (const side of [1, -1]) {
 const drops: Area[] = [
   ...crossovers.map(([from, to, side]): Area =>
     ({ kind: 'crossover', rank: 2, corners: lengthwise({ north: false, from, to }, side * 9.12, side * 10.78, LEVEL.drop) })),
+  // Up to the car park of the pizzeria, which is a little higher. It is wider at the street.
+  { kind: 'crossover', rank: 2, corners: [
+    [gate.from - 0.8, LEVEL.drop, kerbOf(gate.from - 0.8)], [gate.to + 0.8, LEVEL.drop, kerbOf(gate.to + 0.8)], [gate.to, LEVEL.court, hedge(gate.to)], [gate.from, LEVEL.court, hedge(gate.from)],
+  ] },
   { kind: 'setts', rank: 2, corners: rectangle(driveway.west, NORTH + 5.25, driveway.east, lot.north, LEVEL.drop) },
 ];
 
 // Where the kerbs of two roads meet on the outside of a junction they go round the corner,
 // in three pieces. `u` and `v` lead away from it along the one and the other.
-const ROUND = 2.4;
+export const ROUND = 2.4;
 type Heading = readonly [x: number, z: number];
 function rounded(x: number, z: number, u: Heading, v: Heading) {
   const at = (i: number): Corner => {
@@ -144,8 +178,14 @@ const bends = [1, -1].flatMap((side) => [false, true].flatMap((north) => [-1, 1]
   return rounded(x, z, [-side * Math.cos(angle), -side * Math.sin(angle)], [0, hand]);
 })));
 
+const corners = mouths.flatMap(({ side, x, z, c, s }) => [-1, 1].flatMap((hand) => {
+  const edge = kerbside(side) - side * trackWidth;
+  // The track goes over them, since it may turn aside there for a bus stop.
+  return rounded(edge, z + ((edge - x) * s) / c + (hand * HALFWAY) / Math.abs(c), [c, s], [0, hand]).map((o): Area => ({ ...o, kind: 'street', rank: 3 }));
+}));
+
 const lanes = streets.map(([x, z, u, v]): Area => {
-  const angle = Math.atan2(v - z, u - x), a = 3.3 * Math.sin(angle), b = 3.3 * Math.cos(angle), y = LEVEL.road;
+  const angle = Math.atan2(v - z, u - x), a = HALFWAY * Math.sin(angle), b = HALFWAY * Math.cos(angle), y = LEVEL.road;
   return { kind: 'street', rank: 3, corners: [[x + a, y, z - b], [u + a, y, v - b], [u - a, y, v + b], [x - a, y, z + b]] };
 });
 
@@ -157,5 +197,5 @@ const middles = islands.map(({ x, z, angle, length, width }): Area => {
 });
 
 // All of them, with their corners going round with x towards z.
-export const paved: readonly Area[] = [...roads, ...bends, ...tracks, ...drops, ...lanes, ...middles].map((o) =>
+export const paved: readonly Area[] = [...roads, ...bends, ...corners, ...tracks, ...drops, ...lanes, ...middles].map((o) =>
   (turning(o.corners) > 0 ? o : { ...o, corners: [...o.corners].reverse() }));

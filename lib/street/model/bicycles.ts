@@ -1,6 +1,7 @@
 // Bicycles and the people on them. The frame and rider are one mesh for each of
-// 16 pedal positions; the wheels, spokes and fork are placed on their own, so
-// that they can turn and steer. asBicycle() makes one of an actor each frame.
+// 16 pedal positions, and for a foot on the ground or an arm held out; the wheels,
+// spokes and fork are placed on their own, so that they can turn and steer.
+// asBicycle() makes one of an actor each frame.
 
 import { localPose } from '@/lib/street/platform';
 import { steer } from '@/lib/street/chassis';
@@ -10,7 +11,9 @@ import { PI, metal, dark, gold } from './materials';
 import { model } from './shapes';
 import type { Actor } from './actor';
 import { Parts } from './parts';
-import { cyclist, cyclists } from './people/cyclists';
+import { SEATS } from '@/lib/street/who';
+import { pizzaBox, shoppingBag } from './people/carry';
+import { cyclist, cyclists, luggage } from './people/cyclists';
 import { UMBRELLA, piece } from './people/shape';
 
 function bar(m: Model, x: number, y: number, u: number, v: number, z: number, r: number, colour: number) {
@@ -64,6 +67,14 @@ export const riders = cyclists.map((one) =>
   Array.from({ length: 16 }, (_, step): Mesh => Object.assign([...frame, ...cyclist(one, step)], { dyes: one.dyes })),
 );
 export const parkedBike: Mesh = Object.assign([...frame], { dyes: cyclists[0].dyes });
+// The other pictures of a rider are made the first time that somebody needs one, and so
+// is the bicycle that they get off.
+const others: Mesh[] = [], empty: Mesh[] = [];
+export const seated = (rider: number, seat: number) =>
+  seat < 16 ? riders[rider][seat]
+    : (others[rider * SEATS + seat] ??= Object.assign([...frame, ...cyclist(cyclists[rider], seat)], { dyes: cyclists[rider].dyes }));
+export const left = (rider: number) =>
+  (empty[rider] ??= Object.assign([...frame, ...luggage(cyclists[rider])], { dyes: cyclists[rider].dyes }));
 
 const cycleRim = model((m) => {
   // A sealed cross section. The inner barrel is visible through the
@@ -85,12 +96,25 @@ const cycleRim = model((m) => {
   }
   m.box(-0.035, -0.035, -0.064, 0.07, 0.07, 0.128, metal);
 });
+const spoke = (m: Model, a: number, side: number, colour = 0x8e979e) =>
+  m.wire([0, 0, 0.035 * side], [0.304 * Math.cos(a), 0.304 * Math.sin(a), 0], colour);
 const spokes = model((m) => {
-  for (let i = 0; i < 8; i++) {
-    const a = (PI * i) / 4;
-    m.wire([0, 0, i % 2 ? 0.035 : -0.035], [0.304 * Math.cos(a), 0.304 * Math.sin(a), 0], 0x8e979e);
-  }
+  for (let i = 0; i < 8; i++) spoke(m, (PI * i) / 4, i % 2 ? 1 : -1);
   m.box(0.2, -0.013, -0.012, 0.062, 0.026, 0.024, gold);
+});
+// Eight spokes that come round by more than half the way to the next one between two
+// pictures seem to turn backwards. So a fast wheel shows what the eye makes of one: a
+// shimmer of rings, and a bundle of spokes on one side with the reflector in it, which
+// is unlike the rest of the wheel and can be followed all the way round.
+const WHIRLS = 2.5;
+const whirling = model((m) => {
+  for (const r of [0.11, 0.19, 0.26]) for (let i = 0; i < 12; i++) {
+    const a = (PI * i) / 6, b = a + PI / 6;
+    m.wire([r * Math.cos(a), r * Math.sin(a), 0], [r * Math.cos(b), r * Math.sin(b), 0], 0x6d747a);
+  }
+  for (const [i, a] of [-0.5, -0.22, 0, 0.22, 0.5].entries()) spoke(m, a, i % 2 ? 1 : -1, i === 2 ? 0xdfe4e6 : 0xa7afb5);
+  spoke(m, PI, 1);
+  m.box(0.17, -0.03, -0.014, 0.09, 0.06, 0.028, gold);
 });
 const fork = model((m) => {
   for (const side of [-1, 1]) {
@@ -101,6 +125,13 @@ const fork = model((m) => {
   m.box(-0.217, 0.696, -0.265, 0.035, 0.038, 0.53, metal);
   m.box(-0.165, 0.526, -0.043, 0.08, 0.077, 0.086, 0x1fffed4);
 });
+// What somebody takes home from here: on a carrier over the back wheel, or on the bar.
+export const carrier = model((m) => {
+  m.box(-0.88, 0.78, -0.23, 0.6, 0.052, 0.46, metal);
+  m.box(-0.73, 0.5, -0.037, 0.04, 0.3, 0.074, dark);
+});
+export const bikeOrder = model((m) => pizzaBox(m.at(-0.62, 0.84, 0)));
+export const bikeBag = model((m) => shoppingBag(m.at(0.36, 0, 0.3), [0, 0.98, 0]));
 const bikeShadow = model((m) => m.floor(-0.83, 0.006, -0.072, 1.66, 0.144, 0x43414a));
 
 // What a bicycle is made of where it stands: the frame with whoever is on it,
@@ -115,10 +146,8 @@ const assembleBike: NonNullable<Actor['assemble']> = function (this: Actor, grou
   const back = ground(rear.x, rear.z),
     nose = ground(front.x, front.z);
   const height = back + ((nose - back) * 0.54) / 1.1, pitch = (nose - back) / 1.1;
-  const rider =
-    style !== undefined && ride && this.reaction
-      ? riders[style][ride.speed < 0.4 ? 0 : Math.floor((ride.distance * 16) / 4.8) & 15]
-      : this.mesh;
+  // Where the pedals are is known only after the physics has moved them.
+  const rider = style !== undefined && this.step !== undefined ? seated(style, this.step) : this.mesh;
   for (let i = 0; i < 2 + (cargo ? cargo.length : 0); i++) {
     const part = parts.add(i === 0 ? bikeShadow : i === 1 ? rider : cargo![i - 2]);
     part.x = this.x;
@@ -135,7 +164,7 @@ const assembleBike: NonNullable<Actor['assemble']> = function (this: Actor, grou
     localPose(hub, 0, aside, 0, hub);
     for (let i = 0; i < 2 + axle; i++) {
       if (i === 1 && !near) continue;
-      const part = parts.add(i === 0 ? cycleRim : i === 1 ? spokes : fork);
+      const part = parts.add(i === 0 ? cycleRim : i === 1 ? (Math.abs(ride?.speed ?? 0) > WHIRLS ? whirling : spokes) : fork);
       part.x = hub.x;
       part.z = hub.z;
       part.y = y;

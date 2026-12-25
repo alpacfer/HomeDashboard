@@ -31,7 +31,8 @@ export function bars(subject: Subject, salt: number): Rig {
   return {
     name: 'bars', family: 'inside', length, subject,
     at(stage, _age, dt) {
-      if (!subject.follow(stage)) return;
+      // Until they get off.
+      if (!subject.follow(stage) || subject.actor.rider === undefined) return;
       ridden += subject.speed * dt;
       const heading = trail(subject, dt);
       return frame(inside(subject, 0.1, 0.03 * Math.sin(ridden * 1.1), 1.66 + 0.014 * Math.sin(ridden * 2.2),

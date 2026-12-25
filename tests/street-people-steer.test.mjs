@@ -10,6 +10,7 @@ import { survey } from '../lib/street/people/steer.ts';
 import { places } from '../lib/street/people/places.ts';
 import { getUnstuck, legOf } from '../lib/street/people/way.ts';
 import { northSignal, signal } from '../lib/street/traffic.ts';
+import { quiet } from './helpers/quiet.mjs';
 
 const walker = (x, z, more = {}) => ({
   x, z, vx: 0, vz: 0, turned: 0, hug: 0, hand: 1, side: 0, aimX: 1, aimZ: 0, walled: false, apart: APART,
@@ -146,8 +147,8 @@ test('nobody turns or reaches full pace at once', () => {
 });
 
 test('whoever waits for a car that never gets away looks for another way in the end', () => {
-  const people = new People(3), { scene } = people;
-  for (let i = 0; i < 600; i++) people.step(i / 15, [], (i / 15) * 1000, { road: [], events: { dark: () => false } });
+  const people = new People(3), { scene } = people, physics = quiet();
+  for (let i = 0; i < 600; i++) people.step(i / 15, [], (i / 15) * 1000, physics);
   const p = people.list.find((o) => o.state === DO.walk && o.leader < 0 && legOf(o)?.way === 'walk');
   const begin = scene.time, wait = () => {
     scene.dt = 1 / 30;

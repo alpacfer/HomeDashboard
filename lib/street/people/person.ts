@@ -1,7 +1,7 @@
 // What is kept of somebody who lives here or comes by. Everybody lasts for as long
 // as the street does: who is not in the picture is indoors, on a bus or out of town,
 // and comes back from there.
-import { createBody } from '@/lib/street/physics';
+import { createBody, type Cyclist, type Visit } from '@/lib/street/physics';
 import { POSE, isChild, isSenior } from '@/lib/street/who';
 import type { Loose } from './fetch';
 import { wants } from './places';
@@ -19,6 +19,10 @@ export const DO = {
   board: 11, away: 12, alight: 13,
   // A step back, to let a car go that they are in the way of.
   aside: 14,
+  // Off a bicycle or out of a car, and back again: ./saddle and ./wheel.
+  dismount: 18, mount: 19,
+  // Filling up at a pump.
+  fuel: 20,
   // Over the railing, back to the pavement: the way out for whoever landed behind it.
   over: 15,
   // Out in the road for something that lies there.
@@ -90,6 +94,10 @@ export type Person = Stepper & {
   task?: Loose;
   phase: number;
   shy: number;
+  // Whether they are one of those who come by bicycle or by car, and what is theirs now.
+  rides: boolean;
+  bike?: Cyclist;
+  car?: Visit;
 };
 
 export function createPerson(index: number, who: number, random: () => number): Person {
@@ -110,12 +118,12 @@ export function createPerson(index: number, who: number, random: () => number): 
     pace: isSenior(who) ? 0.92 + random() * 0.16 : isChild(who) ? 1.32 : 1.18 + random() * 0.42,
     lane: 0.2 + random() * 0.75, nerve: random(), taste: random() * 9, need, rate, load: POSE.walk, pose: POSE.stand,
     aimX: 1, aimZ: 0, speed: 0, facing: 0, thinkAt: 0, stuck: 0, tries: 0, slim: 0, turnAt: 0, near: Infinity, nearAt: 0, waited: 0, held: false, sociable: random() * 40, level: 0.15,
-    task: undefined, phase: 0, shy: 0,
+    task: undefined, phase: 0, shy: 0, rides: false, bike: undefined, car: undefined,
   };
 }
 
 // Whether they are in the picture, and whether anything can stand in their way.
 export const outdoors = (p: Person) => p.state !== DO.inside && p.state !== DO.away;
 export const guided = (p: Person) =>
-  p.state === DO.enter || p.state === DO.leave || p.state === DO.settle || p.state === DO.rise || p.state === DO.alight || p.state === DO.over ||
+  p.state === DO.enter || p.state === DO.leave || p.state === DO.settle || p.state === DO.rise || p.state === DO.alight || p.state === DO.over || p.state === DO.dismount || p.state === DO.mount || p.state === DO.fuel ||
   (p.state === DO.board && p.tries < 0) || (p.state === DO.visit && p.pose === POSE.sit);
