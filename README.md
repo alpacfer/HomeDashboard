@@ -35,8 +35,8 @@ rejoining Kildegårdsvej.
 
 The camera is never long in one place. It rides along at the wheel, on a
 saddle or in a seat of the bus, follows people from behind, looks straight
-down, circles like a news helicopter and flies as a gull over the roofs and
-under the motorway bridges. When somebody crashes or a siren comes by, it cuts
+down, circles like a news helicopter, flies behind a gull over the roofs and
+dives under the motorway bridges. When somebody crashes or a siren comes by, it cuts
 there. Each session is filmed differently. The map credit collapses to a
 linked information icon beside the board after five seconds.
 The street and the instruments are drawn at 640 × 360, 30 frames per second.

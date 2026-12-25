@@ -19,13 +19,23 @@ export type Loose = { load: Pose & { key: string }; since: number; worker?: Pers
 // they come from further off, by so many metres a second, and whoever has only been
 // looking into a window goes as well, or has a bag in hand, which they keep.
 const NEAR = 130, INDOORS = 6, TRIES = 20, LONG = 15, WIDER = 4;
-// How long it takes to pick something up, and how fast they walk with it.
-export const LIFT = 0.6;
+// How long it takes to pick something up, how much of that they are bent over it, and
+// how fast they walk with it.
+export const LIFT = 0.9;
+const BENT = 0.6;
 export const LADEN = 1.2;
 const AT_KERB = 0, OUT = 1, LIFTING = 2, WAITING = 3, BACK = 4;
 
 // Whether they have it in their arms.
-export const laden = (p: Person) => p.load === POSE.box;
+export const laden = (p: Person) => p.load === POSE.crate;
+// How far it is on its way from the ground into their arms, from 0 to 1: they get hold
+// of it first.
+export const lifted = (seconds: number) => {
+  const u = Math.max(0, Math.min(1, seconds / LIFT / 0.8 - 0.25));
+  return u * u * (3 - 2 * u);
+};
+// Whether they are still bent over it.
+export const heaves = (p: Person, time: number) => p.state === DO.fetch && p.phase === LIFTING && time - p.since < LIFT * BENT;
 
 // The kerb on this side of the motorway.
 export const spillAt = (x: number) => places[x < 20 ? spills[0] : spills[1]];
@@ -74,7 +84,8 @@ export function letBe(p: Person, scene: Scene, done = false) {
   const { task } = p;
   if (!task) return;
   if (done) scene.loose.delete(task.load.key);
-  else if (task.worker === p) task.worker = undefined;
+  // Whoever comes for it next has still to pick it up.
+  else if (task.worker === p) task.worker = task.carried = undefined;
   p.task = undefined;
   // Whoever has brought one may go for another.
   if (!done) p.shy = scene.time + 40;
@@ -128,7 +139,7 @@ export function fetch(p: Person, kerb: Place, scene: Scene) {
         p.speed = 0;
         p.facing = Math.atan2(load.z - p.z, load.x - p.x);
         p.task!.carried = time;
-        p.load = POSE.box;
+        p.load = POSE.crate;
         go(p, LIFTING, time);
       }
       return false;

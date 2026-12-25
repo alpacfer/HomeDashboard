@@ -1,6 +1,7 @@
 // In the first person: at the wheel, on the saddle, on foot, and in a seat of the bus.
 import type { Actor } from '@/lib/street/model';
-import { clamp, ease, either, frame, part, toward, turn, type Eye, type Rig, type Subject } from '../stage';
+import { PASSENGER } from '../cabin';
+import { clamp, either, frame, part, toward, turn, type Eye, type Rig, type Subject } from '../stage';
 import { trailing } from './behind';
 
 // Looking the way of an actor's angle, turned by `aside` to the right.
@@ -88,17 +89,17 @@ function passing(actors: readonly Actor[], subject: Subject) {
   return best;
 }
 
-// By the window of a bus. The street goes past behind the glass.
+// In a seat of a bus, by the windows on the right or on the left. The passenger sits
+// still, because what they see of the bus itself is only drawn once: see ../cabin.
 export function seat(subject: Subject, salt: number): Rig {
-  const trail = trailing(5), length = 11 + 4 * part(salt, 1), side = part(salt, 2) < 0.7 ? 1 : -1;
-  const row = 1.5 - 4 * part(salt, 3);
+  const trail = trailing(9), length = 11 + 4 * part(salt, 1), side = part(salt, 2) < 0.6 ? 1 : -1;
+  const { x, y, z, turn: aside, pitch, tele } = PASSENGER;
   return {
     name: 'seat', family: 'inside', length, subject,
-    at(stage, age, dt) {
+    at(stage, _age, dt) {
       if (!subject.follow(stage)) return;
-      const heading = trail(subject, dt), out = 1.02 + 0.22 * Math.sin(age * 0.45);
-      return frame(inside(subject, row, side * (subject.width / 2 - 0.12), 2.1, along(heading, side * out), 0.12 + 0.04 * ease(age / 4)),
-        { hide: subject.actor, overlay: 'seat' });
+      return frame(inside(subject, x, side * z, y, along(trail(subject, dt), side * aside), pitch, tele),
+        { hide: subject.actor, overlay: side > 0 ? 'seatRight' : 'seatLeft' });
     },
   };
 }

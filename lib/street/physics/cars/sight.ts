@@ -8,7 +8,7 @@
 import type { StreetEvents } from '@/lib/street/events';
 import { now, type ObjectState } from '../body';
 import { ON } from '../bikes/rider';
-import { chance, nextGate, type Driver, type Neighbour } from './driver';
+import { chance, nextGate, strays, type Driver, type Neighbour } from './driver';
 import { towards, veer } from './motion';
 import { LANE, locate, type Foe, type Gate } from './ways';
 import { free } from './yards';
@@ -177,6 +177,8 @@ function along(d: Driver, b: ObjectState, middle: number, gate: Gate | undefined
       // Close beside, but not in the way: a little to the other side is enough.
       const his = b.driver;
       if (his && his.wants && his.way === d.way && Math.abs(his.lane + his.wants * LANE - d.lane) < 1 && gap > -3 && gap < 22) nearer(d.merging, gap, b);
+      // So does whoever stands on the wrong side and does not get back in.
+      if (his && his.stood > 2 && level > 0.7 && off < d.lane && gap > -3 && gap < 22 && strays(his)) nearer(d.merging, gap, b);
     }
     if (gate && !opposed && clear < 0.5 && at - seen.half > gate.line - 1) {
       // Whoever goes slowly there will soon stand, a little further on.

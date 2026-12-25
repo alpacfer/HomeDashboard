@@ -28,7 +28,7 @@
 //   crew.ts      plates made ahead, side by side, and shown when they are due
 //
 // Rain, snow and wet ground are lib/street/weather.ts.
-export { WIDTH, HEIGHT, orbit, type Camera } from './render/lens';
+export { WIDTH, HEIGHT, FOCAL, orbit, type Camera } from './render/lens';
 export { Model, solid, texture, type Instance, type Mesh, type Point, type Texture } from './render/mesh';
 export { roadSurface } from './render/block';
 export { StreetView } from './render/view';

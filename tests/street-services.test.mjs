@@ -7,7 +7,8 @@ import { Scene, patientOf } from '../lib/street/people.ts';
 import { DO } from '../lib/street/people/person.ts';
 import { struck } from '../lib/street/people/company.ts';
 import { legOf } from '../lib/street/people/way.ts';
-import { populationOf } from '../lib/street/model.ts';
+import { interact, populationOf, responders } from '../lib/street/model.ts';
+import { StreetPhysics } from '../lib/street/physics.ts';
 import { diagnosis } from '../lib/street/services/breakdowns.ts';
 import { leave, respond } from '../lib/street/services/calls.ts';
 import { seated } from '../lib/street/services/crew.ts';
@@ -117,6 +118,30 @@ test('a wreck is fetched by a truck that comes through the traffic, up on its be
     if (++done === 2) break;
   }
   assert.equal(done, 2, 'two of the four at least are fetched');
+});
+
+test('a wreck that is pushed away from the truck is off the rope, and drives on in the end', () => {
+  let d, pushed = 0, off = 0, on;
+  live(8, 230, (fleet, t, street) => {
+    if (!d) {
+      if (t < 4 || !(d = passing(fleet))) return false;
+      hit(street, d, t, 14);
+      return false;
+    }
+    if (d.cable && !pushed) {
+      // Somebody shoves it back down the road, further than the rope is long.
+      pushed = t;
+      d.at -= 12;
+      d.state.x -= 12 * d.state.c;
+      d.state.z -= 12 * d.state.s;
+    }
+    if (pushed && !d.cable) off ||= t;
+    on = pushed > 0 && !d.broken && d.speed > 1;
+    return on || d.gone;
+  });
+  assert.ok(pushed, 'the rope was on');
+  assert.ok(off && off - pushed < 1, `and is off again after ${(off - pushed).toFixed(1)} s`);
+  assert.ok(on, 'they have it going where it stands');
 });
 
 test('whoever drives as one should not is stopped and spoken to, and is wiser after it', () => {
@@ -238,6 +263,17 @@ test('what lies in the road is there for whoever is about to fetch, until the cl
   assert.ok(!scene.loose.size && !services.calls.size && !services.jobs.size);
 });
 
+test('something in the hands of somebody who is not there does not stop the picture', () => {
+  const physics = new StreetPhysics(), services = new Services(), load = { key: 'cargo:1:0', x: 0, z: 40, angle: 0 };
+  services.prepare(1, new Scene(0));
+  services.cleanup.set(load.key, { load, since: 1, worker: { body: { key: 'person:indoors', x: 3, z: 4, angle: 0 } }, carried: 1 });
+  const actors = [...physics.stage().close()];
+  assert.doesNotThrow(() => {
+    responders(services, 2, actors);
+    interact(physics, 2, actors, []);
+  });
+});
+
 test('a hard blow needs a truck and a light one does not, and an old engine may go either way', () => {
   const drivers = Array.from({ length: 200 }, (_, i) => createDriver('c' + i, chassis(0), choices.south[0].way(), i * 977, 0));
   assert.ok(drivers.every((d) => diagnosis(d, 12).severe && !diagnosis(d, 8).severe));
@@ -256,8 +292,10 @@ test('a unit that has done its job goes home without lights, and a loaded truck 
     unit.call = { at: 5, since: 0, until: Infinity, stay: 0 };
     const call = createCall(unit, 'tow', target, { x: 0, z: 0, angle: 0 }, 0);
     call.loaded = loaded;
+    target.cable = { x: 0, z: 0 };
     leave(call);
     assert.equal(call.phase, 'leave');
+    assert.equal(target.cable, undefined, 'and does not leave its rope behind');
     assert.deepEqual(unit.duty, { role: 'tow', urgent: false, busy: loaded !== undefined, pursuit: undefined });
     assert.equal(unit.call, undefined);
   }

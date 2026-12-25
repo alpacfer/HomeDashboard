@@ -1,24 +1,21 @@
 // What is drawn over the street from inside a view: the dashboard and wheel, the
-// handlebars, the window of a bus, the wings of a gull, and the frame of a camera on a
-// wall or in a helicopter.
+// handlebars, and the frame of a camera on a wall or in a helicopter. The inside of a bus
+// is ./cabin.
 
 import { drawLine, drawText, fillEllipse, fillPolygon, fillRect, FONT_TEXT, type Frame } from '@/lib/shared/pixel';
 import { PALETTE as P } from '@/lib/shared/tv-art';
+import { drawCabin } from './cabin';
 import type { Framing } from './framing';
-import { flapping } from './rigs';
 
-// How far the handlebars have swung, in pixels, and how far up the wings are, in
-// steps. Nothing else here moves, and only then is any of it drawn again.
+// How far the handlebars have swung, in pixels. Nothing else here moves, and only then is
+// any of it drawn again.
 export const barSway = (seconds: number) => Math.round(2 * Math.sin(seconds * 5));
-const wingBeat = (seconds: number) => Math.round(3 * flapping(seconds));
-export const overlayMoves = (overlay: Framing['overlay'], seconds: number) =>
-  overlay === 'bars' ? barSway(seconds) : overlay === 'wings' ? wingBeat(seconds) : 0;
+export const overlayMoves = (overlay: Framing['overlay'], seconds: number) => (overlay === 'bars' ? barSway(seconds) : 0);
 // Draw foreground details in screen space, clear of the timetable. The
 // camera is inside the subject, so its exterior mesh is omitted for this cut.
 export function cameraDetails(f: Frame, overlay: Framing['overlay'], seconds: number, night: boolean) {
   if (!overlay) return;
-  if (overlay === 'wings') return wings(f, wingBeat(seconds), night);
-  if (overlay === 'seat') return seat(f, night);
+  if (overlay === 'seatLeft' || overlay === 'seatRight') return drawCabin(f, night, overlay === 'seatLeft');
   if (overlay === 'cam1' || overlay === 'cam2' || overlay === 'sky') {
     fillRect(f, 14, 13, overlay === 'sky' ? 70 : 64, 28, P.ink);
     fillRect(f, 19, 18, 24, 23, P.red);
@@ -148,39 +145,4 @@ export function cameraDetails(f: Frame, overlay: Framing['overlay'], seconds: nu
   fillRect(f, 307 + sway, 242, 333 + sway, 278, P.ink);
   fillRect(f, 311 + sway, 245, 329 + sway, 258, P.slate);
   fillEllipse(f, 320 + sway, 251, 4, 4, steel);
-}
-
-// What a gull sees of itself, out of the corners of its eyes. `beat` is from -3, down,
-// to 3.
-function wings(f: Frame, beat: number, night: boolean) {
-  const back = night ? P.slate : P.silver, edge = night ? P.silver : P.white;
-  for (const side of [-1, 1]) {
-    const x = (u: number) => (side < 0 ? u : 640 - u), tip = -7 * beat, mid = -3 * beat;
-    fillPolygon(f, [[x(0), 146 + tip], [x(30), 158 + mid], [x(74), 186], [x(98), 214], [x(70), 218], [x(34), 206 + mid], [x(0), 192 + tip]], P.ink);
-    fillPolygon(f, [[x(0), 149 + tip], [x(30), 161 + mid], [x(72), 188], [x(94), 212], [x(69), 215], [x(34), 203 + mid], [x(0), 189 + tip]], back);
-    fillPolygon(f, [[x(0), 149 + tip], [x(30), 161 + mid], [x(72), 188], [x(94), 212], [x(66), 192], [x(28), 168 + mid], [x(0), 157 + tip]], edge);
-    // The feathers at the end are black, with a white spot.
-    fillPolygon(f, [[x(0), 149 + tip], [x(17), 156 + mid], [x(12), 197 + mid], [x(0), 189 + tip]], P.ink);
-    fillRect(f, Math.min(x(3), x(7)), 164 + tip, Math.max(x(3), x(7)), 168 + tip, edge);
-  }
-}
-
-// A window of the bus: rubber all round, the rail along the bottom, a pole to hold.
-function seat(f: Frame, night: boolean) {
-  const wall = night ? P.night : P.slate, shine = night ? P.slate : P.grey;
-  fillRect(f, 0, 0, 640, 7, wall);
-  fillRect(f, 0, 0, 20, 262, wall);
-  fillRect(f, 620, 0, 640, 262, wall);
-  for (const [x, dir] of [[20, 1], [620, -1]] as const) {
-    fillPolygon(f, [[x, 7], [x + 26 * dir, 7], [x + 9 * dir, 13], [x, 30]], wall);
-    fillPolygon(f, [[x, 246], [x, 222], [x + 9 * dir, 239], [x + 26 * dir, 246]], wall);
-    fillRect(f, Math.min(x, x + 2 * dir), 28, Math.max(x, x + 2 * dir), 226, P.ink);
-  }
-  fillRect(f, 44, 7, 596, 9, P.ink);
-  fillRect(f, 0, 246, 640, 262, wall);
-  fillRect(f, 44, 244, 596, 246, P.ink);
-  fillRect(f, 0, 249, 640, 251, shine);
-  fillRect(f, 118, 0, 126, 256, P.ink);
-  fillRect(f, 119, 0, 125, 256, P.amber);
-  fillRect(f, 120, 0, 122, 256, P.yellow);
 }

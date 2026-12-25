@@ -5,7 +5,7 @@
 import type { StreetEvents } from '@/lib/street/events';
 import { now, type ObjectState } from '../body';
 import { ON } from '../bikes/rider';
-import { between, chance, nextGate, type Driver } from './driver';
+import { between, chance, nextGate, strays, type Driver } from './driver';
 import { flees } from './duty';
 import { follow } from './gap';
 import { giveUp } from './journeys';
@@ -109,8 +109,7 @@ function light(d: Driver, events: StreetEvents) {
   }
   // Left over on the wrong side, or on the middle of the road, there is nothing to wait
   // for: whoever is over there wants to come out. Across, and back in on the other side.
-  const { way } = d, there = Math.min(way.count - 1, Math.round(gate.line / way.step));
-  if (d.lane < -way.left[there] - 0.6 && d.facing.gap > 4 && v < 3) {
+  if (strays(d) && d.facing.gap > 4 && v < 3) {
     if (left < 2) d.lane = d.from = 0;
     return Infinity;
   }
@@ -165,7 +164,10 @@ function unstick(d: Driver) {
   const here = Math.max(0, Math.min(way.count - 1, Math.round((d.at + d.nose) / way.step)));
   // Whether there is any way round at all. If not it is no use to shunt.
   const round = way.left[here] + way.right[here] > 1 || way.over[here] > LANE - 0.2;
-  if (d.waits && !d.ringed) d.stuck = Math.max(0, d.stuck - dt);
+  // On the wrong side of the road, and somebody comes: back in behind what they wanted
+  // to pass.
+  const wrong = blocked && strays(d) && !!d.ahead.who && d.ahead.who.c * way.c[here] + d.ahead.who.s * way.s[here] < -0.5;
+  if (d.waits && !d.ringed && !wrong) d.stuck = Math.max(0, d.stuck - dt);
   else d.stuck += dt;
   // Whoever is boxed in asks for room, and those behind make it if they can.
   // So does a cyclist who is wedged in before the bumper.
@@ -173,9 +175,6 @@ function unstick(d: Driver) {
   // Against something that they had not seen, or right in front of something that will
   // never move.
   const pushes = d.vain > 1.3 || (lingers(d) && d.stuck > 3 && d.behind.gap > 2.5) || (d.stuck > 1 && d.ahead.gap < 2.6 && (isFixed(d.ahead.who) || d.ahead.who?.cyclist?.doing === ON.away));
-  // On the wrong side of the road, and somebody comes: back in behind what they wanted
-  // to pass.
-  const wrong = blocked && d.lane < -way.left[here] - 0.6 && !!d.ahead.who && d.ahead.who.c * way.c[here] + d.ahead.who.s * way.s[here] < -0.5;
   // In a ring the one with the least nerve gives way, but not those who wait before the
   // junction in their own lane. They are in nobody's way there.
   const yields = d.ringed && (!d.full || d.off < -way.left[here] - 0.8);
@@ -192,7 +191,21 @@ function unstick(d: Driver) {
   d.swings = pushes && !wrong && !yields;
   d.vain = 0;
   if (wrong) d.lane = d.from = 0;
+  // Halfway into another lane, with a post before the nose: the nearer lane will do for now.
+  const near = Math.round(d.off / LANE) * LANE;
+  if (!wrong && near !== d.lane && near > -way.left[here] - 0.6 && near < way.right[here] + 0.6 && isFixed(d.ahead.who) && misses(d, d.ahead.who!, near)) {
+    d.lane = d.from = near;
+    d.wants = 0;
+    d.changed = now.time + 9;
+  }
   if (yields || (asked && !his)) d.lets = d.back / 1.2 + 2.5 + 3 * d.polite;
+}
+
+// Whether somebody who drives straight on in this lane gets by a thing that stands there.
+function misses({ way, at, nose, ahead, make }: Driver, { x, z, length, width }: ObjectState, lane: number) {
+  const i = Math.max(0, Math.min(way.count - 1, Math.round((at + nose + ahead.gap) / way.step)));
+  const off = (z - way.z[i]) * way.c[i] - (x - way.x[i]) * way.s[i];
+  return Math.abs(off - lane) > Math.max(length, width) / 2 + make.width / 2 + 0.25;
 }
 
 // Backwards, at a walking pace, for as long as there is room.
@@ -262,6 +275,8 @@ function idle(o: ObjectState, d: Driver) {
   move(o, d);
 }
 
+// For how long somebody tries to get to the very place where they want to stop.
+const TRIES = 15;
 function decide(d: Driver, events: StreetEvents) {
   const v = Math.abs(d.speed), { time } = now;
   if (d.dazed > 0) {
@@ -277,7 +292,7 @@ function decide(d: Driver, events: StreetEvents) {
   const closer = d.siren > 0 ? Math.min(1, 0.55 * d.gap) : 0;
   let wish = follow(d, Math.max(0.3, d.ahead.gap - coach + closer), d.ahead.speed);
   // Let somebody in: easy on the pedal, but no more than that, and not for ever.
-  const other = d.merging.who?.driver, out = !!other?.emerges;
+  const other = d.merging.who?.driver, out = !!other && (other.emerges || strays(other));
   if (d.merging.gap < 25 && d.polite > 0.3 && (out || d.stood < 8) && d.stuck < (out ? 60 : 12) && time > d.enough) {
     wish = Math.min(wish, Math.max(-1.2, follow(d, d.merging.gap + (out ? 0 : 1), d.merging.speed)));
     // Out of a yard they need a gap, and while the light is red there is none to give. So it
@@ -306,7 +321,11 @@ function decide(d: Driver, events: StreetEvents) {
   const { call } = d;
   if (call) {
     const left = call.at - d.at;
-    if (left < 0.4 && v < 0.05 && call.since === Infinity) {
+    if (left < 3) call.near ??= now.time;
+    // In the road, somewhere there is good enough for whoever has tried for a while and
+    // cannot get nearer. In a yard they look for another way: see ./visits.
+    const there = left < 0.4 || (left < 3 && !d.legs && now.time > call.near! + TRIES);
+    if (there && v < 0.05 && call.since === Infinity) {
       call.since = now.time;
       call.until = Math.max(call.until, now.time + call.stay);
     }
@@ -316,7 +335,9 @@ function decide(d: Driver, events: StreetEvents) {
     }
     else if (left > -3) {
       wish = call.since < Infinity ? -1 : stop(d, left, wish);
-      reason ||= left < 3;
+      // With something in the way just before the place they are not there yet, and that is
+      // no reason to wait.
+      reason ||= left < 3 && !(call.since === Infinity && d.ahead.gap < left + d.gap + 1 && forGood(d.ahead.who));
     }
   }
   const { who } = d.ahead, his = who?.driver;

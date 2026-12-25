@@ -35,6 +35,22 @@ test('still shots come from the view, and moving ones out of the crew', () => {
   }
 });
 
+test('whoever is only there for one picture is in that one', () => {
+  const { view, cue, frame } = studio(), shown = [], { show } = view;
+  view.show = (plate, seen, beams) => {
+    shown.push([seen.map(({ key }) => key), beams]);
+    return show.call(view, plate, seen, beams);
+  };
+  const bird = { ...actors[0], key: 'gull' };
+  for (const cast of [undefined, [bird], []]) {
+    const { moving, shot } = pan(1);
+    cue.now = { moving: { ...moving, cast }, shot };
+    frame();
+  }
+  assert.deepEqual(shown.map(([keys]) => keys), [['car:1'], ['car:1', 'gull'], ['car:1']]);
+  for (const [, beams] of shown) assert.equal(beams, actors);
+});
+
 test('a moving camera goes on until the still shot after it is made, and then there is one cut', () => {
   const { view, cue, cuts, frame } = studio();
   frame();

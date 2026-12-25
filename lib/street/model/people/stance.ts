@@ -61,6 +61,8 @@ export function stanceOf(step: number): Stance {
   const load = loadOf(step), i = step - load;
   if (load === POSE.bag) return { ...walk(i), left: { elbow: [-0.03, -0.27], hand: [0.07, -0.52] }, prop: 'bag', free: false };
   if (load === POSE.box) return { ...walk(i), left: ahead(0.33, -0.25, -0.03), right: ahead(0.33, -0.25, -0.03), prop: 'box', free: false };
+  // A hand on either side of it, low down.
+  if (load === POSE.crate) return { ...walk(i), left: ahead(0.4, -0.5, 0.2), right: ahead(0.4, -0.5, 0.2), free: false };
   if (load === POSE.umbrella) return { ...walk(i), right: ahead(0.2, -0.17, -0.1), prop: 'umbrella', free: false };
   if (step < POSE.stand) return walk(step);
   if (step >= POSE.eat && step < POSE.sit) {
@@ -76,6 +78,7 @@ export function stanceOf(step: number): Stance {
     case POSE.wave: return { ...still, right: { elbow: [0.06, 0.12], hand: [0.04, 0.5], out: 0.17 } };
     case POSE.reach: return { ...still, right: { elbow: [0.22, -0.17], hand: [0.48, -0.26], out: -0.04 } };
     case POSE.shelter: return { ...still, left: pocket, right: ahead(0.2, -0.17, -0.1), prop: 'umbrella', free: false };
+    case POSE.heave: return { ...still, legs: 'brace', bend: 0.8, nod: -0.15, left: ahead(0.24, -0.62, 0.2), right: ahead(0.24, -0.62, 0.2), free: false };
     case POSE.look: return { ...still, bend: 0.42, nod: 0.2, left: { elbow: [-0.03, -0.27], hand: [0.03, -0.5] }, right: { elbow: [-0.03, -0.27], hand: [0.03, -0.5] } };
   }
   return { ...still, turn: 0.34 };

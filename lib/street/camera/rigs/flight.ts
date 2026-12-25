@@ -1,5 +1,6 @@
-// On its own wings: a gull over the roofs, low through the motorway and under the
-// bridges, and down with a snowflake.
+// On the wing: with a gull over the roofs, low through the motorway and under the bridges,
+// and down with a snowflake.
+import { gullOf } from '@/lib/street/model';
 import { land } from '@/lib/street/land';
 import { CUT, EAST, NORTH, SKEW } from '@/lib/street/traffic';
 import { hash } from '../framing';
@@ -60,7 +61,30 @@ function pilot(way: Airway, dip: number) {
   };
 }
 
-// `to` is where something goes on that is worth the way.
+// How far ahead of the camera the gull is, and how far below the middle of the picture, as
+// an angle, so that it is clear of what is written there. Some of them have another one
+// with them, further on and to one side.
+const LEAD = 2.3, BELOW = 0.075, OTHER = { ahead: 8.5, aside: 2.6 };
+
+// One gull and how it flies: its nose where the way goes, leaning into the bends and
+// looking about.
+function flier(way: Airway, salt: number, pace: number) {
+  const steer = pilot(way, 0), draw = gullOf(), first = 9 * part(salt, 11);
+  let before: number | undefined, bank = 0;
+  // `seconds` is when, and `at` puts it somewhere else than on the way.
+  return (gone: number, seconds: number, dt: number, at: (here: { x: number; z: number; height: number }, angle: number) => { x: number; z: number; height: number }) => {
+    const { angle: nose, pitch, ...here } = steer(gone, dt), angle = -Math.PI / 2 - nose, time = seconds + first;
+    const spin = before === undefined || !dt ? 0 : turn(angle - before) / dt, beat = flapping(time);
+    before = angle;
+    bank += (clamp(-Math.atan((spin * pace) / 9.8), -0.85, 0.85) - bank) * toward(3.5, dt);
+    const place = at(here, angle);
+    // Every stroke down lifts it.
+    return draw({ ...place, height: place.height - 0.045 * beat, angle, slope: -0.7 * pitch, bank, beat, after: flapping(time - 0.1), gaze: 0.75 * Math.sin(time * 0.9) ** 3 });
+  };
+}
+
+// Just behind a gull, on its way over the roofs. `to` is where something goes on that is
+// worth the way.
 export function gull(space: Clearance, salt: number, to?: { x: number; z: number }): Rig {
   const marks: Place[] = [], used = new Set<number>();
   let at = to ?? { x: haunts[hash(salt) % haunts.length][0], z: haunts[hash(salt) % haunts.length][1] }, back: number | undefined;
@@ -81,20 +105,30 @@ export function gull(space: Clearance, salt: number, to?: { x: number; z: number
     back = Math.atan2(haunts[best][1] - at.z, haunts[best][0] - at.x);
     at = { x: haunts[best][0], z: haunts[best][1] };
   }
+  // Nowhere to come from, so far out: then it does not fly at all.
+  if (marks.length < 2) return { name: 'gull', family: 'flight', length: 0, at: () => undefined };
   const way = airway(space, marks, 4), fly = pilot(way, 0.32), pace = 16 + 4 * part(salt, 7);
   const length = Math.min(17, way.all / pace - 0.6), start = way.all - length * pace;
+  const one = flier(way, salt, pace), other = part(salt, 12) < 0.6 ? flier(way, salt + 1, pace) : undefined, hand = either(salt, 5);
   return {
     name: 'gull', family: 'flight', length,
     at({ t, ahead }: Stage, age, dt) {
-      const eye = fly(start + age * pace, dt), beat = flapping(t + ahead);
-      eye.height += 0.22 * beat;
-      eye.pitch += 0.012 * beat;
-      return frame(eye, { overlay: 'wings' });
+      const gone = start + age * pace, eye = fly(gone, dt), now = t + ahead;
+      // It drifts about ahead of the camera, but never out of the picture.
+      const far = LEAD + 0.22 * Math.sin(age * 0.47), aside = 0.36 * Math.sin(age * 0.6 + salt), c = Math.cos(eye.angle), s = Math.sin(eye.angle);
+      const cast = [one(gone + LEAD, now, dt, () => ({
+        x: eye.x - far * s + aside * c, z: eye.z - far * c - aside * s, height: eye.height - far * Math.tan(eye.pitch + BELOW + 0.02 * Math.sin(age * 0.8)),
+      }))];
+      if (other) cast.push(other(gone + OTHER.ahead, now, dt, (here, angle) => {
+        const out = hand * (OTHER.aside + 0.5 * Math.sin(age * 0.41));
+        return { x: here.x - out * Math.sin(angle), z: here.z + out * Math.cos(angle), height: here.height - 0.9 + 0.4 * Math.sin(age * 0.7) };
+      }));
+      return frame(eye, { cast });
     },
   };
 }
-// The wings go up and down a few times, and are then held out for a while. From -1,
-// down, to 1; also what ../cockpit draws.
+// The wings go up and down a few times, and are then held out for a while. From -1, down,
+// to 1.
 export function flapping(seconds: number) {
   const round = seconds % 4.6;
   return round < 1.7 ? Math.sin((round / 1.7) * Math.PI) * Math.sin(round * 14.8) : 0;

@@ -3,7 +3,7 @@
 // actors, every frame, and draws what has fallen off a lorry. Their vehicles are in the
 // traffic already, and what those show and carry is ./rescue.ts.
 
-import { LIFT } from '@/lib/street/people';
+import { lifted } from '@/lib/street/people';
 import type { Services } from '@/lib/street/services';
 import { DOES, seated, stoop, type Hand } from '@/lib/street/services/crew';
 import { castOf, type Body, type Cast, type Driver } from '@/lib/street/physics';
@@ -16,6 +16,10 @@ import { crate } from './furniture';
 import { beacon, carried, winch } from './rescue';
 import { isTruck } from './trucks';
 import { asCar, doorPanel } from './vehicles';
+
+// How far ahead of whoever carries a crate it is, and how high.
+const HELD = { ahead: 0.62, up: 0.48 };
+const quarter = Math.PI / 2;
 
 // Loose cargo, and whoever carries a crate.
 function loose(services: Services, cast: Cast, seconds: number) {
@@ -39,8 +43,16 @@ function loose(services: Services, cast: Cast, seconds: number) {
       const box = cast.place();
       box.mesh = crate;
       box.parentKey = worker.body.key;
-      localPose(worker.body, 0.62, 0, 0, box);
-      box.y = 0.105 + Math.min(1, (seconds - since) / LIFT) * 0.64;
+      localPose(worker.body, HELD.ahead, 0, 0, box);
+      const u = lifted(seconds - since), left = 1 - u;
+      box.y = 0.105 + u * HELD.up;
+      if (left) {
+        // From where it lay, turned by as little as brings one of its sides to them.
+        const askew = load.angle - box.angle;
+        box.x += (load.x - box.x) * left;
+        box.z += (load.z - box.z) * left;
+        box.angle += (askew - Math.round(askew / quarter) * quarter) * left;
+      }
     }
   }
 }
