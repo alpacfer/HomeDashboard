@@ -109,3 +109,33 @@ test('a skipped frame keeps the shot and its camera, for the tools', () => {
   cue.now = pan(3);
   assert.deepEqual(film.skip({ ...scene, t: 2.2 }), { shot: 'pan', camera: orbit(6.3) });
 });
+
+test('a far place is ready before the cut to it, and the street goes on in the meantime', () => {
+  const { film, view, cue, stages, frame } = studio(), far = { ...orbit(6), x: -600, z: -500 };
+  frame();
+  cue.now = { ...pan(0), fresh: true };
+  frame();
+  const near = () => stages.at(-1)[0].near(far.x + 20, far.z);
+  assert.equal(stages.at(-1)[0].near(0, 0), true, 'the square is always there');
+  assert.equal(near(), false);
+  let frames = 0, most = 0;
+  while (!near()) {
+    cue.now = { ...pan(++frames), soon: far };
+    const before = view.afar.work;
+    assert.ok(frame().picture, 'the picture stopped');
+    most = Math.max(most, view.afar.work - before);
+    assert.ok(frames < 600, 'never ready');
+  }
+  assert.ok(frames > 20 && most < 1200, `${frames} frames, ${most} in one`);
+  assert.equal(stages.at(-1)[0].near(-300, -100), false);
+  // And then nothing has to be made for the first picture from there.
+  const { work } = view.afar;
+  cue.now = { moving: { camera: far }, fresh: true, shot: 'far' };
+  assert.ok(frame().picture);
+  assert.ok(view.afar.work - work < 1200, (view.afar.work - work) + ' in the first frame');
+  // At dusk other houses stand there, and all of it starts again.
+  film.block = undefined;
+  cue.now = { shot: 'still' };
+  frame();
+  assert.equal(near(), false);
+});

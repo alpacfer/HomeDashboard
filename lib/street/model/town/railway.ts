@@ -12,6 +12,8 @@ import { lawn, random } from '../materials';
 
 // Whether a place is on the tile that is being built.
 export type Here = (x: number, z: number) => boolean;
+// Something that is built in one go, as far as it stands on such a place.
+export type Work = (m: Model, here: Here, night: boolean) => void;
 const BALLAST = 0x7b6f66, SLEEPERS = 0x9a8d80, STEEL = 0x7d828a, WIRE = 0x3c3f46;
 // The top of the stones and of the sleepers, under that of the rails.
 export const STONES = 0.2;

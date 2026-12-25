@@ -224,13 +224,15 @@ With the camera on the way, looking all round it:
 | the same on the square | 2,044 | 3,269 |
 | Cells with something to show | 69 and 36 | 77 and 68 |
 
-A frame of the still view puts in at most 120 faces, one of a moving plate 360, and either goes
-over that by one step of a tile, 960 at most. Three tests drive there and back and watch all of it
+The page builds 120 faces a frame and a worker 360 for a plate, and either goes over that by one
+step of a tile, 700 at most. Only where the camera turns round at once, at the end of the road, a
+plate has to have all of the shadows there. Three tests drive there and back and watch all of it
 (`tests/street-render-drive.test.mjs`, `-rain` and `-square`; `DRIVE=1` prints the numbers):
 
 | | To the Lidl by day | In heavy rain by night | By bicycle round the square |
 | --- | --- | --- | --- |
-| Most faces built in one frame | 966 | 999 | 533 |
+| Most faces built in one frame of the page | 672 | 672 | 410 |
+| and for one plate, in a worker | 909 | 999 | 533 |
 | Faces that came after they were due, in all | 61 | 77 | 6 |
 | Faces held at most | 70,392 | 70,987 | 47,291 |
 | Memory of the parts | 10.3 MB | 10.3 MB | 8.2 MB |

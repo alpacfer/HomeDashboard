@@ -16,10 +16,12 @@ export const differ = (a, b) => a.reduce((n, colour, i) => n + (colour !== b[i])
 
 // What may be loaded in a frame, in faces built: the budget of the main thread and that of a
 // worker for a plate, and what the last step of it may go beyond that. The largest step is
-// the station, see lib/street/model/town/station.ts.
+// at the Lidl.
 export const MAIN = 120;
 const HAND = 360;
-export const STEP = 960;
+export const STEP = 700;
+// Where the road ends the camera turns round at once, and a plate needs all the shadows there.
+const ABOUT = 960;
 // Twelve metres a second, at 30 frames.
 const PACE = 0.4;
 
@@ -95,7 +97,7 @@ export function thereAndBack(light, kind, path, every = 500, stood = 0) {
   assert.equal(pictures.size, Math.ceil(path.length / every));
   assert.ok(late < HAND, `${light}: ${late.toFixed(0)} too late, in all of the drive`);
   assert.ok(main <= MAIN + STEP, `${light}: ${main.toFixed(0)} in a frame`);
-  assert.ok(hand <= HAND + STEP, `${light}: ${hand.toFixed(0)} in a plate`);
+  assert.ok(hand <= HAND + ABOUT, `${light}: ${hand.toFixed(0)} in a plate`);
   assert.ok(faces <= 76000, `${light}: ${faces} faces`);
   assert.ok(parts <= 900, `${light}: ${parts} parts`);
   assert.ok(bytes < 12e6, `${light}: ${(bytes / 1e6).toFixed(1)} MB`);

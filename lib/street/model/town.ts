@@ -45,12 +45,7 @@ export function* buildTile(i: number, j: number, night: boolean): Generator<numb
   crossingGround(m, here);
   sideStreets(m, tile);
   yield mesh.length;
-  yield* bit((piece) => {
-    railway(m, piece);
-    tunnel(m, piece, night);
-    gate(m, piece);
-    footTunnel(m, piece);
-  });
+  for (const work of [railway, tunnel, gate, footTunnel]) yield* bit((piece) => work(m, piece, night));
   for (const some of few(tile.houses, HOUSES)) {
     for (const o of some) home(m, o, night);
     yield mesh.length;
@@ -67,7 +62,7 @@ export function* buildTile(i: number, j: number, night: boolean): Generator<numb
     kerbside(m, piece, night);
     footZebras(m, piece, night);
   });
-  yield* bit((piece) => station(m, piece, night));
+  for (const work of station) yield* bit((piece) => work(m, piece, night));
   // The cars at the Lidl, and then the rest of it in two steps.
   yield* bit((piece) => lidlGround(m, (x, z) => piece(x, z) && (x !== corner.x || z !== corner.z), night));
   if (here(corner.x, corner.z)) {

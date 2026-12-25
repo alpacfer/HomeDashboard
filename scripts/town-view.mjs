@@ -18,8 +18,8 @@ import { aim } from '../lib/street/camera/framing.ts';
 import { neighbourhood } from '../lib/street/model.ts';
 import { trains } from '../lib/street/model/trains.ts';
 import { createActor } from '../lib/street/physics/cast.ts';
-import { Railway } from '../lib/street/trains.ts';
 import { PlateMaker, StreetView } from '../lib/street/render.ts';
+import { Railway } from '../lib/street/trains.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
 import { forecastView } from '../lib/data/forecast-view.ts';
 import { createFrame } from '../lib/shared/pixel.ts';
@@ -59,12 +59,12 @@ const W = 640, H = 360, instant = new Date('2026-12-19T14:30:25Z');
 const weather = forecastView(demoWeatherHours(instant, values.weather), instant), view = new StreetView(1), maker = new PlateMaker(() => home);
 const sheet = createFrame(W * Math.min(columns, positionals.length), H * Math.ceil(positionals.length / columns)), target = new Uint32Array(sheet.data.buffer);
 positionals.map((text) => JSON.parse(text)).forEach(([x, z, height, tx, tz, ty], k) => {
-  const camera = aim(x, z, height, tx, tz, ty), there = values.train ? railwayAt(values.train, x, z) : [];
+  const camera = aim(x, z, height, tx, tz, ty), actors = values.train ? railwayAt(values.train, x, z) : [];
   let frame;
   if (values.plate) {
-    view.follow(light, home, there, weather, k + 1);
-    frame = view.show(maker.make({ ...view.order(camera, k + 1), id: k + 1, zoom: 1 }), there);
-  } else frame = view.draw(camera, light, home, there, weather, k + 1);
+    view.follow(light, home, actors, weather, k + 1);
+    frame = view.show(maker.make({ ...view.order(camera, k + 1), id: k + 1, zoom: 1 }), actors);
+  } else frame = view.draw(camera, light, home, actors, weather, k + 1);
   const pixels = new Uint32Array(frame.data.buffer), corner = Math.floor(k / columns) * H * sheet.width + (k % columns) * W;
   for (let y = 0; y < H; y++) target.set(pixels.subarray(y * W, y * W + W), corner + y * sheet.width);
 });
