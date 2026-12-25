@@ -18,6 +18,10 @@ import type { Cyclist } from './rider';
 const MOST = 48;
 const near = new Float64Array(MOST), far = new Float64Array(MOST), off = new Float64Array(MOST), half = new Float64Array(MOST);
 const along = new Float64Array(MOST), across = new Float64Array(MOST), room = new Float64Array(MOST);
+// A car or a bus that is askew to the way fills only a corner of the box that `near`, `far` and
+// `half` put round it: its middle, which way it points, and half its length and width. The
+// width is 0 for whoever that box is good enough for.
+const middle = new Float64Array(MOST), lies = new Float64Array(MOST), leans = new Float64Array(MOST), halfLong = new Float64Array(MOST), halfWide = new Float64Array(MOST);
 const who: ObjectState[] = [];
 let count = 0;
 
@@ -27,8 +31,42 @@ const SPACE = { walker: 0.3, bike: 0.12, car: 0.34, bus: 0.42, parked: 0.3, wall
 // How sharply they cut over to another line, in metres to the side for each one ahead:
 // little in full flight, and almost on the spot when they crawl.
 const slant = (v: number) => 0.3 + 0.55 * Math.max(0, 1 - v / 2.5);
+// Longer than this it matters which way somebody points, unless it is along the way or straight
+// across it to within a few degrees.
+const LARGE = 3, SQUARE = 0.1;
 // How far ahead in time they compare one line with another.
 const AHEAD = 5;
+
+// Where somebody askew begins on the strip of the way from `low` to `high`, as they are now.
+// They may point either way along it, which makes no difference to what they cover.
+function begins(i: number, low: number, high: number) {
+  const flip = lies[i] < 0 ? -1 : 1, c = lies[i] * flip, s = leans[i] * flip, long = halfLong[i], wide = halfWide[i], side = s < 0 ? -1 : 1;
+  // The corner that is nearest, or as near to it as the strip and they themselves reach.
+  const y = Math.max(low - off[i], -half[i], Math.min(high - off[i], half[i], side * wide * c - long * s));
+  return middle[i] + Math.max((-long - y * s) / c, (y * c - side * wide) / s);
+}
+// How far it is to somebody askew for whoever takes the strip from `low` to `high`, with `beam`
+// to spare on either side, and to where they are past them. Under 0 they are only beside.
+const span = { first: 0, last: 0 };
+function measure(i: number, low: number, high: number, beam: number, crosses: boolean) {
+  let here = begins(i, low - beam, high + beam);
+  // Too close beside the wheel to feel at ease is not in front of it, but whoever the
+  // handlebar would run into is.
+  if (here < 0 && low - HALF < off[i] + half[i] && high + HALF > off[i] - half[i]) here = begins(i, low - HALF, high + HALF);
+  // `near` was put right for a wheel that touches them.
+  span.first = here = Math.max(near[i], here);
+  span.last = far[i];
+  if (!crosses) return;
+  // They sweep over what lies before their tail, the way they point. What is behind it they
+  // have left already.
+  const tail = halfLong[i] * Math.abs(leans[i]), from = Math.max(low - beam - off[i], across[i] > 0 ? -tail : -Infinity), to = Math.min(high + beam - off[i], across[i] > 0 ? Infinity : tail);
+  if (from > to) return;
+  const slope = lies[i] / leans[i], wide = halfWide[i] / Math.abs(leans[i]);
+  span.first = Math.min(here, middle[i] + Math.min(from * slope, to * slope) - wide);
+  span.last = middle[i] + Math.max(from * slope, to * slope) + wide;
+  // Whoever is in front now is not beside, wherever they go from there.
+  if (span.first < 0 && here >= 0) span.first = 0;
+}
 
 function gather(o: ObjectState, d: Cyclist, crowd: Crowd) {
   const { way } = d, v = Math.abs(d.speed), { c, s } = o, light = way.lights[d.light];
@@ -56,6 +94,14 @@ function gather(o: ObjectState, d: Cyclist, crowd: Crowd) {
     far[n] = near[n] + 2 * long;
     along[n] = b.vx * u + b.vz * w;
     across[n] = b.vz * u - b.vx * w;
+    halfWide[n] = 0;
+    if (b.length > LARGE && alike > SQUARE && askew > SQUARE) {
+      middle[n] = p.at - d.at - NOSE;
+      lies[n] = b.c * u + b.s * w;
+      leans[n] = b.s * u - b.c * w;
+      halfLong[n] = b.length / 2;
+      halfWide[n] = b.width / 2;
+    }
     // A wheel that touches theirs is still behind them and not beside them.
     if (near[n] < 0 && near[n] > -0.35 && Math.abs(p.off - d.off) < half[n] + HALF - 0.04) near[n] = 0;
     // Whoever has to back out does not mean only the one who is dead behind them.
@@ -88,41 +134,47 @@ function judge(d: Cyclist, line: number) {
     // Where the bicycle will be from side to side while it is level with them.
     const from = reach(d, line, near[i]), to = reach(d, line, far[i] + NOSE + TAIL), low = Math.min(from, to), high = Math.max(from, to);
     const wide = half[i] + HALF + room[i];
-    if (near[i] < 0) {
+    const crosses = Math.abs(across[i]) > 0.35 && Math.abs(across[i]) > 0.7 * Math.abs(along[i]);
+    let first = near[i], last = far[i];
+    // Those who cross are looked at before they get there as well.
+    if (halfWide[i] && (crosses || (low - off[i] < wide && off[i] - high < wide))) {
+      measure(i, low, high, HALF + room[i], crosses);
+      first = span.first;
+      last = span.last;
+    }
+    if (first < 0) {
       // Level with them, or ahead of them. Nobody is squeezed off the track.
       if (Math.abs(line - off[i]) > wide || Math.abs(line - d.off) < 0.12) continue;
       const beside = far[i] > -NOSE - TAIL, faster = along[i] - v;
       if (beside ? (line - d.off) * (off[i] - d.off) > 0 : faster > 0.3 && (-far[i] - NOSE - TAIL) / faster < (who[i].kind === 'bike' ? 1.6 : 3.4)) cost += 6;
       continue;
     }
-    const crosses = Math.abs(across[i]) > 0.35 && Math.abs(across[i]) > 0.7 * Math.abs(along[i]);
     if (crosses) {
       // When they come onto that line and when they are off it, against when the bicycle
       // gets there and is past.
       const pace = Math.max(v, 1.6), a = (low - wide - off[i]) / across[i], b = (high + wide - off[i]) / across[i];
       const spare = 0.35 + 0.35 * d.care;
-      if (Math.max(a, b) < near[i] / pace - spare || Math.min(a, b) > (far[i] + NOSE + TAIL) / pace + spare) continue;
-      if (near[i] < view.halt) {
-        view.halt = near[i];
+      if (Math.max(a, b) < first / pace - spare || Math.min(a, b) > (last + NOSE + TAIL) / pace + spare) continue;
+      if (first < view.halt) {
+        view.halt = first;
         view.held = who[i];
       }
-      speed = Math.min(speed, Math.sqrt(2 * brake * Math.max(0, near[i] - 0.8)));
+      speed = Math.min(speed, Math.sqrt(2 * brake * Math.max(0, first - 0.8)));
       continue;
     }
     // Somebody who eases over, off the pavement and onto the track or round something, is
     // where they will be by then.
-    const over = Math.abs(across[i]) > 0.15 ? across[i] * Math.min(1.8, near[i] / Math.max(1, v - along[i])) : 0;
-    const first = Math.min(off[i], off[i] + over), last = Math.max(off[i], off[i] + over);
-    if (low - last > wide || first - high > wide) {
+    const over = Math.abs(across[i]) > 0.15 ? across[i] * Math.min(1.8, first / Math.max(1, v - along[i])) : 0;
+    if (low - Math.max(off[i], off[i] + over) > wide || Math.min(off[i], off[i] + over) - high > wide) {
       // Past them, and on the wrong side if that is to the right of them.
       if (along[i] > 0.8 && line > off[i] && far[i] < 9 && who[i].kind === 'bike') cost += 0.8;
       continue;
     }
     // Somebody who comes the other way uses up the room as well.
-    const goes = along[i], left = Math.max(0, near[i] - d.gap);
+    const goes = along[i], left = Math.max(0, first - d.gap);
     speed = Math.min(speed, Math.max(0, goes) + Math.min(Math.sqrt(2 * brake * left), left / AHEAD) - (goes < -0.3 ? 1 : 0));
-    if (near[i] < view.room) {
-      view.room = near[i];
+    if (first < view.room) {
+      view.room = first;
       view.pace = goes;
       view.who = who[i];
     }
