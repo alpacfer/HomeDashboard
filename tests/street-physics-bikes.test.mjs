@@ -169,6 +169,33 @@ test('a rider lets somebody cross, and does not wait for whoever is over already
   }
 });
 
+test('a rider stops for whoever stands or turns across their way at an angle, and not only for who is square to it', () => {
+  // A bus that has stopped in the middle of its turn. Its middle is well to the side and its
+  // tail behind the rider, but its flank is right before the front wheel.
+  for (const side of [-1, 1]) {
+    const road = new Road(), d = road.ride(track(), { at: 42.3, speed: 1.7, mood: calm }), home = { x: 45, z: 2000 + 3.9 * side, angle: -side * 1.1 };
+    road.things.push({ key: 'bus', kind: 'bus', length: 12, width: 2.55, home, ...home });
+    road.run(2);
+    assert.ok(Math.abs(d.speed) < 0.1, `does not stop for a bus on ${side}`);
+    // They may step back after that and look for a way round.
+    road.run(20);
+    assert.ok(!road.physics.impact, `runs into a bus on ${side}`);
+  }
+  // A car that creeps round a corner over the track, and whoever sits in it sees nobody.
+  for (const [pace, from, turn, speed] of [[1, 6, 0.95, 6], [1, 4, 0.5, 4], [1.5, 6, 0.5, 2], [2, 6, 0.5, 4]]) for (const side of [-1, 1]) {
+    const road = new Road(), d = road.ride(track(), { at: 28, speed, mood: calm }), angle = side * turn, vx = pace * Math.cos(angle), vz = pace * Math.sin(angle);
+    const where = (t) => ({ x: 42 + vx * t, z: 2000 - side * from + vz * t });
+    road.others = (t) => [{ key: 'car', kind: 'car', ...where(t), angle, length: 4.4, width: 1.8 }];
+    const past = road.run(40, () => {
+      const car = road.physics.states.get('car');
+      Object.assign(car, { ...where(road.time), vx, vz });
+      assert.ok(car.shock < 0.02 && d.state.shock < 0.02, `runs into a car at ${pace} m/s from ${from} on ${side}`);
+      return d.at > 62;
+    });
+    assert.ok(past, `never gets by a car at ${pace} m/s from ${from} on ${side}`);
+  }
+});
+
 test('riders wait at a red light and go at the next green, but not into a junction that is full', () => {
   const green = (t) => signal(t + SIGNAL_OFFSET, false).colour === 'green';
   const when = (t, open) => {

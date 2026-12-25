@@ -142,7 +142,10 @@ a window, and lamps beside a track. `pathfinder.ts` finds the way to one and out
 a low kerb slowly and nearly straight at it, and over a high one only where there is no other
 way. `errand.ts` takes the rider along it. Whoever stands before something and has no room
 to swing out steps back, those beside and behind them make room for that, and somebody at a
-stop line does the same for a bus that cannot get by their front wheel.
+stop line does the same for a bus that cannot get by their front wheel. A car or a bus that is
+at an angle to the track, as in the middle of a turn, counts with its real outline and with
+what it will sweep over from its tail on: the box around it can begin beside a rider while its
+flank is right before their wheel.
 
 **Whoever stops is a person with a reason.** `lib/street/people/wishes.ts` gives those who
 ride or drive by the same needs as those on foot. If they are short of something that there
