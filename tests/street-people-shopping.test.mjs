@@ -13,7 +13,7 @@ import { live } from './helpers/road.mjs';
 
 const LEGS = ['to the stop', 'waiting', 'riding', 'walking there', 'inside', 'walking back', 'waiting there', 'riding home', 'walking home'];
 const lit = Object.entries(arms).flatMap(([crossing, list]) => list.map((arm) => ({ crossing, arm, half: armHalf(arm, ZEBRA) })));
-const FROM = 60, LONGEST = 1100;
+const FROM = 60, LONGEST = 1200;
 
 test('somebody goes to the Lidl with the 164 and comes home with a bag, a step at a time', () => {
   const trips = new Map(), last = new Map();
@@ -23,7 +23,7 @@ test('somebody goes to the Lidl with the 164 and comes home with a bag, a step a
     const people = populationOf(street.physics);
     if (!people) return;
     // One has gone out already, so that one comes back when they have done their shopping.
-    if (!frames++) fleet.buses.resting.push(FROM + 560);
+    if (!frames++) fleet.buses.resting.push(FROM + 640);
     const buses = fleet.buses.running.map(({ trip }) => trip);
     for (const o of people.outings) {
       let seen = trips.get(o);

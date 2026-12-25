@@ -1,9 +1,10 @@
 // Two ways that become one, out in the town: round a corner, or where a bus comes away from
 // its stop. Somebody on the other one is not ahead yet, and will be. Whoever gets there
-// first goes first, and the other one drives behind them from now on.
+// first goes first, and the other one drives behind them from now on. And those who are left
+// on a crossing when the light has changed.
 import type { ObjectState } from '../body';
-import type { Driver } from './driver';
-import { locate } from './ways';
+import { nextGate, type Driver } from './driver';
+import { locate, type Gate } from './ways';
 
 // How far ahead of their bumper is looked at, and in what steps.
 const FAR = 20, STEP = 4;
@@ -30,4 +31,11 @@ export function joins(d: Driver, b: ObjectState, at: number, off: number, front:
     return true;
   }
   return false;
+}
+
+// Whether `b` has waited in the middle of the crossing to turn left, and is on it still now
+// that its light is red. Whoever has green lets them out before they set off.
+export function trails({ way }: Gate, { driver, disabled }: ObjectState) {
+  const gate = driver?.going && !disabled ? nextGate(driver) : undefined;
+  return !!gate && gate.turn < 0 && !gate.way.open && gate.way !== way && gate.way.x === way.x && gate.way.z === way.z;
 }

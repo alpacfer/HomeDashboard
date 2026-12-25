@@ -80,8 +80,8 @@ export function chainage(x: number, z: number, far = false) {
   return { along: start.at + (x - start.x) * c + (z - start.z) * s, off: (z - start.z) * c - (x - start.x) * s };
 }
 // The 164 stops before the corner block, past the first door, and on its way back into town
-// across the road from there, between two street lamps.
-export const WEST_STOP = -42.4, EAST_STOP = -78;
+// over on the other side of the motorway, by the shelter in front of Shell.
+export const WEST_STOP = -42.4, EAST_STOP = 94.3;
 const westBay = roadPose(WEST_STOP, -5.7), eastBay = roadPose(EAST_STOP, 5.7);
 export const STOPS = {
   south: { x: -3.55, z: 66.3, angle: Math.PI / 2 },

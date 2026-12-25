@@ -68,7 +68,7 @@ const places = {
 
   // Kildegårdsvej: its two sides, and the forecourts of the two stations.
   h0: [52.7, 20.2], h4: [54.2, 22.4], h5: south(66, -10.35), h1: south(104, -10.35), h2: south(150, -10.35), h3: south(196, -10.35),
-  j0: [52.7, 43.4], j4: [54, 45.4], j5: south(66, 10.35), j1: south(84, 10.35), j2: south(150, 10.35), j6: south(117, 10.35), j3: south(196, 10.35),
+  j0: [52.7, 43.4], j4: [54, 45.4], j5: south(66, 10.35), j1: south(84, 10.35), j2: south(150, 10.35), j6: south(117, 10.35), j7: south(95, 10.35), j3: south(196, 10.35),
   f0: [53.6, -4.8], f1: [63, -4.8], f2: [53.6, 10], f3: [60.2, 57], f4: [61.4, 71.4],
   // Past the noses of the cars at Circle K, and behind the tails of those at Shell.
   f5: [57.25, -4.84], f6: [61.53, -2.26], f7: [70.45, 3.09], f8: [74.57, 5.56], f9: [69.58, 59.36], g6: [67.06, 63.56], g7: [64.53, 67.76],
@@ -115,7 +115,7 @@ lay('walk', 0.1, 'e9 e10');
 lay('walk', ROOM, 'e10 e11 e12 h0');
 // Round the posts of the traffic lights.
 lay('walk', 0.25, 'h0 h4 h5 h1 h2 h3');
-lay('walk', 0.25, 'j3 j2 j6 j1 j5 j4 j0');
+lay('walk', 0.25, 'j3 j2 j6 j7 j1 j5 j4 j0');
 lay('walk', ROOM, 'j0 e13 e14 e15 e16');
 lay('walk', 0.05, 'k0 k1 kh k2');
 // Past the gym, whose corner stands on the pavement.

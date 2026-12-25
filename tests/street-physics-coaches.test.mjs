@@ -121,5 +121,5 @@ test('for each that has gone out one comes back some minutes later, and through 
     return false;
   } });
   assert.ok(left && back - left > 200 && back - left < 480, `${back - left} s later`);
-  assert.ok(joins && docked, 'it calls at the stop across the road, and drives on to the east');
+  assert.ok(joins && docked, 'it calls at its stop on the square, and drives on to the east');
 });

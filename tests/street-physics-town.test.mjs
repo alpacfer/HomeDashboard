@@ -7,7 +7,7 @@ import { choices as tracks } from '../lib/street/physics/bikes/tracks.ts';
 import { outward, inward, townStops } from '../lib/street/physics/bikes/town.ts';
 import { corner } from '../lib/street/physics/bikes/corner.ts';
 import { Commuters, TOWN_CARS } from '../lib/street/physics/cars/commuters.ts';
-import { joins } from '../lib/street/physics/cars/joins.ts';
+import { joins, trails } from '../lib/street/physics/cars/joins.ts';
 import { Draft } from '../lib/street/physics/cars/network.ts';
 import { givesWay, line } from '../lib/street/physics/cars/zebras.ts';
 import { reaches, townWay } from '../lib/street/physics/cars/town.ts';
@@ -107,6 +107,24 @@ test('they stop at red, and turn left only when nobody comes the other way', () 
   }
 });
 
+test('whoever still waits in the middle when the light has changed is let out first', () => {
+  for (const [turner, other, side] of [['north-avenue', 'avenue-allé', 'avenue'], ['allé-north', 'north-south', 'bridge']]) {
+    const road = new Road(), left = townWay(turner), over = townWay(other), k = side === 'avenue' ? 0 : 1, crossing = side === 'avenue' ? 'station' : 'lidl';
+    road.time = when(crossing, side, 'green', when(crossing, side, 'red')) - 1;
+    const turns = road.add(left, { at: left.gates[0].hold - 0.5 - 3, speed: 0, mood: steady }), comes = road.add(over, { key: 'comes', at: over.gates[k].line - 5, speed: 0, seed: 3, mood: steady });
+    comes.gate = k;
+    turns.going = true;
+    let first;
+    road.run(16, () => {
+      assert.ok(!road.physics.impact, 'they touch');
+      if (!first && comes.at + comes.nose > over.gates[k].line + 1) first = comes;
+      if (!first && turns.at > left.gates[0].clear) first = turns;
+    });
+    assert.equal(first, turns, turner);
+    assert.ok(comes.at > over.gates[k].line + 8, 'and then the others go');
+  }
+});
+
 test('drivers let people over the zebras of Ellegårdsvej, and drive on behind them', () => {
   const way = townWay('avenue-north'), at = zebras[1], p = along(roads.avenue, at, 0), here = reaches(way, p.x, p.z);
   const half = halfAt(roads.avenue, at) + TRACK;
@@ -167,6 +185,9 @@ test('where two ways become one, whoever is there later follows the other', () =
   const c = road.add(two, { key: 'c', at: reaches(two, spot.x, spot.z) - 10, speed: 6, mood: steady });
   road.run(0.1);
   assert.ok(!seen(a, c) && !seen(c, a));
+  // Nor lets anybody out who drives straight on, or is not on the crossing yet.
+  const gate = one.gates[1];
+  for (const { state } of [a, c]) assert.ok(!trails(gate, state));
 });
 
 test('the cycle tracks go on out there, beside the road and round both corners', () => {

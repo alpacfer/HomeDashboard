@@ -129,23 +129,24 @@ for (const { x, z } of pizzaTables) for (const side of [-1, 1])
   put('table', 'table', { x: x + side * 0.74, z, angle: side < 0 ? 0 : Math.PI }, {}, [18, 26], { pose: POSE.eat, open: true, ...via('z1') });
 
 // Where one waits for a bus: in a row back from the front door, and on the bench of
-// the shelter behind that. In Ellegårdsvej there is only the post.
+// the shelter behind that, which stands further `back` in Kildegårdsvej. In Ellegårdsvej
+// there is only the post.
 export const DOOR = 4.94;
-const waiting: Record<Direction, { lane: number; seats: readonly number[]; node: Name }> = {
+const waiting: Record<Direction, { lane: number; seats: readonly number[]; back?: number; node: Name }> = {
   south: { lane: 2.35, seats: [4.7, 3.9, 2.2], node: 's1' },
   north: { lane: 2.35, seats: [6.9, 6.1, 4.4], node: 't0' },
   west: { lane: 3.05, seats: [], node: 'a4' },
-  east: { lane: 3.05, seats: [], node: 'b4' },
+  east: { lane: 3.05, seats: [4.7, 3.9, 2.2], back: 2.4, node: 'j7' },
 };
 for (const direction of ['south', 'north', 'west', 'east'] as const) {
-  const stop = STOPS[direction], { lane, seats, node } = waiting[direction], pole = { x: 0, z: 0, angle: 0 };
+  const stop = STOPS[direction], { lane, seats, back = 0, node } = waiting[direction], pole = { x: 0, z: 0, angle: 0 };
   for (let i = 0; i < 6; i++) {
     // Clear of the end of the shelter and of the post.
     const p = localPose(stop, 4.1 - i * 0.95 - (i > 3 ? 0.6 : 0), lane + (i === 3 || i === 5 ? 0.3 : 0), -Math.PI / 2, { ...pole });
     put('stop', 'stop', p, { away: 1 }, [40, 60], { stop: direction, pose: i & 1 ? POSE.phone : POSE.stand, ...via(node) });
   }
   for (const u of seats) {
-    const front = localPose(stop, u, 2.86, -Math.PI / 2, { ...pole }), seat = localPose(stop, u, 3.52, 0, { ...pole });
+    const front = localPose(stop, u, 2.86 + back, -Math.PI / 2, { ...pole }), seat = localPose(stop, u, 3.52 + back, 0, { ...pole });
     put('shelter', 'stop', front, { away: 1.02, rest: 0.3 }, [40, 60], { stop: direction, inX: seat.x, inZ: seat.z, pose: POSE.sit, ...via(node) });
   }
 }

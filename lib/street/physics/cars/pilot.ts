@@ -13,7 +13,7 @@ import { ASTRIDE, kerbAhead, MOUNTS } from './kerbs';
 import { choose, indicate, room } from './lanes';
 import { move, towards } from './motion';
 import { ASIDE } from './passage';
-import { forGood, isFixed, laneEnds, look, type Crowd } from './sight';
+import { FACES, forGood, isFixed, laneEnds, look, TURNS, type Crowd } from './sight';
 import { nextLeg } from './visits';
 import { EASES, LANE, LEANS } from './ways';
 
@@ -118,8 +118,9 @@ function light(d: Driver, events: StreetEvents) {
     return Infinity;
   }
   // Nobody drives onto a junction that they cannot leave, or hardly anybody.
-  if (d.full && !(d.nerve > 0.86 && d.luck & 1)) return line;
-  if (!was) d.blind = chance(d) > 0.93 + 0.07 * d.care;
+  if (d.full && (d.way.town || !(d.nerve > 0.86 && d.luck & 1))) return line;
+  // Some do not look before they turn. Out in the town, where nobody would come to help, all do.
+  if (!was) d.blind = chance(d) > 0.93 + 0.07 * d.care && !d.way.town;
   return Infinity;
 }
 
@@ -154,9 +155,6 @@ function hoot(d: Driver) {
 // Somebody on foot stands in the way, and has for so long that they are not going to move.
 const lingers = (d: Driver) => d.stood > 8 && d.halt < 3 && d.held?.kind === 'walker' && !d.held.vx && !d.held.vz;
 
-// How much room it takes to get from one side of the road to the other, from a standstill.
-const TURNS = 7;
-
 // Standing where there is no reason to stand. First the other lane, or that of those
 // who come the other way, if need be after backing a little; and if it is hopeless,
 // somebody has to come and help.
@@ -177,7 +175,7 @@ function unstick(d: Driver) {
   const round = way.left[here] + way.right[here] > 1 || way.over[here] > LANE - 0.2 || d.climbs;
   // On the wrong side of the road, and somebody comes: back in behind what they wanted
   // to pass.
-  const wrong = d.faces < 7 && (d.returns || (blocked && strays(d)));
+  const wrong = d.faces < (d.returns ? FACES : 7) && (d.returns || (blocked && strays(d)));
   if (d.waits && !d.ringed && !wrong) d.stuck = Math.max(0, d.stuck - dt);
   else d.stuck += dt;
   // Whoever is boxed in asks for room, and those behind make it if they can.
@@ -204,8 +202,9 @@ function unstick(d: Driver) {
   if (free <= 0.7) return;
   d.back = Math.min(free, wrong ? 8 + Math.max(0, room(d) - d.rightAhead.gap) : turns ? TURNS - d.ahead.gap : asked ? 2.6 : pushes || yields ? 3.4 : short ? room(d) + 3 - d.straight : needs + 0.5 - left);
   // As in turning a car round in a narrow street: back with the wheel the other way, or all
-  // that was gained is lost again. Not if it is somebody else who needs the room.
-  d.swings = (pushes || !asked) && !wrong && !yields;
+  // that was gained is lost again. Not if it is somebody else who needs the room, nor beside a
+  // queue, where they would only end up off the other side of the road. From a post they do.
+  d.swings = (pushes || !asked) && !wrong && !yields && (!d.hemmed || isFixed(d.ahead.who));
   d.vain = 0;
   if (wrong) d.lane = d.from = 0;
   // Halfway into another lane, with a post before the nose: the nearer lane will do for now.

@@ -19,7 +19,7 @@ import { LANE, type Way } from './ways';
 const STAY = 12, PACE = 7.2, SLACK = 24;
 // How many seconds the bus stands at its last stop, out of the picture, before it comes
 // back, and how long it takes to the square about.
-const RESTS = [250, 400] as const, BACK = 200;
+const RESTS = [250, 400] as const, BACK = 225;
 // What is known of a bus on the road, by the entry of the timetable it came from.
 export type Service = { trip: Bus; driver: Driver; stop: number; eta: number; since: number };
 

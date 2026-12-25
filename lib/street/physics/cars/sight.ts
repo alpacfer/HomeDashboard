@@ -9,7 +9,7 @@ import type { StreetEvents } from '@/lib/street/events';
 import { now, type ObjectState } from '../body';
 import { ON } from '../bikes/rider';
 import { chance, nextGate, strays, type Driver, type Neighbour } from './driver';
-import { joins, joint } from './joins';
+import { joins, joint, trails } from './joins';
 import { towards, veer } from './motion';
 import { outline, touch } from './outline';
 import { forget, lies, mounts, passages, solids } from './passage';
@@ -115,6 +115,7 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
   // Not everybody judges a distance well, and nobody the same way twice.
   const yard = !!d.legs && way.pace[Math.max(0, Math.min(way.count - 1, Math.round(d.at / way.step)))] < 6;
   const guess = 1 + (chance(d) - 0.5) * 0.24 * (1.15 - d.care);
+  let still = false;
   for (let i = 0; i < crowd.count; i++) {
     const dx = crowd.x[i] - x, dz = crowd.z[i] - z;
     if (Math.abs(dx) > range || Math.abs(dz) > range) continue;
@@ -127,7 +128,10 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
     place(d, b, p.at, p.off, front, rear, wide);
     // In a slow queue there is room for somebody who has long wanted to come out of a yard.
     if (b.driver?.emerges && speed < 5 && seen.gap > 2 && seen.gap < 14 && now.time > d.enough && seen.off > d.lane - 6 && seen.off < d.lane + 8) nearer(d.merging, seen.gap - 1, b);
-    if (way.town && b.driver && joins(d, b, p.at, p.off, front)) nearer(d.ahead, joint.gap, b);
+    if (way.town && b.driver) {
+      if (joins(d, b, p.at, p.off, front)) nearer(d.ahead, joint.gap, b);
+      still ||= !!gate && trails(gate, b);
+    }
     if (b.kind === 'walker') person(d, b, front, middle, o.length, guess);
     else if (seen.level * seen.level > 0.3 || Math.abs(b.vx) + Math.abs(b.vz) < 0.7) along(d, b, middle, gate, guess);
     else crosses(d, b, front, middle, o.length, 0.3);
@@ -158,7 +162,7 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
     seen.along = 0;
     nearer(d.ahead, touch.gap, touch.who!);
   }
-  d.full = !!gate && !d.going && d.beyond - d.taken < gate.clear + d.nose + d.tail + 0.6;
+  d.full = !!gate && !d.going && (still || d.beyond - d.taken < gate.clear + d.nose + d.tail + 0.6);
   d.ringed = d.stood > 2 && ring(d);
 }
 
@@ -253,9 +257,12 @@ function halt(d: Driver, gap: number, who: ObjectState) {
   d.held = who;
 }
 
+// How much room it takes to get from one side of the road to the other, from a standstill,
+// and from how near on two of them stand nose to nose, and one has to go back.
+export const TURNS = 7, FACES = TURNS + 2;
 // Whether everybody waits for the next one, and the last of them for this driver. Nobody
 // in such a ring gets anywhere until somebody makes room.
-const waitsFor = (d: Driver) => (d.halt < d.ahead.gap && d.held ? d.held : d.ahead.gap < 6 ? d.ahead.who : d.full && d.waits ? d.last : undefined);
+const waitsFor = (d: Driver) => (d.halt < d.ahead.gap && d.held ? d.held : d.ahead.gap < (d.faces < FACES ? FACES : 6) ? d.ahead.who : d.full && d.waits ? d.last : undefined);
 function ring(d: Driver) {
   let at = waitsFor(d)?.driver;
   for (let n = 0; at && n < 40; n++) {
