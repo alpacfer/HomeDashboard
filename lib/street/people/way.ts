@@ -278,11 +278,10 @@ export function getUnstuck(p: Person, scene: Scene, waits: boolean) {
   p.stuck = 0;
   p.nearAt = time;
   p.tries++;
-  if (!p.walled) {
-    // Shoulder first, and then with an elbow.
-    p.slim = 2.5;
-    p.apart = p.tries < 3 ? 0.36 : 0.2;
-  }
+  // Shoulder first, and then with an elbow. That is also how they get out from between
+  // two bicycles.
+  p.slim = 2.5;
+  p.apart = p.tries < 3 ? 0.36 : 0.2;
   if (p.tries % 3 === 2 && stepBack(p, scene)) return false;
   if (!p.walled && p.tries < 3) return false;
   p.hand = p.tries === 1 ? (p.turned > 0 ? -1 : 1) : -p.hand;

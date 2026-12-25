@@ -165,3 +165,25 @@ test('a wall holds people back, whatever makes them walk at it', () => {
   }
   assert.ok(least > 2000.35 && least < 2001, `got to ${(least - 2000).toFixed(2)} m from the middle of it`);
 });
+
+test('nobody on foot pushes a parked bicycle along by walking into it', () => {
+  // Along it from behind, where it would roll, and from the side.
+  for (const turn of [0, Math.PI, Math.PI / 2]) {
+    const spot = spots.find((s) => s.kind === 'lamp'), road = new Road(), d = road.physics.riders.park(spot, 0.4);
+    road.run(0.5);
+    const { x, z } = d.state, angle = spot.angle + turn, c = Math.cos(angle), s = Math.sin(angle), at = { x: x - 2.2 * c, z: z - 2.2 * s };
+    const who = () => road.physics.states.get('person');
+    // One of the people of the street, but one who sees nothing: always straight on.
+    road.others = () => {
+      const { x: px, z: pz } = who() ?? at;
+      return [{ key: 'person', kind: 'walker', led: true, minded: true, x: px + 0.04 * c, z: pz + 0.04 * s, angle, length: 0.44, width: 0.51 }];
+    };
+    let gone = 0, near = Infinity;
+    road.run(6, () => {
+      gone = Math.max(gone, Math.hypot(d.state.x - x, d.state.z - z));
+      near = Math.min(near, Math.hypot(who().x - x, who().z - z));
+    });
+    assert.ok(near < 1.2, `they never got to it, ${near.toFixed(2)} m`);
+    assert.ok(gone < 0.01, `it was pushed ${gone.toFixed(2)} m`);
+  }
+});
