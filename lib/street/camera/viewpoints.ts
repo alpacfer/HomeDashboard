@@ -23,3 +23,21 @@ export const viewpoints: [number, number, number, number, number, number, Framin
   [29, -70, 15, 40, -96, 0],
   [-7.6, 53, 1.45, 0, 33, 1], // cycle track
 ];
+
+// The same out on the way to the Lidl, for when somebody the camera is with is near there.
+export const outskirts: typeof viewpoints = [
+  [-806, -650, 2, -833, -641, 3], // the doors of the Lidl
+  [-822, -622, 1.6, -833, -636, 1.5], // from among the parked cars
+  [-789, -622, 13, -826, -634, 1, 'cam1'], // over the car park
+  [-783, -683, 7, -822, -650, 3], // the crossing, with the Lidl behind it
+  [-819, -690, 2.6, -805, -687, 1.4], // the stop, from across the road
+  [-744, -669, 7.6, -706, -700, 0.5, 'cam2'], // the crossing at the station
+  [-703, -652, 3, -690, -670, 1.2], // the stop at the station
+  [-664, -634, 3, -652, -612, 1.2], // down the avenue
+  [-622, -500, 16, -606, -540, 0],
+  [-486, -324, 2.4, -501, -322, 1.3], // Kærvangen, from a front garden
+  [-540, -338, 14, -520, -372, 0],
+  [-402, -168, 4, -390, -158, 1.2], // Ellemosevej, down the hill
+  [-392, -148, 7.6, -350, -140, 0.5],
+  [-252, -90, 7.4, -215, -80, 0.5], // back towards the square
+];
