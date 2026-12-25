@@ -5,7 +5,7 @@ import { land } from '@/lib/street/land';
 import { turning, type Corner } from '@/lib/street/plan/clip';
 import { LIDL, ordinary } from '@/lib/street/town/places';
 import { distantCars } from '../vehicles';
-import { asphalt, brick, dark, glass, lamp, letters, metal, paving, PI, reflection, ribbed, tile, turn, white, windows } from '../materials';
+import { asphalt, brick, dark, glass, lamp, lawn, letters, metal, paving, PI, reflection, ribbed, tile, turn, white, windows } from '../materials';
 import { lay, type Here } from './ground';
 import { put } from './kerbside';
 
@@ -140,8 +140,15 @@ export function carPark(m: Model, night: boolean) {
       stand.box(i * 0.6 + 0.08, 0.95, 0.7, 0.3, 0.06, 0.06, dark);
     }
   }
+  // A board on the pavement that says what is won today.
+  const board = m.at(-818.5, 0.03, -655, ALONG + 0.4);
+  for (const turned of [0, PI]) {
+    const f = board.at(0, 0, 0, turned);
+    f.face([[-0.45, 1.25, 0.06], [0.45, 1.25, 0.06], [0.45, 0, 0.35], [-0.45, 0, 0.35]], SUN);
+    f.wall(-0.36, 0.72, 0.24, 0.72, 0.32, SCARLET, letters('VIND'), true);
+  }
   // The clipped hedge along the road.
-  for (const [x, z, w, d] of [[-804.8, -640, 0.8, 47], [-838, -593.6, 32, 0.9]] as const) m.box(x, 0, z, w, 1, d, 0x6a7a3c);
+  for (const [x, z, w, d] of [[-812.4, -643.6, 8, 0.8], [-804.8, -640, 0.8, 47], [-838, -593.6, 32, 0.9]] as const) m.box(x, 0, z, w, 1, d, 0x6a7a3c, lawn);
 }
 
 export function lidlGround(m: Model, here: Here, night: boolean) {

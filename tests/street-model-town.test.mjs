@@ -55,6 +55,19 @@ test('building a tile again gives the same, and the night has its lamps', () => 
   assert.equal(a.lights, undefined);
 });
 
+test('at night every house has the shape it has by day, with lamps in some of its windows', () => {
+  const dark = town(true), shape = ({ points }) => points.map((p) => p.map((v) => v.toFixed(3))).join(' ');
+  let lit = 0;
+  for (const [i, j] of [[-4, -2], [-5, -4], [-7, -6]]) {
+    const by = new Set(build(day, i, j).mesh.map(shape)), night = build(dark, i, j).mesh, seen = new Set(night.map(shape));
+    for (const face of by) assert.ok(seen.has(face), `${i}, ${j}: gone at night: ${face}`);
+    // What is only there at night shines.
+    for (const face of night) if (!by.has(shape(face))) assert.ok(face.colour > 0xffffff, shape(face));
+    lit += night.filter((f) => f.colour > 0xffffff).length;
+  }
+  assert.ok(lit > 60, String(lit));
+});
+
 test('the square ends where the town begins, but for Kongelysvej', () => {
   const home = neighbourhood(false);
   assert.ok(home.beyond.edge === EDGE);

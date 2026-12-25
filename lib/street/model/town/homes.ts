@@ -15,7 +15,19 @@ const roofs = [0xad5036, 0xad5036, 0xb96240, 0x9c4a38, 0x8b5a47, 0x5f463c, 0x404
 const trims = [white, white, white, white, 0x31463f, 0x2f3542, 0x7a3b30, 0xb9c3c4], doors = [0x305450, 0x824739, 0x2f3542, 0xb03a2e, 0x3d5f86, 0xd9c79c, 0x5b6b3a, 0xcfcac0];
 
 type Pick = <T>(list: readonly T[]) => T;
-type Look = { wall: number; stone: Texture; roof: number; trim: number; door: number; night: boolean; rng: () => number; pick: Pick };
+// What burns behind a window at night: mostly a warm lamp, now and then a cooler one or a
+// screen. Nothing: it is dark. It has a chance of its own, or a house would have another
+// roof at night.
+const lamps = [lamp, lamp, lamp, 0x1ffe7b8, 0x1f8c468, 0x1ffd070, 0x19cb8dc];
+function evenings(night: boolean, seed: number) {
+  const rng = random(seed ^ 0x5bd1e995);
+  for (let i = 0; i < 4; i++) rng();
+  // Some are out, and some have every lamp on.
+  const share = rng() < 0.16 ? 0.06 : 0.3 + 0.45 * rng();
+  return () => (night && rng() < share ? lamps[Math.floor(rng() * lamps.length)] : 0);
+}
+
+type Look = { wall: number; stone: Texture; roof: number; trim: number; door: number; rng: () => number; pick: Pick; evening: () => number };
 
 // Four walls from below the ground to the eaves, the front first and then round to the left
 // as seen from it. (0, 0) is the corner at the back on the left, and the front is at z = d.
@@ -66,15 +78,15 @@ function pitched(m: Model, w: number, d: number, h: number, rise: number, hip: n
 
 // A window on a wall that looks along +z: its frame, the glass and a bar across it.
 function pane(m: Model, x: number, y: number, w: number, h: number, look: Look, z = 0) {
-  const lit = look.night && look.rng() < 0.34;
+  const lit = look.evening();
   m.wall(x, y, z + 0.025, w, h, look.trim);
-  m.wall(x + 0.09, y + 0.09, z + 0.05, w - 0.18, h - 0.18, lit ? lamp : glass, reflection);
+  m.wall(x + 0.09, y + 0.09, z + 0.05, w - 0.18, h - 0.18, lit || glass, reflection);
   if (w > 1.1) m.wall(x + w / 2 - 0.04, y, z + 0.07, 0.08, h, look.trim);
 }
 function entrance(m: Model, x: number, look: Look) {
   m.wall(x - 0.62, 0.1, 0.03, 1.24, 2.3, look.trim);
   m.wall(x - 0.5, 0.16, 0.055, 1, 2.1, look.door);
-  if (look.rng() < 0.6) m.wall(x - 0.28, 1.45, 0.075, 0.56, 0.5, look.night ? lamp : glass);
+  if (look.rng() < 0.6) m.wall(x - 0.28, 1.45, 0.075, 0.56, 0.5, look.evening() || glass);
   m.box(x - 0.9, -0.4, 0, 1.8, 0.55, 1.1, 0xa9a397);
   const kind = look.rng();
   if (kind < 0.45) m.box(x - 0.95, 2.45, 0, 1.9, 0.12, 0.95, look.roof);
@@ -138,7 +150,7 @@ function dwelling(p: Model, o: House, look: Look) {
     if (y > 2 || Math.abs(x + wide / 2 - door) > wide / 2 + 0.9) pane(front, x, y, wide, 1.35, look);
   if (!across) {
     if (!low && rng() < (upper ? 0.25 : 0.75)) dormers(base, w, d, at, look);
-    else if (rng() < 0.4) for (const x of [0.25, 0.6]) onRoof(base, w * x, 0.8, d * 0.2, d * 0.2 + 1.1, d, at, look.night && rng() < 0.4 ? lamp : 0x39404e, reflection);
+    else if (rng() < 0.4) for (const x of [0.25, 0.6]) onRoof(base, w * x, 0.8, d * 0.2, d * 0.2 + 1.1, d, at, look.evening() || 0x39404e, reflection);
     else if (rng() < 0.45) onRoof(base, w * 0.2, w * 0.55, d * 0.1, d * 0.38, d, at, 0x232a3d, windows);
   } else if (!low) pane(front, w / 2 - 0.7, h + 0.4, 1.4, 1.2, look, hip === 1 ? -9 : 0);
   // What was built on later.
@@ -152,15 +164,13 @@ function dwelling(p: Model, o: House, look: Look) {
   }
 }
 
-function row(p: Model, { w, d, style, near }: House, look: Look) {
-  const { pick, rng } = look, base = p.at(-w / 2, 0, -d / 2), long = w >= d, storeys = style === 'terrace' ? 2 : style === 'offices' ? 2 : pick([2, 3, 3]), h = storeys * 2.9 + 0.5;
+function row(p: Model, o: House, look: Look) {
+  const { w, d, style, near } = o, { pick, rng } = look, base = p.at(-w / 2, 0, -d / 2), long = w >= d, storeys = style === 'terrace' ? 2 : style === 'offices' ? 2 : pick([2, 3, 3]), h = storeys * 2.9 + 0.5;
   shell(base, w, d, h, style === 'offices' ? pick([ASH, CHALK, DEEP]) : pick([RED, YELLOW, YELLOW, DEEP, CREAM]), near ? [look.stone, windows, windows, windows] : [windows, windows, windows, windows]);
   if (style === 'offices' || rng() < 0.2) base.box(-0.2, h, -0.2, w + 0.4, 0.4, d + 0.4, metal);
   else pitched(long ? base : base.at(w, 0, 0, turn), long ? w : d, long ? d : w, h, Math.min(3.6, Math.min(w, d) * 0.3), pick([0, 0, 1]), look.roof, look.wall, look.stone);
-  if (!near) {
-    if (look.night) for (let s = 0; s < storeys; s++) p.wall(w * (rng() * 0.7 - 0.4), s * 2.9 + 1, d / 2 + 0.05, 1.3, 1.2, lamp);
-    return;
-  }
+  for (let s = 0; s < storeys; s++) glimmer(p, o, s * 2.9 + 1, look);
+  if (!near) return;
   const front = base.at(0, 0, d), each = style === 'terrace' ? 6.2 : 7.5, n = Math.max(1, Math.floor(w / each)), step = w / n;
   for (let i = 0; i < n; i++) {
     const x = (i + 0.5) * step;
@@ -183,20 +193,35 @@ function shed(p: Model, { w, d, style }: House, look: Look) {
   else p.wall(-0.45, 0, d / 2 + 0.03, 0.9, 1.9, dark);
 }
 
+// The light behind the windows that are only painted on, of one storey: on both sides and at
+// the back, and in front as well of a house further off.
+function glimmer(p: Model, { w, d, near }: House, y: number, { evening }: Look) {
+  const spots = [[w / 2, 0, -turn, d], [-w / 2, 0, turn, d], [0, -d / 2, PI, w], [0, d / 2, 0, near ? 0 : w]] as const;
+  for (const [x, z, angle, wide] of spots) for (let u = 1.2 - wide / 2; u + 1.3 < wide / 2; u += 3.4) {
+    const light = evening();
+    if (light) p.at(x, 0, z, angle).wall(u, y, 0.06, 1.2, 1.25, light, reflection);
+  }
+}
+
 export function homes(m: Model, list: readonly House[], night: boolean) {
   for (const o of list) home(m, o, night);
 }
 export function home(m: Model, o: House, night: boolean) {
-  const rng = random((Math.round(o.x * 20) * 73856093) ^ (Math.round(o.z * 20) * 19349663)), pick: Pick = (list) => list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
+  const seed = (Math.round(o.x * 20) * 73856093) ^ (Math.round(o.z * 20) * 19349663), rng = random(seed), pick: Pick = (list) => list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
   // The first ones it gives for seeds that are near each other are near each other as well.
   for (let i = 0; i < 4; i++) rng();
-  const [wall, stone] = pick(walls), look: Look = { wall, stone, roof: pick(roofs), trim: pick(trims), door: pick(doors), night, rng, pick };
+  const [wall, stone] = pick(walls), look: Look = { wall, stone, roof: pick(roofs), trim: pick(trims), door: pick(doors), rng, pick, evening: evenings(night, seed) };
   const p = m.at(o.x, 0, o.z, o.angle).level(), { style, w, d } = o;
   if (style === 'shed' || style === 'garage') return shed(p, o, look);
   if (style === 'terrace' || style === 'flats' || style === 'offices') return row(p, o, look);
-  if (o.near) return dwelling(p, o, look);
+  if (o.near) {
+    glimmer(p, o, 0.95, look);
+    if (style === 'villa') glimmer(p, o, 3.75, look);
+    return dwelling(p, o, look);
+  }
   // Seen from a street away. At night somebody is at home here and there.
-  if (night && rng() < 0.55) p.wall(w * (rng() * 0.6 - 0.4), 0.95, d / 2 + 0.05, 1.3, 1.2, lamp);
+  glimmer(p, o, 0.95, look);
+  if (style === 'villa') glimmer(p, o, 3.75, look);
   const base = p.at(-w / 2, 0, -d / 2), h = style === 'villa' ? 5.6 : style === 'cube' ? 5.8 : 2.9;
   shell(base, w, d, h, wall, [windows, windows, windows, windows]);
   if (style === 'cube') return base.box(-0.1, h, -0.1, w + 0.2, 0.25, d + 0.2, metal);

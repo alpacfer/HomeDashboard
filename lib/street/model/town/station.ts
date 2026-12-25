@@ -8,6 +8,8 @@ import { ordinary } from '@/lib/street/town/places';
 import { rail } from '@/lib/street/town/rail';
 import { distantCars } from '../vehicles';
 import { asphalt, brick, dark, glass, lamp, letters, metal, paving, PI, reflection, white, windows } from '../materials';
+import type { Tree } from '@/lib/street/town/tiles';
+import { woods } from './gardens';
 import { lay, type Here } from './ground';
 import { put } from './kerbside';
 
@@ -25,7 +27,7 @@ function building(m: Model, night: boolean) {
     q.wall(11, 3.42, 0.22, 11, 0.46, night ? 0x1fff6da : white, letters('VANGEDE STATION'), true);
   }
   // The red sign of the S-train.
-  const sign = m.at(-737, 0, -676.5, origin.angle);
+  const sign = m.at(-737, 0, -676.5, origin.angle + PI / 2);
   sign.box(-0.07, 0, -0.07, 0.14, 4.4, 0.14, metal);
   for (const turned of [0, PI]) {
     const f = sign.at(0, 0, 0, turned);
@@ -96,9 +98,21 @@ function bridge(m: Model) {
   }
 }
 
+// The old pines on the corner across from the Lidl, and the mast that stands among them.
+const pines: Tree[] = [[-787, -689, 15], [-781, -696, 17], [-776, -688.5, 14], [-790, -699, 16], [-770, -694, 12], [-795, -708, 13], [-764, -701, 11], [-783, -706, 14]]
+  .map(([x, z, height]) => ({ x, z, height, kind: 'pine' }));
+function corner(m: Model) {
+  woods(m, pines);
+  const mast = m.at(-774, 0, -703);
+  mast.box(-0.22, 0, -0.22, 0.44, 26, 0.44, 0x9aa0a6);
+  mast.wire([0, 0, 0], [0, 28, 0], 0x9aa0a6);
+  for (const [i, y] of [22.5, 22.5, 22.5, 18.6].entries()) mast.at(0, 0, 0, i * 2.1).box(-0.16, y, 0.4, 0.32, 2.3, 0.16, 0xe3e2dc);
+}
+
 export function station(m: Model, here: Here, night: boolean) {
   // Each with the tile that its middle is on.
   parkedThere(m, here, false);
+  if (here(-780, -698)) corner(m);
   if (here(-752, -600)) yard(m);
   if (here(-690, -580)) platform(m, night);
   if (here(-690, -645)) offices(m, night);

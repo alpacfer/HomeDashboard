@@ -67,6 +67,8 @@ export function mainRoads(m: Model, here: Here) {
       const middle = along(road, (from + to) / 2, 0);
       if (!here(middle.x, middle.z)) continue;
       const k = Math.min(count - 1, i + PIECE), a = half[i], b = half[k];
+      // Nothing is painted through a zebra.
+      const open = (!first || from > first + 7) && (last === length || to < last - 7);
       const at = (out: number) => [along(road, from, out), along(road, to, out)] as const;
       const [p, q] = [along(road, from, -a), along(road, to, -b)], [r, s] = [along(road, from, a), along(road, to, b)];
       lay(m, quad(p, q, s, r, LEVEL.road), ROAD_GREY, asphalt);
@@ -85,9 +87,9 @@ export function mainRoads(m: Model, here: Here) {
         lay(m, quad(g0, g1, h1, h0, LEVEL.island), 0x9a958c, paving);
         step(m, g1, g0, LEVEL.road, LEVEL.island, 0xe4ddc8);
         step(m, h0, h1, LEVEL.road, LEVEL.island, 0xe4ddc8);
-      } else if (i % (3 * PIECE) === 0) paint(m, at(-0.07), at(0.07), 0.5);
+      } else if (i % (3 * PIECE) === 0 && open) paint(m, at(-0.07), at(0.07), 0.5);
       // Two lanes each way.
-      if (a > 7 && b > 7 && i % (2 * PIECE) === 0) for (const side of [-1, 1]) paint(m, at(side * (LANE + NEXT / 2) - 0.07), at(side * (LANE + NEXT / 2) + 0.07), 0.5);
+      if (a > 7 && b > 7 && i % (2 * PIECE) === 0 && open) for (const side of [-1, 1]) paint(m, at(side * (LANE + NEXT / 2) - 0.07), at(side * (LANE + NEXT / 2) + 0.07), 0.5);
     }
   }
 }
@@ -98,10 +100,12 @@ const paint = (m: Model, a: Ends, b: Ends, part: number, y: number = LEVEL.line)
 
 export function crossingGround(m: Model, here: Here) {
   for (const name of ['station', 'lidl'] as const) {
+    let drops = 0;
     for (const { kind, corners } of pieces[name]) {
       const [x, z] = [0, 2].map((k) => corners.reduce((sum, p) => sum + p[k], 0) / corners.length);
+      // Bicycles cross the way into the car park on blue.
       if (!here(x, z)) continue;
-      const [colour, texture] = kind === 'road' ? [ROAD_GREY, asphalt] as const : kind === 'track' ? [TRACK_GREY, asphalt] as const : kind === 'walk' ? [SLAB, paving] as const : [0x928a84, asphalt] as const;
+      const [colour, texture] = kind === 'road' ? [ROAD_GREY, asphalt] as const : kind === 'track' ? [TRACK_GREY, asphalt] as const : kind === 'walk' ? [SLAB, paving] as const : [drops++ ? 0x928a84 : 0x4f86b8, asphalt] as const;
       lay(m, corners as Point[], colour, texture);
       // The kerb is on the side of the crossing: from the first corner to the last.
       const [a, b] = [corners[0], corners[corners.length - 1]].map(([u, , v]) => ({ x: u, z: v }));
