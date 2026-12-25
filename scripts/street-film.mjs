@@ -1,6 +1,7 @@
 // What the camera at / tells, without waiting in front of it: plays the page in Node, says
 // which shot is on when and what goes on out in the town meanwhile, and puts pictures of it
-// on one PNG. No network, no server; ten minutes of street take about a minute and a half.
+// on one PNG. At the end it says how long the shots were and how the time was shared out.
+// No network, no server; ten minutes of street take about a minute and a half.
 //
 //   npm run street:film                              ten minutes, a picture every 10 seconds
 //   npm run street:film -- --town --every 3          only what is seen out in the town
@@ -42,7 +43,7 @@ const FPS = 30, W = 320, H = 180, every = Number(values.every);
 const START = Date.parse(`2026-12-18T${values.time}:20+01:00`);
 const street = new Street(Number(values.seed), true, false, { shot: values.shot }), film = street.live, { director } = film;
 const weather = forecastView(demoWeatherHours(new Date(START), values.weather), new Date(START));
-const pictures = [], clock = (t) => `${String(Math.floor(t / 60)).padStart(3)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const pictures = [], takes = [], clock = (t) => `${String(Math.floor(t / 60)).padStart(3)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 let transit, shown, told = '', taken = -Infinity, late = 0, longest = 0;
 for (let i = 0; i < Number(values.seconds) * FPS; i++) {
   const t = i / FPS, now = START + t * 1000;
@@ -50,17 +51,29 @@ for (let i = 0; i < Number(values.seconds) * FPS; i++) {
   const { world } = street.paint({ seconds: t, now, time: now, weather, transit, light: values.light }, false);
   longest = Math.max(longest, (late = world ? 0 : late + 1));
   const { outings } = populationOf(street.physics), { trains } = railwayOf(street.physics);
-  const news = [...outings.map((o) => `${o.key} ${o.leg}`), ...trains.map((train) => `${train.key} ${train.doing}`)].join(', ');
+  const news = [...outings.map((o) => `${o.key} by ${o.by} ${o.leg}`), ...trains.map((train) => `${train.key} ${train.doing}`)].join(', ');
   if (news !== told) console.log(`${clock(t)}      ${(told = news) || 'nobody is out in the town'}`);
   const camera = film.seen, out = camera && camera.x < EDGE, key = director.shot + ' ' + director.count;
   if (camera && key !== shown) console.log(`${clock(t)}  ${director.shot}${out ? ', in the town' : ''}`);
-  if (camera) shown = key;
+  if (camera) {
+    if (key !== shown) takes.push({ name: director.shot, frames: 0, out: 0 });
+    takes.at(-1).frames++;
+    takes.at(-1).out += out ? 1 : 0;
+    shown = key;
+  }
   if (!every || !world || t - taken < every || (values.town && !out)) continue;
   taken = t;
   // Every other pixel of every other row will do on a sheet.
   const small = new Uint32Array(W * H), from = new Uint32Array(world.data.buffer, world.data.byteOffset, world.width * world.height), step = world.width / W;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) small[y * W + x] = from[y * step * world.width + x * step];
   pictures.push(small);
+}
+if (takes.length > 2) {
+  // The last one was cut off by the end.
+  const lengths = takes.slice(0, -1).map(({ frames }) => frames / FPS).sort((a, b) => a - b), all = takes.reduce((sum, { frames }) => sum + frames, 0), names = new Map();
+  for (const { name, frames } of takes) names.set(name, (names.get(name) ?? 0) + frames / all);
+  console.log(`${takes.length} shots of ${lengths[0].toFixed(0)} to ${lengths.at(-1).toFixed(0)} s, half of them over ${lengths[lengths.length >> 1].toFixed(0)}; ${Math.round((100 * takes.reduce((sum, { out }) => sum + out, 0)) / all)} % of the time out in the town.`);
+  console.log([...names].sort((a, b) => b[1] - a[1]).map(([name, share]) => `${name} ${Math.round(100 * share)} %`).join(', '));
 }
 console.log(longest ? `The picture stood still for ${longest} frames once.` : 'Every frame had its picture.');
 if (pictures.length) {

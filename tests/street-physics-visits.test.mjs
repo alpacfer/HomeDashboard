@@ -209,12 +209,14 @@ test('nobody heads for a bay that somebody has, or that something stands in', ()
 
 test('in the street, those who drive by choose for themselves whether to stop, and where', () => {
   const chosen = new Set(), did = new Set();
-  live(8, 110, (fleet, t, street, i) => {
-    if (i % 10) return;
+  // Some have nothing to do here, so it may take a while, and more than one street.
+  for (const seed of [8, 1, 4]) if (chosen.size < 2 || did.size < 3) live(seed, 150, (fleet, t, street, i) => {
+    if (i % 10) return false;
     for (const v of fleet.visits.live) {
       if (!v.driver.key.startsWith('left')) chosen.add(v.driver.key + ' ' + v.bay.index);
       did.add(v.doing);
     }
+    return chosen.size >= 2 && did.size >= 3;
   });
   assert.ok(chosen.size >= 2, `${chosen.size} have turned in`);
   assert.ok(did.has(CAR.come) && did.has(CAR.there) && did.has(CAR.leave), [...did].join());

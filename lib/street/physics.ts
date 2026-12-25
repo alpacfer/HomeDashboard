@@ -4,6 +4,7 @@
 //
 //   body.ts     what a body is, and the record kept of each
 //   cast.ts     the actors of a frame, and the pool they come from
+//   watch.ts    who is in the picture, and of the others whose turn it is
 //   state.ts    that record: how it starts, its new frame, and what is shown
 //   sweep.ts    who is near whom
 //   notice.ts   what one road user sees of another
@@ -15,6 +16,7 @@
 //     riders.ts, rider.ts             everybody, and one of them
 //     sight.ts, pilot.ts              what they see, and what they make of it
 //     motion.ts                       what the bicycle does when they do that
+//     glide.ts                        and what it does where nobody sees it
 //     errand.ts, pathfinder.ts        off the track to a place for it, and back
 //   cars/       the drivers of cars, buses and rescue vehicles, who go by no timetable:
 //     ways.ts, network.ts             the roads, and the ways through them
@@ -28,13 +30,24 @@
 //     sight.ts, passage.ts            what they see, and where there is a way round it
 //     gap.ts, lanes.ts, pilot.ts      what they make of it
 //     motion.ts, kerbs.ts             what the car does when they do that, and at a kerb
+//     glide.ts                        and what it does where nobody sees it
 //   contact.ts  what happens to those that touch
 //   solver.ts   StreetPhysics, which runs all of these in order
+//
+// Three in four of those on the move are never in the picture. Whoever has said with `look`
+// where the camera is pays in full only for those it can see. The others take turns: on
+// every fourth or eighth frame each of them looks, thinks and steers for the whole time since
+// the last one, and in between they go on as fast as they went. They drive the same car with the
+// same pedals and the same wheel, only without springs and tyres, and nobody passes through
+// anybody. So everything goes on out there, and whoever comes into the picture is up to date in
+// the same frame, with no jump in place, speed or heading. A street that is told of no camera has
+// everybody in the picture.
 //
 // What happens to the street as a whole, such as an outage, is ./events.ts.
 export type { Body, Impact, ObjectState } from './physics/body';
 export { Cast, blank, castOf, copyActor, createActor, createBody, createRide } from './physics/cast';
 export { StreetPhysics } from './physics/solver';
+export type { View } from './physics/watch';
 export { breakDown, comeBack, show } from './physics/cars/fleet';
 export { rejoin } from './physics/cars/journeys';
 export { chance, type Driver } from './physics/cars/driver';

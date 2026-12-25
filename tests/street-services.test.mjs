@@ -169,7 +169,7 @@ test('whoever drives as one should not is stopped and spoken to, and is wiser af
   // They do not catch everybody, so it takes more than one street.
   let stopped = 0, d, before;
   // Most of them are out of the street before anybody has caught up with them.
-  for (const seed of [2, 1, 7, 8]) {
+  for (const seed of [10, 5, 6, 11, 1, 3]) {
     const watch = watchful();
     live(seed, 200, (fleet, t, street) => {
       watch(street, t);

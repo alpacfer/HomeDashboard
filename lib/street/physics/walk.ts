@@ -130,11 +130,15 @@ export function walk(o: ObjectState) {
   o.vz = speed * o.s + drift * o.c;
 }
 
-// Through a door or onto a bench there is one way, and they are on it.
+// Through a door or onto a bench there is one way, and they are on it. Nobody sees somebody
+// who has let some turns go by before setting off, and so is a step behind, but they do not
+// leap after it either: this is as fast as they go, in metres a second.
+const CATCHES_UP = 3;
 function follow(o: ObjectState) {
-  const { dt } = now, { goal } = o;
-  o.vx = dt ? (goal.x - o.x) / dt : 0;
-  o.vz = dt ? (goal.z - o.z) / dt : 0;
+  const { dt } = now, { goal } = o, x = goal.x - o.x, z = goal.z - o.z;
+  const share = o.watched ? 1 : Math.min(1, (CATCHES_UP * dt) / Math.max(0.001, norm(x, z)));
+  o.vx = dt ? (x * share) / dt : 0;
+  o.vz = dt ? (z * share) / dt : 0;
   o.angle = goal.angle;
   o.c = o.goalC;
   o.s = o.goalS;

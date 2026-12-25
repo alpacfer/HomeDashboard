@@ -4,7 +4,8 @@ import type { StreetEvents } from '@/lib/street/events';
 import { now, type ObjectState } from '../body';
 import type { Crowd } from '../cars/sight';
 import { chance, type Cyclist } from './rider';
-import { move } from './motion';
+import { glide } from './glide';
+import { move as moves } from './motion';
 import { clearBehind, due, look } from './sight';
 
 // Somebody who rides without thinking of anything: up to the speed they like, and to the
@@ -113,6 +114,11 @@ function setOff(d: Cyclist, wish: number) {
   return d.wake > 0.001 ? -1 : wish;
 }
 
+// How much longer it is from one look to the next for those whom nobody sees.
+const SELDOM = 1.7;
+// As it really goes, or as simply as nobody can tell who does not see it.
+const move = (o: ObjectState, d: Cyclist) => (o.watched ? moves(o, d) : glide(o, d));
+
 export function ride(o: ObjectState, d: Cyclist, crowd: Crowd, events: StreetEvents) {
   const { dt } = now, a = o.body, v = Math.max(0, d.speed);
   d.siren = Math.max(0, d.siren - dt);
@@ -128,7 +134,7 @@ export function ride(o: ObjectState, d: Cyclist, crowd: Crowd, events: StreetEve
   }
   d.line = light(d, events);
   if (due(d)) {
-    d.next = 0.1 + 0.16 * (1 - d.care) + 0.06 * chance(d);
+    d.next = (0.1 + 0.16 * (1 - d.care) + 0.06 * chance(d)) * (o.watched ? 1 : SELDOM);
     look(o, d, crowd);
     indicate(d);
   } else {
@@ -180,6 +186,9 @@ export function ride(o: ObjectState, d: Cyclist, crowd: Crowd, events: StreetEve
   }
   // Knocked back, and not pushing it back: hands on the brakes before anything else.
   if (d.speed < -0.15 && !d.back) wish = -3.4;
+  // Meant to push it back, and somebody stands behind: where nobody sees them they wait for
+  // that one to go, and do not ride off to the front instead, out into the road.
+  if (!o.watched && !d.back && d.way.gear < 0) wish = Math.min(wish, -1);
   if (d.lets > 0 && !d.back) {
     d.lets -= dt;
     wish = Math.min(wish, -1);
