@@ -69,6 +69,8 @@ export function aim(x: number, z: number, height: number, tx: number, tz: number
 export type Framing = {
   camera: Camera;
   hide?: Actor;
+  // Whom the shot is with, by name. Only they are heard: see lib/street/talk.ts.
+  about?: string;
   // Who is only there for this picture, and nobody the street knows of.
   cast?: Actor[];
   overlay?: 'wheel' | 'bars' | 'cam1' | 'cam2' | 'seatLeft' | 'seatRight' | 'sky' | 'boot';

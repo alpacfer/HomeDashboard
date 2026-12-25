@@ -15,6 +15,8 @@
 //   --shot <name>        as ?shot= on the page
 //   --every 10           seconds between two pictures; 0 for the list alone
 //   --town               no pictures of the square
+//   --talk               all that is said and thought, and a picture of each instead of every so often
+//   --often              one after the other, not every two minutes: to see many of them
 //   --columns 4
 //   --out <file.png>     defaults to screenshots/street-film.png
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -27,13 +29,14 @@ import { createFrame } from '../lib/shared/pixel.ts';
 import { EDGE } from '../lib/street/land.ts';
 import { populationOf, railwayOf } from '../lib/street/model.ts';
 import { Street, streetDemo } from '../lib/street/street.ts';
+import { spoken } from '../lib/street/talk/words.ts';
 import { printHelp } from './lib/browser.mjs';
 import { png } from './lib/png.mjs';
 
 const { values } = parseArgs({ options: {
   seconds: { type: 'string', default: '600' }, seed: { type: 'string', default: '0' }, time: { type: 'string', default: '15:30' },
   light: { type: 'string', default: 'day' }, weather: { type: 'string', default: 'clear' }, shot: { type: 'string' },
-  every: { type: 'string', default: '10' }, town: { type: 'boolean' }, columns: { type: 'string', default: '4' },
+  every: { type: 'string', default: '10' }, town: { type: 'boolean' }, talk: { type: 'boolean' }, often: { type: 'boolean' }, columns: { type: 'string', default: '4' },
   out: { type: 'string', default: 'screenshots/street-film.png' }, help: { type: 'boolean', short: 'h' },
 } });
 if (values.help) { await printHelp(import.meta.url); process.exit(0); }
@@ -43,8 +46,9 @@ const FPS = 30, W = 320, H = 180, every = Number(values.every);
 const START = Date.parse(`2026-12-18T${values.time}:20+01:00`);
 const street = new Street(Number(values.seed), true, false, { shot: values.shot }), film = street.live, { director } = film;
 const weather = forecastView(demoWeatherHours(new Date(START), values.weather), new Date(START));
+street.talks.voices.often = !!values.often;
 const pictures = [], takes = [], clock = (t) => `${String(Math.floor(t / 60)).padStart(3)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-let transit, shown, told = '', taken = -Infinity, late = 0, longest = 0;
+let transit, heard, shown, told = '', taken = -Infinity, late = 0, longest = 0;
 for (let i = 0; i < Number(values.seconds) * FPS; i++) {
   const t = i / FPS, now = START + t * 1000;
   if (!transit || now - transit.generatedAt > 110_000) transit = streetDemo(demoTransitData(now));
@@ -61,7 +65,13 @@ for (let i = 0; i < Number(values.seconds) * FPS; i++) {
     takes.at(-1).out += out ? 1 : 0;
     shown = key;
   }
-  if (!every || !world || t - taken < every || (values.town && !out)) continue;
+  const { speech } = street.talks.voices, line = speech?.line, all = line && spoken(line, speech.age) === line.words.length;
+  if (values.talk) {
+    if (!line || !world || line === heard || !all) continue;
+    heard = line;
+    console.log(`${clock(t)}      ${speech.who} ${speech.kind === 'say' ? 'says' : 'thinks'}: ${line.words.map((word) => word.map(({ text }) => text).join('')).join(' ')}`);
+  }
+  if (!every || !world || (!values.talk && t - taken < every) || (values.town && !out)) continue;
   taken = t;
   // Every other pixel of every other row will do on a sheet.
   const small = new Uint32Array(W * H), from = new Uint32Array(world.data.buffer, world.data.byteOffset, world.width * world.height), step = world.width / W;

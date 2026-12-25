@@ -21,7 +21,9 @@ import type { Camera, Crew, Mesh, StreetView } from './render';
 // What goes with a plate, for when it is shown: whom the camera is inside of, by name
 // since the actor will be somebody else by then, who is in this picture only, and what is
 // drawn over it.
-export type Note = { hide?: string; cast?: Actor[]; overlay: Framing['overlay'] };
+export type Note = { hide?: string; about?: string; cast?: Actor[]; overlay: Framing['overlay'] };
+// And what is on screen: whom the shot is with, whether the camera has their eyes, and where it is.
+export type Shown = { picture?: Frame; overlay: Framing['overlay']; about?: string; own?: boolean; camera?: Camera };
 export type Scene = Omit<Stage, 'space' | 'ahead' | 'weather' | 'near'> & { block: Mesh; forecast: ForecastView | null; light: Light; actors: Actor[];
   // Told in every frame where the camera on screen is and where the next one will be, before
   // anything is drawn: whoever is only there for a camera may still join in.
@@ -43,6 +45,8 @@ export class Film {
   // The camera of the picture on screen.
   private seen?: Camera;
   private overlay: Framing['overlay'];
+  private about?: string;
+  private own = false;
   private last = -Infinity;
   // The moment that the street was last worked out for, and how far the next one is behind the
   // clock: see `moment`.
@@ -70,7 +74,7 @@ export class Film {
 
   // The next picture, and what is drawn over it. No picture: the one on screen stays,
   // because the plate for this one is late.
-  frame({ block, forecast, watch, ...scene }: Scene): { picture?: Frame; overlay: Framing['overlay'] } {
+  frame({ block, forecast, watch, ...scene }: Scene): Shown {
     // Everybody is where they are at `t`. The crew goes by the clock.
     const { view, crew, director } = this, { t, light, actors } = scene, { behind } = this, clock = t + behind;
     this.behind = 0;
@@ -117,10 +121,13 @@ export class Film {
       const { plate, note } = due;
       this.rolling = true;
       this.overlay = note.overlay;
+      this.about = note.about;
+      this.own = !!note.about && note.hide === note.about;
       const seen = without(actors, note.hide);
-      return { picture: view.show(plate, note.cast?.length ? [...seen, ...note.cast] : seen, actors), overlay: this.overlay };
+      return { picture: view.show(plate, note.cast?.length ? [...seen, ...note.cast] : seen, actors), overlay: this.overlay, about: this.about, own: this.own, camera: plate.order.camera };
     }
-    if (this.rolling || !this.still) return { overlay: this.overlay };
+    // What is said goes on, also while the picture stays.
+    if (this.rolling || !this.still) return { overlay: this.overlay, about: this.rolling ? this.about : undefined, own: this.own };
     const { camera, overlay } = this.still;
     this.overlay = overlay;
     return { picture: view.film(camera, actors), overlay };
@@ -151,13 +158,13 @@ export class Film {
   }
 
   // The plate for this, to be shown at `time`. `fresh` is whether it is another shot.
-  private order({ camera, hide, cast, overlay }: Framing, time: number, fresh?: boolean) {
+  private order({ camera, hide, about, cast, overlay }: Framing, time: number, fresh?: boolean) {
     const { view, crew } = this;
     if (!crew) return;
     // Nobody was told. The hands make all of it before the first plate, and are late.
     if (fresh && !this.near(camera.x, camera.z)) crew.excuse();
     this.at = camera;
-    crew.order(view.order(camera, time), view.wanted, time, { hide: hide?.key, cast, overlay }, fresh);
+    crew.order(view.order(camera, time), view.wanted, time, { hide: hide?.key, about, cast, overlay }, fresh);
   }
 
   // Get a little further with a place that will be cut to.

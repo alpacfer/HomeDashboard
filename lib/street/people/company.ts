@@ -4,7 +4,7 @@
 import type { ObjectState } from '@/lib/street/physics';
 import { POSE, isChild } from '@/lib/street/who';
 import { DO, outdoors, type Person } from './person';
-import type { Scene } from './scene';
+import type { Scene, Talk } from './scene';
 import { headFor, legOf, pavement, remaining } from './way';
 
 // How much of their pace somebody takes, so that a pair stays together: the one in
@@ -58,6 +58,8 @@ const mayStop = (p: Person) => {
   return p.state === DO.walk && p.leader < 0 && !!link && link.way === 'walk' && link.room >= 0.3 && p.leg + 1 < p.count && Math.abs(p.speed) > 0.2;
 };
 const NEAR = 2.6, APART = 0.95;
+// How many of those who have never met say hello, and how many of the others have the time.
+const GREETS = 0.3, STOPS = 0.9;
 export function meet(people: readonly Person[], { time, wet, random }: Scene) {
   for (let i = 0; i < people.length; i++) {
     const a = people[i];
@@ -70,10 +72,10 @@ export function meet(people: readonly Person[], { time, wet, random }: Scene) {
       // They have to see each other: neither has the other behind them.
       if (a.vx * dx + a.vz * dz < 0 || b.vx * dx + b.vz * dz > 0) continue;
       const know = a.circle === b.circle;
-      a.sociable = b.sociable = time + 14 + 30 * random();
-      if (!know && random() > 0.12) continue;
-      // Those who know each other stay and talk, the others only nod.
-      const lasts = know && !wet && random() < 0.75 ? 7 + 13 * random() : 1.5;
+      a.sociable = b.sociable = time + 12 + 22 * random();
+      if (!know && random() > GREETS) continue;
+      // Those who know each other stay and talk, the others only nod, unless somebody listens.
+      const lasts = know && !wet && random() < STOPS ? 7 + 13 * random() : 1.5;
       a.friend = k;
       b.friend = i;
       for (const p of [a, b]) {
@@ -88,13 +90,19 @@ export function meet(people: readonly Person[], { time, wet, random }: Scene) {
   }
 }
 
+// Whether somebody is one of the two who are heard just now.
+export const has = (p: Person, talk?: Talk) => !!talk && (talk.speaker === p.index || talk.listener === p.index);
+
 // One moment of a chat. Whoever is not talking listens, and they part with a wave.
-export function converse(p: Person, people: readonly Person[], time: number) {
+export function converse(p: Person, people: readonly Person[], { time, talk }: Scene) {
   const other = people[p.friend];
   const dx = other.x - p.x, dz = other.z - p.z, gap = Math.hypot(dx, dz);
   p.facing = Math.atan2(dz, dx);
+  // As long as there is something to say they stay for it, and then they wave.
+  const says = has(p, talk);
+  if (says) p.until = talk!.last ? talk!.until : Math.max(p.until, talk!.until);
   const left = p.until - time, first = p.index < p.friend;
-  p.pose = left < 1.2 ? POSE.wave : (Math.floor((time - p.since) / 2.6) & 1) === (first ? 0 : 1) ? POSE.tell : POSE.listen;
+  p.pose = left < 1.2 ? POSE.wave : (says ? talk!.speaker === p.index : (Math.floor((time - p.since) / 2.6) & 1) === (first ? 0 : 1)) ? POSE.tell : POSE.listen;
   // A step nearer, for as long as they are not close enough to talk.
   p.aimX = dx / Math.max(0.01, gap);
   p.aimZ = dz / Math.max(0.01, gap);

@@ -21,8 +21,10 @@ type PaceOf = (key: string) => Pace | undefined;
 const families: Record<Opening, Rig['family']> = { along: 'behind', aloft: 'above', close: 'low' };
 // How long a take of them is, at least and at most.
 const LASTS = [22, 38] as const;
-// How much there is to see in somebody who only goes by, in somebody who parks or backs out,
+// What it is worth that they are out with somebody, and talk. Then how much there is to see in
+// somebody who only goes by, in somebody who parks or backs out,
 // and in somebody at their own front door.
+const COMPANY = 9;
 const PLAIN = 31, PARKS = 45, DOOR = 43, CROSSES = 35;
 // They must be there for so many seconds more, by what they go by.
 const STAYS = 15;
@@ -80,7 +82,7 @@ export function lifeOffers(stage: Stage, traces: Iterable<Trace>, offers: Offer[
       continue;
     }
     if (guided || speed < (foot ? 0.6 : kind === 'bike' ? 2 : 3) || !staysOn(trace, STAYS, mark)) continue;
-    const more = (actor.signal ? 3 : 0) + (actor.cargo ? 7 : 0) + (kind === 'bus' ? 4 : 0) + clamp((speed - 9) / 6) * 3 - (foot ? 3 : 0);
+    const more = (actor.signal ? 3 : 0) + (actor.cargo ? 7 : 0) + (kind === 'bus' ? 4 : 0) + clamp((speed - 9) / 6) * 3 - (foot ? 3 : 0) + (stage.company?.has(key) ? COMPANY : 0);
     long('along', PLAIN + more);
     long('aloft', PLAIN - 1 + more);
     long('close', PLAIN - 1 + more - (kind === 'bus' ? 5 : 0));

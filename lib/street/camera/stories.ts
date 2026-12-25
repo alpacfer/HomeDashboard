@@ -4,6 +4,7 @@ import type { Actor } from '@/lib/street/model';
 import { CUT } from '@/lib/street/traffic';
 import { POSE, loadOf } from '@/lib/street/who';
 import { Abroad } from './abroad';
+import { chatOffers } from './chats';
 import { lifeOffers } from './life';
 import * as rigs from './rigs';
 import { Shown } from './shown';
@@ -74,6 +75,7 @@ export class Scout {
     this.accidents(stage, offers);
     for (const trace of this.traces.values()) if (trace.actor.service && trace.actor.urgent) this.rescue(trace, offers);
     this.abroad.urgent(stage, offers, this.paceOf);
+    chatOffers(stage, offers, this.paceOf);
     return offers;
   }
 

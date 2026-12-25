@@ -11,6 +11,9 @@ import type { Other } from './steer';
 // A bus at its stop: which one, how many still get out, when the next steps through
 // each of its doors, and when it was last seen.
 export type Call = { due: number; line: string; out: number; exit: number; entry: number; seen: number };
+// Who has the word just now, whom they say it to, both by their number, and until when the two of
+// them stay for it. `last` is whether there is nothing to come after it.
+export type Talk = { speaker: number; listener: number; until: number; last: boolean };
 // Where there is no block to ask, they walk as high as on a pavement.
 const PAVED = 0.15;
 const createCall = (): Call => ({ due: 0, line: '', out: 0, exit: 0, entry: 0, seen: -Infinity });
@@ -46,6 +49,8 @@ export class Scene {
   // Whether a bus is to be expected, and the one that is there.
   readonly service: Record<Direction, boolean> = { north: false, south: false, west: false, east: false };
   readonly calls: Record<Direction, Call> = { north: createCall(), south: createCall(), west: createCall(), east: createCall() };
+  // What the camera listens in on: see lib/street/talk/voices.ts.
+  talk?: Talk;
   private state = 1;
 
   // Chance, the same for the same seed.
