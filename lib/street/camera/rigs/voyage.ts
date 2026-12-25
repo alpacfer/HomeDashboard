@@ -42,8 +42,9 @@ const TURN = 1.4, SWEEP = 8;
 const HIDDEN = 0.9, LOST = 3;
 // Nobody wants to see a car at a red light for longer than this.
 const WAITS = 14;
-// How long it takes to sit down behind their eyes, and how long to see somebody off.
-const SINKS = 0.8, PARTS = 3.2;
+// How long it takes to sit down behind their eyes, how long to see somebody off, and how long
+// to look at the door behind which they are gone.
+const SINKS = 0.8, PARTS = 3.2, SHUT = 2.2;
 // No new angle this close to the end, and how long the choice of the next one holds good.
 const LAST = 5, STALE = 2;
 
@@ -121,7 +122,7 @@ export function voyage(focus: Focus, salt: number, { opening, length, unseen = (
       gone = age;
       stands = stays > 0.5 && !!last && Math.hypot(last.x - focus.x, last.z - focus.z) > 1.6 && space.reach(last.x, last.z, last.height, focus.x, focus.z, focus.up(0.8 * focus.high)) > 0.8;
     }
-    if (!last || age - gone > (stands ? PARTS : 0.8)) return;
+    if (!last || age - gone > (stands ? SHUT : 0.8)) return;
     const slow = Math.exp(-2.2 * dt);
     vx *= slow;
     vz *= slow;
