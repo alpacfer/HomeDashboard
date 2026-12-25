@@ -6,8 +6,7 @@ import type { Actor } from '@/lib/street/model';
 import { EDGE } from '@/lib/street/land';
 import { lidl } from '@/lib/street/town';
 import * as rigs from './rigs';
-import { Subject, type Rig, type Stage } from './stage';
-import type { Offer } from './stories';
+import { Subject, type Offer, type Rig, type Stage } from './stage';
 
 // Where they are on it, who they are and what they ride in, by the names of their actors.
 export type Leg = 'waiting' | 'riding' | 'arriving' | 'shopping' | 'leaving' | 'returning' | 'home';

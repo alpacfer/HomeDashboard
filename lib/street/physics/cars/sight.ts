@@ -9,11 +9,13 @@ import type { StreetEvents } from '@/lib/street/events';
 import { now, type ObjectState } from '../body';
 import { ON } from '../bikes/rider';
 import { chance, nextGate, strays, type Driver, type Neighbour } from './driver';
+import { joins, joint, trails } from './joins';
 import { towards, veer } from './motion';
 import { outline, touch } from './outline';
 import { forget, lies, mounts, passages, solids } from './passage';
 import { LANE, locate, type Foe, type Gate } from './ways';
 import { free } from './yards';
+import { givesWay, line } from './zebras';
 
 // Everybody on the road in this frame, and where, in flat arrays: each driver goes
 // through all of them, and most are too far away to matter.
@@ -113,6 +115,7 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
   // Not everybody judges a distance well, and nobody the same way twice.
   const yard = !!d.legs && way.pace[Math.max(0, Math.min(way.count - 1, Math.round(d.at / way.step)))] < 6;
   const guess = 1 + (chance(d) - 0.5) * 0.24 * (1.15 - d.care);
+  let still = false;
   for (let i = 0; i < crowd.count; i++) {
     const dx = crowd.x[i] - x, dz = crowd.z[i] - z;
     if (Math.abs(dx) > range || Math.abs(dz) > range) continue;
@@ -125,6 +128,10 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
     place(d, b, p.at, p.off, front, rear, wide);
     // In a slow queue there is room for somebody who has long wanted to come out of a yard.
     if (b.driver?.emerges && speed < 5 && seen.gap > 2 && seen.gap < 14 && now.time > d.enough && seen.off > d.lane - 6 && seen.off < d.lane + 8) nearer(d.merging, seen.gap - 1, b);
+    if (way.town && b.driver) {
+      if (joins(d, b, p.at, p.off, front)) nearer(d.ahead, joint.gap, b);
+      still ||= !!gate && trails(gate, b);
+    }
     if (b.kind === 'walker') person(d, b, front, middle, o.length, guess);
     else if (seen.level * seen.level > 0.3 || Math.abs(b.vx) + Math.abs(b.vz) < 0.7) along(d, b, middle, gate, guess);
     else crosses(d, b, front, middle, o.length, 0.3);
@@ -141,15 +148,21 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
       }
     }
   }
+  if (way.zebras.length) {
+    const who = givesWay(d, crowd, front);
+    if (who) halt(d, line.gap, who);
+  }
   d.climbs = mounts(d);
   passages(d, front);
+  // Where two lanes become one they go one and one, as before a lane that is shut.
+  if (way.town) d.shut = Math.min(d.shut, laneEnds(d));
   // Whoever is off the beaten track looks out for what stands there.
   if (d.back > 0 || (!yard && (d.by || Math.abs(d.off - d.lane) > 1.2 || Math.abs(d.nudge) > 0.3 || (d.stuck > 1 && d.ahead.gap > 5)))) feel(d, o, crowd.solid);
   if (d.legs && d.back <= 0 && outline(d, o, crowd)) {
     seen.along = 0;
     nearer(d.ahead, touch.gap, touch.who!);
   }
-  d.full = !!gate && !d.going && d.beyond - d.taken < gate.clear + d.nose + d.tail + 0.6;
+  d.full = !!gate && !d.going && (still || d.beyond - d.taken < gate.clear + d.nose + d.tail + 0.6);
   d.ringed = d.stood > 2 && ring(d);
 }
 
@@ -244,9 +257,12 @@ function halt(d: Driver, gap: number, who: ObjectState) {
   d.held = who;
 }
 
+// How much room it takes to get from one side of the road to the other, from a standstill,
+// and from how near on two of them stand nose to nose, and one has to go back.
+export const TURNS = 7, FACES = TURNS + 2;
 // Whether everybody waits for the next one, and the last of them for this driver. Nobody
 // in such a ring gets anywhere until somebody makes room.
-const waitsFor = (d: Driver) => (d.halt < d.ahead.gap && d.held ? d.held : d.ahead.gap < 6 ? d.ahead.who : d.full && d.waits ? d.last : undefined);
+const waitsFor = (d: Driver) => (d.halt < d.ahead.gap && d.held ? d.held : d.ahead.gap < (d.faces < FACES ? FACES : 6) ? d.ahead.who : d.full && d.waits ? d.last : undefined);
 function ring(d: Driver) {
   let at = waitsFor(d)?.driver;
   for (let n = 0; at && n < 40; n++) {
@@ -272,10 +288,15 @@ function person(d: Driver, b: ObjectState, front: number, middle: number, length
 
 // Whether one of those who have the right of way gets to `foe` too soon.
 function comes(d: Driver, foe: Foe, crowd: Crowd, front: number) {
-  const speed = Math.abs(d.speed), far = foe.at - d.at + d.tail + 1.4, near = Math.max(0, foe.at - front - 1.4);
+  // Out in the town the two meet at a sharper angle, and are in each other's way for longer.
+  const speed = Math.abs(d.speed), far = foe.at - d.at + d.tail + (d.way.town ? 3.5 : 1.4), near = Math.max(0, foe.at - front - 1.4);
   if (far < 0) return undefined;
   // Out of the way after this long, and in it after that.
-  const pull = 1.9, gone = (Math.sqrt(speed * speed + 2 * pull * far) - speed) / pull;
+  const pull = 1.9, { way } = d;
+  let gone = (Math.sqrt(speed * speed + 2 * pull * far) - speed) / pull;
+  // The crossings out there are twice as wide, so it counts that nobody goes faster in the
+  // bend than it allows, and that whoever sets off over there does not stay that slow.
+  if (way.town) gone = Math.max(gone, far / Math.max(speed, way.pace[Math.round(foe.at / way.step)]));
   const there = (Math.sqrt(speed * speed + 2 * pull * near) - speed) / pull;
   // Nobody waits for the perfect gap for ever.
   const margin = 1.5 - 1.2 * d.nerve - Math.min(1.2, Math.max(0, d.stood - 30) / 60);
@@ -295,7 +316,7 @@ function comes(d: Driver, foe: Foe, crowd: Crowd, front: number) {
       soon = 0.8 + Math.sqrt((2 * Math.max(0, left - b.length / 2)) / 1.7);
       late = Infinity;
     } else {
-      soon = (left - b.length / 2) / pace;
+      soon = way.town && pace < 9 ? (Math.sqrt(pace * pace + 3.4 * Math.max(0, left - b.length / 2)) - pace) / 1.7 : (left - b.length / 2) / pace;
       late = (left + b.length / 2) / pace;
     }
     if (soon < gone + margin && late > there - 0.4) return b;
@@ -307,6 +328,16 @@ function comes(d: Driver, foe: Foe, crowd: Crowd, front: number) {
 function box({ way }: Gate, b: ObjectState) {
   const dx = b.x - way.x, dz = b.z - way.z;
   return dx * dx + dz * dz < 150 && Math.abs(b.c * way.c + b.s * way.s) < 0.7 && Math.abs(b.vx) + Math.abs(b.vz) > 0.6;
+}
+
+// How far it is to where the lane they are in comes to an end.
+export function laneEnds({ way, at, nose, lane }: Driver) {
+  if (lane > -0.6 && lane < 0.6) return Infinity;
+  const from = Math.round((at + nose) / way.step), to = Math.min(way.count - 1, from + Math.ceil(60 / way.step));
+  for (let i = from; i < to; i += 2) {
+    if (lane < -way.over[i] - 0.6 || lane > way.right[i] + 0.6) return (i - from) * way.step;
+  }
+  return Infinity;
 }
 
 // The point of the way that is so far ahead of the back axle.

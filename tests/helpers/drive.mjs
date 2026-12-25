@@ -16,10 +16,10 @@ export const differ = (a, b) => a.reduce((n, colour, i) => n + (colour !== b[i])
 
 // What may be loaded in a frame, in faces built: the budget of the main thread and that of a
 // worker for a plate, and what the last step of it may go beyond that. The largest step is
-// at the Lidl.
+// a row of houses.
 export const MAIN = 120;
 const HAND = 360;
-export const STEP = 700;
+export const STEP = 500;
 // Where the road ends the camera turns round at once, and a plate needs all the shadows there.
 const ABOUT = 960;
 // Twelve metres a second, at 30 frames.

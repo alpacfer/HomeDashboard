@@ -2,7 +2,7 @@
 // of the streets, and what is at the bus stops. Laid out once for all of the way.
 import { LEVEL } from '../../plan/paving';
 import { along, halfAt, roads, TRACK, WALK, type RoadName } from '../roads';
-import { poleOf, stops, zebras } from '../places';
+import { stops, zebras } from '../places';
 import type { Item } from './yards';
 import type { Kind } from './sizes';
 
@@ -33,7 +33,7 @@ export const streetside: readonly Beside[] = (() => {
       // The bridge has railings and nothing else.
       if (key !== 'bridge') for (let d = first + 20 * rng(); d < last; d += 48 + 44 * rng()) {
         const n = rng() < 0.45 ? 1 : rng() < 0.6 ? 2 : 3;
-        for (let i = 0, at = d; i < n; i++, at += 0.86) put('cabinet', key, at, side, back(at) - 0.24, LEVEL.pavement, { open: true });
+        for (let i = 0, at = d; i < n; i++, at += 0.86) put('cabinet', key, at, side, back(at) - 0.1, LEVEL.pavement, { open: true });
       }
       if (key !== 'bridge') for (let d = first + 90 * rng(); d < last; d += 150 + 160 * rng()) put('parkingSign', key, d, side, halfAt(road, d) + TRACK + 0.3, LEVEL.pavement, { turned: Math.PI / 2, open: true });
       for (let d = first + 12 * rng(); d < last; d += 24 + 8 * rng()) {
@@ -45,10 +45,10 @@ export const streetside: readonly Beside[] = (() => {
   }
   for (const { road, d, side, half, name } of corners) put('streetName', road, d + half + 2, side, halfAt(roads[road], d) + TRACK + WALK - 0.12, LEVEL.pavement, { turned: Math.PI / 2, name });
   for (const [road, d, side] of paths) put('bollard', road, d, side, halfAt(roads[road], d) + TRACK + WALK + 1.2, 0);
-  // At a stop: a bin on its post, past the end of the shelter.
-  for (const stop of Object.values(stops)) {
-    const p = poleOf(stop), c = Math.cos(p.angle), s = Math.sin(p.angle);
-    list.push({ kind: 'litterBin', x: p.x + 1.1 * c - 0.5 * s, z: p.z + 1.1 * s + 0.5 * c, y: LEVEL.pavement, angle: p.angle + Math.PI, seed: 11 + Math.round(stop.at), open: false });
+  // At a stop: a bin on its post, past the end of the shelter, at the back of the pavement where
+  // nobody walks.
+  for (const [key, road] of Object.entries(roads) as [RoadName, (typeof roads)[RoadName]][]) for (const stop of Object.values(stops)) {
+    if (stop.road === road) put('litterBin', key, stop.at + stop.side * 1.5, stop.side, halfAt(road, stop.at) + TRACK + WALK - 0.1, LEVEL.pavement);
   }
   return list;
 })();

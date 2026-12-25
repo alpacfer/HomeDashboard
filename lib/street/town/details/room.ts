@@ -1,6 +1,8 @@
 // Where there is room for something small: what is already taken round a place by the houses,
 // the hedges, the trees, the drives, the roads and the railway, and by what was put there
 // before.
+import { decks } from '../../plan/paving';
+import { roadPose } from '../../traffic';
 import { crossings, halfAt, nearest, roads, TRACK, WALK } from '../roads';
 import { fenceSize, frontOf } from '../fronts';
 import { BRINK, rail } from '../rail';
@@ -44,6 +46,14 @@ const tracks = rail.slice(1).map(([bx, bz], i): Line => {
   return { x: ax, z: az, c: (bx - ax) / length, s: (bz - az) / length, length, half: BRINK };
 });
 
+// The two streets that come out of the square, to the back of their pavements: they go on a
+// little way past the edge of it, and Kongelysvej is none of the roads of the town.
+const ELLEGÅRDSVEJ = halfAt(roads.avenue, 0) + TRACK + WALK;
+const ours = decks.map(({ north, from, to, edge }): Line => {
+  const a = roadPose(from, 0, north), b = roadPose(to, 0, north), length = Math.hypot(b.x - a.x, b.z - a.z);
+  return { x: a.x, z: a.z, c: (b.x - a.x) / length, s: (b.z - a.z) / length, length, half: north ? edge : ELLEGÅRDSVEJ };
+});
+
 // The last few tiles that were asked for. Reading one is quick, but every cell asks for four.
 const read = new Map<string, Tile>(), KEPT = 9;
 export function tileAt(i: number, j: number): Tile {
@@ -76,6 +86,7 @@ export class Room {
   // In front of every door, and on its steps, one walks.
   private readonly doors: Rect[] = [];
   private readonly tracks: Line[] = [];
+  private readonly ours: Line[];
   private readonly taken: Round[] = [];
   private readonly roads;
 
@@ -97,6 +108,7 @@ export class Room {
       for (const o of tile.trees) if (near(o, 2)) this.trunks.push({ x: o.x, z: o.z, r: o.kind === 'bush' || o.kind === 'column' || o.kind === 'spruce' ? o.height * 0.24 : 0.25 });
     }
     for (const o of tracks) if (from(o, x, z) < 1.5 * reach) this.tracks.push(o);
+    this.ours = ours.filter((o) => from(o, x, z) < 1.5 * reach);
     this.roads = Object.values(roads).filter((road) => nearest(road, x, z).away < reach + 16);
   }
 
@@ -107,6 +119,7 @@ export class Room {
       const { d, off, away } = nearest(road, x, z), edge = halfAt(road, d) + TRACK + WALK;
       least = Math.min(least, (d < 0 || d > road.length ? away : Math.abs(off)) - edge);
     }
+    for (const o of this.ours) least = Math.min(least, from(o, x, z));
     for (const { x: u, z: v } of Object.values(crossings)) least = Math.min(least, Math.hypot(u - x, v - z) - 24);
     return least;
   }

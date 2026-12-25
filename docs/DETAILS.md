@@ -225,7 +225,7 @@ With the camera on the way, looking all round it:
 | Cells with something to show | 69 and 36 | 77 and 68 |
 
 The page builds 120 faces a frame and a worker 360 for a plate, and either goes over that by one
-step of a tile, 700 at most. Only where the camera turns round at once, at the end of the road, a
+step of a tile, 500 at most. Only where the camera turns round at once, at the end of the road, a
 plate has to have all of the shadows there. Three tests drive there and back and watch all of it
 (`tests/street-render-drive.test.mjs`, `-rain` and `-square`; `DRIVE=1` prints the numbers):
 
@@ -238,6 +238,14 @@ plate has to have all of the shadows there. Three tests drive there and back and
 | Memory of the parts | 10.3 MB | 10.3 MB | 8.2 MB |
 
 The picture on the way back is the one of the way there.
+
+The same drive with these layers and without them, on a laptop, in milliseconds at the median:
+
+| | A plate, in a worker | A frame, on the page |
+| --- | --- | --- |
+| To the Lidl by day | 10.9, and 13.0 with them | 0.24 and 0.23 |
+| In heavy rain by night | 13.9 and 15.2 | 0.67 and 0.68 |
+| Round the square by day | 9.7 and 11.0 | 0.06 and 0.06 |
 
 ## How it compares
 
@@ -269,4 +277,6 @@ right at the pavement are the largest thing still missing.
 | ... `--light night` | in another light |
 
 `tests/street-town-details.test.mjs` sets every single thing of the town against every house,
-hedge, drive, road and door, and `tests/street-model-details.test.mjs` looks at the models.
+hedge, drive, road and door, and `tests/street-model-details.test.mjs` looks at the models. `tests/street-town-details-walk.test.mjs`
+sets everything one could run into against the lines that people walk along, the way to the
+doors of the Lidl, the cycle tracks and the roads.

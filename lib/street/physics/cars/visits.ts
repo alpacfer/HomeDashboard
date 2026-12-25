@@ -127,6 +127,8 @@ function waysOut(d: Driver, { link, legs }: Plan, bay: Bay): Way[] {
   put(draft, last, SLOW);
   copy(draft, onward, locate(onward, x, z, passing(onward)[2 * link.index]).at + 0.6, Infinity, off);
   const home = pave('from ' + bay.yard.name + bay.index, draft.row, FINE);
+  // Whoever leaves the square by Ellegårdsvej goes on into the town like the others.
+  home.onward = onward.onward;
   mind(home, 2, link.out, link.away);
   return [...legs.slice(0, -1).map((leg, i) => lay('from ' + bay.yard.name + bay.index + ':' + i, leg)), home];
 }

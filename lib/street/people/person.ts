@@ -3,9 +3,11 @@
 // and comes back from there.
 import { createBody, type Cyclist, type Visit } from '@/lib/street/physics';
 import { POSE, isChild, isSenior } from '@/lib/street/who';
+import type { Fare } from './boarding';
 import type { Loose } from './fetch';
 import { wants } from './places';
 import { APART, type Stepper } from './steer';
+import type { Outing } from './town/shopping';
 
 // What somebody is about at the moment.
 export const DO = {
@@ -23,6 +25,8 @@ export const DO = {
   dismount: 18, mount: 19,
   // Filling up at a pump.
   fuel: 20,
+  // On a bus from one stop to another, with a `fare`.
+  ride: 21,
   // Over the railing, back to the pavement: the way out for whoever landed behind it.
   over: 15,
   // Out in the road for something that lies there.
@@ -98,8 +102,15 @@ export type Person = Stepper & {
   rides: boolean;
   bike?: Cyclist;
   car?: Visit;
+  // Whether they are one of those out in the town (./town/folk), where they take the bus to,
+  // and how far they are if they are on the way to the Lidl or back.
+  town: boolean;
+  fare?: Fare;
+  outing?: Outing;
 };
 
+// As many nodes as the way from the far end of the square to that of the town has, and more.
+export const LONGEST = 128;
 export function createPerson(index: number, who: number, random: () => number): Person {
   const body = createBody('person:' + index, 'walker', 0.44, 0.5);
   body.look = who;
@@ -113,17 +124,18 @@ export function createPerson(index: number, who: number, random: () => number): 
   return {
     index, who, body, state: DO.inside, until: 0, since: 0, goal: -1, last: -1, before: -1, home: -1,
     x: 0, z: 0, vx: 0, vz: 0, turned: 0, hug: 0, hand: 1, side: 0, walled: false, apart: APART,
-    route: new Int16Array(48), rest: new Float32Array(48), count: 0, leg: 0, spotX: 0, spotZ: 0,
+    route: new Int16Array(LONGEST), rest: new Float32Array(LONGEST), count: 0, leg: 0, spotX: 0, spotZ: 0,
     leader: -1, follower: -1, friend: -1, circle: 0,
     pace: isSenior(who) ? 0.92 + random() * 0.16 : isChild(who) ? 1.32 : 1.18 + random() * 0.42,
     lane: 0.2 + random() * 0.75, nerve: random(), taste: random() * 9, need, rate, load: POSE.walk, pose: POSE.stand,
     aimX: 1, aimZ: 0, speed: 0, facing: 0, thinkAt: 0, stuck: 0, tries: 0, slim: 0, turnAt: 0, near: Infinity, nearAt: 0, waited: 0, held: false, sociable: random() * 40, level: 0.15,
     task: undefined, phase: 0, shy: 0, rides: false, bike: undefined, car: undefined,
+    town: false, fare: undefined, outing: undefined,
   };
 }
 
 // Whether they are in the picture, and whether anything can stand in their way.
-export const outdoors = (p: Person) => p.state !== DO.inside && p.state !== DO.away;
+export const outdoors = (p: Person) => p.state !== DO.inside && p.state !== DO.away && p.state !== DO.ride;
 export const guided = (p: Person) =>
   p.state === DO.enter || p.state === DO.leave || p.state === DO.settle || p.state === DO.rise || p.state === DO.alight || p.state === DO.over || p.state === DO.dismount || p.state === DO.mount || p.state === DO.fuel ||
   (p.state === DO.board && p.tries < 0) || (p.state === DO.visit && p.pose === POSE.sit);

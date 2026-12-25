@@ -140,8 +140,9 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
   return d;
 }
 // A place on the way where the back axle is to stand for `stay` seconds, and not leave
-// before `until`. `since` is when the car came to rest there.
-export type Call = { at: number; since: number; until: number; stay: number; near?: number };
+// before `until`. `since` is when the car came to rest there. `town` is for a stop that
+// is not on the board.
+export type Call = { at: number; since: number; until: number; stay: number; near?: number; town?: boolean };
 export const nextGate = (d: Driver): Gate | undefined => d.way.gates[d.gate];
 // Whether they are on the wrong side of the road, where they went to pass somebody. They
 // still are when they mean to go back and nobody has made room yet.

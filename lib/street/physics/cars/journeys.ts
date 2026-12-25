@@ -2,15 +2,18 @@
 // on average: they come one by one or in the bunches that the lights before made of
 // them, for a while more of them and for a while fewer.
 import { chassis, lottery } from '@/lib/street/chassis';
+import { JOIN } from '@/lib/street/traffic';
 import { createDriver, type Driver } from './driver';
-import { choices, type Entry } from './network';
+import { choices, roads, type Entry } from './network';
 import { LANE, found, locate, read, here, type Way } from './ways';
 
 const entries = Object.keys(choices) as Entry[];
-// Cars a minute by each way in, when it is neither busy nor quiet.
-const flow: Record<Entry, number> = { south: 5, north: 5, east: 3.6, west: 3.6, farEast: 1.5, farWest: 1.5 };
-const anyCar = lottery();
-// More than this many at once is more than the television can draw.
+// Cars a minute by each way in, when it is neither busy nor quiet. Those who come along
+// Ellegårdsvej have been through the town before that: see ./commuters.
+const flow: Partial<Record<Entry, number>> = { south: 5, north: 5, west: 3.6, farEast: 1.5, farWest: 1.5 };
+const edges = Object.keys(flow) as Entry[];
+export const anyCar = lottery();
+// More than this many at once on the square is more than the television can draw.
 const MOST = 54;
 
 // A number of its own for each question, from 0 to 1.
@@ -91,11 +94,11 @@ export function settle(d: Driver, x: number, z: number, c: number, s: number, le
 }
 // Put somebody on this way, if the car stands on it about where they are now, or where
 // they would be if both ways began together. Returns whether it does.
-export function rejoin(d: Driver, way: Way, level = 0.3) {
+export function rejoin(d: Driver, way: Way, level = 0.3, guess = d.at) {
   const o = d.state;
   if (!o) return false;
   const { rear } = d.make, x = o.x - rear * o.c, z = o.z - rear * o.s;
-  const { at, off } = locate(way, x, z, d.at), i = Math.max(0, Math.min(way.count - 1, Math.round(at / way.step)));
+  const { at, off } = locate(way, x, z, guess), i = Math.max(0, Math.min(way.count - 1, Math.round(at / way.step)));
   if (off < -way.left[i] - 3 || off > way.right[i] + 3 || Math.abs(Math.hypot(x - way.x[i], z - way.z[i]) - Math.abs(off)) > 2) return false;
   if (way.c[i] * o.c + way.s[i] * o.s < level) return false;
   const lane = off < -LANE / 2 && way.left[i] > 1 ? -LANE : off > LANE / 2 && way.right[i] > 1 ? LANE : 0;
@@ -109,7 +112,7 @@ export function rejoin(d: Driver, way: Way, level = 0.3) {
 export const giveUp = (d: Driver) => !!d.state && settle(d, d.state.x, d.state.z, d.state.c, d.state.s);
 
 // Which of the ways from here somebody takes. `at` is where they are already.
-function pick(entry: Entry, at: number, luck: number) {
+export function pick(entry: Entry, at: number, luck: number) {
   const list = choices[entry];
   let left = luck;
   for (const one of list) if ((left -= one.share) < 0) {
@@ -130,7 +133,7 @@ export class Journeys {
   begin(t: number, seed: number) {
     this.luck = new Luck(Math.imul(seed + 1, 0x7feb352d) ^ Math.floor(t));
     this.next.clear();
-    for (const entry of entries) this.next.set(entry, { due: t + this.luck.next() * 6, more: 0 });
+    for (const entry of edges) this.next.set(entry, { due: t + this.luck.next() * 6, more: 0 });
   }
 
   // Somebody who is on the road already when the street is first seen.
@@ -139,6 +142,8 @@ export class Journeys {
     const entry = roadAt(x - make.rear * c, z - make.rear * s, c, s);
     if (!entry) return undefined;
     const { at, off } = found;
+    // Out there it is the town that is filled, not the end of the square.
+    if (entry === 'east' ? at < JOIN + 6 - roads.east.first : entry === 'west' && at > -JOIN - 6 - roads.west.first) return undefined;
     const seed = Math.floor(this.luck.next() * 2 ** 31), way = pick(entry, at, this.luck.next());
     const d = createDriver(key, make, way, seed, speed);
     d.id = id;
@@ -152,7 +157,7 @@ export class Journeys {
   // Everybody who comes in at this moment. `free` says how far the lane is empty.
   arrive(t: number, seed: number, count: number, free: (way: Way, lane: number) => number): Driver | undefined {
     if (count >= MOST) return undefined;
-    for (const entry of entries) {
+    for (const entry of edges) {
       const next = this.next.get(entry)!;
       if (t < next.due) continue;
       const { luck } = this, way = pick(entry, 0, luck.next()), room = way.left[0] + way.right[0] > 1;
@@ -195,7 +200,7 @@ export class Journeys {
     }
     // Bunches of one to seven, and the time between them so that the numbers come out.
     next.more = Math.min(6, Math.floor(-1.9 * Math.log(1 - luck.next())));
-    const mean = (60 * (1 + 1.45)) / (flow[entry] * bustle(t, seed));
+    const mean = (60 * (1 + 1.45)) / (flow[entry]! * bustle(t, seed));
     next.due = t + 2 - Math.log(1 - 0.98 * luck.next()) * Math.max(3, mean - 5);
   }
 }

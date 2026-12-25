@@ -7,27 +7,32 @@
 // fills in afresh on each call can stand beside it, once, for everybody.
 
 import { originX, originZ, spill } from '@/lib/street/events';
-import { Cast, Riders, castOf, copyActor, type Body, type StreetPhysics } from '@/lib/street/physics';
+import { Cast, Riders, castOf, copyActor, createActor, type Body, type StreetPhysics } from '@/lib/street/physics';
 import { People, stranger } from '@/lib/street/people';
 import { platform } from '@/lib/street/platform';
+import { Railway } from '@/lib/street/trains';
 import { branch, stream, motorway } from '@/lib/street/agents';
 import { windowPose, visits } from '@/lib/street/plan';
 import {
-  CUT, EAST, SKEW, northSignal, visit, SIGNAL_OFFSET, junctions, signals, type Bus, type Pose,
+  CUT, EAST, JOIN, SKEW, northSignal, visit, SIGNAL_OFFSET, junctions, signals, type Bus, type Pose,
 } from '@/lib/street/traffic';
 import type { Mesh } from '@/lib/street/render';
+import { stationDoor } from '@/lib/street/town/rail';
+import { lidl } from '@/lib/street/town/places';
 import { POSE } from '@/lib/street/who';
 import type { Actor } from './actor';
-import { windowLeaves } from './building';
+import { sliding, windowLeaves } from './building';
 import { crowd } from './crowd';
 import { hoses } from './fuel';
 import { deadSignal, lamps, lightMesh, stump, crate } from './furniture';
 import { footing, groundOf } from './ground';
 import { asWalker, inStep } from './people';
+import { station, trains } from './trains';
 import { asBicycle, bikeBag, bikeOrder, carrier, left, seated } from './bicycles';
 import { asBus, lines } from './buses';
 import { motorwayCars, doorPanel, blinkers, asCar } from './vehicles';
 import { pizzaDoors } from './pizzeria';
+import { townLights } from './town/signals';
 
 type Events = StreetPhysics['events'];
 
@@ -149,6 +154,26 @@ function lights(cast: Cast, t: number, events?: Events) {
   }
 }
 
+// The sliding doors of the Lidl and of the station: where the middle of each pair is, and how
+// far the leaves run in front of the glass.
+const entrances = [{ name: 'lidl', ...lidl.door }, { name: 'station', ...stationDoor }].map((d) => {
+  const angle = d.angle - Math.PI / 2;
+  return { ...d, angle, c: Math.cos(angle), s: Math.sin(angle) };
+});
+const RUN = 0.82, PROUD = 0.13;
+function townDoors(cast: Cast, people: People) {
+  for (let i = 0; i < entrances.length; i++) {
+    const { name, x, z, angle, c, s } = entrances[i], open = people.opening(name);
+    for (let side = -1; side < 2; side += 2) {
+      const leaf = cast.place(), along = side * open * RUN;
+      leaf.mesh = sliding[0][side === 1 ? 1 : 0];
+      leaf.x = x + c * along - s * PROUD;
+      leaf.z = z + s * along + c * PROUD;
+      leaf.angle = angle;
+    }
+  }
+}
+
 // The windows of the balconies, and whoever lives behind them and comes out for some
 // air. Up there nobody is in anybody's way, and so they keep to the clock.
 const balconies = visits.flatMap((d, i) => (d.bay ? [{ ...d, bay: d.bay, who: i + 9, c: Math.cos(d.angle), s: Math.sin(d.angle) }] : []));
@@ -189,7 +214,7 @@ function busName({ line, direction, due }: Bus) {
   busNames[nextName++ % 12] = { line, direction, due, bus };
   return bus;
 }
-const busIds = { north: 'bus-north', south: 'bus-south', west: 'bus-west' };
+const busIds = { north: 'bus-north', south: 'bus-south', west: 'bus-west', east: 'bus-east' };
 const boarding: ReturnType<typeof platform> = { opening: 0, until: 0, docked: false };
 function busActors(cast: Cast, trips: Bus[], now: number, planner?: StreetPhysics) {
   for (let i = 0; i < trips.length; i++) {
@@ -199,7 +224,8 @@ function busActors(cast: Cast, trips: Bus[], now: number, planner?: StreetPhysic
     asBus(bus, trip, platform(trip, now, boarding).opening);
     bus.ride = cast.ride();
     bus.key = busName(trip);
-    bus.id = busIds[trip.direction];
+    // Out in the town it goes by its key.
+    bus.id = trip.x < JOIN ? undefined : busIds[trip.direction];
     bus.driver = planner?.fleet.driverOf(trip);
   }
 }
@@ -217,6 +243,29 @@ function peopleOf(planner: StreetPhysics | undefined, seed: number) {
 
 export const populationOf = (planner: StreetPhysics) => populations.get(planner);
 
+// The S-train and its station, for as long as the planner lasts.
+const railways = new WeakMap<StreetPhysics, Railway>();
+export function railwayOf(planner: StreetPhysics, seed = 0) {
+  let railway = railways.get(planner);
+  if (!railway) railways.set(planner, (railway = new Railway(seed)));
+  return railway;
+}
+// Whoever goes in at the door of the station comes down to the platform, and whoever has come
+// up from a train walks out into the town. While as many are out there as there may be, the
+// next ones stay in the hall, where nobody sees them.
+function changeOver({ folk }: People, railway: Railway) {
+  folk.gone ??= (who) => void railway.enterStation(who);
+  const { out } = railway.station;
+  if (out.length && folk.bring('station', out[0])) railway.leaveStation();
+}
+// Once the camera of a frame is chosen: where the one on screen is, and where the next one
+// will be. Whoever is at the station when it cuts to there still joins this frame.
+type Place = { x: number; z: number };
+export function watched(planner: StreetPhysics, actors: Actor[], night: boolean, now: Place, next: Place) {
+  if (!railwayOf(planner).look(now.x, now.z, next.x, next.z)) return;
+  station({ place: () => (actors.push(createActor()), actors[actors.length - 1]) }, railwayOf(planner), night);
+}
+
 // The list belongs to the planner, and so do the actors in it. They are good for
 // this frame and the next. Without a planner everything is new.
 export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, now = seconds * 1000, planner?: StreetPhysics, wet = false) {
@@ -230,11 +279,19 @@ export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, 
   const people = peopleOf(planner, seed);
   people.step(seconds, trips, now, planner, night, wet);
   pizzaDoors(cast, people.opening('pizza'));
+  townDoors(cast, people);
   passing(cast, t, seed, trips, cold, planner);
   lights(cast, t, events);
+  townLights(cast, t);
   residents(cast, seconds, night);
   busActors(cast, trips, now, planner);
   crowd(cast, people);
+  if (planner) {
+    const railway = railwayOf(planner, seed);
+    railway.step(seconds, now, wet);
+    changeOver(people, railway);
+    trains(cast, railway, seconds, night);
+  }
   return cast.close();
 }
 

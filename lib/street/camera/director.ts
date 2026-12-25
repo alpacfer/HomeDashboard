@@ -12,9 +12,10 @@ import type { Actor } from '@/lib/street/model';
 import type { Camera } from '@/lib/street/render';
 import { aim, hash, type Framing } from './framing';
 import { between } from './rigs';
-import { ease, frame, turn, vehicle, type Eye, type Rig, type Stage } from './stage';
-import { Scout, type Offer } from './stories';
-import { viewpoints } from './viewpoints';
+import { waysideOf } from './abroad';
+import { ease, frame, turn, vehicle, type Eye, type Offer, type Rig, type Stage } from './stage';
+import { Scout } from './stories';
+import { outskirts, viewpoints } from './viewpoints';
 
 export type Cue = {
   // Where a camera that moves is to be, `ahead` from now, and whether that is the
@@ -44,6 +45,10 @@ const beside = ({ x, z }: Actor) => aim(x + 8, z + 8, 3, x, z, 1.5);
 // How many seconds a place in the town is kept ready for a cut to it, and how far whoever is
 // there may go before it is another place.
 const WISHED = 25, STRAYED = 25;
+// How many shots are tried before the camera stands still.
+const TRIES = 12;
+// The still shots, those in the town after those on the square.
+const stills = [...viewpoints, ...outskirts];
 // How far apart two shots may be for the camera to go over from one to the other.
 const NEAR = 42, GLIDE = 2.1;
 
@@ -89,17 +94,21 @@ export class StreetDirector {
     if (picture) this.held = picture;
     // The camera of the last take goes on until the next picture is there.
     this.hope(stage);
+    if (moves) this.plan(stage);
     const cue = (more: Partial<Cue> = {}): Cue => ({ moving: take && (picture ?? this.held), next: this.next, shot: this.shot, soon: this.wish?.camera, ...more });
     if (this.next) return cue();
 
     const goesOn = (take ? picture && moves : still) && t < (still && moves ? this.brief : this.end) && !this.stuck(dt);
     const hot = moves && (news || !goesOn) && this.interrupt(stage, !goesOn);
     if (goesOn && !hot) return cue();
-    if (moves && (hot || this.only || this.rest > 0 || !this.held)) {
+    // Whoever is followed through the town would be gone by the end of a rest, unless there is
+    // a place ahead of them from where one sees them come.
+    const along = moves && !hot && this.rest <= 0 ? this.wayside(stage) : undefined;
+    if (moves && (hot || this.only || this.rest > 0 || !this.held || along?.length === 0)) {
       const first = this.start(stage, hot || undefined, !!picture);
       if (first) return cue({ moving: first, fresh: true, shot: this.shot });
     }
-    this.next = this.stand(stage);
+    this.next = this.stand(stage, moves, along);
     return cue();
   }
 
@@ -122,6 +131,7 @@ export class StreetDirector {
   private forget() {
     this.take = this.held = this.still = this.next = this.family = this.wish = undefined;
     this.stood.length = this.told.length = 0;
+    this.scout.abroad.forget();
     this.seen.clear();
     this.alarm = -Infinity;
     this.count = this.idle = 0;
@@ -175,17 +185,23 @@ export class StreetDirector {
       return {
         offer,
         score: offer.heat + missed + (this.salt(i + 2) % 160) / 10 - (offer.family === this.family ? ALIKE : 0) -
-          (again >= 0 ? AGAIN + 5 * again : 0),
+          (again >= 0 && !offer.story ? AGAIN + 5 * again : 0),
       };
     }).sort((a, b) => b.score - a.score);
-    for (const { offer } of worth.slice(0, 12)) {
+    let tries = 0;
+    for (const { offer } of worth) {
       const rig = offer.make(this.salt(1)), take: Take = { rig, began: t }, { take: before } = this, about = rig.subject?.actor;
       if (about && stage.near && !stage.near(about.x, about.z)) {
         // Get ready for it, and see next time whether it is still worth it.
-        this.wish ??= { key: about.key, camera: beside(about), until: t + WISHED };
+        if (!this.wish?.key) this.wish = { key: about.key, camera: beside(about), until: t + WISHED };
         continue;
       }
+      if (++tries > TRIES) break;
       const first = rig.at(stage, 0, 0);
+      if (first && !about && stage.near && !stage.near(first.camera.x, first.camera.z)) {
+        this.wish ??= { camera: first.camera, until: t + WISHED };
+        continue;
+      }
       if (!first || !sound(stage, rig, first)) continue;
       if (alive && before && !before.from && this.held && this.joins(stage, before.rig, rig, this.held, first)) take.from = { ...before, last: this.held };
       this.take = take;
@@ -208,9 +224,9 @@ export class StreetDirector {
   private hope({ t, actors }: Stage) {
     const { wish } = this;
     if (!wish) return;
-    const who = actors.find(({ key }) => key === wish.key);
-    if (!who || t > wish.until) this.wish = undefined;
-    else if (Math.hypot(who.x - wish.camera.x, who.z - wish.camera.z) > STRAYED) wish.camera = beside(who);
+    const who = wish.key ? actors.find(({ key }) => key === wish.key) : undefined;
+    if ((wish.key && !who) || t > wish.until) this.wish = undefined;
+    else if (who && Math.hypot(who.x - wish.camera.x, who.z - wish.camera.z) > STRAYED) wish.camera = beside(who);
   }
 
   // Whether the camera goes over from one shot to the next without a cut. Never into or
@@ -221,20 +237,45 @@ export class StreetDirector {
     return far < NEAR && Math.abs(p.height - q.height) < 30 && space.reach(p.x, p.z, top, q.x, q.z, top) === 1;
   }
 
-  // The view that stands still with most going on in it. A small random bias lets the
-  // quieter corners have their turn.
-  private stand({ actors }: Stage): Framing {
+  // What is ahead out in the town: the place for the next rest, where whoever is followed will
+  // come past by then, or that of a train.
+  private plan(stage: Stage) {
+    if (this.wish) return;
+    const { t, near } = stage, { abroad, paceOf } = this.scout;
+    let camera = abroad.soon(stage);
+    const star = !camera && near && this.take && this.rest <= 0 ? abroad.out(stage, paceOf) : undefined;
+    if (star) {
+      const [i] = waysideOf(star, Math.max(0, this.end - t));
+      if (i === undefined) return;
+      const [x, z, h, tx, tz, ty] = outskirts[i];
+      camera = aim(x, z, h, tx, tz, ty);
+    }
+    if (camera && !near?.(camera.x, camera.z)) this.wish = { camera, until: t + WISHED };
+  }
+  // The still shots for a rest from whoever is followed through the town, by their number, or
+  // nothing if nobody is.
+  private wayside(stage: Stage) {
+    const star = this.scout.abroad.out(stage, this.scout.paceOf);
+    return star && waysideOf(star).map((i) => viewpoints.length + i).filter((i) => !this.stood.includes(i) && this.close(stage, i));
+  }
+  private close({ near }: Stage, i: number) {
+    return i < viewpoints.length || !near || near(stills[i][0], stills[i][1]);
+  }
+
+  // The view that stands still with most going on in it, or one of those `along` the way of
+  // somebody. A small random bias lets the quieter corners have their turn.
+  private stand(stage: Stage, moves: boolean, along?: readonly number[]): Framing {
     this.count++;
-    const salt = this.salt();
+    const { actors } = stage, salt = this.salt(), town = moves && !!stage.near;
     let best = -Infinity, selected = 0;
-    for (let i = 0; i < viewpoints.length; i++) {
-      if (this.stood.includes(i)) continue;
-      const [, , , x, z] = viewpoints[i], score = (hash(salt + i * 701) % 120) + busy(actors, x, z);
+    for (let i = 0; i < (town || along ? stills.length : viewpoints.length); i++) {
+      if (along ? !along.includes(i) : this.stood.includes(i) || !this.close(stage, i)) continue;
+      const [, , , x, z] = stills[i], score = (hash(salt + i * 701) % 120) + busy(actors, x, z);
       if (score > best) [best, selected] = [score, i];
     }
     this.stood.push(selected);
     if (this.stood.length > 6) this.stood.shift();
-    const [x, z, h, tx, tz, ty, overlay] = viewpoints[selected];
+    const [x, z, h, tx, tz, ty, overlay] = stills[selected];
     return { camera: aim(x, z, h, tx, tz, ty), overlay };
   }
 }

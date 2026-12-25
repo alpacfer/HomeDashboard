@@ -39,7 +39,8 @@ export function send(
     return d;
   }
   let best: Way | undefined, side = 0, least = Infinity;
-  for (const entry in choices) for (const { way: get, share } of choices[entry as Entry]) {
+  // Not out of the town, where that would be in the middle of the road.
+  for (const entry in choices) if (entry !== 'east') for (const { way: get, share } of choices[entry as Entry]) {
     const way = get(), at = beside(way, x, z, 0), i = Math.round(at / way.step);
     if (at < 40 || at > way.count * way.step - 25) continue;
     // Rather in the direction of the traffic there, and by the shortest way.

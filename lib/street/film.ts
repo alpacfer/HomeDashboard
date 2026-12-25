@@ -20,7 +20,11 @@ import type { Camera, Crew, Mesh, StreetView } from './render';
 // since the actor will be somebody else by then, who is in this picture only, and what is
 // drawn over it.
 export type Note = { hide?: string; cast?: Actor[]; overlay: Framing['overlay'] };
-export type Scene = Omit<Stage, 'space' | 'ahead' | 'weather' | 'near'> & { block: Mesh; forecast: ForecastView | null; light: Light; actors: Actor[] };
+export type Scene = Omit<Stage, 'space' | 'ahead' | 'weather' | 'near'> & { block: Mesh; forecast: ForecastView | null; light: Light; actors: Actor[];
+  // Told in every frame where the camera on screen is and where the next one will be, before
+  // anything is drawn: whoever is only there for a camera may still join in.
+  watch?(now: Camera, next: Camera): void;
+};
 
 // How far from a place that is ready another one still counts as that.
 const NEAR = 60;
@@ -30,6 +34,8 @@ export class Film {
   // The still shot on screen, or the one it was before the plates.
   private still?: Framing;
   private rolling = false;
+  // The camera of the picture on screen.
+  private seen?: Camera;
   private overlay: Framing['overlay'];
   private last = -Infinity;
   // Where the camera was last, and the place in the town that everybody is ready for.
@@ -44,7 +50,7 @@ export class Film {
 
   // The next picture, and what is drawn over it. No picture: the one on screen stays,
   // because the plate for this one is late.
-  frame({ block, forecast, ...scene }: Scene): { picture?: Frame; overlay: Framing['overlay'] } {
+  frame({ block, forecast, watch, ...scene }: Scene): { picture?: Frame; overlay: Framing['overlay'] } {
     const { view, crew, director } = this, { t, light, actors } = scene;
     if (t < this.last || t - this.last > 1) {
       crew?.clear();
@@ -75,6 +81,9 @@ export class Film {
     this.work = view.afar.work;
 
     const due = crew?.due(t);
+    this.seen = due ? due.plate.order.camera : this.rolling ? this.seen : this.still?.camera;
+    const next = (cue.next ?? cue.moving)?.camera ?? this.seen;
+    if (next) watch?.(this.seen ?? next, next);
     if (due) {
       const { plate, note } = due;
       this.rolling = true;
@@ -91,7 +100,8 @@ export class Film {
   // The same without a picture, for the tools that only need to have been there. Gives
   // the shot and its camera.
   skip(scene: Scene) {
-    const cue = this.director.frame(this.stage(scene, 0));
+    // Nobody has to draw it, so every place is as good as ready.
+    const cue = this.director.frame({ ...this.stage(scene, 0), near: undefined });
     this.last = scene.t;
     // What was on screen is long gone.
     this.crew?.clear();
@@ -100,6 +110,8 @@ export class Film {
       this.still = cue.next;
       this.director.cut(scene.t);
     }
+    const { camera } = cue.next ?? cue.moving ?? this.still!;
+    scene.watch?.(camera, camera);
     return { shot: cue.next ? 'still' : cue.shot, ...(cue.next ?? cue.moving ?? this.still!) };
   }
 
