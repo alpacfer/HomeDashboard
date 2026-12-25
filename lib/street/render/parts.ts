@@ -36,9 +36,11 @@ type Making = { build: Iterator<number, Mesh>; faces: number; mesh?: Mesh; pack?
 // Faces packed in one step, what that costs next to building them, and what any step does
 // besides.
 const PACKED = 200, PACKING = 0.35, STEP = 3;
-// So many faces are kept: that is some four megabytes. What was asked for in the last few
-// turns stays even so.
-const ROOM = 44000, STAYS = 45;
+// So many faces are kept: that is some seven megabytes. It is room for all sixty thousand of
+// the town, so that none of it is built twice, and for the small things round two places. What
+// was asked for in the last few turns stays even so.
+// A part takes some memory even if there is nothing in it: as much as so many faces do.
+const ROOM = 74000, STAYS = 45, EACH = 20;
 // What may be below the land in the middle of a part, and above it, before it is known.
 const BELOW = 16, ABOVE = 26;
 const HALF = 512;
@@ -52,6 +54,7 @@ export class Parts {
   private turns = 0;
   // Faces of all that is there.
   faces = 0;
+  private held = 0;
   // What has been done so far, in faces built.
   work = 0;
 
@@ -107,10 +110,10 @@ export class Parts {
   seen(layer: number, sight: Sight, far: number) {
     const { reach } = this.layers[layer], { x, z } = sight, around = reach ?? far * CORNERS;
     return this.among(layer, x - around, x + around, z - around, z + around, ([west, east, low, high, north, south]) => {
-      if (reach !== undefined) {
-        const dx = Math.max(west - x, 0, x - east), dz = Math.max(north - z, 0, z - south);
-        if (dx * dx + dz * dz > reach * reach) return false;
-      }
+      // Nothing farther away than this is in the picture, not even in its corners. `around`
+      // goes by the same circle: what is only in here would never be ready in time.
+      const dx = Math.max(west - x, 0, x - east), dz = Math.max(north - z, 0, z - south);
+      if (dx * dx + dz * dz > around * around) return false;
       return sight.sees((west + east) / 2, (low + high) / 2, (north + south) / 2, (east - west) / 2, (high - low) / 2, (south - north) / 2);
     });
   }
@@ -152,7 +155,8 @@ export class Parts {
     this.work += STEP;
     if (!one.mesh) {
       const { value, done } = one.build.next(), faces = done ? value.length : value;
-      this.work += faces - one.faces;
+      // It may have said more than there are faces, for what else it had to do.
+      this.work += Math.max(0, faces - one.faces);
       one.faces = faces;
       if (done) {
         one.mesh = value;
@@ -170,10 +174,15 @@ export class Parts {
   private add(key: number, layer: Layer, mesh: Mesh, pack: Packed) {
     let box = this.boxes.get(key);
     if (!box) {
-      const { corners } = pack, own = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
+      const { corners, fades } = pack, own = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];
       for (let i = 0; i < corners.length; i += 5) for (let k = 0; k < 3; k++) {
         own[2 * k] = Math.min(own[2 * k], corners[i + k]);
         own[2 * k + 1] = Math.max(own[2 * k + 1], corners[i + k]);
+      }
+      // And the places by which they come and go, or it would be found too late.
+      if (fades) for (let i = 0; i < fades.list.length; i += 5) if (fades.list[i + 4] < Infinity) for (let k = 0; k < 3; k++) {
+        own[2 * k] = Math.min(own[2 * k], fades.list[i + k]);
+        own[2 * k + 1] = Math.max(own[2 * k + 1], fades.list[i + k]);
       }
       this.boxes.set(key, (box = own as unknown as Box));
     }
@@ -182,13 +191,19 @@ export class Parts {
       key, layer, pack, lights: mesh.lights ?? [], lit: new Uint8Array(pack.faces).fill(2), known: new Uint8Array(pack.groups), unknown: pack.groups, looked: -1, box, used: this.turns,
     });
     this.faces += pack.faces;
-    // Those that nobody has asked for the longest go first.
-    while (this.faces > ROOM) {
+    this.held += pack.faces + EACH;
+    // Those that nobody has asked for the longest go first, and before any other those that are
+    // only there from close by: a tile takes ten times as long to build as one of these.
+    while (this.held > ROOM) {
       let oldest: Part | undefined;
-      for (const part of this.there.values()) if (part.used < (oldest?.used ?? this.turns - STAYS)) oldest = part;
+      for (const part of this.there.values()) if (part.used < this.turns - STAYS) {
+        const small = part.layer.reach !== undefined, first = oldest && oldest.layer.reach !== undefined;
+        if (!oldest || (small === first ? part.used < oldest.used : small)) oldest = part;
+      }
       if (!oldest) break;
       this.there.delete(oldest.key);
       this.faces -= oldest.pack.faces;
+      this.held -= oldest.pack.faces + EACH;
     }
   }
 
@@ -196,7 +211,7 @@ export class Parts {
   get bytes() {
     let sum = 0;
     for (const { pack, lit, known } of this.there.values())
-      for (const list of [lit, known, ...Object.values(pack)]) if (ArrayBuffer.isView(list)) sum += list.byteLength;
+      for (const list of [lit, known, ...Object.values(pack), ...Object.values(pack.fades ?? {})]) if (ArrayBuffer.isView(list)) sum += list.byteLength;
     return sum;
   }
 }

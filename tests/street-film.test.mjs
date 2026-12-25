@@ -67,7 +67,8 @@ test('when the crew can do no more the view makes the still shot, and the camera
   let frames = 0;
   while (!cuts.length) {
     cue.now = { ...pan(++frames), next: { camera: orbit(70) } };
-    assert.ok(frames < 30, 'the cut never came');
+    // The view has never looked at the town before, and gets that ready first.
+    assert.ok(frames < 75, 'the cut never came');
     if (frame().picture === view.frame) assert.equal(cuts.length, 1);
   }
   assert.ok(frames > 9, 'made in ' + frames + ' frames, which somebody will see');

@@ -1,8 +1,10 @@
 // Where a place on the map is in the street of the display, and what is near what there.
 // Part of `npm run town:build`: see scripts/build-town.mjs.
 import { EDGE } from '../../lib/street/land.ts';
+import { decks } from '../../lib/street/plan/paving.ts';
 import { halfAt, nearest, roads, TRACK, WALK } from '../../lib/street/town/roads.ts';
 import { byRailway, underpass } from '../../lib/street/town/rail.ts';
+import { roadPose } from '../../lib/street/traffic.ts';
 
 export const AREA = '55.7343,12.5165,55.7425,12.5445';
 // Found by laying the 279 houses that were in the street already over the same ones on
@@ -43,6 +45,13 @@ export function toLine(line, x, z) {
   }
   return { away: least, at };
 }
+// The streets of the square go on past the edge of it, and Kongelysvej is none of the roads
+// above: how far it is to the back of the pavement of the nearest, and which way leads off.
+const ours = decks.map(({ north, from, to, edge }) => ({ edge, line: [from, to].map((at) => roadPose(at, 0, north)).map((p) => [p.x, p.z]) }));
+export const ofSquare = (x, z) => ours.map(({ line, edge }) => {
+  const { away, at } = toLine(line, x, z);
+  return { edge: away - edge, u: (x - at[0]) / (away || 1), v: (z - at[1]) / (away || 1) };
+}).reduce((a, b) => (a.edge < b.edge ? a : b));
 // Whether it is on the railway or on its slopes, or on the path that goes under it.
 const { west, steps, path } = underpass;
 export const byRail = (x, z, margin = 1) => byRailway(x, z, margin) || [west, steps, path].some((line) => toLine(line, x, z).away < underpass.half + 1.2 + margin);

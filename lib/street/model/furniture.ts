@@ -8,6 +8,8 @@ import { PI, turn, white, metal, dark, gold, letters } from './materials';
 import { model, limb } from './shapes';
 import { type Actor, asset, obstacle } from './actor';
 import { sign, signsOn } from './signs';
+import { aside, closeBy } from './details/aside';
+import { waiting } from './details/flats';
 
 // The post of a bus stop with its flag, which names it to both sides. The road is
 // on the side of -z, here and at a shelter.
@@ -35,7 +37,10 @@ export function shelter(m: Model, night: boolean, assets?: Actor[]) {
   for (const y of [0.28, 2.34]) m.box(-2.45, y, 1.82, 4.9, 0.08, 0.12, dark);
   m.box(-2.55, 2.42, 0.25, 5.1, 0.2, 1.91, 0x8d929a);
   m.box(-1.9, 0.36, 1.27, 3.4, 0.09, 0.51, 0xb78050);
-  for (const x of [-1.6, 1.1]) m.box(x, 0.1, 1.42, 0.09, 0.26, 0.2, metal);
+  aside(m, 0.2, 0.26, (m) => {
+    for (const x of [-1.6, 1.1]) m.box(x, 0.1, 1.42, 0.09, 0.26, 0.2, metal);
+  });
+  closeBy(m, waiting);
   // The poster, across the end that the buses leave by.
   m.box(-2.5, 0.3, 0.62, 0.12, 1.95, 1.18, dark);
   for (const [x, angle] of [[-2.37, -turn], [-2.51, turn]]) {

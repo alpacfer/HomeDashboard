@@ -5,19 +5,19 @@ import { land, COLUMNS, EDGE, GRID, NORTH, ROWS } from '@/lib/street/land';
 import { Model, type Beyond, type Mesh } from '@/lib/street/render';
 import { floor } from '@/lib/street/town/crossings';
 import { SIDE, tileOf } from '@/lib/street/town/tiles';
-import { hedges, odds, woods } from './town/gardens';
+import { hedges, woods } from './town/gardens';
 import { crossingGround, grass, mainRoads, sideStreets } from './town/ground';
 import { home } from './town/homes';
 import { footZebras, kerbside } from './town/kerbside';
-import { carPark, corner, lidlGround, shop } from './town/lidl';
+import { carPark, cars, corner, parkedIn, shop } from './town/lidl';
 import { railway } from './town/railway';
 import { station } from './town/station';
 import { footTunnel, gate, tunnel } from './town/tunnel';
 
 const WEST = EDGE - GRID * (COLUMNS - 1), SOUTH = NORTH + GRID * (ROWS - 1);
 
-// So many houses, hedges or trees are built in one step.
-const HOUSES = 3, HEDGES = 8, TREES = 20;
+// So many houses, hedges, trees or parked cars are built in one step.
+const HOUSES = 3, HEDGES = 8, TREES = 20, CARS = 4;
 const few = <T>(list: readonly T[], n: number) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 
 // Every step is a part of the work, and none takes long: whoever builds may leave off
@@ -63,14 +63,16 @@ export function* buildTile(i: number, j: number, night: boolean): Generator<numb
     footZebras(m, piece, night);
   });
   for (const work of station) yield* bit((piece) => work(m, piece, night));
-  // The cars at the Lidl, and then the rest of it in two steps.
-  yield* bit((piece) => lidlGround(m, (x, z) => piece(x, z) && (x !== corner.x || z !== corner.z), night));
+  // The cars at the Lidl, and then the rest of it in steps of its own.
+  for (const some of few(parkedIn(here), CARS)) {
+    cars(m, some);
+    yield mesh.length;
+  }
   if (here(corner.x, corner.z)) {
     carPark(m, night);
     yield mesh.length;
     shop(m, night);
   }
-  odds(m, tile);
   return mesh;
 }
 

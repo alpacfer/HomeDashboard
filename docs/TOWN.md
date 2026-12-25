@@ -10,7 +10,7 @@ The S-train and its station are in [RAILWAY.md](RAILWAY.md).
 
 | | Where | How large |
 | --- | --- | --- |
-| The square, as before, up to `EDGE` (x = -160) | `lib/street/model/`, one mesh | 23,000 faces, always there |
+| The square, as before, up to `EDGE` (x = -160) | `lib/street/model/`, one mesh | 20,000 faces, always there; its smallest parts come in close by, see [DETAILS.md](DETAILS.md) |
 | What stands where in the town | `lib/street/town/map.ts`, as text | 33 kB, 13 of them over the wire |
 | The town, in tiles of 128 m | `lib/street/model/town.ts` builds them | 40 to 3,800 faces each |
 | The roads, crossings, stops, the Lidl's door | `lib/street/town/`, by hand | read by the model and by whoever moves |
@@ -34,6 +34,9 @@ there, on a computer that has the time for it:
 - **Hedges, fences and drives** run along the back of the pavement in front of each garden and
   back between two of them, wherever nothing is in the way. The map has fifty of them.
 - **Trees** stand where there is room.
+- **Kongelysvej** belongs to the square, and is 50 m longer here than it is there, for the cars
+  to come from somewhere. What stands on those 50 m on the map, or on the pavement, is moved
+  back behind it.
 - **The ground** is a net of triangles with corners 32 m apart, set so that it lies closest to
   the scan on the roads: 8 cm off on average. A finer net was no better to look at and folds
   every road more often. The railway cutting is left out of it: the model digs it.
@@ -58,7 +61,8 @@ back by the stop at the station and Ellemosevej.
 several at once, with `--light night` or `--weather snow`; `--count` lists the tiles with their
 faces and how many steps it takes to build them. It draws through the loader of the page, as
 a camera that stands still sees it, or one that moves with `--plate`. `--train` puts the trains
-and passengers of a moment at the station.
+and passengers of a moment at the station. The small things are there as well;
+`npm run street:details` is the tool for those.
 
 ## How it comes and goes
 

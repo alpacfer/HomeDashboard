@@ -27,6 +27,7 @@
 //   sight.ts     what a camera takes in
 //   needs.ts     how far one can see, and what a picture from somewhere needs
 //   paint.ts     a part of it into a still shot
+//   fades.ts     things that come in when a camera is near, dot by dot
 //
 // and, for a camera that moves, where nothing can be kept from the frame before, in
 // ./render/plates/:
@@ -48,6 +49,7 @@ export { hull } from './render/shut';
 export { Afar, outskirts } from './render/afar';
 export { FINE, NOTHING, ORIGIN, PAGE, Pages } from './render/pages';
 export { Parts } from './render/parts';
+export { ALL, shown, type Fade } from './render/fades';
 export type { Packed } from './render/plates/packed';
 export { StreetView } from './render/view';
 export { PlateMaker, type Order, type Soon } from './render/plates/plate';

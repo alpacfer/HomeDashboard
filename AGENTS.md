@@ -139,12 +139,14 @@ npm run bench -- --against HEAD        # the street's cost a frame, now and at t
 npm run street:profile                 # where a frame's time goes, by function; --lines span for one line by line
 npm run street:look -- --at 42 --pixel 312,205   # what is there and which line of code made it; also --who, --ask; no server
 npm run street:motion                  # how people and cars move: trembling, sliding, sudden stops; seconds, no server
+npm run street:film -- --town --every 3 # what the camera tells in ten minutes: every shot, and pictures of it; no server
 npm run street:models -- signals       # the street's models near, far and turned, as one PNG; no server
 npm run street:device                  # would a device 10 to 30 times slower keep 30 a second, and how sharp; no server
 npm run bench:page                     # the page in a Chrome slowed 20 times; needs a built site
 npm run probe                          # ask every forecast provider as the browser would
 npm run probe:transit                  # ask every departure provider as the route would
 npm run facts:generate                 # rebuild the facts calendar from the local cache, seconds
+npm run street:details -- bin bench     # the small things of gardens and pavements, near and plain, on one sheet; no server
 npm run town:build                     # the town west of the square from the kept map data, seconds; --draw plan.png
 npm run town:view -- "[-806,-650,2,-833,-641,3]"   # the town from any place, as one PNG; no server
 npm run facts:stats                    # the calendar by the numbers; every figure in DAILY_FACTS.md

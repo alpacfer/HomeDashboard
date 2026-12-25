@@ -9,6 +9,7 @@ import { tree } from './shapes';
 import { type Actor, obstacle } from './actor';
 import { roof, house, pane } from './building';
 import { parkedCar } from './vehicles';
+import { aside } from './details/aside';
 
 function villa(
   plot: Model,
@@ -34,7 +35,7 @@ function villa(
     front.wall(-0.77, 0.14, 0.08, 1.54, 2.4, white);
     front.wall(-0.63, 0.18, 0.1, 1.26, 2.25, rng() > 0.5 ? 0x305450 : 0x824739);
     front.wall(-0.44, 1.3, 0.12, 0.88, 0.85, night && Math.round(base.x) % 3 === 0 ? lamp : glass, reflection);
-    front.box(0.35, 1.06, 0.12, 0.19, 0.08, 0.08, gold);
+    aside(front, 0.19, 0.08, (front) => front.box(0.35, 1.06, 0.12, 0.19, 0.08, 0.08, gold));
     front.box(-0.87, 2.51, 0.01, 1.74, 0.14, 0.44, metal);
     tree(base.at(-2, 0, d * 0.42), 6 + rng() * 6, rng() > 0.5 ? green : 0x83943c);
     for (const x of [-1, w / 2 + 1]) base.box(x, 0.04, d + 0.64, w / 2, 1.12, 0.62, 0x637138, lawn);

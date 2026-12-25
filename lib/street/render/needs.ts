@@ -18,7 +18,8 @@ export const blockEnd = ({ x }: Camera, end: number) => (x >= EDGE ? Infinity : 
 // they fade out before it, and they come in as a camera leaves the square, whose own map of
 // them ends in the middle of its western gardens.
 export const SHADE_FULL = 85, SHADE_END = 111;
-const NONE = -80, ALL = -110;
+// Whoever comes nearer to that than `SOON` metres has them made, before the first one is seen.
+const NONE = -80, ALL = -110, SOON = 40;
 export const shading = ({ x }: Camera) => (x >= NONE ? 0 : x <= ALL ? 1 : (NONE - x) / (NONE - ALL));
 // The same for wet and white ground and for the pools of the lamps, and for the rain in the
 // air round a camera.
@@ -33,18 +34,22 @@ export type Needs = {
   sun: number;
   shelter: number;
   pools: number;
+  // Whether it is drawn here, with the layers that only a camera near them sees. Whoever puts
+  // people into a plate wants no more of the town than its shadows and its light.
+  drawn: boolean;
 };
 // The haze is so far ahead, and in the corners of a picture that is this much farther away,
 // for a lens that sees 0.83 to either side and 0.47 up and down for every metre ahead.
 export const CORNERS = 1.4;
 // `around` is nought for a picture that only takes what is in it, and Infinity for all that
 // can be seen from there. The square always has all of it, wherever the next cut goes.
-export function needsOf(camera: Camera, air: Air, { wet, cover, rain, snow }: Climate, falling: boolean, around: number): Needs {
+export function needsOf(camera: Camera, air: Air, { wet, cover, rain, snow }: Climate, falling: boolean, around: number, drawn = true): Needs {
   const far = hazeEnd(camera, air);
   return {
     far, around: around && camera.x > EDGE ? far * CORNERS : Math.min(around, far * CORNERS),
-    sun: !air.night && air.sun > 0 && shading(camera) ? SHADE_END : 0,
+    sun: !air.night && air.sun > 0 && camera.x < NONE + SOON ? SHADE_END : 0,
     shelter: wet || cover ? Math.min(GROUND_END, far) : falling && (rain || snow) ? AIR_END : 0,
     pools: air.night ? LAMPS_END : 0,
+    drawn,
   };
 }

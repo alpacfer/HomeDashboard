@@ -113,6 +113,9 @@ function blow(a: ObjectState, b: ObjectState) {
   return speed;
 }
 
+// Nobody on foot moves a car by leaning on it, or a bicycle that somebody has left there: it
+// would roll along in front of them, and its owner would come back to an empty place.
+const firm = ({ kind, cyclist }: ObjectState) => kind === 'car' || (kind === 'bike' && cyclist !== undefined && cyclist.afoot);
 // A bicycle that its rider pushes back with both feet is no more of a blow than one that
 // stands there.
 const stands = ({ kind, vx, vz }: ObjectState) => Math.abs(vx) + Math.abs(vz) < (kind === 'bike' ? 1 : 0.5);
@@ -141,8 +144,7 @@ export function collide(
       if (!contact(a, b)) continue;
       const { depth, nx, nz } = touch;
       overlap = true;
-      // Nobody on foot moves a car by leaning on it.
-      const leans = a.kind === 'walker' ? b.kind === 'car' : b.kind === 'walker' && a.kind === 'car';
+      const leans = a.kind === 'walker' ? firm(b) : b.kind === 'walker' && firm(a);
       const total = a.massInv + b.massInv,
         fa = leans ? Number(a.kind === 'walker') : a.massInv / total,
         fb = leans ? 1 - fa : b.massInv / total;

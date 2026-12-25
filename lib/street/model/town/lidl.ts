@@ -72,18 +72,15 @@ export function shop(m: Model, night: boolean) {
   p.box(-14.4, 3.05, 0.3, 17, 0.4, 2.5, 0x3a3d45);
   p.box(0.3, 3.05, -7.6, 2.3, 0.4, 7.9, 0x3a3d45);
   for (let x = -13; x < 2; x += 2.4) p.floor(x, 3.03, 1.2, 0.5, 0.5, night ? lamp : white);
-  // The doors, two leaves, and what is said beside them.
+  // The dark behind the doors, whose two leaves slide in front of it: see `townDoors` in
+  // ../frame. And what is said beside them.
   p.wall(-5.4, 0, 0.42, 2.9, 2.6, 0x2c2f38);
-  for (const x of [-5.25, -3.9]) p.wall(x, 0.05, 0.45, 1.25, 2.4, night ? 0x1fff2d0 : 0x9fb4bd, reflection);
   p.wall(-9.3, 1.1, 0.42, 1.5, 1, 0xf2efe4);
   p.wall(-9.2, 1.35, 0.44, 1.3, 0.5, 0x2d7a3f, letters('PANT'), true);
-  // The trolleys under their glass roof.
+  // The glass roof over the trolleys, which are among the small things: see ../details.
   const trolleys = p.at(-23.6, 0, 0.6);
   for (const x of [0, 4.4, 8.8]) for (const z of [0, 2.6]) trolleys.box(x, 0, z, 0.1, 2.4, 0.1, dark);
   trolleys.box(-0.1, 2.4, -0.1, 9.1, 0.12, 2.9, 0x9fb4bd);
-  trolleys.box(0.4, 0.35, 0.3, 8, 0.62, 0.62, 0xa8adb3, ribbed);
-  trolleys.box(1.2, 0.35, 1.4, 6.4, 0.62, 0.62, 0xa8adb3, ribbed);
-  trolleys.wall(0.4, 0.92, 0.94, 8, 0.12, SCARLET);
   // The storey on top, of dark boards behind a railing, and the stairs up to it.
   p.box(-31, h, -16, 21, 3.4, 12, 0x51443a, windows);
   p.box(-31.3, h + 3.4, -16.3, 21.6, 0.25, 12.6, metal);
@@ -151,10 +148,8 @@ export function carPark(m: Model, night: boolean) {
   for (const [x, z, w, d] of [[-812.4, -643.6, 8, 0.8], [-804.8, -640, 0.8, 47], [-838, -593.6, 32, 0.9]] as const) m.box(x, 0, z, w, 1, d, 0x6a7a3c, lawn);
 }
 
-export function lidlGround(m: Model, here: Here, night: boolean) {
-  // The cars go with the tile they are on, and the rest with that of the door.
-  for (const { x, z, angle, make } of bays) if (make !== undefined && here(x, z)) put(m, distantCars[make], x, 0.045, z, angle);
-  if (!here(corner.x, corner.z)) return;
-  carPark(m, night);
-  shop(m, night);
+// The cars that are parked in a piece of ground.
+export const parkedIn = (here: Here) => bays.filter(({ x, z, make }) => make !== undefined && here(x, z));
+export function cars(m: Model, list: readonly (typeof bays)[number][]) {
+  for (const { x, z, angle, make } of list) put(m, distantCars[make!], x, 0.045, z, angle);
 }

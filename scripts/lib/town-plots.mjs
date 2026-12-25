@@ -6,7 +6,7 @@ import { fences, leaves, styles } from '../../lib/street/town/tiles.ts';
 import { EDGE } from '../../lib/street/land.ts';
 import { brinkAt, locate, rail, spotAt } from '../../lib/street/town/rail.ts';
 import { roads, TRACK, WALK } from '../../lib/street/town/roads.ts';
-import { byRail, chance, inTown, road, special, taken, toLine } from './town-place.mjs';
+import { byRail, chance, inTown, ofSquare, road, special, taken, toLine } from './town-place.mjs';
 
 const area = (line) => Math.abs(line.reduce((sum, [x, z], i) => { const [u, v] = line[(i + 1) % line.length]; return sum + x * v - u * z; }, 0)) / 2;
 const middle = (line) => { const n = line.length - 1; return [line.slice(0, n).reduce((s, p) => s + p[0], 0) / n, line.slice(0, n).reduce((s, p) => s + p[1], 0) / n]; };
@@ -105,6 +105,7 @@ export function buildings(elements) {
       }
       list.push({ x: r.x, z: r.z, w: odd ? r.d : r.w, d: odd ? r.w : r.d, angle: r.angle + (turns * Math.PI) / 2, style: styles.indexOf(style), near, line, id });
     };
+    const before = list.length;
     // A large one that goes round corners is a row of slices.
     if (size > 200 && full < 0.8) {
       const a = rect.w >= rect.d ? rect.angle : rect.angle + Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
@@ -114,6 +115,13 @@ export function buildings(elements) {
         if (part.length > 2 && area(part) > 20) add(box([...part, part[0]], a));
       }
     } else add(rect);
+    // The streets of the square are longer here than they are there. What would stand in one
+    // moves back as a whole, however many slices it has, and leaves room for a hedge.
+    const mine = list.slice(before), least = Math.min(...mine.flatMap(cornersOf).map(([u, v]) => ofSquare(u, v).edge));
+    if (least < 0.5) {
+      const { u, v } = ofSquare(...middle(line));
+      for (const h of mine) { h.x += u * (1.6 - least); h.z += v * (1.6 - least); }
+    }
   }
   return list;
 }
@@ -174,7 +182,7 @@ export function barriers(elements, houses, streets, parking) {
   });
   // Kongelysvej belongs to the square.
   const north = elements.filter((e) => e.tags.name === 'Kongelysvej').map((e) => e.line), onNorth = (x, z) => north.some((line) => toLine(line, x, z).away < 7.5);
-  const free = (x, z) => x < EDGE - 1 && !onNorth(x, z) && !taken(x, z, 1) && !byRail(x, z) && road(x, z).edge > 0.1 && !onStreet(x, z, 0.1) && clear(houses, x, z, 0.4) &&
+  const free = (x, z) => x < EDGE - 1 && !onNorth(x, z) && ofSquare(x, z).edge > 0.1 && !taken(x, z, 1) && !byRail(x, z) && road(x, z).edge > 0.1 && !onStreet(x, z, 0.1) && clear(houses, x, z, 0.4) &&
     parking.every((p) => clear([p], x, z, 0.3));
   const row = (points, kind) => {
     // As few straight pieces as follow it to a hand's breadth.
@@ -241,7 +249,10 @@ export function barriers(elements, houses, streets, parking) {
     for (let i = 1; i < e.line.length; i++) {
       const [a, b] = [e.line[i - 1], e.line[i]], far = Math.hypot(b[0] - a[0], b[1] - a[1]);
       for (let d = 0; d <= far; d++) {
-        const p = [a[0] + ((b[0] - a[0]) * d) / far, a[1] + ((b[1] - a[1]) * d) / far];
+        const p = [a[0] + ((b[0] - a[0]) * d) / far, a[1] + ((b[1] - a[1]) * d) / far], { edge, u, v } = ofSquare(...p), over = Math.max(0, 0.6 - edge);
+        // Back from the streets of the square, as the houses are.
+        p[0] += u * over;
+        p[1] += v * over;
         const known = hedges.some((h) => toLine([[h.x, h.z], [h.x + h.length * Math.cos(h.angle), h.z + h.length * Math.sin(h.angle)]], ...p).away < 2.5);
         if (inTown(p[0], p[1], 100) && free(p[0], p[1]) && !known) run.push(p);
         else { row(run, 'hedge'); run = []; }
@@ -257,7 +268,7 @@ export function trees(elements, houses, streets, parking, hedges, drives) {
   const lines = hedges.map((h) => [[h.x, h.z], [h.x + h.length * Math.cos(h.angle), h.z + h.length * Math.sin(h.angle)]]);
   const ways = drives.map((d) => [[d.x, d.z], [d.x + d.length * Math.cos(d.angle), d.z + d.length * Math.sin(d.angle)]]);
   const plant = (x, z, kind, height, room = 1.6) => {
-    if (x > EDGE - 2 || byRail(x, z, 2) || road(x, z).edge < room || taken(x, z, 1.5) || !clear(houses, x, z, room) || parking.some((p) => !clear([p], x, z, 1))) return false;
+    if (x > EDGE - 2 || byRail(x, z, 2) || road(x, z).edge < room || ofSquare(x, z).edge < room || taken(x, z, 1.5) || !clear(houses, x, z, room) || parking.some((p) => !clear([p], x, z, 1))) return false;
     if (streets.some((o) => toLine([[o.x, o.z], [o.x + o.length * Math.cos(o.angle), o.z + o.length * Math.sin(o.angle)]], x, z).away < o.half + (o.kind ? 0.6 : 2.4))) return false;
     if (lines.some((l) => toLine(l, x, z).away < 0.7) || ways.some((l) => toLine(l, x, z).away < 2.6) || list.some((t) => Math.hypot(t.x - x, t.z - z) < 3.4)) return false;
     list.push({ x, z, kind: leaves.indexOf(kind), height: Math.min(21, height) });

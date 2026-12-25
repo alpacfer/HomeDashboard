@@ -12,6 +12,8 @@ import { model } from './shapes';
 import { type Actor, obstacle } from './actor';
 import { roof, pane, sliding } from './building';
 import { parkedCar } from './vehicles';
+import { aside, closeBy } from './details/aside';
+import { laid } from './details/flats';
 
 function pie(m: Model) {
   for (let i = 0; i < 8; i++) {
@@ -99,11 +101,14 @@ function table(m: Model, x: number, z: number, assets?: Actor[]) {
   t.box(-0.05, 0, -0.05, 0.1, 0.94, 0.1, trim);
   t.box(-0.44, 0.94, -0.44, 0.88, 0.07, 0.88, 0x3d4049);
   t.box(0.22, 1.01, 0.22, 0.12, 0.24, 0.12, wine);
+  closeBy(t, (t) => laid(t, x * 7 + z));
   // Black chairs on the two free sides.
   for (const v of [-0.95, 0.6]) {
     t.box(-0.2, 0.42, v, 0.4, 0.05, 0.38, dark);
     t.box(-0.2, 0.47, v < 0 ? v : v + 0.33, 0.4, 0.45, 0.05, dark);
-    for (const u of [-0.18, 0.14]) t.box(u, 0, v + 0.16, 0.04, 0.42, 0.04, dark);
+    aside(t, 0.1, 0.42, (t) => {
+      for (const u of [-0.18, 0.14]) t.box(u, 0, v + 0.16, 0.04, 0.42, 0.04, dark);
+    });
   }
 }
 

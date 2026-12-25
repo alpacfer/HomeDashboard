@@ -157,16 +157,17 @@ export class Saddle {
   mount(p: Person) {
     const d = p.bike!, o = d.state, { dt } = this.scene;
     p.body.ownerOf = d.key;
-    if (d.doing === ON.away) {
-      d.load = p.load;
-      takeBack(d);
-    }
-    if (o && d.doing === ON.fetch) {
+    if (o && (d.doing === ON.away || d.doing === ON.fetch)) {
       const dx = p.x - o.x, dz = p.z - o.z, far = Math.max(0.01, Math.hypot(dx, dz));
-      // Up to it first, and then round to face the way it stands. From there on they only
-      // shuffle along with it.
+      // Up to it first, wherever it is by now, and then round to face the way it stands. From
+      // there on they only shuffle along with it.
       if (far < ARM + 0.05) p.phase = 1;
       lead(p, o.x + (dx / far) * ARM, o.z + (dz / far) * ARM, p.phase ? 0.45 : 0.9, dt, p.phase ? o.angle : undefined);
+    }
+    // It does not stir before they have a hand on it.
+    if (d.doing === ON.away && (p.phase || !o)) {
+      d.load = p.load;
+      takeBack(d);
     }
     if (d.afoot && !d.gone) return false;
     if (d.needs) d.needs.set(p.need);

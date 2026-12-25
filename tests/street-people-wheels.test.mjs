@@ -4,10 +4,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { populationOf } from '../lib/street/model.ts';
-import { DO } from '../lib/street/people/person.ts';
+import { DO, createPerson } from '../lib/street/people/person.ts';
 import { places, wants } from '../lib/street/people/places.ts';
+import { Saddle } from '../lib/street/people/saddle.ts';
 import { become, doors, goOnTo, short, somewhere, stayAt, wonder, worth } from '../lib/street/people/wishes.ts';
-import { CAR, ON } from '../lib/street/physics.ts';
+import { CAR, ON, spots } from '../lib/street/physics.ts';
+import { leaveAt } from '../lib/street/physics/bikes/errand.ts';
+import { createCyclist } from '../lib/street/physics/bikes/rider.ts';
+import { choices } from '../lib/street/physics/bikes/tracks.ts';
 import { POSE } from '../lib/street/who.ts';
 import { live } from './helpers/road.mjs';
 
@@ -95,6 +99,23 @@ test('riders and drivers get off, go about their errand on foot, and take the sa
   assert.ok(said.bike.size >= 8 && said.car.size >= 4, `${said.bike.size} bicycles, ${said.car.size} cars`);
   assert.ok(back >= 4, `${back} have come back to it`);
   for (const state of ['walk', 'inside', 'mount']) assert.ok(doing.has(DO[state]), state);
+});
+
+test('a bicycle does not stir before its owner has a hand on it, also when it has got somewhere else', () => {
+  const now = scene(), saddle = new Saddle([], now), p = createPerson(0, 0, now.random), spot = spots.find((s) => s.kind === 'lamp');
+  const d = createCyclist('r', choices[spot.line][0].way(), 5, 0);
+  leaveAt(d, spot);
+  // Something has taken it six metres along the pavement in the meantime.
+  d.state = { x: spot.x, z: spot.z + 6, angle: spot.angle };
+  Object.assign(p, { x: spot.footX, z: spot.footZ, bike: d, state: DO.mount, phase: 0 });
+  const far = () => Math.hypot(p.x - d.state.x, p.z - d.state.z);
+  let seconds = 0;
+  for (; d.doing === ON.away && seconds < 30; seconds += now.dt) assert.equal(saddle.mount(p), false);
+  assert.equal(d.doing, ON.fetch);
+  assert.ok(far() < 0.5 && seconds > 4, `takes it from ${far().toFixed(1)} m away after ${seconds.toFixed(1)} s`);
+  // And they are gone from the street once it is under way.
+  d.afoot = false;
+  assert.ok(saddle.mount(p) && p.state === DO.away && !p.bike);
 });
 
 test('whoever stops at a pump gets out, fills up beside the car, and the hose is back before they drive', () => {

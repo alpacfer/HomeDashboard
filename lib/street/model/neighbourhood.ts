@@ -27,6 +27,8 @@ import { pave, setKerbs } from './kerbs';
 import { roads } from './roads';
 import { roadSigns } from './signs';
 import { pizzeria } from './pizzeria';
+import { keepAside } from './details/aside';
+import { details } from './details/cell';
 import { town } from './town';
 
 // The forecourts reach the kerb of Lyngbyvej too, and cross the pavement of
@@ -87,6 +89,7 @@ export function neighbourhood(night: boolean, assets?: Actor[]) {
   const mesh: Mesh = [];
   mesh.land = land;
   mesh.beyond = town(night);
+  mesh.close = [...details(night), ...keepAside(mesh)];
   const m = new Model(mesh);
   pave(m);
   const laid = mesh.length;

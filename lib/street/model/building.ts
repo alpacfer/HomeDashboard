@@ -6,6 +6,8 @@ import { Model, type Point } from '@/lib/street/render';
 import { windowLeafWidth } from '@/lib/street/plan';
 import { PI, turn, white, metal, dark, glass, lamp, tile, awning, windows, reflection, letters } from './materials';
 import { model } from './shapes';
+import { aside, closeBy } from './details/aside';
+import { behind } from './details/flats';
 
 export function roof(m: Model, w: number, d: number, h: number, rise: number, colour: number) {
   if (w < d) return roof(m.at(w, 0, 0, turn), d, w, h, rise, colour);
@@ -35,7 +37,9 @@ export function balcony(m: Model, x: number, y: number, w: number) {
   m.box(x, y, 0, w, 0.17, 1.17, 0x8c8380);
   m.box(x, y + 0.17, 1.1, w, 0.82, 0.07, 0xc3c7c3);
   for (const end of [x, x + w - 0.07]) m.box(end, y + 0.14, 0, 0.07, 0.87, 1.13, 0xa9aeb0);
-  for (let i = 0; i <= 4; i++) m.box(x + (w * i) / 4, y, 1.17, 0.055, 1.1, 0.055, metal);
+  aside(m, 0.055, 1.1, (m) => {
+    for (let i = 0; i <= 4; i++) m.box(x + (w * i) / 4, y, 1.17, 0.055, 1.1, 0.055, metal);
+  });
   m.box(x, y + 1.05, 1.16, w, 0.07, 0.07, metal);
 }
 // A residential balcony opening has a single head and sill. Its tall
@@ -51,8 +55,10 @@ function windowLeaf(p: Model, hand: number, lit: boolean) {
     face.wall(0.084, 0.15, 0.047, w - 0.168, 1.824, paneColour, reflection);
     face.wall(0.065, 0.557, 0.055, w - 0.13, 0.065, white);
   }
-  leaf.box(edge, 0.99, 0.043, 0.052, 0.205, 0.03, metal);
-  leaf.box(edge - (hand > 0 ? 0.114 : 0), 1.114, 0.072, 0.16, 0.041, 0.046, white);
+  aside(leaf, 0.16, 0.2, (leaf) => {
+    leaf.box(edge, 0.99, 0.043, 0.052, 0.205, 0.03, metal);
+    leaf.box(edge - (hand > 0 ? 0.114 : 0), 1.114, 0.072, 0.16, 0.041, 0.046, white);
+  });
 }
 export const windowLeaves = [-1, 1].map((hand) => [false, true].map((lit) => model((p) => windowLeaf(p, hand, lit))));
 export function balconyWindow(p: Model, width: number, hand: number, lit: boolean, animated: boolean) {
@@ -69,8 +75,11 @@ export function balconyWindow(p: Model, width: number, hand: number, lit: boolea
   if (w > 1.42) p.wall(fixed + w * 0.68, 0.63, 0.089, 0.056, 1.38, white);
   p.box(fixed, 0.52, 0.025, w, 0.069, 0.203, white);
   for (const jamb of [-0.54, 0.44]) p.box(jamb, 0, 0.03, 0.095, 2.08, 0.121, white);
-  for (const y of [0.32, 1.73]) p.box(-hand * 0.47 - 0.023, y, 0.15, 0.046, 0.16, 0.042, metal);
-  p.box(-0.535, 0, 0.048, 1.07, 0.037, 0.164, metal);
+  aside(p, 0.16, 0.16, (p) => {
+    for (const y of [0.32, 1.73]) p.box(-hand * 0.47 - 0.023, y, 0.15, 0.046, 0.16, 0.042, metal);
+    p.box(-0.535, 0, 0.048, 1.07, 0.037, 0.164, metal);
+  });
+  if (!lit) closeBy(p, (p) => behind(p, fixed + 0.083, 0.65, w - 0.166, 1.334, 0.078));
   if (!animated) windowLeaf(p.at((-hand * windowLeafWidth) / 2, 0, 0.114), hand, lit);
 }
 
@@ -80,6 +89,7 @@ export function pane(m: Model, x: number, y: number, w: number, h: number, lit =
   m.wall(x + 0.095, y + 0.1, 0.055, w - 0.19, h - 0.2, lit ? lamp : glass, reflection);
   m.wall(x + w * 0.33, y, 0.07, 0.07, h, white);
   m.box(x - 0.04, y - 0.07, 0, w + 0.09, 0.08, 0.2, white);
+  if (!lit && h > 1) closeBy(m, (m) => behind(m, x + 0.095, y + 0.1, w - 0.19, h - 0.2, 0.062));
 }
 
 // The corner block has three different elevations. The courtyard and the
@@ -141,8 +151,10 @@ export function stair(m: Model, x: number, tall = true, number = '', animated = 
   if (!animated) stairLeaf(p);
   p.box(-0.85, 0.109, 0.105, 1.7, 0.117, 0.69, 0xb7afa4);
   p.floor(-0.54, 0.235, 0.25, 1.08, 0.46, 0x684937);
-  p.box(0.76, 1.17, 0.145, 0.19, 0.4, 0.21, metal);
-  for (let i = 0; i < 3; i++) p.wall(0.8, 1.23 + i * 0.103, 0.362, 0.12, 0.047, white);
+  aside(p, 0.2, 0.4, (p) => {
+    p.box(0.76, 1.17, 0.145, 0.19, 0.4, 0.21, metal);
+    for (let i = 0; i < 3; i++) p.wall(0.8, 1.23 + i * 0.103, 0.362, 0.12, 0.047, white);
+  });
   if (number) {
     p.wall(-0.405, 2.302, 0.18, 0.81, 0.266, dark);
     p.wall(-0.33, 2.326, 0.187, 0.66, 0.211, 0x1fff2d6, letters(number), true);
@@ -167,16 +179,9 @@ export function canopy(m: Model, start: number, w: number) {
     0x787981,
     awning,
   );
-  for (let x = 0.25; x < w; x += 0.68)
-    p.face(
-      [
-        [x, 3.53, 0],
-        [x + 0.045, 3.53, 0],
-        [x + 0.045, 3.11, 0.73],
-        [x, 3.11, 0.73],
-      ],
-      dark,
-    );
+  aside(p, 0.045, 0.85, (p) => {
+    for (let x = 0.25; x < w; x += 0.68) p.face([[x, 3.53, 0], [x + 0.045, 3.53, 0], [x + 0.045, 3.11, 0.73], [x, 3.11, 0.73]], dark);
+  });
 }
 
 // Both halves are built facing the street, including the pull bars and

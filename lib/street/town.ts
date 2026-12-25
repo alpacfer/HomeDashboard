@@ -5,7 +5,9 @@
 //   places     bus stops, zebras without lights, the Lidl and its door, lamps, parked cars
 //   rail       the S-train line and its cutting
 //   tiles      houses, hedges, trees and side streets, a square of 128 m at a time
-//   map        those as text, and the heights of the ground for lib/street/land.ts. Written
+//   portraits  how the houses beside the road look, a line for each, from Street View
+//   fronts     and what runs along the pavement in front of them
+//   map        the tiles as text, and the heights of the ground for lib/street/land.ts. Written
 //              by `npm run town:build`
 //   code       how that text is read, and heights, which reads it for the ground
 // How it is drawn is lib/street/model/town.ts.

@@ -1,6 +1,7 @@
 // A part of the town into a still shot, face by face, as `drawBlock` does it with the square.
 // Of these there are only lists of numbers: see ./parts.
 import { GROUP } from './block';
+import { ALL, dotsOf } from './fades';
 import { NEAR } from './lens';
 import { solid, type Face } from './mesh';
 import { OUTWARD, SHADES, type Packed } from './plates/packed';
@@ -13,14 +14,20 @@ const face: Face = { points: [], texture: solid, colour: 0, shade: 1, surface: 0
 // than `reach`.
 export function drawPart(raster: Raster, pack: Packed, far: number, reach = Infinity) {
   const { camera, cp, sp, halfX, halfY, planeX, planeY } = raster.lens, { x, z, height, c, s } = camera, corner = slots;
-  const { spheres, groups, faces, corners, starts, kinds, inks, shades, surfaces, skins, textures } = pack;
+  const { spheres, groups, faces, corners, starts, kinds, inks, shades, surfaces, skins, textures, fades } = pack;
   for (let group = 0; group < groups; group++) {
     const ball = group * 4, radius = spheres[ball + 3];
     const mx = spheres[ball] - x, my = spheres[ball + 1] - height, mz = spheres[ball + 2] - z;
     const before = -s * mx - c * mz, middle = cp * before - sp * my;
     if (middle + radius < NEAR || middle - radius > far || middle * halfX - Math.abs(c * mx - s * mz) < -radius * planeX ||
-        middle * halfY - Math.abs(sp * before + cp * my) < -radius * planeY || mx * mx + my * my + mz * mz > reach * reach) continue;
+        middle * halfY - Math.abs(sp * before + cp * my) < -radius * planeY ||
+        mx * mx + my * my + mz * mz > (fades ? fades.reach[group] : reach) ** 2) continue;
+    let fade = -1;
     for (let index = group * GROUP, end = Math.min(faces, index + GROUP); index < end; index++) {
+      if (fades) {
+        if (fades.of[index] !== fade) raster.dots = dotsOf(fades, (fade = fades.of[index]), camera);
+        if (!raster.dots) continue;
+      }
       const from = starts[index] * 5, count = starts[index + 1] - starts[index];
       if (kinds[index] & OUTWARD && height >= corners[from + 11] &&
           (corners[from + 5] - corners[from]) * (z - corners[from + 2]) < (corners[from + 7] - corners[from + 2]) * (x - corners[from])) continue;
@@ -40,4 +47,5 @@ export function drawPart(raster: Raster, pack: Packed, far: number, reach = Infi
       raster.project(face, count, near, raster.shades.of(inks[index]), surfaces[index]);
     }
   }
+  raster.dots = ALL;
 }

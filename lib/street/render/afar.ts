@@ -27,8 +27,10 @@ const LIGHT = 13.5;
 // The faces of the square that throw a shadow beyond its own map or stand past the edge.
 const OUTSKIRTS = -86;
 // How many frames ahead of a camera to work, how far it may get by then in metres and in
-// radians, how often to look again, and how far it has to have moved or turned for that.
-const AHEAD = 45, FARTHEST = 60, TURNED = 1, AGAIN = 5, MOVED = 1.5, SWUNG = 0.05;
+// radians, how often to look again, and how far it has to have moved or turned for that. After
+// `LATE` frames it looks again although it has not done all of it: what comes into the picture
+// by now matters more than what is behind the camera.
+const AHEAD = 45, FARTHEST = 60, TURNED = 1, AGAIN = 5, LATE = 12, MOVED = 1.5, SWUNG = 0.05;
 
 // The outskirts of the square as a part of their own, for the maps. It is never drawn.
 export const outskirts = (mesh: Mesh): Layer => ({
@@ -113,14 +115,16 @@ export class Afar {
     return (this.parts?.bytes ?? 0) + this.sun.bytes + this.shelter.bytes + this.pools.bytes;
   }
 
-  // Everything that this camera sees of the town, up to `far` metres ahead.
-  seen(lens: Lens, far: number): Part[] {
+  // Everything that this camera sees of the town, up to `far` metres ahead, or without what
+  // is only there from close by.
+  seen(lens: Lens, far: number, all = true): Part[] {
     const { parts } = this, found: Part[] = [];
     if (!parts) return found;
     parts.turn();
     this.sight.aim(lens, far);
     // Nobody knows how far a part reaches until it has been built, so look twice.
     for (let layer = 1; layer < parts.layers.length; layer++) {
+      if (!all && parts.layers[layer].reach !== undefined) continue;
       for (const key of parts.seen(layer, this.sight, far)) parts.whole(key);
       for (const key of parts.seen(layer, this.sight, far)) found.push(parts.whole(key));
     }
@@ -138,7 +142,7 @@ export class Afar {
       this.going = undefined;
       this.share = 0;
     }
-    if (!this.going || (this.going.next === this.going.items.length && n - this.looked >= AGAIN)) {
+    if (!this.going || n - this.looked >= (this.going.next === this.going.items.length ? AGAIN : LATE)) {
       this.looked = n;
       const { from, wanted } = this;
       // One that holds still has all it needs, as long as nothing of it makes room for others.
@@ -180,18 +184,23 @@ export class Afar {
   }
 
   private plan(camera: Camera, needs: Needs): Errand {
-    const parts = this.parts!, { lens, sight } = this, { x, z } = camera, keys = new Set<number>();
+    const parts = this.parts!, { lens, sight } = this, { x, z } = camera, tiles = new Set<number>(), small = new Set<number>(), rest = new Set<number>();
     lens.aim(camera);
     for (let layer = 1; layer < parts.layers.length; layer++) {
-      const { reach = Infinity } = parts.layers[layer];
+      const { reach = Infinity } = parts.layers[layer], keys = reach < Infinity ? small : tiles;
+      if (!needs.drawn && reach < Infinity) continue;
       for (const key of parts.seen(layer, sight.aim(lens, needs.far), needs.far)) keys.add(key);
-      for (const key of parts.around(layer, x, z, Math.min(reach, needs.around))) keys.add(key);
+      // What has a reach is there all round as far as that goes: it is little, and a camera that
+      // turns a corner sees all of it at once.
+      for (const key of parts.around(layer, x, z, needs.around && reach < Infinity ? reach : needs.around)) if (!keys.has(key)) rest.add(key);
     }
     const near = (list: number[], away: (item: number) => number) => {
       const far = new Map(list.map((item) => [item, away(item)]));
       return list.sort((a, b) => far.get(a)! - far.get(b)!);
     };
-    const items = near([...keys], (key) => parts.away(key, x, z));
+    // First what will be in the picture, however far off: the tiles, which take the longest, and
+    // the small things in them. Then what is there in case the camera turns.
+    const away = (key: number) => parts.away(key, x, z), items = [tiles, small, rest].flatMap((keys) => near([...keys], away));
     for (const [kind, far] of [[1, needs.sun], [2, needs.shelter], [3, needs.pools]] as const) {
       const { pages, leanX, leanZ } = this.lays[kind], side = PAGE / pages.scale;
       if (far) items.push(...near(this.under(kind, far), (item) =>
@@ -289,6 +298,6 @@ export class Afar {
   }
 }
 
-const alike = (a: Needs, b: Needs) => a.far === b.far && a.around === b.around && a.sun === b.sun && a.shelter === b.shelter && a.pools === b.pools;
+const alike = (a: Needs, b: Needs) => a.far === b.far && a.around === b.around && a.sun === b.sun && a.shelter === b.shelter && a.pools === b.pools && a.drawn === b.drawn;
 const same = (a: Camera, b: Camera) =>
   a.x === b.x && a.z === b.z && a.height === b.height && a.angle === b.angle && a.pitch === b.pitch && a.tele === b.tele;

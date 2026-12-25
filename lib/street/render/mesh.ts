@@ -1,6 +1,7 @@
 // What everything on the street is made of: faces with a texture, and the
 // `Model` that builds them. A mesh is a plain list of faces, so the maps, the
 // collisions and the tests read it without the renderer.
+import type { Fade } from './fades';
 import { FOLIAGE, ROOF } from '@/lib/street/weather';
 import { creases, type Land } from '@/lib/street/land';
 
@@ -20,7 +21,8 @@ export type Texture = {
   words?: readonly Lettering[];
 };
 export type Lettering = { rows: number; columns: number; pixels: Uint8Array };
-export type Face = { outward?: boolean; skin?: Skin; points: Vertex[]; texture: Texture; colour: number; shade: number; surface: number };
+// `fade`: it is only there for a camera at some distance, see ./fades.
+export type Face = { fade?: Fade; outward?: boolean; skin?: Skin; points: Vertex[]; texture: Texture; colour: number; shade: number; surface: number };
 // What the faces of a body have that is closed all round but for its underside: which way
 // round their corners go when one looks at them from outside, 1 or -1, and how high one has
 // to be never to see any of them from behind. Only for actors: see ./shut.

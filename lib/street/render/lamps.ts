@@ -79,9 +79,16 @@ export function lampPools(
   lens: Lens, pixels: Uint32Array, depth: Float32Array, pools: Uint8Array, land: Land = flat, only?: Raster, from = 0, to = lens.height, afar?: Pages,
   shared = false,
 ) {
+  if (squarePools(lens, pixels, depth, pools, land, only, from, to, afar ? LAMPS_SEAM : 0, shared) && afar) townPools(lens, pixels, depth, afar, land, only, from, to, shared);
+}
+// The pools on what is east of `seam`. Says whether there was anything west of it. The two of
+// them are apart because this one is on every frame of the square at night, and with the town
+// in the middle of it, it took half as long again.
+function squarePools(lens: Lens, pixels: Uint32Array, depth: Float32Array, pools: Uint8Array, land: Land, only: Raster | undefined, from: number, to: number, seam: number, shared: boolean) {
   const { width, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
   const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor, fours = only?.fours, any = ANY;
-  const [climb, fall, top, crease, none, edge] = slope(land), seam = afar ? LAMPS_SEAM : -Infinity;
+  const [climb, fall, top, crease, none] = slope(land);
+  let west = false;
   for (let row = from; row < to; row++) {
     const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
       forward = cp - sp * vy,
@@ -112,12 +119,62 @@ export function lampPools(
       // Bias by half a cell before truncating positive map coordinates.
       const u = wx * POOL_SCALE + 512.5,
         v = wz * POOL_SCALE + 512.5;
-      let strength = 0;
-      if (u < seam) strength = afar!.at((u + CORNER) | 0, (v + CORNER) | 0);
-      else if (u >= 0 && v >= 0 && u < POOLS && v < POOLS) strength = pools[(v | 0) * POOLS + (u | 0)];
+      if (u < seam) {
+        west = true;
+        // The other pass has the answer to this one, and the pixel beside it may be ours.
+        known[col >> 1] = 0;
+        continue;
+      }
+      if (v < 0 || u >= POOLS || v >= POOLS) continue;
+      const strength = pools[(v | 0) * POOLS + (u | 0)];
       if (!strength) continue;
       // Above the road, though not to the centimetre. The lawns are at nought, give or
       // take a rounding error.
+      const y = height + d * up - climb * (wz < top ? wz : top) - (wx < crease ? fall * (wx - crease) : none);
+      if (y < -0.1 || y > 6) continue;
+      const k = shares[strength] * (y > 0 ? 1 - y / 6 : 1) * (d > 85 ? (170 - d) / 85 : 1);
+      if (shared) answers[col >> 1] = k;
+      lighten(pixels, i, k);
+    }
+  }
+  return west;
+}
+// The same on what is west of the seam, where the ground is that of the town.
+function townPools(lens: Lens, pixels: Uint32Array, depth: Float32Array, afar: Pages, land: Land, only: Raster | undefined, from: number, to: number, shared: boolean) {
+  const { width, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
+  const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor, fours = only?.fours, any = ANY;
+  const [climb, fall, top, crease, none, edge] = slope(land);
+  for (let row = from; row < to; row++) {
+    const vy = (row + 0.5 - HEIGHT / 2) / FOCAL, forward = cp - sp * vy, up = -sp - cp * vy;
+    const left = only ? only.lefts[row] : 0, right = only ? only.rights[row] : width;
+    if (!(row & 1)) known.fill(0);
+    for (let col = left, i = row * width + left; col < right; col++, i++) {
+      if (fours && !(i & 3)) {
+        while (col < right && !(fours[i >> 2] & any)) {
+          col += 4;
+          i += 4;
+        }
+        if (col >= right) break;
+      }
+      const near = depth[i];
+      if ((materials && materials[i] !== actor) || near < 0.006) continue;
+      if (shared) {
+        const at = col >> 1, before = known[at];
+        if (near <= before * (1 + ALIKE) && near >= before * (1 - ALIKE)) {
+          if (answers[at]) lighten(pixels, i, answers[at]);
+          continue;
+        }
+        known[at] = near;
+        answers[at] = 0;
+      }
+      const d = 1 / near, side = sideRay[col];
+      const wx = x + d * (side * c - forward * s), wz = z - d * (side * s + forward * c), u = wx * POOL_SCALE + 512.5;
+      if (u >= LAMPS_SEAM) {
+        known[col >> 1] = 0;
+        continue;
+      }
+      const strength = afar.at((u + CORNER) | 0, (wz * POOL_SCALE + 512.5 + CORNER) | 0);
+      if (!strength) continue;
       let y = height + d * up;
       if (wx < edge) {
         sink(wx, wz);

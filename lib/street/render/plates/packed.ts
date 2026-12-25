@@ -5,6 +5,7 @@
 import type { Mesh, Texture } from '../mesh';
 import { cutAway, solid } from '../mesh';
 import { blockBounds, GROUP } from '../block';
+import { fadesOf, type Fades } from '../fades';
 import { inkOf } from '../raster';
 
 // What a face is, in `kinds`.
@@ -44,6 +45,8 @@ export type Packed = {
   // x, y, z and radius of a sphere around every GROUP faces.
   spheres: Float32Array;
   groups: number;
+  // Which of them are only there for a camera that is near, or only for one that is not.
+  fades?: Fades;
 };
 
 // Whether the corners are those of a parallelogram, on the ground and on the
@@ -96,5 +99,5 @@ export function* packing(mesh: Mesh, faces: number): Generator<void, Packed> {
     }
     starts[i + 1] = n;
   }
-  return { faces: all, corners, starts, kinds, inks, shades, surfaces, sizes, skins, textures, spheres, groups };
+  return { faces: all, corners, starts, kinds, inks, shades, surfaces, sizes, skins, textures, spheres, groups, fades: fadesOf(mesh, GROUP, spheres) };
 }

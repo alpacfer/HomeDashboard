@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EDGE, land } from '../lib/street/land.ts';
+import { decks } from '../lib/street/plan/paving.ts';
 import { JOIN, roadPose } from '../lib/street/traffic.ts';
 import {
   along, arms, BED, floor, gapAt, halfAt, haltOf, keys, lidl, LIDL, nearest, onArm, parked, parkedPose, poleOf, rail, roads, SIDE, stops, tileOf, TRACK, WALK, zebras,
@@ -69,6 +70,27 @@ test('hedges and trees keep off the pavement and out of the road', () => {
     for (const h of tile.hedges) for (const u of [0, h.length / 2, h.length])
       assert.ok(behind(h.x + u * Math.cos(h.angle), h.z + u * Math.sin(h.angle)) > -0.15, `a hedge at ${h.x}, ${h.z}`);
     for (const t of tile.trees) assert.ok(behind(t.x, t.z) > 0.4, `a tree at ${t.x}, ${t.z}`);
+  }
+});
+
+test('nothing stands in a street of the square, where that goes on past the edge of it', () => {
+  const lines = decks.map(({ north, from, to, edge }) => {
+    const a = roadPose(from, 0, north), b = roadPose(to, 0, north), length = Math.hypot(b.x - a.x, b.z - a.z);
+    return { x: a.x, z: a.z, c: (b.x - a.x) / length, s: (b.z - a.z) / length, length, edge };
+  });
+  const off = (what, x, z, room) => {
+    for (const o of lines) {
+      const u = (x - o.x) * o.c + (z - o.z) * o.s, away = Math.abs((z - o.z) * o.c - (x - o.x) * o.s) - o.edge;
+      assert.ok(u < 0 || u > o.length || away > room, `${what} at ${x}, ${z}`);
+    }
+  };
+  for (const { houses, hedges, trees } of all) {
+    for (const t of trees) off('a tree', t.x, t.z, 0.4);
+    for (const h of hedges) for (let d = 0; d <= h.length; d += 0.5) off('a hedge', h.x + d * Math.cos(h.angle), h.z + d * Math.sin(h.angle), 0);
+    for (const h of houses) for (const u of [-0.5, 0, 0.5]) for (const v of [-0.5, 0, 0.5]) {
+      const c = Math.cos(h.angle), s = Math.sin(h.angle);
+      off('a house', h.x + u * h.w * c - v * h.d * s, h.z + u * h.w * s + v * h.d * c, 0.3);
+    }
   }
 });
 

@@ -5,6 +5,7 @@
 // JavaScript does by making one: a corner is a slot in `slots`, and a number.
 import { streetColour } from '@/lib/shared/tv-art';
 import type { Air } from '@/lib/street/weather';
+import { ALL } from './fades';
 import { NEAR, type Lens } from './lens';
 import { solid, type Face, type Lettering } from './mesh';
 
@@ -104,6 +105,9 @@ export class Raster {
   readonly fours: Int32Array;
   // Where the haze begins for this shot.
   hazeStart = 0;
+  // Which dots of every 4 x 4 are drawn: see ./fades. All of them, but for things that come
+  // or go.
+  dots = ALL;
   // The columns of each row that an actor may have been drawn in: from, and to.
   // Lighting them looks nowhere else.
   readonly lefts: Int16Array;
@@ -188,7 +192,7 @@ export class Raster {
       if (col < 0 || row < 0 || col >= WIDTH || row >= HEIGHT) continue;
       const at = row * WIDTH + col,
         inv = mix(w[a], w[b], t);
-      if (inv <= this.depth[at]) continue;
+      if (inv <= this.depth[at] || !((this.dots >> (((row & 3) << 2) | (col & 3))) & 1)) continue;
       const haze = Math.min(31, Math.max(0, (1 / inv - this.hazeStart) * this.shades.air.hazeRate)) | 0;
       this.pixels[at] = ramp[(haze << 5) | 16];
       this.depth[at] = inv;
@@ -230,7 +234,7 @@ export class Raster {
     // scanline roundoff.
     const band = Math.min(31, Math.max(0, near - 1e-6)) | 0, even = band === (Math.min(31, Math.max(0, far + 1e-6)) | 0);
     const colour = ramp[(band << 5) | level];
-    const { depth, pixels, materials } = this;
+    const { depth, pixels, materials, dots } = this;
     const start = this.hazeStart, rate = this.shades.air.hazeRate;
     // From the highest corner one side goes round forwards, the other backwards.
     let i = top, j = top, iEnd = -Infinity, jEnd = -Infinity;
@@ -256,6 +260,16 @@ export class Raster {
         last = Math.min(WIDTH, Math.ceil(Math.max(one, other) - 0.5)) | 0;
       if (first >= last) continue;
       let inv = aw + (middle - ay) * dy + (first + 0.5 - ax) * dx;
+      if (dots !== ALL) {
+        const some = (dots >> ((row & 3) << 2)) & 15;
+        for (let i = row * WIDTH + first, end = row * WIDTH + last; i < end; i++, inv += dx) {
+          if (inv <= depth[i] || !((some >> (i & 3)) & 1)) continue;
+          pixels[i] = ramp[(Math.min(31, Math.max(0, (1 / inv - start) * rate)) << 5) | level];
+          depth[i] = inv;
+          materials[i] = surface;
+        }
+        continue;
+      }
       if (even) {
         for (let i = row * WIDTH + first, end = row * WIDTH + last; i < end; i++, inv += dx) {
           if (inv <= depth[i]) continue;
@@ -300,7 +314,7 @@ export class Raster {
     if (y0 >= y1) return;
     const ax = x[a], bx = x[b], cx = x[c];
     if (Math.ceil(Math.min(ax, bx, cx) - 0.5) >= Math.ceil(Math.max(ax, bx, cx) - 0.5)) return;
-    const { depth, pixels, materials } = this;
+    const { depth, pixels, materials, dots } = this;
     const dy = cy - ay,
       k = (by - ay) / dy,
       width = bx - mix(ax, cx, k);
@@ -323,6 +337,19 @@ export class Raster {
       let inv = mix(aw, cw, t) + dw * offset;
       let s = mix(au, cu, t) + du * offset,
         r = mix(av, cv, t) + dv * offset;
+      if (dots !== ALL) {
+        const some = (dots >> ((row & 3) << 2)) & 15;
+        for (let i = row * WIDTH + left, end = row * WIDTH + right; i < end; i++, inv += dw, s += du, r += dv) {
+          if (inv <= depth[i] || !((some >> (i & 3)) & 1)) continue;
+          const d = 1 / inv, texel = texels[(((r * d) & 127) << 7) | ((s * d) & 127)];
+          if (!texel) continue;
+          const detail = texel < 10 || texel > 22 ? 1 : Math.max(0.22, Math.min(1, 1.3 - d * 0.014));
+          pixels[i] = ramp[(Math.min(31, Math.max(0, (d - start) * rate)) << 5) | Math.min(31, (16 + (texel - 16) * detail) * shade + 0.5)];
+          depth[i] = inv;
+          materials[i] = surface;
+        }
+        continue;
+      }
       // Wide road and roof spans often have exactly constant depth. Test
       // the actual increment so even a slight slope keeps full perspective.
       if (right - left >= 16 && inv + dw === inv) {

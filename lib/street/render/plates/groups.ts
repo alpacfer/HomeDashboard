@@ -3,6 +3,7 @@
 // picture has filled up, whole groups at a time.
 import { NEAR, type Lens } from '../lens';
 import { GROUP } from '../block';
+import { ALL, dotsOf } from '../fades';
 import type { Raster } from '../raster';
 import { across, ahead, brush, down, fill, lay, project, texU, texV } from './spans';
 import { HOLES, OUTWARD, PLAIN, tones, WHOLE, WORDS, type Packed } from './packed';
@@ -100,14 +101,15 @@ export class Groups {
     if (this.keys.length < most) this.keys = new Float64Array(most);
     const { keys } = this;
     for (let n = 0; n < batches.length; n++) {
-      const { pack: { spheres, groups }, far, reach = Infinity } = batches[n];
+      const { pack: { spheres, groups, fades }, far, reach = Infinity } = batches[n];
       for (let group = 0; group < groups; group++) {
         const at = group * 4, radius = spheres[at + 3];
         const dx = spheres[at] - x, dy = spheres[at + 1] - height, dz = spheres[at + 2] - z;
         const forward = -s * dx - c * dz, d = cp * forward - sp * dy;
         if (d + radius < NEAR || d - radius > far || d * halfX - Math.abs(c * dx - s * dz) < -radius * planeX ||
             d * halfY - Math.abs(sp * forward + cp * dy) < -radius * planeY || radius * 2 * focal < SPECK * d) continue;
-        if (reach < Infinity && dx * dx + dy * dy + dz * dz > reach * reach) continue;
+        const most = fades ? fades.reach[group] : reach;
+        if (most < Infinity && dx * dx + dy * dy + dz * dz > most * most) continue;
         // A group is as near as its middle, but the ground that everything stands on
         // is large and goes last: it is what the rest hides.
         keys[count++] = Math.floor(Math.max(0, d + radius) * 8) + (n * GROUPS + group) / KEYS;
@@ -135,11 +137,17 @@ export class Groups {
 
   private group(raster: Raster, { pack, lit, sure, doubt, lean }: Batch, group: number, dark: (ink: number) => Uint32Array) {
     const { lens } = this, { camera, cp, sp, halfX, halfY } = lens, { x, z, height, c, s } = camera, { shades } = raster;
-    const { corners, starts, kinds, inks, surfaces, sizes, skins, textures } = pack, half = lens.zoom === 2;
+    const { corners, starts, kinds, inks, surfaces, sizes, skins, textures, fades } = pack, half = lens.zoom === 2;
     const speck = SPECK / lens.focal, { spheres } = pack, ball = group * 4, up = spheres[ball + 1], radius = spheres[ball + 3];
     const shaded = cp * (-s * (spheres[ball] - x) - c * (spheres[ball + 2] - z)) - sp * (up - height) + radius < sure;
     const open = spheres[ball] + lean * up - radius * (1 + lean) >= doubt;
+    let fade = -1;
+    brush.dots = ALL;
     for (let face = group * GROUP, end = Math.min(pack.faces, face + GROUP); face < end; face++) {
+      if (fades) {
+        if (fades.of[face] !== fade) brush.dots = dotsOf(fades, (fade = fades.of[face]), camera);
+        if (!brush.dots) continue;
+      }
       const from = starts[face] * 5, count = starts[face + 1] - starts[face], kind = kinds[face];
       if (kind & OUTWARD && height >= corners[from + 11] &&
           (corners[from + 5] - corners[from]) * (z - corners[from + 2]) <
@@ -226,7 +234,7 @@ function wire({ pixels, depth, materials, lens: { width, height, focal } }: Rast
     const t = i / steps, col = Math.floor(x + dx * t), row = Math.floor(y + dy * t);
     if (col < 0 || row < 0 || col >= width || row >= height) continue;
     const at = row * width + col, inv = (a + (b - a) * t) / focal;
-    if (inv <= depth[at]) continue;
+    if (inv <= depth[at] || !((brush.dots >> (((row & 3) << 2) | (col & 3))) & 1)) continue;
     const haze = Math.min(31, Math.max(0, (1 / inv - brush.hazeStart) * brush.hazeRate)) | 0;
     pixels[at] = ramp[(haze << 5) | 16];
     depth[at] = inv;
