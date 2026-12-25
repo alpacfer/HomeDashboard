@@ -127,9 +127,11 @@ export const halfAt = (road: Road, d: number) => read(road.half, road, d);
 export const gapAt = (road: Road, d: number) => read(road.gap, road, d);
 
 // The other way about: how far along a road a place is, and how far to the right of it.
-export function nearest(road: Road, x: number, z: number) {
-  let best = 0, least = Infinity;
-  for (let i = 0; i < road.count; i++) {
+// Whoever knows which stretch of it is near looks at that alone, from one of its points up to
+// another, and may lend the object for the answer.
+export function nearest(road: Road, x: number, z: number, from = 0, to = road.count, out = { d: 0, off: 0, away: 0 }) {
+  let best = from, least = Infinity;
+  for (let i = from; i < to; i++) {
     const away = (road.x[i] - x) ** 2 + (road.z[i] - z) ** 2;
     if (away < least) {
       least = away;
@@ -137,7 +139,10 @@ export function nearest(road: Road, x: number, z: number) {
     }
   }
   const dx = x - road.x[best], dz = z - road.z[best], c = road.c[best], s = road.s[best];
-  return { d: (best * road.length) / (road.count - 1) + dx * c + dz * s, off: dz * c - dx * s, away: Math.sqrt(least) };
+  out.d = (best * road.length) / (road.count - 1) + dx * c + dz * s;
+  out.off = dz * c - dx * s;
+  out.away = Math.sqrt(least);
+  return out;
 }
 
 // Beside every one of these roads is a cycle track, a kerb higher than the road, and a

@@ -59,13 +59,21 @@ function piecesOf(name: CrossingName): Piece[] {
 export const pieces: Record<CrossingName, readonly Piece[]> = { station: piecesOf('station'), lidl: piecesOf('lidl') };
 
 // How high somebody stands above the land: on the asphalt, on the track, on the pavement or
-// on the island in the middle. Which roads are near is worked out once for every square.
+// on the island in the middle. Which stretch of which road is near is worked out once for
+// every square: everybody asks for this several times a frame.
 const CELL = 8, REACH = 18;
-type Near = { roads: Road[]; pieces: Piece[] } | undefined;
+type Stretch = { road: Road; from: number; to: number };
+type Near = { roads: Stretch[]; pieces: Piece[] } | undefined;
 const cells = new Map<number, Near>();
 function near(i: number, j: number): Near {
   const x = (i + 0.5) * CELL, z = (j + 0.5) * CELL;
-  const found = Object.values(roads).filter((road) => nearest(road, x, z).away < REACH);
+  const found = Object.values(roads).flatMap((road): Stretch[] => {
+    const { away } = nearest(road, x, z);
+    if (away >= REACH) return [];
+    // What is nearest to any place in the square is no further from its middle than this.
+    const most = away + CELL * Math.SQRT2 + 0.01, close = Array.from({ length: road.count }, (_, k) => k).filter((k) => Math.hypot(road.x[k] - x, road.z[k] - z) <= most);
+    return [{ road, from: close[0], to: close[close.length - 1] + 1 }];
+  });
   const around = (['station', 'lidl'] as const).flatMap((name) => Math.hypot(crossings[name].x - x, crossings[name].z - z) < 40 ? pieces[name] : []);
   const square = [[x - 4, 0, z - 4], [x + 4, 0, z - 4], [x + 4, 0, z + 4], [x - 4, 0, z + 4]];
   const here = around.filter(({ corners }) => {
@@ -75,15 +83,20 @@ function near(i: number, j: number): Near {
   });
   return found.length || here.length ? { roads: found, pieces: here } : undefined;
 }
+const spot = { d: 0, off: 0, away: 0 };
+function within(corners: readonly Corner[], x: number, z: number) {
+  for (let k = 0; k < corners.length; k++) if (inner(corners[k], corners[(k + 1) % corners.length], x, z) < 0) return false;
+  return true;
+}
 export function floor(x: number, z: number) {
   const i = Math.floor(x / CELL), j = Math.floor(z / CELL), key = i * 4096 + j;
   let here = cells.get(key);
   if (here === undefined && !cells.has(key)) cells.set(key, (here = near(i, j)));
   if (!here) return 0;
-  for (const { corners, kind } of here.pieces) if (corners.every((p, k) => inner(p, corners[(k + 1) % corners.length], x, z) >= 0)) return levels[kind];
+  for (let n = 0; n < here.pieces.length; n++) if (within(here.pieces[n].corners, x, z)) return levels[here.pieces[n].kind];
   let highest = 0;
-  for (const road of here.roads) {
-    const { d, off } = nearest(road, x, z), away = Math.abs(off), edge = halfAt(road, d);
+  for (let n = 0; n < here.roads.length; n++) {
+    const { road, from, to } = here.roads[n], { d, off } = nearest(road, x, z, from, to, spot), away = Math.abs(off), edge = halfAt(road, d);
     if (d < road.trim[0] || d > road.length - road.trim[1] || away > edge + TRACK + WALK) continue;
     const gap = gapAt(road, d);
     const level = away > edge + TRACK ? LEVEL.pavement : away > edge ? LEVEL.track : gap >= ISLAND && away < gap ? LEVEL.island : LEVEL.road;
