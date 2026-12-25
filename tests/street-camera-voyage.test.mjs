@@ -87,3 +87,19 @@ test('it has weight: no leaps, and it never whips round', () => {
     assert.ok(spin < 4, kind + ' turned ' + spin.toFixed(1) + ' rad/s: ' + [...views].join(' '));
   }
 });
+
+test('a camera that comes from somewhere begins with the angle that is nearest to that', () => {
+  const car = { key: 'car:1', kind: 'car', mesh: [], x: -400, z: -180, y: 0, angle: 0.3, length: 4.4, width: 1.8 }, stage = { t: 1, ahead: 0, actors: [car], space, trips: [], now: 0, light: 'day' };
+  const mean = (side, told) => {
+    const from = { x: car.x + side * 16 * Math.cos(car.angle), z: car.z + side * 16 * Math.sin(car.angle) };
+    let sum = 0;
+    for (let salt = 0; salt < 12; salt++) {
+      const { camera } = voyage(new Focus(new Subject(car, 9 * Math.cos(car.angle), 9 * Math.sin(car.angle))), salt, { opening: 'aloft', length: 20, from: told ? () => from : undefined }).at(stage, 0, 0);
+      sum += Math.hypot(camera.x - from.x, camera.z - from.z) / 12;
+    }
+    return sum;
+  };
+  // From before them and from behind them.
+  const [before, behind] = [1, -1].map((side) => mean(side, false) - mean(side, true));
+  assert.ok(before >= 0 && behind >= 0 && before + behind > 4, before.toFixed(1) + ' ' + behind.toFixed(1));
+});

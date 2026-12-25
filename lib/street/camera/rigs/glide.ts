@@ -14,25 +14,26 @@ import { Head } from './crane';
 // docs/ARCHITECTURE.md): at this speed those ahead are there in time, at twice that they are
 // not. And how fast it may turn, which brings in more of them at once than going on does.
 export const CRUISE = 13, BENDS = 0.42;
-const STARTS = 2.6, SLOW = 2.5;
+// Once it is with whom it was on its way to, it only goes on a little, for they go their own way.
+const STARTS = 2.6, SLOW = 2.5, HOVERS = 5;
 // How far along the way it looks, and how steeply down at least.
 const GAZE = 38, DOWN = 0.2;
 
 export type Flight = { name: string; way: Airway; to?: Focus; aim?: Place; near?: number; seconds?: number };
 // Along a way. It looks where it goes, and in the end at `aim`, or whom it goes `to`: once it
 // is `near` them it has arrived.
-export function glide({ name, way, to, aim, near = 30, seconds = 40 }: Flight): Rig & { arrived(): boolean } {
+export function glide({ name, way, to, aim, near = 30, seconds = 40 }: Flight): Rig & { arrived(): boolean; here(): Place } {
   const over = new Over(), head = new Head(0.9);
   let gone = 0, speed = SLOW, there = false, pitch = 0;
   return {
-    name, family: 'flight', length: seconds, patient: true, arrived: () => there,
+    name, family: 'flight', length: seconds, patient: true, arrived: () => there, here: () => way.at(gone),
     view: () => 'flying',
     get subject() {
       return there ? to?.subject : undefined;
     },
     at(stage, age, dt) {
       if (to && !to.follow(stage)) return;
-      const left = way.length - gone, bends = way.bend(gone + speed), wants = Math.min(CRUISE, bends ? BENDS / bends : CRUISE, Math.sqrt(2 * STARTS * Math.max(0, left - 4)) + 0.4);
+      const left = way.length - gone, bends = way.bend(gone + speed), wants = Math.min(there ? HOVERS : CRUISE, bends ? BENDS / bends : CRUISE, Math.sqrt(2 * STARTS * Math.max(0, left - 4)) + 0.4);
       speed += clamp(wants - speed, -1.6 * STARTS * dt, STARTS * dt);
       gone += speed * dt;
       const eye = way.at(gone), next = way.at(gone + GAZE), end = to ? { x: to.x, z: to.z, y: to.up(0.8) } : aim;

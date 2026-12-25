@@ -39,7 +39,7 @@ const screened = ({ space, actors }: Stage, a: Place, b: Place, but: Actor) =>
   });
 
 export function perch(post: Post, focus: Focus, salt: number): Rig {
-  const { name, spot, to = spot, tele: [wide, long], length, far: most, inside, overlay } = post, seen = new Boom(), head = new Head(1.5), first = 6 * part(salt, 3);
+  const { name, spot, to = spot, tele: [wide, long], length, far: most, inside, overlay } = post, seen = new Boom(), head = new Head(1.15), first = 6 * part(salt, 3);
   let zoom = 0, gone = 0, hidden = 0, aim: Place | undefined;
   return {
     name, family: families[name], length, blind: () => hidden > 0, view: () => name, patient: name === 'boot' || name === 'windscreen',

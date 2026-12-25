@@ -48,7 +48,7 @@ export type Seen = { unseen?(name: AngleName): number; seen?(name: AngleName): v
 // Over the roofs to somebody, and then along with them.
 export function meeting(actor: Subject['actor'], to: Mover, from: From, salt: number, seen: Seen): Rig {
   const route = flightFrom(from, salt), focus = new Focus(new Subject(actor, to.vx, to.vz)), flight = glide({ name: 'meet', way: route, to: focus, near: 34, seconds: 24 });
-  return chain('meet', flight, voyage(focus, salt, { opening: 'aloft', length: 20 + 8 * part(salt, 23), ...seen }), 5.5);
+  return chain('meet', flight, voyage(focus, salt, { opening: 'aloft', length: 20 + 8 * part(salt, 23), from: flight.here, ...seen }), 7);
 }
 
 // Long ways along the roads, by where they begin and end, and where one looks in the end.

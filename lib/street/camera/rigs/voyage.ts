@@ -28,6 +28,9 @@ export type Plan = {
   seen?(angle: AngleName): void;
   // Somebody near, whom it may turn to.
   other?(stage: Stage, focus: Focus): Subject | undefined;
+  // Where the camera comes from, if it does not begin with a cut: from there the nearest of the
+  // first angles is the best.
+  from?(): { x: number; z: number } | undefined;
   // It must not let go of them: the next take goes on with the same one.
   holds?: boolean;
 };
@@ -37,18 +40,20 @@ type Choice = { name: AngleName; side: 1 | -1; value: number };
 
 // How fast it may come round after somebody who turns, in radians a second, and in metres a
 // second: far out over the gardens it takes its time, and the town below it is built by then.
-const TURN = 1.4, SWEEP = 8;
+const TURN = 1.2, SWEEP = 6.5;
 // How long there may be nothing to see of them before it goes elsewhere, and before it is over.
 const HIDDEN = 0.9, LOST = 3;
 // Nobody wants to see a car at a red light for longer than this.
 const WAITS = 14;
+// At how many metres a second they go when a change of angle takes twice as long.
+const HURRY = 26;
 // How long it takes to sit down behind their eyes, how long to see somebody off, and how long
 // to look at the door behind which they are gone.
 const SINKS = 0.8, PARTS = 3.2, SHUT = 2.2;
 // No new angle this close to the end, and how long the choice of the next one holds good.
 const LAST = 5, STALE = 2;
 
-export function voyage(focus: Focus, salt: number, { opening, length, unseen = () => 60, seen, other, holds }: Plan): Rig {
+export function voyage(focus: Focus, salt: number, { opening, length, unseen = () => 60, seen, other, from: comes, holds }: Plan): Rig {
   const crane = new Crane(), { angles: first } = openings[opening];
   let heading: number | undefined, now: Held | undefined, before: Held | undefined, count = 0;
   let queue: AngleName[] = [], best: Choice | undefined, judged = 0, swing = 0, waited = 0, turned = false;
@@ -65,9 +70,14 @@ export function voyage(focus: Focus, salt: number, { opening, length, unseen = (
     const at = focus.place(ahead, 0, heading), way = heading! + wish.round, y = focus.up(0.8 * focus.high);
     return space.reach(at.x, at.z, y, at.x - wish.far * Math.cos(way) - wish.off * Math.sin(heading!), at.z - wish.far * Math.sin(way) + wish.off * Math.cos(heading!), focus.up(wish.up));
   };
+  // How far a place is from where the camera would be.
+  const away = ({ far, round }: Wish, { x, z }: { x: number; z: number }) => {
+    const there = focus.place(-far, 0, heading! + round);
+    return Math.hypot(there.x - x, there.z - z);
+  };
   // Is it any good from there, over one of their shoulders or the other?
   const judge = (stage: Stage, name: AngleName) => {
-    const angle = angleOf(name), from = now && wishOf(now.angle, focus, 1, now.side);
+    const angle = angleOf(name), from = now && wishOf(now.angle, focus, 1, now.side), start = now ? undefined : comes?.();
     count++;
     for (const side of [1, -1] as const) {
       const wish = wishOf(angle, focus, 0.3, side);
@@ -75,7 +85,7 @@ export function voyage(focus: Focus, salt: number, { opening, length, unseen = (
       const soon = Math.min(14, focus.speed * 1.3);
       const free = angle.own ? 1 : Math.min(sight(stage, wish, 0), 0.25 + 0.75 * sight(stage, wish, soon));
       const news = Math.min(14, unseen(name) / 9), other = !now || angle.family !== now.angle.family ? 5 : 0, lift = from && Math.abs(from.up - wish.up) > 4 ? 3 : 0;
-      const value = angle.worth + news + other + lift + 10 * part(salt, count * 2 + (side > 0 ? 1 : 0)) - 40 * (1 - free) - (from ? timeFor(from, wish) : 0);
+      const value = angle.worth + news + other + lift + 10 * part(salt, count * 2 + (side > 0 ? 1 : 0)) - 40 * (1 - free) - (from ? timeFor(from, wish) : 0) - (start ? away(wish, start) / 2 : 0);
       if (!best || value > best.value) best = { name, side, value };
     }
   };
@@ -88,6 +98,8 @@ export function voyage(focus: Focus, salt: number, { opening, length, unseen = (
       const a = wishOf(from.angle, focus, 1, from.side), b = wishOf(angle, focus, 0, side);
       swing = turn(b.round - a.round);
       now.takes = angle.own ? timeFor(a, crown(focus, 0)) + SINKS : from.angle.own ? SINKS + timeFor(crown(focus, 0), b) : timeFor(a, b);
+      // Its own way comes on top of theirs, so with a car it takes longer than with a walker.
+      now.takes *= 1 + focus.speed / HURRY;
     }
     best = undefined;
     queue = [];
