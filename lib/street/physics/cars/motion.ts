@@ -6,6 +6,7 @@
 // springs, and those swing back when the car has stopped.
 import { clamp, now, wrap, type ObjectState } from '../body';
 import type { Driver } from './driver';
+import { roll } from './kerbs';
 import { here, read } from './ways';
 
 const G = 9.81;
@@ -42,7 +43,8 @@ function pedals(d: Driver, dt: number) {
     if (gear > d.gear && d.make.style !== 'electric' && d.pull > 0.7) d.shift = 0.3;
     d.gear = gear;
     if (d.shift > 0) ask = Math.min(ask, 0.1);
-    ask = Math.min(ask, engine(d, grip));
+    // Up a kerb it takes more, and nobody waits for the car to tell them.
+    ask = Math.min(ask + d.steep, engine(d, grip));
   }
   d.shift = Math.max(0, d.shift - dt);
   // Nobody stands on the pedal in a car that has stopped.
@@ -82,10 +84,12 @@ function steer(d: Driver, x: number, z: number, angle: number, dt: number) {
   const askew = wrap(angle - Math.atan2(here.s, here.c));
   d.off = off;
   d.askew = askew;
-  const reach = Math.max(2.2, Math.min(11, 1.5 + 0.74 * speed));
+  // The bow of a bus is so far before its back axle that it would be across the next lane
+  // before the axle has begun to move over. It takes the length for it.
+  const long = Math.max(0, base - 3.6), reach = Math.max(2.2 + 1.2 * long, Math.min(11, 1.5 + 0.74 * speed));
   const want = nose(d) * (off - d.aim);
   // The slower it goes, the sharper somebody dares to pull out.
-  const sharp = (0.55 + 0.75 * Math.max(0, 1 - speed / 5)) / reach;
+  const sharp = (0.55 + (0.75 * Math.max(0, 1 - speed / 5)) / (1 + long)) / reach;
   const curve = bend / (1 - clamp(bend * d.aim, 0.6)) - clamp(want / (reach * reach), sharp) - (towards(d) * 1.9 * askew) / reach;
   const wheel = clamp(Math.atan(base * curve), LOCK);
   // Nobody grinds the tyres round while the car stands.
@@ -94,9 +98,12 @@ function steer(d: Driver, x: number, z: number, angle: number, dt: number) {
 }
 
 // Where the wheel is aimed: from lane to lane at a slant that suits the speed, and a
-// little to and fro in it, as people drive.
+// little to and fro in it, as people drive. Backwards it is straight on if there is
+// somebody in the lane that they want to be in.
 function drift(d: Driver, dt: number) {
-  const speed = Math.abs(d.speed), goal = d.lane + d.nudge + d.bias + 0.1 * Math.sin(d.rolled / 17 + d.nerve * 9);
+  // Nobody drives quite straight, unless they have to look closely.
+  const sway = d.by ? 0 : 0.1 * Math.sin(d.rolled / 17 + d.nerve * 9);
+  const speed = Math.abs(d.speed), goal = d.back > 0 && d.hemmed && !d.swings ? d.off : d.lane + d.nudge + d.bias + sway;
   const slant = Math.min(1.8, (speed < 4 ? 1.6 : 1.45) / speed);
   d.aim += clamp(goal - d.aim, slant * speed * dt);
 }
@@ -153,8 +160,14 @@ export function move(o: ObjectState, d: Driver) {
     if (d.speed === before && !d.speed) along = 0;
     body(d, (d.speed - before) / h, d.speed * d.turn, h);
     const mid = angle + (d.turn * h) / 2, c = Math.cos(mid), s = Math.sin(mid);
-    x += (d.speed * c - d.slip * s) * h;
-    z += (d.speed * s + d.slip * c) * h;
+    const u = x + (d.speed * c - d.slip * s) * h, v = z + (d.speed * s + d.slip * c) * h;
+    // Against a kerb, and too slow to get up it.
+    if (!roll(d, u, v, Math.cos(angle + d.turn * h), Math.sin(angle + d.turn * h), d.speed * h)) {
+      d.turn = d.slip = 0;
+      continue;
+    }
+    x = u;
+    z = v;
     angle += d.turn * h;
     d.at += d.way.gear * d.speed * h;
     d.rolled += d.speed * h;

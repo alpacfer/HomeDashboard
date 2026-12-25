@@ -12,6 +12,8 @@ import type { Other } from './steer';
 // A bus at its stop: which one, how many still get out, when the next steps through
 // each of its doors, and when it was last seen.
 export type Call = { due: number; line: string; out: number; exit: number; entry: number; seen: number };
+// Where there is no block to ask, they walk as high as on a pavement.
+const PAVED = 0.15;
 const createCall = (): Call => ({ due: 0, line: '', out: 0, exit: 0, entry: 0, seen: -Infinity });
 
 export class Scene {
@@ -19,6 +21,8 @@ export class Scene {
   // The same by the clock of the lights, and since the last frame.
   lights = 0;
   dt = 0;
+  // How high the ground is.
+  surface: (x: number, z: number) => number = () => PAVED;
   night = false;
   wet = false;
   // Which sides have no lights at the moment.

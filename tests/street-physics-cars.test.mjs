@@ -73,7 +73,8 @@ test('a car goes where its wheels point, and never sideways or round on the spot
 
 test('a standing car does not turn, tremble or roll', () => {
   const road = new Road(), way = straight({ lanes: 1 });
-  road.things.push(abandoned(40, 2000));
+  // Nor any way round them, not even over the kerb.
+  road.things.push(abandoned(40, 2000), abandoned(40, 2003));
   const d = road.add(way, { at: 5, mood: calm });
   assert.ok(road.run(30, () => d.stood > 1), 'it stops behind what stands there');
   const { x, z, angle } = d.state;
@@ -160,9 +161,9 @@ test('somebody in a hurry goes past a slow one, and not where there is no other 
   }
 });
 
-test('with both lanes blocked they stand and wait, and before backing they look behind', () => {
+test('with both lanes and the kerb blocked they stand and wait, and before backing they look behind', () => {
   const road = new Road(), way = straight();
-  road.things.push(abandoned(120, 2000), abandoned(119, 2000 + LANE));
+  road.things.push(abandoned(120, 2000), abandoned(119, 2000 + LANE), abandoned(119, 2000 + 2 * LANE - 0.6));
   const a = road.add(way, { key: 'a', at: 70, speed: 9 }), b = road.add(way, { key: 'b', at: 55, speed: 9, seed: 12 });
   road.run(60, () => {
     for (const d of [a, b]) assert.ok(!d.state.shock && d.at + d.nose < 118.2, `${d.key} hits something at ${d.at.toFixed(1)}`);
@@ -204,7 +205,7 @@ test('a queue pulls away one after the other, and never all at once', () => {
   const steps = [];
   for (const seed of [11, 40, 90, 200]) {
     const road = new Road(), way = straight({ lanes: 1 });
-    road.things.push(abandoned(100, 2000));
+    road.things.push(abandoned(100, 2000), abandoned(100, 2003));
     const cars = [0, 1, 2, 3, 4].map((i) => road.add(way, { at: 80 - i * 12, seed: seed + i }));
     road.run(25);
     assert.ok(cars.every((d) => d.stood > 1), 'they all stand');

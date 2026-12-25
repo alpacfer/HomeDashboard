@@ -7,7 +7,7 @@
 // fills in afresh on each call can stand beside it, once, for everybody.
 
 import { copyRide } from '@/lib/street/chassis';
-import { originX, originZ } from '@/lib/street/events';
+import { originX, originZ, spill } from '@/lib/street/events';
 import { Cast, castOf, copyActor, show, type Body, type StreetPhysics } from '@/lib/street/physics';
 import { People, stranger } from '@/lib/street/people';
 import { platform } from '@/lib/street/platform';
@@ -22,6 +22,7 @@ import { windowLeaves } from './building';
 import { crowd } from './crowd';
 import { hoses } from './fuel';
 import { deadSignal, lamps, lightMesh, stump, crate } from './furniture';
+import { footing, groundOf } from './ground';
 import { asWalker, inStep } from './people';
 import { riders, asBicycle } from './bicycles';
 import { asBus, lines } from './buses';
@@ -30,24 +31,22 @@ import { pizzaTraffic } from './pizzeria';
 
 type Events = StreetPhysics['events'];
 
-// The crates of the street's events. They lie in the lane beside the motorway and on the cycle track. The kerb
-// lane stays open, since it is the only way past.
-const spill = { id: NaN, keys: [''], across: [0.9, -0.5, 0.4, -5.95] };
+// The crates of the street's events, by the names that they have.
+const load = { id: NaN, keys: [''] };
 function eventProps(cast: Cast, events: Events) {
   if (events.cargo) {
     const side = events.cargo;
-    if (spill.id !== events.cargoId) {
-      spill.id = events.cargoId;
-      spill.keys = spill.across.map((_, i) => 'cargo:' + events.cargoId + ':' + i);
+    if (load.id !== events.cargoId) {
+      load.id = events.cargoId;
+      load.keys = spill.across.map((_, i) => 'cargo:' + events.cargoId + ':' + i);
     }
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < spill.across.length; i++) {
       const box = cast.place();
       box.mesh = crate;
       box.kind = 'crate';
-      box.key = spill.keys[i];
+      box.key = load.keys[i];
       box.x = originX(side) + side * spill.across[i];
-      box.y = 0.11;
-      box.z = originZ(side) + ((side > 0 ? 33 : 54) + i * 1.6) * side;
+      box.z = originZ(side) + (spill.from(side) + i * spill.step) * side;
       box.angle = i * 0.7;
       box.length = box.width = 0.86;
     }
@@ -94,7 +93,8 @@ function visitorCars(cast: Cast, seconds: number, seed: number) {
       asWalker(owner, stranger(d.paint + minute * 5), d.step);
       owner.x = d.x;
       owner.z = d.z;
-      owner.y = 0.16 - d.crouch;
+      owner.y = -d.crouch;
+      owner.stands = true;
       owner.angle = d.angle;
       owner.id = owner.key = car.owner;
       owner.ownerOf = car.key;
@@ -104,7 +104,7 @@ function visitorCars(cast: Cast, seconds: number, seed: number) {
       hose.mesh = hoses[stop.fuel > 0 ? 1 : 0];
       hose.x = car.x;
       hose.z = car.z;
-      hose.y = 0.08;
+      hose.stands = true;
       hose.angle = car.angle;
       hose.parentKey = car.key;
     }
@@ -255,7 +255,7 @@ export const populationOf = (planner: StreetPhysics) => populations.get(planner)
 export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, now = seconds * 1000, planner?: StreetPhysics, wet = false) {
   const cast = planner ? planner.stage() : new Cast();
   const events = planner?.events;
-  events?.update(seconds, seed);
+  events?.update(seconds, seed, planner!.road);
   if (events) eventProps(cast, events);
   const t = seconds + SIGNAL_OFFSET, cold = !!planner?.fleet.begin(t, seed);
   // First where the buses really are, since people go by that.
@@ -309,7 +309,7 @@ function turnsOff({ x, z, angle }: Pose) {
 // lasts as long as the actors do.
 export function interact(physics: StreetPhysics, seconds: number, actors: Actor[], assets: Actor[], grip = 1) {
   const cast = castOf(actors), { moving, bodies } = cast;
-  const fixtures = fixturesOf(assets);
+  const fixtures = fixturesOf(assets), ground = (physics.surface = groundOf(assets));
   populations.get(physics)?.scene.ground.learn(fixtures);
   let count = 0;
   for (let i = 0; i < actors.length; i++) {
@@ -323,7 +323,9 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
   for (let i = 0; i < actors.length; i++) {
     const part = actors[i];
     if (!part.parentKey) continue;
-    const car = bodyOf(bodies, part.parentKey)!;
+    const car = bodyOf(bodies, part.parentKey);
+    // Whose part it is must be in the frame too. If not, that is no reason to stop the picture.
+    if (!car) continue;
     const a = (attachments[attached++] ??= { part, car, x: 0, z: 0, angle: 0 });
     a.part = part;
     a.car = car;
@@ -339,11 +341,22 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
     part.z = car.z + x * Math.sin(delta) + z * Math.cos(delta);
     part.angle += delta;
   }
+  for (let i = 0; i < actors.length; i++) {
+    const a = actors[i];
+    // What lies about is as high as the ground wherever it has been pushed.
+    if (a.kind === 'crate') a.y = 0;
+    else if (!a.stands) continue;
+    // Whatever somebody has out, or is made fast to a car, is as high as its owner.
+    const on = a.parentKey ? bodyOf(bodies, a.parentKey) ?? a : a;
+    a.y += footing(ground, on.x, on.z, on.angle);
+    a.stands = undefined;
+  }
   const blink = Math.floor(seconds * 3) % 2;
   for (let i = 0; i < bodies.length; i++) {
     const a = bodies[i];
     if (a.kind === 'wall') continue;
     if (a.broken) a.mesh = stump;
+    if (a.kind === 'parked' && a.shock) a.y = footing(ground, a.x, a.z, a.angle);
     if (a.lift) a.y += a.lift;
     if (i >= moving.length && a.mesh.length) cast.add(a);
     if (a.look !== undefined) inStep(a);

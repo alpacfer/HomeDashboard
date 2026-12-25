@@ -85,6 +85,16 @@ test('a siren is worth more than a car, and the sky is left alone when it hides'
   assert.ok(rigs('snow').includes('flake') && !rigs('clear').includes('flake'));
 });
 
+test('a load that lies far apart is filmed at one of its crates, and not where there is nothing', () => {
+  const crate = (x, z) => ({ kind: 'crate', x, z, angle: 0, y: 0, length: 0.9, width: 0.9 });
+  for (const [far, crates] of [[false, [crate(2, 12), crate(3, 14)]], [true, [crate(0, 0), crate(0, 28)]]]) {
+    const at = stage(crates, 0), offer = new Scout().offers(at).find(({ rig }) => rig === 'spill'), rig = offer.make(4);
+    let i = 0;
+    while (i < 150 && rig.at({ ...at, t: i * FRAME }, i * FRAME, i ? FRAME : 0)) i++;
+    assert.equal(i, 150, far ? 'far apart' : 'close together');
+  }
+});
+
 test('those who talk, eat or help are worth a look, and those in a door are left alone', () => {
   const somebody = { key: 'person:1', kind: 'walker', x: 2, z: 2, angle: 0, vx: 0, y: 0, look: 3, step: POSE.stand };
   const about = (more) => {

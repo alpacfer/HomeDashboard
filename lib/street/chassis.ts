@@ -16,6 +16,7 @@ export function copyRide(to: Ride, from: Ride) {
   to.roll = from.roll;
 }
 type Position = Pick<Pose, 'x' | 'z'>;
+type Ground = (x: number, z: number) => number;
 const limit = (x: number, max: number) => Math.max(-max, Math.min(max, x));
 
 // The tangent belongs to the rear axle. The centre swings out from it,
@@ -63,6 +64,26 @@ export function drivePose(
 // Both wheels point along circles about the same instantaneous turn centre.
 export function steer(ride: Ride, wheelbase: number, lateral: number) {
   return Math.atan2(wheelbase * ride.curvature, 1 - lateral * ride.curvature);
+}
+
+// How high the foot of a wheel is that has rolled to a place along (c, s): on the ground,
+// or where the tread already leans on the edge of a kerb in front of it, or still does on
+// one behind. That is why a wheel goes up a kerb in a curve, and a point would jump.
+export function tread(ground: Ground, x: number, z: number, c: number, s: number, radius: number) {
+  const here = ground(x, z), reach = radius * 0.92;
+  let foot = here;
+  for (let side = -1; side < 2; side += 2) {
+    const u = side * c, v = side * s, far = ground(x + u * reach, z + v * reach);
+    if (far <= here + 0.012) continue;
+    let near = 0, edge = reach;
+    for (let i = 0; i < 5; i++) {
+      const middle = (near + edge) / 2;
+      if (ground(x + u * middle, z + v * middle) > (here + far) / 2) edge = middle;
+      else near = middle;
+    }
+    foot = Math.max(foot, far - radius + Math.sqrt(radius * radius - edge * edge));
+  }
+  return foot;
 }
 
 // Sample the damped step response at 70 ms intervals. A small negative

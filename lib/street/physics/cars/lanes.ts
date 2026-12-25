@@ -6,7 +6,8 @@ import { now } from '../body';
 import { chance, nextGate, type Driver, type Neighbour } from './driver';
 import { corridor } from './duty';
 import { follow } from './gap';
-import { forGood, posted } from './sight';
+import { barred } from './passage';
+import { forGood } from './sight';
 import { LANE } from './ways';
 
 // Whether there is a lane so far to the right of the way at this point of it.
@@ -17,8 +18,11 @@ function exists(d: Driver, lane: number, at: number) {
 // For how many metres yet.
 const FAR = 140;
 function lasts(d: Driver, lane: number) {
-  for (let ahead = 0; ahead < FAR; ahead += 7) if (!exists(d, lane, d.at + d.nose + ahead)) return ahead;
-  return FAR;
+  // A lane that something stands in is a lane that ends there, once that is near enough to
+  // mind. Nobody creeps over behind a queue for what is still a street away.
+  const stands = lane < d.lane - 1 ? d.shutLeft : lane > d.lane + 1 ? d.shutRight : d.shut, shut = stands < 24 + 3 * Math.abs(d.speed) ? stands : Infinity;
+  for (let ahead = 0; ahead < FAR && ahead < shut; ahead += 7) if (!exists(d, lane, d.at + d.nose + ahead)) return ahead;
+  return Math.max(0, Math.min(FAR, shut));
 }
 
 // What somebody who comes up behind in the other lane would have to do about it.
@@ -36,12 +40,16 @@ export function choose(d: Driver) {
     indicate(d);
     return;
   }
+  // The lights are off, and they are still between the lanes: back into their own, on a
+  // junction as well, where nobody changes lanes otherwise.
+  if (Math.abs(d.lane) === LANE / 2) d.lane = d.from = 0;
   const front = d.at + d.nose, gate = nextGate(d), moving = Math.abs(d.off - d.lane - d.bias) > 1.1;
+  // There is a lane beside that goes on for longer than this one.
+  d.joins = d.shut < 60 && ((d.shutLeft > d.shut + 8 && exists(d, d.lane - LANE, front)) || (d.shutRight > d.shut + 8 && exists(d, d.lane + LANE, front)));
   // Somebody is there after all. Back, if there is time.
   if (moving && d.lane !== d.from) {
-    const left = d.lane < d.from, a = left ? d.leftAhead : d.rightAhead, b = left ? d.leftBehind : d.rightBehind;
-    const there = left ? d.off - d.lane > 2 : d.lane - d.off > 2;
-    if (there && (a.gap < 0 || b.gap < 0) && exists(d, d.from, front)) {
+    const there = Math.abs(d.off - d.lane) > 2, was = d.lane < d.from ? d.shutRight : d.shutLeft;
+    if (there && d.flanked && was > 12 && exists(d, d.from, front)) {
       d.lane = d.from;
       d.wants = 0;
       d.signal = 0;
@@ -55,7 +63,8 @@ export function choose(d: Driver) {
     settle(d, 0);
     return;
   }
-  if (!borrowed && !must && !stands && d.home === undefined && time < d.changed + 2.5 + 3 * (1 - d.nerve)) return;
+  // `changed` is still to come when they have just backed away from something over there.
+  if (!borrowed && !must && (time < d.changed || (!stands && d.home === undefined && time < d.changed + 2.5 + 3 * (1 - d.nerve)))) return;
   const here = follow(d, d.ahead.gap, d.ahead.speed);
   let best = 0.55 - 0.35 * d.nerve, way = 0;
   for (let dir = -1; dir < 2; dir += 2) {
@@ -86,7 +95,7 @@ export function choose(d: Driver) {
   // both lanes, unless they have to.
   if (speed < 6 && a.gap + 2.5 * a.speed < (must ? 4 : 8) * (1.2 - 0.4 * d.nerve)) return;
   // Out from behind somebody who stands close there is no way without backing first.
-  if (speed < (stands ? 1.5 : 0.6) && d.ahead.gap < room(d)) return;
+  if (speed < (stands ? 1.5 : 0.6) && (stands ? d.straight : d.ahead.gap) < room(d)) return;
   d.from = d.lane;
   d.lane = borrowed ? 0 : d.lane + way * LANE;
   d.wants = 0;
@@ -116,7 +125,7 @@ function overtakes(d: Driver) {
     if (way.over[i] < LANE - 0.2) return false;
   }
   // Not across the posts of a traffic island.
-  if (posted(d, -LANE / 2, d.at + d.nose + d.ahead.gap + long)) return false;
+  if (barred(d, borrow, d.at + d.nose + d.ahead.gap, d.at + d.nose + d.ahead.gap + long - 8)) return false;
   // The time it takes, and somebody who comes meanwhile.
   const needs = (d.ahead.gap + long) / 5 + 1.5 - d.nerve;
   if (d.facing.gap < 14 + needs * (5 * 0.5 - d.facing.speed)) return false;

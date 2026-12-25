@@ -8,6 +8,9 @@ import type { Lens } from './lens';
 import type { Mesh, Vertex } from './mesh';
 import type { Raster } from './raster';
 
+// What is lower over the land than this casts no shadow, and shelters nothing. The road is
+// what is over the motorway where it goes across.
+const SHADE = 0.3, ROOF = 0.015;
 // Bake the highest surface on each sun ray once per block. A low sun from
 // the west casts the balcony rails on the pavement and the bridges on traffic.
 const MAP = MAP_SIZE,
@@ -41,7 +44,7 @@ export class HeightMap {
     const end = Math.min(mesh.length, this.done + faces);
     for (let index = this.done; index < end; index++) {
       const { points, texture } = mesh[index];
-      if (points.length < 3 || points.every((p) => p[1] - land(p[0], p[2]) < (vertical ? 0.1 : 0.3))) continue;
+      if (points.length < 3 || points.every((p) => p[1] - land(p[0], p[2]) < (vertical ? ROOF : SHADE))) continue;
       for (let i = 0; i < points.length; i++) {
         const p = points[i], q = projected[i];
         q[0] = (vertical ? p[0] : p[0] + p[1] * 1.25) * scale + 512;

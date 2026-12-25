@@ -11,6 +11,8 @@ import type { Parts } from './parts';
 // made and cleared.
 export type Actor = Instance & Partial<Body> & {
   id?: string;
+  // Its height is counted from the ground it stands on, until `interact` has put it there.
+  stands?: boolean;
   // What it is fixed to, and moves along with.
   parentKey?: string;
   // Somebody on foot, by their number in lib/street/who.ts. What

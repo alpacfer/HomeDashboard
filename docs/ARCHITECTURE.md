@@ -88,13 +88,22 @@ have seen, and nothing else. What is in the folder `lib/street/physics/cars/`:
   here, and `duty.ts` for those who are sent for.
 - **What they see**, a few times a second and not exactly: `sight.ts`. Some look at a
   telephone now and then. At a junction they look right across it.
+- **The way round something.** `passage.ts` puts down everything that stands in the road
+  for good, the crates off a lorry or a wreck, and looks for one line past all of it at
+  once. If their lane has none it is shut from there on: they change lanes in time, those
+  beside them let one in at a time, and the first in a queue that cannot move goes round
+  with two wheels up on the kerb. Buses and lorries never do that. Whoever has to wait
+  for a gap keeps the room to steer out, and whoever has come too close backs once, with
+  the wheel the other way; those behind leave them the room for it.
 - **What they make of it.** `gap.ts` is how close they drive up, `lanes.ts` when another
   lane is worth having, and `pilot.ts` everything else: lights, right of way, whether
   there is room behind the junction, and how to get out of a place where nothing moves.
 - **What the car does.** `motion.ts` gives it weight. An engine pulls less the faster it
   goes, brakes only ever hold a car back, tyres share what grip there is between
   braking and turning, and rain and ice take some of that away. The nose dips and the
-  body leans because of the forces, not because of what the driver means to do.
+  body leans because of the forces, not because of what the driver means to do. A wheel
+  against a kerb has to be lifted over it (`kerbs.ts`), which takes speed or a push from
+  the engine; too slow, and the car stands against the stone.
 
 So queues, waves that run back through them, overtaking, blocked junctions and dents
 are what comes of it. None of them is written down anywhere, and none can be switched
@@ -108,6 +117,15 @@ Otherwise the intended position runs away round the next bend.
 `islands` in `lib/street/traffic.ts` are the raised islands between the two
 directions of the bridges, for the model as well as the paths. `keepRight` widens
 the lane beside them, and a test checks that no journey touches one.
+
+The road is the lowest, a cycle track lies a kerb higher, the pavement another, and
+the islands are as high as the pavement. `LEVEL` in `lib/street/plan/paving.ts` has the
+heights, and `paved` the areas. `lib/street/model/kerbs.ts` lays them and sets a stone
+wherever one is higher than the other; at crossings and driveways the kerb is lowered.
+Nothing else says how high a place is. `lib/street/model/ground.ts` reads it off the block
+that was built, for the feet of people, for what lies about, and for every wheel by itself
+(`tread` in `lib/street/chassis.ts`), so what is drawn is what they stand on. An actor
+that sets `stands` counts its height from there.
 
 The square is on a slope, and `lib/street/land.ts` says how high the ground is at
 any place. Everything that moves is worked out as if the street were level. The
@@ -191,7 +209,9 @@ up and takes it away with its driver (`lib/street/services/calls.ts`). If it can
 a minute and a half, they get the car going somehow and limp on.
 The police go after some of those who speed or jump a light, and an ambulance comes for
 somebody on foot who was knocked over and for the driver of a wreck, who both wait for it.
-Drivers in front of a siren make room between the lanes. Crates are
+Drivers in front of a siren make room between the lanes. Where
+there is no room for that, cars go up on the kerb or the island with two wheels. Crates come
+off a lorry when nobody is under it or right behind (`lib/street/events.ts`), and are
 fetched by whoever is out walking (`lib/street/people/fetch.ts`).
 
 Nothing may wait for ever. The display runs for days, and whatever blocks a
@@ -446,6 +466,7 @@ names the place that was forgotten.
 | A way of filming that moves | a rig in the file of `lib/street/camera/rigs/` it fits | when to use it and how hot that is, in `lib/street/camera/stories.ts`; its name in `tests/street-camera-rigs.test.mjs`, which checks that it stays out of walls and does not jerk; `/?shot=<name>` to look at it |
 | A vehicle | a line in `lib/street/chassis/makes.ts`: size, mass, power, and how many there are | its look in `lib/street/model/cars/look.ts` and, for a new shape, its outline in `lib/street/model/cars/bodies.ts`, or `lib/street/model/trucks/plans.ts` for a truck. It joins the traffic by itself; `npm run street:models -- cars` shows it |
 | Something drivers do | what they need to have seen in `lib/street/physics/cars/sight.ts`, kept in `driver.ts` | the decision in `pilot.ts` or `lanes.ts`, and a test in `tests/street-physics-cars.test.mjs`, or in `tests/street-physics-stuck.test.mjs` for a way out of a jam |
+| Something raised, or a lowered kerb | its area and its height in `lib/street/plan/paving.ts` | nothing else: the stones, the wheels and the feet follow; `tests/street-model-kerbs.test.mjs` checks that every step has its stone |
 | A building or a shop | a new file in `lib/street/model/`, from the pieces in `building.ts` | its place in `lib/street/plan.ts`, and a call in `lib/street/model/neighbourhood.ts` |
 | A road sign | its face in `faces`, `lib/street/model/signs.ts` | a line in `hung` puts it on a street lamp, one in `signPosts` on a post of its own; `npm run street:models -- signs` shows it near and far |
 | Something a person carries or does | its name in `POSE`, `lib/street/who.ts`; the arms and what they hold in `lib/street/model/people/stance.ts`, drawn in `lib/street/model/people/carry.ts` | a place that asks for it in `lib/street/people/places.ts` |

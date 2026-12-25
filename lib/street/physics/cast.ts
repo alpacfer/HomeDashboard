@@ -25,7 +25,7 @@ export function createActor(): Actor {
   return {
     mesh: nothing, x: 0, y: 0, z: 0, angle: 0,
     assemble: undefined, pitch: undefined, roll: undefined, spin: undefined, pivot: undefined,
-    id: undefined, key: undefined, kind: undefined, length: 0, width: 0,
+    id: undefined, stands: undefined, key: undefined, kind: undefined, length: 0, width: 0,
     paint: undefined, style: undefined, ride: undefined, passLane: undefined,
     ownerOf: undefined, parentKey: undefined,
     step: undefined, braking: undefined, turning: undefined, action: undefined,
@@ -41,7 +41,7 @@ export function blank(a: Partial<Actor>) {
   a.mesh = nothing;
   a.x = a.y = a.z = a.angle = 0;
   a.assemble = a.pitch = a.roll = a.spin = a.pivot = undefined;
-  a.id = a.key = a.kind = undefined;
+  a.id = a.stands = a.key = a.kind = undefined;
   a.length = a.width = 0;
   a.paint = a.style = a.ride = a.passLane = undefined;
   a.ownerOf = a.parentKey = undefined;

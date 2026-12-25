@@ -83,7 +83,8 @@ export function letBe(p: Person, scene: Scene, done = false) {
   const { task } = p;
   if (!task) return;
   if (done) scene.loose.delete(task.load.key);
-  else if (task.worker === p) task.worker = undefined;
+  // Whoever comes for it next has still to pick it up.
+  else if (task.worker === p) task.worker = task.carried = undefined;
   p.task = undefined;
   // Whoever has brought one may go for another.
   if (!done) p.shy = scene.time + 40;
