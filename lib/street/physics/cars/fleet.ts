@@ -8,11 +8,12 @@ import type { Cast } from '../cast';
 import type { ObjectState } from '../body';
 import { chance, type Driver } from './driver';
 import { Buses } from './buses';
-import { Commuters } from './commuters';
+import { Commuters, TOWN_CARS } from './commuters';
 import { Journeys, pose, rejoin, settle } from './journeys';
 import { send, type Service } from './duty';
 import { curvature } from './motion';
 import { Crowd } from './sight';
+import { Trips } from './trips';
 import { Visits } from './visits';
 import type { Way } from './ways';
 import type { Bay } from './yards';
@@ -32,6 +33,8 @@ export class Fleet {
   private readonly commuters = new Commuters();
   private readonly buses = new Buses();
   readonly visits = new Visits();
+  // Those who live here, with cars of their own.
+  readonly trips = new Trips();
   private readonly sent = { count: 0 };
   private cold = true;
   private last = -Infinity;
@@ -47,6 +50,7 @@ export class Fleet {
     this.visits.begin();
     this.journeys.begin(t, seed);
     this.commuters.begin(t, seed);
+    this.trips.begin(this.drivers);
     return true;
   }
 
@@ -77,11 +81,12 @@ export class Fleet {
       const d = drivers[i];
       if (d.way.onward && commuters.handOver(d) && !d.way.town) this.name(d);
       if (d.way.town) away++;
-      if (!d.gone && (d.visit?.stands || (d.legs && d.leg < d.legs.length - 1) || d.at < (d.way.count - 4) * d.way.step)) drivers[n++] = d;
+      if (!d.gone && (d.visit?.stands || (d.legs && (d.trip || d.leg < d.legs.length - 1)) || d.at < (d.way.count - 4) * d.way.step)) drivers[n++] = d;
       else d.gone = true;
     }
     drivers.length = n;
     this.visits.update(t, this.crowd);
+    this.trips.update(t, this.crowd, drivers, away, TOWN_CARS + 4, this.free);
     const comes = commuters.arrive(t, seed, away, this.free);
     if (comes) drivers.push(comes);
     const d = this.journeys.arrive(t, seed, n - away, this.free);

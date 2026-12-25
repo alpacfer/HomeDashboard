@@ -5,6 +5,7 @@
 // in between the driver is somebody on foot.
 import { chassis } from '@/lib/street/chassis';
 import type { ObjectState } from '../body';
+import { advance } from './chain';
 import { chance, createDriver, type Driver } from './driver';
 import { giveUp, onto } from './journeys';
 import { Draft, choices } from './network';
@@ -71,7 +72,7 @@ function passing(way: Way) {
 // How far it still is to a yard, for somebody who has time to get into the lane for it, or -1.
 const SOON = 34, LATE = 150;
 export function reachOf(d: Driver, yard: Yard) {
-  if (d.way.gear < 0 || d.legs) return -1;
+  if (d.way.gear < 0 || d.legs || d.trip) return -1;
   const list = passing(d.way);
   for (const { index } of yard.links) {
     if (list[2 * index] < 0) continue;
@@ -136,6 +137,7 @@ const endOf = (way: Way) => (way.count - 1) * way.step - OVER;
 
 // On to the next of their ways, which begins where the last one ended.
 export function nextLeg(d: Driver) {
+  if (d.trip) return advance(d);
   const { state, legs } = d;
   if (!state || !legs) return;
   const { rear } = d.make, way = legs[++d.leg];

@@ -20,6 +20,10 @@
 //     ways.ts, network.ts             the roads, and the ways through them
 //     yards.ts, planner.ts            the places to stop, and how to find a way in and out
 //     fleet.ts, journeys.ts, buses.ts, visits.ts, duty.ts   who comes, and where to
+//     trips.ts, routes.ts, commuters.ts  those with a car of their own, and the ways to and fro
+//     parking.ts, ground.ts, lot.ts   where somebody likes to leave it, on what is there now
+//     manoeuvre.ts, arcs.ts, chain.ts the way in and out of there, forwards and in reverse
+//     manners.ts                      whom they let by first, on a pavement or a car park
 //     driver.ts                       one driver: their character, and all they know
 //     sight.ts, passage.ts            what they see, and where there is a way round it
 //     gap.ts, lanes.ts, pilot.ts      what they make of it

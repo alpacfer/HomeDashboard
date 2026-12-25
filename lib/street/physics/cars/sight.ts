@@ -138,7 +138,7 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
     if (gate && gate.turn >= 0 && !gate.way.north && b.kind !== 'walker' && (events.dark(gate.side) || d.duty?.urgent || d.chased) && box(gate, b)) d.busy = true;
   }
   for (let i = 0; i < crowd.loud.length; i++) if (crowd.loud[i] !== o) hear(d, o, crowd.loud[i]);
-  d.emerges = gate?.way === free && (d.emerges || d.stood > 5) && gate.hold - front < 3;
+  d.emerges = (gate?.way === free || !!gate?.way.mouth) && (d.emerges || d.stood > 5) && gate.hold - front < 3;
   if (gate && gate.foes.length && gate.hold - front < 26 && front < gate.hold + 1.6 && !d.blind) {
     for (let k = 0; k < gate.foes.length; k++) {
       const who = comes(d, gate.foes[k], crowd, front);
@@ -158,7 +158,7 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
   if (way.town) d.shut = Math.min(d.shut, laneEnds(d));
   // Whoever is off the beaten track looks out for what stands there.
   if (d.back > 0 || (!yard && (d.by || Math.abs(d.off - d.lane) > 1.2 || Math.abs(d.nudge) > 0.3 || (d.stuck > 1 && d.ahead.gap > 5)))) feel(d, o, crowd.solid);
-  if (d.legs && d.back <= 0 && outline(d, o, crowd)) {
+  if ((d.legs || d.minds) && d.back <= 0 && outline(d, o, crowd)) {
     seen.along = 0;
     nearer(d.ahead, touch.gap, touch.who!);
   }
