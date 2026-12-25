@@ -128,7 +128,8 @@ is the list, with the room each needs; how they look is in `lib/street/model/det
 | `closer.ts` | a second skin of leaves on a hedge and a ragged top, pickets, iron bars, the tips of the paling, boughs and clusters of leaves on a tree |
 
 - **Two forms.** The rich one has at most 200 faces and the plain one at most 70, most of
-  them far fewer. Both ask the same chances first, so they are the same size and colour, and one can take the place of the other.
+  them far fewer. Both ask the same chances first, so they are the same size and colour, and
+  one can take the place of the other.
 - **Chance that stays.** A thing is drawn from a seed, and the seed comes from where the house
   stands. The same garden is the same after a year, by night as well as by day, and nothing has
   to be kept: a cell that is dropped comes back as it was.
@@ -201,7 +202,25 @@ plan for it, on top of the loader of the tiles:
    `greenery.ts`, `signs.ts`, `bicycles.ts` and the shops moves out of the one big mesh into
    lists by cell, with a plain form. What the crowd walks round stays where it is.
 4. **The tiles lose what the cells have**: the bins, flags and trampolines of
-   `lib/street/model/town/gardens.ts`, and the trolleys of the Lidl.
+   `lib/street/model/town/gardens.ts`, and the trolleys of the Lidl. Until then the sheet shows
+   both, and the old bins look like slabs beside the new ones.
+
+## How it compares
+
+Set side by side with Street View in December 2026, from the same places in the road:
+
+- **Ellegårdsvej, 33 m from the square:** the steep yellow gable behind a paling with ivy over it,
+  and the ochre boards under a brown roof next to it, are there. In the picture the edges of
+  the gable are white and there is more wild green to the left.
+- **At 440 m:** red brick, a dark roof with its ends cut, one white dormer, a cellar and
+  steps: the same house. The real one is narrower and taller, and has a carport beside the road.
+- **At 472 m:** the low green gable behind a bed of lavender. In the picture the shrubs stand
+  closer together and half hide it, and a flat carport is in front of the next house.
+- **At 608 m:** the red house with the wide dormer behind iron and clipped balls, beside the flat
+  yellow one with a red maple. The carport in front of it is missing here too.
+
+So the kinds, colours and edges are right, and the real gardens are fuller and wilder. Carports
+right at the pavement are the largest thing still missing.
 
 ## To see it
 
