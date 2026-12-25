@@ -14,6 +14,7 @@ import { PI, turn, white, metal, asphalt, lawn, paving, ribbed } from './materia
 import { type Actor, obstacle } from './actor';
 import { markings, cycleTracks } from './markings';
 import { busPost, shelter, lampPost } from './furniture';
+import { aside } from './details/aside';
 
 const road = 0x777078, slab = 0xbcb19c;
 
@@ -89,7 +90,9 @@ function motorwayCut(m: Model, assets?: Actor[]) {
 }
 function barrier(m: Model, x: number, from: number, to: number, y = 0) {
   m.box(x, y + 0.42, from, 0.1, 0.3, to - from, 0xd3d4cf);
-  for (let z = from + 1; z < to && z < 110; z += 4) if (z > -140) m.box(x + 0.02, y, z, 0.07, 0.5, 0.1, metal);
+  aside(m, 0.1, 0.5, (m) => {
+    for (let z = from + 1; z < to && z < 110; z += 4) if (z > -140) m.box(x + 0.02, y, z, 0.07, 0.5, 0.1, metal);
+  });
 }
 
 // The two one-way halves of Lyngbyvej: two lanes and a cycle track, with a pavement
@@ -155,7 +158,9 @@ function railings(deck: Model, edge: number, slope: number, scale: number, night
     obstacle(assets, deck.at(start + span / 2, 0, d + 0.12), span, 0.24);
     deck.box(start, -0.03, d, span, 0.39, 0.24, 0x94918b);
     for (const y of [0.5, 1.15]) deck.box(start, y, d, span, 0.09, 0.13, metal);
-    for (let j = 0; j < span; j += 1.38) deck.box(start + j, 0.35, d, 0.085, 0.8, 0.09, metal);
+    aside(deck, 0.09, 0.8, (deck) => {
+      for (let j = 0; j < span; j += 1.38) deck.box(start + j, 0.35, d, 0.085, 0.8, 0.09, metal);
+    });
     for (const pos of [start + 1, start + span - 1]) {
       const post = deck.at(pos, 0.14, d, -side * turn);
       lampPost(post, night);

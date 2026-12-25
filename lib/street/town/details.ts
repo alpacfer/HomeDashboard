@@ -7,6 +7,7 @@
 //   details/streetside along the pavements and in the roads
 //   details/seen       single things where they stand in Street View
 //   details/shopfront  in front of the Lidl
+//   details/square     in the gardens round the square, which no tile knows of
 //   details/room       where there is room
 //
 // It is reckoned a square of 32 m at a time, with every garden whose house is in it, however
@@ -18,6 +19,7 @@ import { Room, tileAt } from './details/room';
 import { seen } from './details/seen';
 import { shopfront } from './details/shopfront';
 import { sizes } from './details/sizes';
+import { square } from './details/square';
 import { streetside } from './details/streetside';
 import { SIDE, type Hedge } from './tiles';
 
@@ -36,18 +38,19 @@ const byCell = <T extends { x: number; z: number }>(list: readonly T[]) => {
   }
   return (i: number, j: number) => cells.get(i + ',' + j) ?? [];
 };
-const there = byCell(seen), front = byCell(shopfront), beside = byCell(streetside);
+const there = byCell(seen), front = byCell(shopfront), beside = byCell(streetside), home = byCell(square);
 
 // Whoever builds may leave off after each of the steps. What they take is said in faces that
 // could have been built in the same time.
 const READING = 20, GARDEN = 60;
-export function* planOf(i: number, j: number): Generator<number, Item[]> {
+export function* planOf(i: number, j: number): Generator<number, readonly Item[]> {
   const here = (o: { x: number; z: number }) => Math.floor(o.x / CELL) === i && Math.floor(o.z / CELL) === j;
+  if (i * CELL >= EDGE) return home(i, j);
   const items: Item[] = [], tile = tileAt(Math.floor(((i + 0.5) * CELL) / SIDE), Math.floor(((j + 0.5) * CELL) / SIDE));
   const houses = tile.houses.filter((o) => here(o) && o.style !== 'shed' && o.style !== 'garage'), trees = tile.trees.filter(here);
   const hedges = tile.hedges.filter((o) => here({ x: o.x + (o.length / 2) * Math.cos(o.angle), z: o.z + (o.length / 2) * Math.sin(o.angle) }));
   const alone = there(i, j), fixed = front(i, j), along = beside(i, j);
-  if ((!houses.length && !alone.length && !fixed.length && !along.length && !hedges.length) || i * CELL >= EDGE) return items;
+  if ((!houses.length && !alone.length && !fixed.length && !along.length && !hedges.length)) return items;
   const room = new Room((i + 0.5) * CELL, (j + 0.5) * CELL, CELL / 2 + OVERHANG);
   yield READING;
   for (const o of alone) {
@@ -95,7 +98,7 @@ export function besides(west: number, north: number, side: number) {
 // What has been reckoned once is kept: to do so takes as long as to build a whole garden, and
 // five layers ask for it. There are fewer than nine hundred of these squares, with some ten
 // thousand things in all of them.
-const known = new Map<number, Item[]>();
+const known = new Map<number, readonly Item[]>();
 // What stands in a square of ground, whichever garden it belongs to.
 export function* gather(west: number, north: number, side: number): Generator<number, Item[]> {
   const found: Item[] = [];

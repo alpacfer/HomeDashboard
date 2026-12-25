@@ -18,7 +18,8 @@ export const blockEnd = ({ x }: Camera, end: number) => (x >= EDGE ? Infinity : 
 // they fade out before it, and they come in as a camera leaves the square, whose own map of
 // them ends in the middle of its western gardens.
 export const SHADE_FULL = 85, SHADE_END = 111;
-const NONE = -80, ALL = -110;
+// Whoever comes nearer to that than `SOON` metres has them made, before the first one is seen.
+const NONE = -80, ALL = -110, SOON = 40;
 export const shading = ({ x }: Camera) => (x >= NONE ? 0 : x <= ALL ? 1 : (NONE - x) / (NONE - ALL));
 // The same for wet and white ground and for the pools of the lamps, and for the rain in the
 // air round a camera.
@@ -46,7 +47,7 @@ export function needsOf(camera: Camera, air: Air, { wet, cover, rain, snow }: Cl
   const far = hazeEnd(camera, air);
   return {
     far, around: around && camera.x > EDGE ? far * CORNERS : Math.min(around, far * CORNERS),
-    sun: !air.night && air.sun > 0 && shading(camera) ? SHADE_END : 0,
+    sun: !air.night && air.sun > 0 && camera.x < NONE + SOON ? SHADE_END : 0,
     shelter: wet || cover ? Math.min(GROUND_END, far) : falling && (rain || snow) ? AIR_END : 0,
     pools: air.night ? LAMPS_END : 0,
     drawn,

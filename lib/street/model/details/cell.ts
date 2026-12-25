@@ -15,15 +15,19 @@ import { besides, gather, OVERHANG, type Item } from '@/lib/street/town/details'
 import { CLOSE, closeFrom, FAR, isLarge, MIDDLE, seenFrom, sizes, WIDE, type Size } from '@/lib/street/town/details/sizes';
 import { plotOf } from '@/lib/street/town/plots';
 import { draw } from '../details';
+import { pieces } from './aside';
 import { fronts, hedge, lengths, tree } from './closer';
 import { named } from './pavement';
+import { planted, woods } from './planted';
+import { villas } from './villas';
 
 // So many faces are built between two rests.
 const REST = 90;
 const WEST = EDGE - GRID * (COLUMNS - 1), SOUTH = NORTH + GRID * (ROWS - 1);
 
-// What belongs to the first gardens may stand a little past the edge.
-const holds = (side: number) => (i: number, j: number) => i * side < EDGE + OVERHANG && (i + 1) * side > WEST - OVERHANG && (j + 1) * side > NORTH - OVERHANG && j * side < SOUTH + OVERHANG;
+// The town, and the square east of it.
+const EAST = 160;
+const holds = (side: number) => (i: number, j: number) => i * side < EAST && (i + 1) * side > WEST - OVERHANG && (j + 1) * side > NORTH - OVERHANG && j * side < SOUTH + OVERHANG;
 // No thing reaches farther from its place than this, nor does a length of hedge.
 const OVER = 5;
 const things = (side: number, reach: number, wanted: (size: Size) => boolean, rich: boolean, night: boolean): Layer => ({
@@ -45,6 +49,12 @@ const things = (side: number, reach: number, wanted: (size: Size) => boolean, ri
       if (Math.floor(x / side) !== i || Math.floor(z / side) !== j) continue;
       hedge(m, o, from, to);
       come(mesh, start, { x, y: land(x, z) + 0.8, z, from: 0, to: CLOSE });
+      if (mesh.length - rested > REST) yield rest();
+    }
+    if (rich) for (const o of planted) if (Math.floor(o.x / side) === i && Math.floor(o.z / side) === j) {
+      const start = mesh.length;
+      o.build(m);
+      come(mesh, start, { x: o.x, y: land(o.x, o.z) + 0.8, z: o.z, from: 0, to: CLOSE });
       if (mesh.length - rested > REST) yield rest();
     }
     return mesh;
@@ -85,26 +95,29 @@ const dressed = (side: number, reach: number, night: boolean): Layer => ({
       come(mesh, start, { x: o.x, y: land(o.x, o.z) + Math.min(o.height / 2, 3), z: o.z, from: 0, to: reach });
       if (mesh.length % REST < mesh.length - start) yield mesh.length;
     }
+    for (const o of woods) if (Math.floor(o.x / side) === i && Math.floor(o.z / side) === j) {
+      const start = mesh.length;
+      o.build(m);
+      come(mesh, start, { x: o.x, y: land(o.x, o.z) + 3, z: o.z, from: 0, to: reach });
+      yield mesh.length;
+    }
     let spent = 0;
     for (const o of houses) if (o.near || plotOf(o).seen) {
       let start = mesh.length;
       for (const built of fronts(m, o, night)) {
-        patches(mesh, start);
+        // A front is too long to come in all at once: each piece of it does by itself.
+        pieces(mesh, CLOSE, start);
         start = mesh.length;
         yield (spent += built) + start;
+      }
+    }
+    for (const o of villas) if (Math.floor(o.x / side) === i && Math.floor(o.z / side) === j) {
+      let start = mesh.length;
+      for (const built of o.build(m, night)) {
+        pieces(built, CLOSE, start);
+        yield spent + (start = built.length);
       }
     }
     return mesh;
   },
 });
-// A front is too long to come in all at once: each piece of it does by itself.
-const PATCH = 3;
-function patches(mesh: Mesh, start: number) {
-  const known = new Map<string, Fade>();
-  for (let i = start; i < mesh.length; i++) {
-    const { points } = mesh[i], at = [0, 1, 2].map((k) => (Math.floor(points.reduce((sum, p) => sum + p[k], 0) / points.length / PATCH) + 0.5) * PATCH), key = at.join();
-    let fade = known.get(key);
-    if (!fade) known.set(key, (fade = { x: at[0], y: at[1], z: at[2], from: 0, to: CLOSE }));
-    mesh[i].fade = fade;
-  }
-}

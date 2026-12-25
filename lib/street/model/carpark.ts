@@ -8,6 +8,7 @@ import { driveway, lot, parked, parkingBay } from '@/lib/street/plan/lot';
 import { PI, white, metal, dark, asphalt, lawn, paving, letters } from './materials';
 import { type Actor, obstacle } from './actor';
 import { parkedCar } from './vehicles';
+import { aside } from './details/aside';
 
 const surface = 0xa39a92, slab = 0xc3b69e, blue = 0x2f5fa3;
 
@@ -43,7 +44,10 @@ function fence(m: Model, doors: number[], assets?: Actor[]) {
   let x = from;
   for (const end of [...gaps.map((d) => d - 1.1), to]) {
     for (const y of [0.35, 0.95]) m.box(x, y, z, end - x, 0.05, 0.05, 0x59655f);
-    for (let u = x; u <= end + 0.01; u += (end - x) / Math.max(1, Math.round((end - x) / 3))) m.box(u - 0.04, 0, z - 0.02, 0.08, 1.05, 0.08, 0x59655f);
+    const start = x;
+    aside(m, 0.08, 1.05, (m) => {
+      for (let u = start; u <= end + 0.01; u += (end - start) / Math.max(1, Math.round((end - start) / 3))) m.box(u - 0.04, 0, z - 0.02, 0.08, 1.05, 0.08, 0x59655f);
+    });
     obstacle(assets, m.at((x + end) / 2, 0, z), end - x, 0.1);
     x = end + 2.2;
   }

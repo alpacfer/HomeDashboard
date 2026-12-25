@@ -54,7 +54,8 @@ test('a cut is made over many frames, and is then the picture that one frame wou
     for (const to of [there, elsewhere, here]) {
       const before = show();
       const frames = cut(to, () => assert.ok(differ(show(), before) < 6000, 'the old shot has gone'));
-      assert.ok(frames > 9 && frames < 20, frames + ' frames');
+      // Ten for the picture, and the rest for the small things round a place nobody has been to.
+      assert.ok(frames > 9 && frames < 26, frames + ' frames');
       assert.equal(differ(show(), fresh()), 0, light);
       for (let i = 0; i < 5; i++) show();
       assert.equal(differ(show(), fresh()), 0, light + ' later');

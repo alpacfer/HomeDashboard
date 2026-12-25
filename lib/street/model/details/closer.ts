@@ -9,7 +9,8 @@ import { leaves, PI, white } from '../materials';
 import { home } from '../town/homes';
 import type { Opening } from '../town/homes/openings';
 import { dress, mast } from './doors';
-import { cards, chanceOf, fringe, lathe, rod, twigs } from './kit';
+import { cards, chanceOf } from './kit';
+import { crown, overgrow } from './leaves';
 
 const none = new Uint8Array(128 * 128);
 // Pointed boards of 9 cm with a gap between them, and bars of iron.
@@ -30,12 +31,7 @@ export function hedge(m: Model, o: Hedge, start = 0, end = o.length) {
     p.wall(from, y, off, to - from, high, colour, tex);
     p.at(to, 0, -off, PI).wall(0, y, 0, to - from, high, colour, tex);
   };
-  const grown = (low: number, top: number, off: number) => {
-    // A second skin of leaves with holes in it, a hand out, and a ragged edge on top.
-    both(low + 0.05, top - low + 0.02, off + 0.045, green, twigs);
-    for (const z of [off - 0.02, 0, 0.02 - off]) p.wall(start, top - 0.02, z, end - start, 0.17, green, fringe);
-    for (const [x, a] of [[0, PI / 2], [o.length, -PI / 2]] as const) if (x === start || x === end) p.at(x, 0, 0, a).wall(-off, low + 0.05, 0.045, 2 * off, top - low + 0.08, green, twigs);
-  };
+  const grown = (low: number, top: number, off: number) => overgrow(p, o.length, start, end, low, top, off, green);
   if (kind === 'low' || kind === 'hedge' || kind === 'tall') grown(0, h, half);
   else if (over > h) grown(kind === 'paling' || kind === 'boards' ? h * 0.8 : h, over, 0.32);
   if (kind === 'pickets') both(0.06, h, 0.06, white, pickets);
@@ -51,17 +47,7 @@ export function tree(m: Model, o: Tree) {
     return cards(p, 3, w, o.kind === 'column' ? 0 : h * 0.05, h * (o.kind === 'column' ? 1.02 : 0.98), 0x466a44, o.kind === 'column' ? leaves : needles, r.rng());
   }
   const wide = h * { fruit: 1, round: 0.85, birch: 0.55, pine: 0.62, bush: 1.3 }[o.kind], low = h * { fruit: 0.3, round: 0.2, birch: 0.22, pine: 0.42, bush: 0 }[o.kind], colour = r.pick([0x6e8a3f, 0x7d9447, 0x66813f]);
-  // Boughs up into the crown, and clusters of leaves that stand out of it.
-  const n = o.kind === 'bush' ? 0 : 4, bark = o.kind === 'birch' ? 0xc9c6bb : 0x574032;
-  if (n) lathe(p, 0, 0, [[0.16, 0.35], [0.24, 0]], 6, bark);
-  for (let i = 0; i < n; i++) {
-    const a = (2 * PI * i) / n + r.rng();
-    rod(p, [0, low * 0.9 + i * 0.12, 0], [wide * 0.3 * Math.sin(a), low + (h - low) * 0.5, wide * 0.3 * Math.cos(a)], 0.05, bark);
-  }
-  for (let i = 0; i < 6; i++) {
-    const a = (2 * PI * i) / 6 + r.rng(), away = wide * r.between(0.24, 0.36), size = wide * r.between(0.34, 0.5), y = low + (h - low) * r.between(0.08, 0.62);
-    p.at(away * Math.sin(a), 0, away * Math.cos(a), -a).wall(-size / 2, y, 0, size, size * 0.9, colour, leaves, true);
-  }
+  crown(p, r, h, wide, low, o.kind === 'bush' ? 0 : 4, 0.16, o.kind === 'birch' ? 0xc9c6bb : 0x574032, colour);
 }
 // The boughs of a spruce, layer upon layer.
 const needles: Texture = { ...texture(1, (x, y) => {

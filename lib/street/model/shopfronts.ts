@@ -8,6 +8,7 @@ import type { Model } from '@/lib/street/render';
 import { entrances, market, shops } from '@/lib/street/plan';
 import { white, metal, dark, glass, red, gold, green, letters } from './materials';
 import { pane, canopy } from './building';
+import { aside } from './details/aside';
 
 // Opaque posters from the diagonal to the street door. Nobody sees into the shop.
 function posters(p: Model, length: number) {
@@ -80,11 +81,11 @@ export function shopDoorway(door: Model, trim: number, night: boolean) {
   const w = 1.75;
   door.wall(-w / 2 - 0.05, 0, 0.108, w + 0.1, 2.4, 0x222334);
   door.wall(-w / 2 + 0.065, 0.12, 0.122, w - 0.13, 2.07, night ? 0x1c98b50 : 0x706054);
-  for (const row of [0.49, 0.93, 1.37]) {
-    door.wall(-0.68, row, 0.146, 1.36, 0.097, 0x4c3733);
-    for (let k = 0; k < 6; k++)
+  for (const row of [0.49, 0.93, 1.37]) door.wall(-0.68, row, 0.146, 1.36, 0.097, 0x4c3733);
+  aside(door, 0.2, 0.3, (door) => {
+    for (const row of [0.49, 0.93, 1.37]) for (let k = 0; k < 6; k++)
       door.wall(-0.65 + 0.22 * k, row + 0.1, 0.146, 0.15, 0.205, [0xa85c3a, 0xd1a358, 0x81864b][k % 3]);
-  }
+  });
   door.wall(-0.52, 2.026, 0.155, 1.04, 0.066, 0x1fff5cf);
   door.box(-w / 2 - 0.084, -0.057, 0.09, w + 0.168, 0.07, 0.81, 0xa7a392);
   door.floor(-w / 2 + 0.02, 0.029, 0.42, w - 0.04, 0.65, 0x282639);

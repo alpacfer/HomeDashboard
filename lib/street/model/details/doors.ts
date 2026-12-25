@@ -4,12 +4,11 @@ import type { Model, Point } from '@/lib/street/render';
 import { glass, lamp, letters, reflection, white } from '../materials';
 import type { Opening } from '../town/homes/openings';
 import { climber } from '../town/homes/openings';
-import { chanceOf, disc, lathe, rod, twigs } from './kit';
+import { chanceOf, disc, lathe, rod } from './kit';
+import { inside } from './flats';
 import { pot } from './planting';
 
 const STEEL = 0x9aa0a6, BLACK = 0x26272c;
-// Behind the glass everything is darker.
-const curtains = [0x8f9496, 0x9a9c98, 0x7f8a90, 0x8a7f78, 0x6f7f88];
 
 function window({ m, x, y, w, h, z, trim, light }: Opening, r: ReturnType<typeof chanceOf>, bars: number) {
   const p = m.at(0, 0, z);
@@ -20,14 +19,7 @@ function window({ m, x, y, w, h, z, trim, light }: Opening, r: ReturnType<typeof
     if (bars > 1) for (const f of w > 1.1 ? [0.25, 0.75] : [0.5]) p.wall(x + w * f - 0.02, y + 0.07, 0.075, 0.04, h - 0.14, trim);
   }
   if (light) return;
-  // Curtains, a blind, or a plant and a lamp on the sill inside.
-  const inside = r.rng(), cloth = r.pick(curtains);
-  if (inside < 0.4) for (const u of [x + 0.09, x + w - 0.09 - w * 0.13]) p.wall(u, y + 0.1, 0.058, w * 0.13, h - 0.2, cloth);
-  else if (inside < 0.55) p.wall(x + 0.1, y + h * 0.62, 0.058, w - 0.2, h * 0.38 - 0.1, cloth);
-  else if (inside < 0.75) {
-    p.wall(x + w * 0.2, y + 0.1, 0.058, 0.16, 0.14, 0x86604f);
-    p.wall(x + w * 0.2 - 0.06, y + 0.22, 0.058, 0.28, 0.26, 0x4f6a45, twigs);
-  }
+  inside(p, x + 0.09, y + 0.1, w - 0.18, h - 0.2, 0.058, r);
 }
 
 function door({ m, x, y, trim, lit }: Opening & { lit?: boolean }, foot: number, r: ReturnType<typeof chanceOf>, number: number, night: boolean) {

@@ -13,6 +13,8 @@ import { FLOOR, balconyBays, block, entrances, fronts, market, terraceEnds, visi
 import { turn, white, metal, dark, red, green, brick, tile, roofFelt, asphalt, windows } from './materials';
 import { type Actor, obstacle } from './actor';
 import { balcony, balconyWindow, pane, dormer, stair, roof } from './building';
+import { closeBy } from './details/aside';
+import { furnish } from './details/flats';
 import { ellegardsvejShops, lyngbyvejShops, marketFront, shopDoorway } from './shopfronts';
 
 const wall = 0xa96448,
@@ -164,6 +166,7 @@ function balconies(m: Model, night: boolean) {
   for (const bay of balconyBays) {
     balcony(along(m, bay.front), bay.start, FLOOR - 0.17, bay.width);
     const p = m.at(bay.x, FLOOR, bay.z, bay.angle);
+    closeBy(along(m, bay.front), (front) => furnish(front.at(bay.start, FLOOR, 0), bay.width, Math.round(bay.x * 13 + bay.z), !!bay.resident));
     balconyWindow(p, bay.opening, bay.hand, night && bay.lit, !!bay.resident);
     if (bay.resident) {
       const x = bay.hand * 0.46 - 0.27;

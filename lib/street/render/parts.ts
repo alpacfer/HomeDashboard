@@ -110,10 +110,10 @@ export class Parts {
   seen(layer: number, sight: Sight, far: number) {
     const { reach } = this.layers[layer], { x, z } = sight, around = reach ?? far * CORNERS;
     return this.among(layer, x - around, x + around, z - around, z + around, ([west, east, low, high, north, south]) => {
-      if (reach !== undefined) {
-        const dx = Math.max(west - x, 0, x - east), dz = Math.max(north - z, 0, z - south);
-        if (dx * dx + dz * dz > reach * reach) return false;
-      }
+      // Nothing farther away than this is in the picture, not even in its corners. `around`
+      // goes by the same circle: what is only in here would never be ready in time.
+      const dx = Math.max(west - x, 0, x - east), dz = Math.max(north - z, 0, z - south);
+      if (dx * dx + dz * dz > around * around) return false;
       return sight.sees((west + east) / 2, (low + high) / 2, (north + south) / 2, (east - west) / 2, (high - low) / 2, (south - north) / 2);
     });
   }
