@@ -49,10 +49,14 @@ export type Stage = {
   hidden(): boolean;
 };
 
+// From how many metres on somebody is drawn in their simpler form, ten pixels tall, unless the
+// mesh says otherwise. As metres go at the full size: at half of it that is half as far, and
+// through a long lens farther.
+const SIMPLE = 72;
 export function gather(stage: Stage, actors: Instance[], cast: Cast) {
   const { width: WIDTH, focal: FOCAL, zoom, tele, camera, cp, sp, halfX, halfY, planeX, planeY } = stage.lens;
   const { parts, owners, meshes, packs } = cast, whole = actors.length;
-  const near = ((42 * tele) / zoom) ** 2, far = (36 * tele) ** 2, { land, raster } = stage;
+  const scale = (tele / zoom) ** 2, near = 42 ** 2 * scale, far = SIMPLE ** 2 * scale, { land, raster } = stage;
   // Who is out in the town is not seen through the haze, and the longest of them is a bus.
   const lost = raster.hazeStart + 31 / raster.shades.air.hazeRate + 12;
   let made = 0, count = 0;
@@ -65,7 +69,7 @@ export function gather(stage: Stage, actors: Instance[], cast: Cast) {
     const distance = ahead * cp + (camera.height - y) * sp;
     if (distance < -8 || (x < EDGE && distance > lost) || aside > (distance * WIDTH) / (2 * FOCAL) + 11) continue;
     if (item.assemble) {
-      const own = item.assemble(stage.ground, rx * rx + rz * rz < near);
+      const away = rx * rx + rz * rz, own = item.assemble(stage.ground, away < near, away > far);
       for (let j = 0; j < own.length; j++) {
         parts[made] = own[j];
         owners[made++] = i;
@@ -73,10 +77,11 @@ export function gather(stage: Stage, actors: Instance[], cast: Cast) {
       continue;
     }
     let { mesh } = item;
-    if (!mesh.length) continue;
     // Distant models only affect drawing. Physics and the camera still
     // follow the original actor, including its wheels and steering.
-    if (zoom === 2 && mesh.distant && rx * rx + rz * rz > far) mesh = mesh.distant;
+    const away = rx * rx + rz * rz;
+    while (mesh.distant && away > (mesh.until === undefined ? far : mesh.until * mesh.until * scale)) mesh = mesh.distant;
+    if (!mesh.length) continue;
     const { angle, spin = 0, pitch = 0, roll = 0, pivot = 0.54 } = item, pack = packOf(mesh);
     if (!pitch && !roll) {
       const { radius } = pack;
