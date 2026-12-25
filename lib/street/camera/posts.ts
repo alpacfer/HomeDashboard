@@ -4,6 +4,7 @@ import type { Actor } from '@/lib/street/model';
 import { land } from '@/lib/street/land';
 import { halfAt, homes, lampsOf, roads, type RoadName } from '@/lib/street/town';
 import { lamps as parkLamps } from '@/lib/street/town/carpark';
+import { inFront, lights } from '@/lib/street/town/forecourt';
 import type { Clearance } from './clearance';
 import { staysInSight, type Post } from './rigs/perch';
 import { clamp, either, part, turn, type Place } from './stage';
@@ -17,6 +18,8 @@ const LAMP = 6.7;
 const lamps: readonly Place[] = [
   ...(Object.keys(roads) as RoadName[]).flatMap((name) => lampsOf(roads[name])).map(({ x, z, angle }) => place(x + 0.9 * Math.cos(angle), z + 0.9 * Math.sin(angle), LAMP)),
   ...parkLamps.map(([x, z]) => place(x + 0.7, z, 5.6)),
+  // And on the low ones in front of the station, on the side of the house.
+  ...lights.map(([u, v]) => inFront(u, v + 0.8)).map(({ x, z }) => place(x, z, 3.3)),
 ];
 
 // Whether they come past a place before long: neither too near nor too far, and ahead of them

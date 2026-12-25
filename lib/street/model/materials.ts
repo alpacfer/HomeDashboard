@@ -65,6 +65,21 @@ export const leaves = (() => {
   return { pixels, size: 1, surface: FOLIAGE };
 })();
 
+// The same for a crown that is drawn as planes across each other: its light comes from above
+// and from no side, or one would see where the planes meet as an edge down the middle.
+export const canopy = (() => {
+  const pixels = new Uint8Array(128 * 128), chance = random(907);
+  for (let i = 0; i < 210; i++) {
+    const a = chance() * PI * 2, r = Math.sqrt(chance());
+    const x = 64 + 50 * r * Math.cos(a), y = 62 + 48 * r * Math.sin(a), value = 9.5 + (70 - y) * 0.1 + chance() * 6;
+    for (let j = 0; j < 95; j++) {
+      const px = Math.floor(x + (chance() - 0.5) * 22), py = Math.floor(y + (chance() - 0.5) * 18), at = py * 128 + px;
+      if (px >= 0 && px < 127 && py >= 0 && py < 127) pixels[at] = pixels[at + 1] = pixels[at + 128] = Math.max(4, value + chance() * 5);
+    }
+  }
+  return { pixels, size: 1, surface: FOLIAGE };
+})();
+
 export const enamel = texture(3, (x, y) => 14 + Math.floor((128 - y) / 42) + (y < 13 ? 2 : 0));
 export const ribbed = texture(1.6, (x) => (x % 10 < 2 ? 12 : 16));
 

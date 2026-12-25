@@ -9,6 +9,7 @@ import { busPost, lampPost, shelter } from '../furniture';
 import { distantCars } from '../vehicles';
 import { dark, lamp, metal, white } from '../materials';
 import type { Here } from './ground';
+import { curvedLamp } from './lamps';
 
 const { avenue } = roads;
 
@@ -23,6 +24,11 @@ export function put(m: Model, mesh: readonly { points: readonly (readonly number
 export function kerbside(m: Model, here: Here, night: boolean) {
   for (const road of Object.values(roads)) for (const o of lampsOf(road)) if (here(o.x, o.z)) {
     const p = m.at(o.x, 0.1, o.z, o.angle);
+    // Vangedevej has bent ones, over the bridge and on to the south.
+    if (road === roads.bridge || road === roads.south) {
+      curvedLamp(p, night);
+      continue;
+    }
     lampPost(p, night);
     if (night) p.light(2.92, 7.56, 0);
   }

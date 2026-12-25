@@ -33,6 +33,11 @@ export const outskirts: typeof viewpoints = [
   [-819, -690, 2.6, -805, -687, 1.4], // the stop, from across the road
   [-744, -669, 7.6, -706, -700, 0.5, 'cam2'], // the crossing at the station
   [-703, -652, 3, -690, -670, 1.2], // the stop at the station
+  [-720, -680.2, 1.7, -745, -664, 1.3], // past the bicycles to the door of the station
+  [-781.6, -588.6, 1.9, -804, -618, 1.5], // from a bench under the trees, over Vangedevej
+  [-813.4, -653, 1.8, -834, -662, 1.4], // the tables of the pizzeria
+  [-802.8, -588, 1.8, -806, -630, 1.6], // along the hornbeams in front of the Lidl
+  [-759.6, -574, 3.4, -766, -626, 0.5, 'cam1'], // over the car park of the station
   [-664, -634, 3, -652, -612, 1.2], // down the avenue
   [-622, -500, 16, -606, -540, 0],
   [-486, -324, 2.4, -501, -322, 1.3], // Kærvangen, from a front garden

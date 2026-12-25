@@ -5,6 +5,7 @@ import { closeFrom, looks, seenFrom } from '../lib/street/town/details/sizes.ts'
 import { rounds, shut } from '../lib/street/town/details/room.ts';
 import { seen } from '../lib/street/town/details/seen.ts';
 import { shopfront } from '../lib/street/town/details/shopfront.ts';
+import { stationfront } from '../lib/street/town/details/stationfront.ts';
 import { streetside } from '../lib/street/town/details/streetside.ts';
 import { fenceSize, frontOf } from '../lib/street/town/fronts.ts';
 import { plotOf } from '../lib/street/town/plots.ts';
@@ -24,8 +25,8 @@ for (const key of keys) {
   for (let j = tj * n; j < tj * n + n; j++) for (let i = ti * n; i < ti * n + n; i++) plans.set(i + ',' + j, whole(planOf(i, j)));
 }
 const tiles = keys.map(tileOf), all = [...plans.values()].flat();
-// Everything but what stands at the Lidl and along the pavements, which has its place there.
-const written = new Set([...shopfront, ...streetside]), reckoned = all.filter((o) => !written.has(o));
+// Everything but what stands at the Lidl, at the station and along the pavements, which has its place there.
+const written = new Set([...shopfront, ...stationfront, ...streetside]), reckoned = all.filter((o) => !written.has(o));
 const lying = new Set(['tuft', 'litter']), standing = reckoned.filter((o) => !lying.has(o.kind));
 
 // Near a place, by squares of 32 m, so that not everything is set against everything.

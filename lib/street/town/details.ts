@@ -7,6 +7,7 @@
 //   details/streetside along the pavements and in the roads
 //   details/seen       single things where they stand in Street View
 //   details/shopfront  in front of the Lidl
+//   details/stationfront  in front of the station, behind it, and under the trees at the corner
 //   details/square     in the gardens round the square, which no tile knows of
 //   details/room       where there is room
 //
@@ -19,6 +20,7 @@ import { Room, tileAt } from './details/room';
 import { seen } from './details/seen';
 import { shopfront } from './details/shopfront';
 import { sizes } from './details/sizes';
+import { stationfront } from './details/stationfront';
 import { square } from './details/square';
 import { streetside } from './details/streetside';
 import { SIDE, type Hedge } from './tiles';
@@ -38,7 +40,7 @@ const byCell = <T extends { x: number; z: number }>(list: readonly T[]) => {
   }
   return (i: number, j: number) => cells.get(i + ',' + j) ?? [];
 };
-const there = byCell(seen), front = byCell(shopfront), beside = byCell(streetside), home = byCell(square);
+const there = byCell(seen), front = byCell([...shopfront, ...stationfront]), beside = byCell(streetside), home = byCell(square);
 
 // Whoever builds may leave off after each of the steps. What they take is said in faces that
 // could have been built in the same time.

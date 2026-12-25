@@ -14,7 +14,7 @@ import type { Train, Way } from '@/lib/street/trains';
 import { aim, hash } from './framing';
 import { outingOffers, type Leg, type Pace } from './outing';
 import * as rigs from './rigs';
-import { Shown } from './shown';
+import { atVangede, Shown } from './shown';
 import { Subject, type Offer, type Stage } from './stage';
 import { isHome, MUST, tripOffers, worthOf, worths } from './trips';
 import { outskirts } from './viewpoints';
@@ -39,7 +39,8 @@ const ENOUGH: Partial<Record<Part, number>> = { 'walking there': 55, 'walking ba
 const dull: ReadonlySet<Part> = new Set(['to the stop', 'waiting', 'waiting there', 'inside']), LOYAL = 2.5;
 // What somebody loses who was the star not long ago, and who goes by what the last one went by.
 // And what somebody has over the others who was left in the shop: how do they get home?
-const KNOWN = 4, ALIKE = 2.5, OPEN = 1;
+// Whoever is at the station or the Lidl already has a little more to show than somebody on the way.
+const KNOWN = 4, ALIKE = 2.5, OPEN = 1, THERE = 2;
 // How long somebody on the way may be in one place, in seconds: longer than at any light.
 const STUCK = 75;
 // What the shots of a bus are worth next to the long takes.
@@ -101,7 +102,7 @@ export class Abroad {
       if (one === star && !now) continue;
       const before = told.find(({ trip, key }) => trip === one || key === one.key), open = !!before && !before.done;
       const least = open && one.leg === 'walking home' && isHome(one) ? LAST : begins[one.leg];
-      const worth = least && least + (one === now || !before ? 0 : open ? OPEN : -KNOWN) - (one !== now && !open && latest?.by === one.by ? ALIKE : 0) + (hash(one.who) % 100) / 400;
+      const worth = least && least + (one === now || !before ? 0 : open ? OPEN : -KNOWN) - (one !== now && !open && latest?.by === one.by ? ALIKE : 0) + (atVangede(one.x, one.z) ? THERE : 0) + (hash(one.who) % 100) / 400;
       if (one !== now && worth > most) [best, most] = [one, worth];
     }
     if (best && best !== star) {

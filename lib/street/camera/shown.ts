@@ -1,7 +1,7 @@
 // What has been on lately. Whatever was shown a moment ago, who it was about, where that was
 // and from which angle counts against showing it again, and whatever has not been seen for a
 // while counts for it. It also keeps the time shared between the square, where the display
-// hangs, and the town.
+// hangs, and the town, and has the station and the Lidl at the end of it seen often.
 import { EDGE } from '@/lib/street/land';
 import type { AngleName } from './angles';
 import { clamp, type Offer, type Rig } from './stage';
@@ -20,7 +20,14 @@ const NEAR = 60, HERE = 9;
 const ROOFS = 150;
 // How much of the time the square has by right, over how many seconds that is counted, and how
 // much a shot may gain or lose for it.
-const SQUARE = 0.45, OVER = 210, TILT = 24;
+const SQUARE = 0.27, OVER = 210, TILT = 24;
+
+// The end of the way: the station, the Lidl and what lies between them.
+const VANGEDE = { x: -772, z: -646, reach: 118 } as const;
+export const atVangede = (x: number, z: number) => Math.hypot(x - VANGEDE.x, z - VANGEDE.z) < VANGEDE.reach;
+// How much of all the time is spent there, if there is anything to see, and what a shot from
+// there gains at the most while it is less. On the way between the two a shot loses half of that.
+const THERE = 0.65, DRAW = 30;
 
 type Take = { family: Rig['family']; rig: string; about: string; where?: { x: number; z: number } };
 
@@ -35,6 +42,7 @@ export class Shown {
   // Where the last flights began.
   private readonly flown: { x: number; z: number; t: number }[] = [];
   private share = SQUARE;
+  private there = THERE;
   private t = 0;
 
   forget() {
@@ -45,12 +53,15 @@ export class Shown {
     this.angles.clear();
     this.flown.length = 0;
     this.share = SQUARE;
+    this.there = THERE;
   }
 
   // The camera is here, for so long.
-  tick(t: number, dt: number, x: number) {
+  tick(t: number, dt: number, x: number, z = 0) {
+    const part = Math.min(1, dt / OVER);
     this.t = t;
-    this.share += (Number(x > EDGE) - this.share) * Math.min(1, dt / OVER);
+    this.share += (Number(x > EDGE) - this.share) * part;
+    this.there += (Number(atVangede(x, z)) - this.there) * part;
   }
   // How much of the last minutes was on the square.
   get square() {
@@ -112,6 +123,7 @@ export class Shown {
       sum -= OLD * stale;
     }
     const tilt = clamp((SQUARE - this.share) * 90, -TILT, TILT);
+    if (where) sum += clamp((THERE - this.there) * 100, 0, DRAW) * (atVangede(where.x, where.z) ? 1 : -0.5);
     return sum + (where ? -tilt * (story ? 0.4 : 1) : tilt);
   }
 }

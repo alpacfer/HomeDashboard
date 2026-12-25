@@ -480,8 +480,10 @@ export class Neighbours implements Host {
         o.x = p.x = state.x;
         o.z = p.z = state.z;
       }
-      if (comesTo(cycle)) this.leg(p, n.back ? 'parking at home' : 'parking');
-      else this.leg(p, n.back ? 'riding home' : 'riding');
+      const parks = n.back ? 'parking at home' : 'parking';
+      // How far along they are wavers by a hand's breadth: whoever has begun to park goes on with it.
+      if (comesTo(cycle)) this.leg(p, parks);
+      else if (o.leg !== parks) this.leg(p, n.back ? 'riding home' : 'riding');
       return true;
     }
     if (p.state === DO.dismount || p.state === DO.mount || p.state === DO.roam) {

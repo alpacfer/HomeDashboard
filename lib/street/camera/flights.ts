@@ -93,31 +93,4 @@ export function garden(home: Home, salt: number, down = false, subject?: Focus):
   return course(down ? { ...move, eyes: [...eyes].reverse(), aims: [...aims].reverse() } : move);
 }
 
-// Moves at places in the town that are worth a look of their own, whoever is there: x, z and
-// height above the ground, from where and at what.
-type Point = readonly [number, number, number];
-type Sight = { name: string; eyes: readonly Point[]; aims: readonly Point[]; seconds: number };
-const sights: readonly Sight[] = [
-  // High over the car park as on a plan, and down along a row to the doors.
-  { name: 'plan', eyes: [[-821, -612, 40], [-820, -618, 27], [-816, -616, 10], [-815, -622, 3]], aims: [[-821, -616, 0], [-821, -624, 0], [-826, -636, 0.5], [-834, -640, 2]], seconds: 22 },
-  // Out from under the sign over the bays, with whoever looks for a place.
-  { name: 'bays', eyes: [[-812, -646, 3], [-814, -628, 7], [-812, -604, 11]], aims: [[-818, -620, 0.6], [-824, -612, 0], [-830, -632, 1]], seconds: 17 },
-  // Along the crossing at the station, over the wires.
-  { name: 'wires', eyes: [[-690, -688, 12], [-716, -684, 9], [-742, -676, 11]], aims: [[-712, -708, 0], [-734, -694, 0], [-794, -656, 0]], seconds: 18 },
-  // Round the crossing by the Lidl.
-  { name: 'corner', eyes: [[-764, -668, 14], [-774, -644, 12], [-803, -630, 9]], aims: [[-796, -656, 0], [-798, -658, 0], [-796, -662, 0]], seconds: 18 },
-  // A zebra with a refuge in it, from over the gardens to its end.
-  { name: 'refuge', eyes: [[-318, -98, 15], [-330, -112, 8], [-322, -118, 3]], aims: [[-300, -108, 0], [-292, -106, 0], [-292, -106, 0.8]], seconds: 16 },
-];
-export const sightNames = sights.map(({ name }) => name);
-export function sight(name: string, salt: number): Rig {
-  const { eyes, aims, seconds } = sights.find((one) => one.name === name)!, turned = part(salt, 9) < 0.35;
-  const real = (points: readonly Point[]) => points.map(([x, z, high]) => ({ x, z, y: land(x, z) + high }));
-  const [a, b] = [real(eyes), real(aims)];
-  return course({ name, eyes: turned ? a.reverse() : a, aims: turned ? b.reverse() : b, seconds: seconds + 3 * part(salt, 10) });
-}
-export const sightOffers: readonly Offer[] = sights.map(({ name, eyes }) => ({
-  rig: 'sight', family: 'flight', about: 'sight:' + name, heat: HEAT - 1, where: { x: eyes[1][0], z: eyes[1][1] }, make: (salt) => sight(name, salt),
-}));
-
 export const homeAt = ({ x, z }: Spot, within = 14) => homes.find(({ door: d }) => Math.hypot(d.x - x, d.z - z) < within);

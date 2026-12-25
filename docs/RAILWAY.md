@@ -15,6 +15,8 @@ town it runs through is in [TOWN.md](TOWN.md).
 | Rails, stones, slopes, masts and wires | `lib/street/model/town/railway.ts` |
 | What the line goes under, and the way for people under it | `lib/street/model/town/tunnel.ts` |
 | The platform with all that stands on it, and the station house | `lib/street/model/town/platform.ts`, `lib/street/model/town/station.ts` |
+| What is in front of the house, and the car park behind it | see [TOWN.md](TOWN.md#what-is-by-hand) |
+| What grows on the slopes | `lib/street/model/town/scrub.ts` |
 
 ## Places
 
@@ -82,6 +84,7 @@ nothing stands where a train goes.
 `stationDoor` in `lib/street/town/rail.ts`, which both sides use. Whoever comes up from a
 train is handed on by number (`Railway.leaveStation`) and walks out as one of the townsfolk
 (`Townsfolk.bring`). While as many of those are out as there may be, the next ones wait in
-the hall, where nobody sees them. Whoever goes in at that door (`Townsfolk.gone`) comes down
+the hall, where nobody sees them. They walk along the forecourt, round one end or the other of the
+railing (`ways` in `lib/street/town/forecourt.ts`). Whoever goes in at that door (`Townsfolk.gone`) comes down
 the stairs a moment later (`Railway.enterStation`), if a camera is near enough for anybody to
 be at the station at all.

@@ -99,7 +99,7 @@ export class StreetDirector {
     const picture = take && this.film(take, stage, jumped ? 0 : dt);
     if (picture) this.held = picture;
     const seen = (take ? this.held : still)?.camera;
-    if (seen && !jumped) this.shown.tick(t, dt, seen.x);
+    if (seen && !jumped) this.shown.tick(t, dt, seen.x, seen.z);
     if (take) this.shown.now(take.rig.family);
     // The camera of the last take goes on until the next picture is there.
     this.hope(stage);

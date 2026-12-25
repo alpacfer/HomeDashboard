@@ -83,7 +83,13 @@ A glass shelter for the trolleys with posters on its panes, a picnic table of he
 front of it, thick bollards with a white band every 4 m along the front, a blue sign for
 returned bottles, two red boards on the pavement, bays paved with red brick for the disabled,
 steel rails on the ramp, bicycles, a white bin, and along the road a planted strip inside a
-kerb with slim hornbeams and shrubs.
+kerb with slim hornbeams and shrubs. In front of the pizzeria tables, chairs, parasols and bowls
+with plants.
+
+### At the station
+
+Benches, bins, bowls with plants, a board, a row of letter boxes, cabinets, bollards at both ends
+of the forecourt, and at the corner of Sønderengen benches under the trees.
 
 ### What is not there
 
@@ -144,7 +150,7 @@ trees that the map has. Nothing is written into the map.
 
 1. **What was seen at one place** (`seen.ts`) goes there, or to the nearest spot within seven
    metres that is free.
-2. **What stands in front of the Lidl** (`shopfront.ts`) and **along the pavements**
+2. **What stands in front of the Lidl** (`shopfront.ts`) **and the station** (`stationfront.ts`) and **along the pavements**
    (`streetside.ts`): cabinets, covers, names of streets, bollards at the paths, bins at the stops.
    They keep out of the mouths of drives and side streets.
 3. **Each garden** (`yards.ts`): first the drive with its letter box and bins, then the beds in

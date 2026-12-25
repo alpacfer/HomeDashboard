@@ -5,6 +5,7 @@
 import { makes } from '@/lib/street/chassis';
 import { along, halfAt, lampsOf, LIDL, parked, parkedPose, poleOf, roads, stops, TRACK, zebras, type StopName } from '@/lib/street/town';
 import { clipped, lamps, lidlBays, racks } from '@/lib/street/town/carpark';
+import { EVERY, lights, stands } from '@/lib/street/town/forecourt';
 import { house } from '@/lib/street/town/rail';
 import { townPosts } from '@/lib/street/traffic/lights';
 
@@ -47,6 +48,7 @@ export const townBlocks: readonly Standing[] = (() => {
   for (const rack of racks) if (rack.stays) put(rack, 0, 0, 1.8, 0.5);
   // The station, with the bicycles in front of it.
   put(station, station.long / 2, station.deep / 2, station.long, station.deep);
-  put({ x: -750, z: -669.4, angle: station.angle }, 5.9, 0.5, 11.8, 1.7);
+  for (const { u, v, count } of stands) put(station, u + ((count - 1) * EVERY) / 2, v, count * EVERY, 1.8);
+  for (const [u, v] of lights) put(station, u, v, 0.2, 0.2);
   return list;
 })();

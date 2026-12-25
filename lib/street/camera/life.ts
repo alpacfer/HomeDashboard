@@ -4,7 +4,7 @@
 import { EDGE } from '@/lib/street/land';
 import type { Actor } from '@/lib/street/model';
 import { centres, roads, zebras } from '@/lib/street/town';
-import { flights, garden, homeAt, meeting, sightOffers, startFor } from './flights';
+import { flights, garden, homeAt, meeting, startFor } from './flights';
 import { Focus } from './focus';
 import { hash } from './framing';
 import type { Pace } from './outing';
@@ -12,6 +12,7 @@ import { doorstep, lampPost, longLens, ridge, type Mover } from './posts';
 import { perch, type Post } from './rigs/perch';
 import { voyage, type Opening } from './rigs/voyage';
 import type { Shown } from './shown';
+import { sightOffers } from './sights';
 import { clamp, mix, part, Subject, type Offer, type Rig, type Stage } from './stage';
 import { at, markOf, staysOn, type Near } from './ways';
 

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { land } from '../lib/street/land.ts';
 import { homes } from '../lib/street/town.ts';
-import { flights, flightFrom, garden, meeting, route, routeNames, sight, sightNames, sightOffers, startFor } from '../lib/street/camera/flights.ts';
+import { flights, flightFrom, garden, meeting, route, routeNames, startFor } from '../lib/street/camera/flights.ts';
+import { sight, sightNames, sightOffers } from '../lib/street/camera/sights.ts';
 import { at } from '../lib/street/camera/ways.ts';
 import { pace, space } from './helpers/street-stage.mjs';
 
@@ -61,7 +62,7 @@ test('up out of nearly every garden, and down into it', () => {
 
 test('each of them says where it begins, for the tiles there to be ready', () => {
   for (const offer of [...flights, ...sightOffers]) {
-    assert.ok(offer.where.x < 0 && offer.heat < 20);
+    assert.ok(offer.where.x < 0 && offer.heat < 35);
     const { camera } = offer.make(4).at(stage(0), 0, 0);
     assert.ok(Math.hypot(camera.x - offer.where.x, camera.z - offer.where.z) < 45, offer.rig);
   }

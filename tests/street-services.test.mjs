@@ -256,7 +256,8 @@ test('whoever was knocked over waits at the side for the medic, who finds them t
     const { services, physics } = street, { list, scene } = populationOf(physics);
     if (!who) {
       if (t < 6) return false;
-      who = list.find((p) => p.state === DO.walk && p.leader < 0 && p.follower < 0 && legOf(p) && legOf(p).way !== 'walk');
+      // On the square: nobody is sent for out in the town.
+      who = list.find((p) => Math.abs(p.x) < 90 && Math.abs(p.z) < 90 && p.state === DO.walk && p.leader < 0 && p.follower < 0 && legOf(p) && legOf(p).way !== 'walk');
       if (!who) return false;
       Object.assign(who.body, { reaction: 'impact', shock: 1 });
       struck(who, scene);

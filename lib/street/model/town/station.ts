@@ -1,20 +1,17 @@
 // Vangede station, which stands across its own railway like a bridge: the low dark building,
-// the car park behind and the offices beside it, and the bridge that Vangedevej goes over the
-// railway by. The tracks under all of it are in ./tunnel, the platform is in ./platform.
-import { Model } from '@/lib/street/render';
-import { land } from '@/lib/street/land';
-import { along, halfAt, roads, TRACK, WALK } from '@/lib/street/town/roads';
-import { ordinary } from '@/lib/street/town/places';
+// and the mast across the road. The tracks under it are in ./tunnel, the platform is in
+// ./platform, what is in front of it in ./forecourt, where one parks behind it in ./yard, the
+// offices beside it in ./offices, and what grows on the slopes in ./scrub.
+import type { Model } from '@/lib/street/render';
 import { FLOOR, house, locate, STAIRS, TUNNEL } from '@/lib/street/town/rail';
 import { HALL } from '@/lib/street/trains/places';
-import { distantCars, motorwayCars } from '../vehicles';
-import { asphalt, brick, dark, glass, lamp, letters, metal, paving, PI, reflection, white, windows } from '../materials';
-import type { Tree } from '@/lib/street/town/tiles';
-import { woods } from './gardens';
-import { lay, type Here } from './ground';
-import type { Work } from './railway';
-import { put } from './kerbside';
+import { brick, dark, glass, letters, PI, reflection, white } from '../materials';
+import { forecourt } from './forecourt';
+import { offices } from './offices';
 import { platform } from './platform';
+import type { Work } from './railway';
+import { scrub } from './scrub';
+import { yard } from './yard';
 
 // Its walls stand on what is over the railway: see ./tunnel. Along x is its front, and its
 // depth is towards the platform, where the stairs come up.
@@ -49,75 +46,19 @@ function building(m: Model, night: boolean) {
   q.floor(0, high, 0, wide, deep, light);
   q.wall(0, 0, deep, wide, high, light);
   for (const x of [0, wide]) q.at(x, 0, 0, PI / 2).wall(0, 0, 0, deep, high, light);
-  // The red sign of the S-train.
-  const sign = m.at(-737, 0, -676.5, house.angle + PI / 2);
-  sign.box(-0.07, 0, -0.07, 0.14, 4.4, 0.14, metal);
-  for (const turned of [0, PI]) {
-    const f = sign.at(0, 0, 0, turned);
-    f.face(Array.from({ length: 6 }, (_, i): [number, number, number] => [0.75 * Math.cos((-i * PI) / 3), 4.5 + 0.75 * Math.sin((-i * PI) / 3), 0.09]), night ? 0x1d8232a : 0xc8202a);
-    f.wall(-0.3, 4.12, 0.11, 0.6, 0.76, white, letters('S'), true);
-  }
-  // Bicycles, as everywhere at a station.
-  const row = m.at(-750, 0.02, -669.4, house.angle);
-  for (let i = 0; i < 16; i++) {
-    row.box(i * 0.75, 0, 0, 0.05, 0.7, 0.9, metal);
-    if (i % 5 !== 2) row.box(i * 0.75 + 0.22, 0.3, -0.3, 0.06, 0.55, 1.6, [0x2f5f8a, 0xa53b32, 0x31463f, 0x222334, 0xc9a43c][i % 5]);
-  }
 }
 
-// Between the building and the pavement of the bridge it is all slabs, and behind it one parks.
-const area = (m: Model, list: readonly (readonly [number, number])[], y: number, colour: number, stuff = asphalt) => lay(m, list.map(([x, z]) => [x, y, z]), colour, stuff);
-const slabs = (m: Model) => area(m, [[-776, -654.5], [-716, -686.5], [-713, -674], [-728.2, -667], [-758.8, -650.8]], 0.035, 0xb9b2a2, paving);
-function yard(m: Model) {
-  area(m, [[-783, -634], [-758, -640], [-751.5, -637], [-733, -604], [-721, -574], [-750.9, -557.8], [-783, -607.7]], 0.04, 0x837e80);
-  parkedThere(m, () => true, true);
-}
-function parkedThere(m: Model, here: Here, lines: boolean) {
-  const p = m.at(-756, 0, -634, 1.065);
-  for (let i = 0; i < 24; i++) for (const z of [-0.5, 16]) {
-    if (lines) {
-      p.floor(4 + i * 2.5, 0.045, z, 0.1, 4.8, white);
-      continue;
-    }
-    const make = (i * 5 + z * 2) % 7;
-    if (make < 3) {
-      const u = 5.3 + i * 2.5, v = z + 2.4, x = p.x + p.c * u - p.s * v, w = p.z + p.s * u + p.c * v;
-      if (here(x, w)) put(m, (z < 0 ? motorwayCars : distantCars)[ordinary[(i * 3 + Math.round(z + 1)) % ordinary.length]], x, 0.04, w, 1.065 + (z < 0 ? -PI / 2 : PI / 2));
-    }
-  }
-}
-
-function offices(m: Model, night: boolean) {
-  const p = m.level(land(-692, -645)).at(-714.5, 0, -670.2, Math.atan2(59.5, 35.4)), long = 73.5, deep = 10.3;
-  // Along x, with its depth towards the road on the side of -z.
-  p.box(0, -3, -deep, long, 12.2, deep, 0x8a5a48, windows);
-  p.box(-0.3, 9.2, -deep - 0.3, long + 0.6, 0.4, deep + 0.6, metal);
-  for (const x of [10, 32, 54]) p.box(x, 9.6, -7, 5, 1.8, 4, 0x6f7278);
-  p.box(-0.05, 0, -deep - 0.06, 8, 3, 0.08, night ? lamp : glass, reflection);
-}
-
-// One side of the bridge: what carries it, and a railing of blue-grey steel.
-const bridge = (side: 1 | -1) => (m: Model) => {
-  const road = roads.bridge;
-  for (let d = 22; d < 78; d += 7) {
-    const [a, b] = [d, d + 7].map((at) => along(road, at, side * (halfAt(road, at) + TRACK + WALK + 0.1)));
-    const p = m.at(a.x, 0, a.z, Math.atan2(b.z - a.z, b.x - a.x)), long = Math.hypot(b.x - a.x, b.z - a.z);
-    p.box(0, -1.3, -0.15, long, 1.45, 0.3, 0x9b978f);
-    p.box(0, 1.1, -0.05, long, 0.09, 0.1, 0x6f8494);
-    p.box(0, 0.6, -0.03, long, 0.05, 0.06, 0x6f8494);
-    for (let u = 0; u < long; u += 1.75) p.box(u, 0.15, -0.04, 0.08, 1, 0.08, 0x6f8494);
-  }
-};
-
-// The old pines on the corner across from the Lidl, and the mast that stands among them.
-const pines: Tree[] = [[-787, -689, 15], [-781, -696, 17], [-776, -688.5, 14], [-790, -699, 16], [-770, -694, 12], [-795, -708, 13], [-764, -701, 11], [-783, -706, 14]]
-  .map(([x, z, height]) => ({ x, z, height, kind: 'pine' }));
-function corner(m: Model) {
-  woods(m, pines);
-  const mast = m.at(-774, 0, -703);
-  mast.box(-0.22, 0, -0.22, 0.44, 26, 0.44, 0x9aa0a6);
-  mast.wire([0, 0, 0], [0, 28, 0], 0x9aa0a6);
-  for (const [i, y] of [22.5, 22.5, 22.5, 18.6].entries()) mast.at(0, 0, 0, i * 2.1).box(-0.16, y, 0.4, 0.32, 2.3, 0.16, 0xe3e2dc);
+// The mast that stands among the old pines on the corner across from the Lidl, and the box
+// for its cables, which somebody has painted.
+function mast(m: Model) {
+  const p = m.at(-778.6, 0, -702.6);
+  p.box(-0.22, 0, -0.22, 0.44, 26, 0.44, 0x9aa0a6);
+  p.wire([0, 0, 0], [0, 28, 0], 0x9aa0a6);
+  for (const [i, y] of [22.5, 22.5, 22.5, 18.6].entries()) p.at(0, 0, 0, i * 2.1).box(-0.16, y, 0.4, 0.32, 2.3, 0.16, 0xe3e2dc);
+  const box = m.at(-787.6, 0, -682.6, house.angle + PI);
+  box.box(-1.5, 0, -0.8, 3, 1.9, 1.6, 0x7f8a84);
+  box.wall(-1.2, 0.35, 0.82, 2.2, 0.75, 0x8a4a7a, letters('VANGEDE'), true);
+  box.wall(-1.17, 0.42, 0.83, 2.2, 0.75, 0xe0c040, letters('VANGEDE'), true);
 }
 
 // All of it, in pieces that are built one after the other, each with the place that its middle
@@ -126,7 +67,5 @@ const at = (x: number, z: number, draw: (m: Model, night: boolean) => void): Wor
   if (here(x, z)) draw(m, night);
 };
 export const station: readonly Work[] = [
-  (m, here) => parkedThere(m, here, false),
-  at(-780, -698, corner), at(-752, -600, yard), ...platform, at(-690, -645, offices),
-  at(house.x, house.z, slabs), at(house.x, house.z, bridge(-1)), at(house.x, house.z, bridge(1)), at(house.x, house.z, building),
+  at(-778, -698, mast), ...yard, ...platform, ...offices, ...forecourt, at(house.x, house.z, building), scrub,
 ];

@@ -3,12 +3,15 @@
 import { Model, solid, type Point } from '@/lib/street/render';
 import { land } from '@/lib/street/land';
 import { turning, type Corner } from '@/lib/street/plan/clip';
-import { asphalt as asphalted, clipped, DEEP, lamps, lidlBays, PITCH, racks, rows, stand } from '@/lib/street/town/carpark';
+import { asphalt as asphalted, DEEP, lamps, lidlBays, PITCH, racks, rows, stand } from '@/lib/street/town/carpark';
 import { LIDL } from '@/lib/street/town/places';
 import { distantCars } from '../vehicles';
-import { asphalt, brick, dark, glass, lamp, lawn, letters, metal, paving, PI, reflection, ribbed, tile, turn, white, windows } from '../materials';
+import { asphalt, brick, dark, glass, lamp, letters, metal, paving, PI, reflection, ribbed, turn, white, windows } from '../materials';
+import { bicycle } from './bicycles';
 import { lay, type Here } from './ground';
 import { put } from './kerbside';
+import { doubleLamp } from './lamps';
+import { shops, WING } from './pizzeria';
 
 const PALE = 0xb5a78f, PANEL = 0x8b8f96, SLAB = 0xb9b2a2, BLUE = 0x1f4fa3, SUN = 0xf6d32b, SCARLET = 0xd8232a;
 export const corner = { x: -832.5, z: -643.2 } as const;
@@ -27,14 +30,6 @@ export function lidlSign(m: Model, x: number, y: number, size: number, night: bo
   disc(m, x, y, 0.18, half * 0.8, lit(SUN));
   m.wall(x - half * 0.62, y - half * 0.3, 0.2, half * 1.24, half * 0.62, lit(BLUE), letters('LIDL'), true);
 }
-
-const doubleLamp = (p: Model, night: boolean) => {
-  p.box(-0.08, 0, -0.08, 0.16, 6.2, 0.16, dark);
-  p.wire([0, 0, 0], [0, 6.2, 0], dark);
-  p.box(-1.5, 6.1, -0.08, 3, 0.1, 0.16, dark);
-  for (const x of [-1.6, 1]) p.box(x, 6, -0.18, 0.6, 0.1, 0.36, night ? 0x1fff2c1 : white);
-  if (night) p.light(0, 5.9, 0);
-};
 
 export function shop(m: Model, night: boolean) {
   const base = land(corner.x + 2, corner.z + 2), house = m.level(base), h = 5;
@@ -89,28 +84,14 @@ export function shop(m: Model, night: boolean) {
   for (let x = -24; x < -8; x += 2) p.box(x, h, -0.6, 0.06, 1.1, 0.06, metal);
   p.box(-29.4, -3, -5.4, 4.6, 12, 5.6, PALE, brick);
 
-  // The pizzeria and the kiosk in the wing, with a striped awning over their windows.
-  const wing = p.at(6.1, 0, -12.5, Math.atan2(-4, 28.6)), warm = night ? 0x1ffd89a : 0x6d7f88;
-  for (const [i, words] of ['KIOSK', '', 'LAGO DI GARDA', ''].entries()) {
-    const x = 1.2 + i * 6.8;
-    wing.wall(x, 0.3, 0.05, 5.4, 2.5, dark);
-    for (const u of [0.1, 2.75]) wing.wall(x + u, 0.4, 0.08, 2.5, 2.25, warm, reflection);
-    if (!words) continue;
-    wing.box(x - 0.2, 3.25, 0, words.length * 0.62 + 0.8, 0.85, 0.12, i ? 0x2d6a3e : SCARLET);
-    wing.wall(x + 0.2, 3.4, 0.14, words.length * 0.62, 0.55, night ? 0x1fff6da : white, letters(words), true);
-  }
-  wing.face([[14.6, 3.1, 0.05], [27.6, 3.1, 0.05], [27.6, 2.6, 1.5], [14.6, 2.6, 1.5]], 0x3d8a52, tile);
-  for (const x of [16, 19, 22]) {
-    wing.box(x, 0.72, 2, 0.8, 0.06, 0.8, white);
-    wing.box(x + 0.36, 0, 2.36, 0.08, 0.72, 0.08, metal);
-  }
+  shops(p.at(WING.x, 0, WING.z, WING.angle), night);
 }
 
 // The car park, as lib/street/town/carpark.ts has it.
 export function carPark(m: Model, night: boolean) {
   const area = (list: readonly (readonly [number, number])[], y: number, colour: number, stuff = asphalt) => lay(m, spots(list, y), colour, stuff);
   // Slabs right up to the walls, and the asphalt on them.
-  area([[-808.5, -664], [-803.5, -642], [-823, -633], [-847, -616], [-850, -650], [-828, -684]], 0.03, SLAB, paving);
+  area([[-808.7, -660.6], [-803.5, -642], [-823, -633], [-847, -616], [-850, -650], [-828, -684], [-821.6, -686.2]], 0.03, SLAB, paving);
   for (const piece of asphalted) area(piece, 0.045, 0x837e80);
   for (const { x, from, to } of rows) for (let z = from; z <= to; z += PITCH) m.floor(x - DEEP / 2, 0.05, z, DEEP, 0.1, white);
   // An arrow in and one out.
@@ -122,12 +103,9 @@ export function carPark(m: Model, night: boolean) {
   for (const [x, z] of lamps) doubleLamp(m.at(x, 0, z, turn), night);
   // Bicycles in their stand, by the way in.
   const bicycles = m.at(stand.x, 0.03, stand.z, stand.angle);
-  for (const [i, { stays }] of racks.entries()) {
-    const u = i * stand.every;
-    bicycles.box(u, 0, 0, 0.05, 0.75, 1, metal);
-    if (!stays) continue;
-    bicycles.box(u + 0.2, 0.32, -0.3, 0.06, 0.5, 1.5, [0x2f5f8a, 0xa53b32, 0x31463f, 0x222334][i % 4]);
-    bicycles.box(u + 0.08, 0.95, 0.7, 0.3, 0.06, 0.06, dark);
+  for (const [i, { x, z, angle, stays }] of racks.entries()) {
+    bicycles.box(i * stand.every, 0, 0, 0.05, 0.75, 1, metal);
+    if (stays) bicycle(m.at(x, 0.03, z, angle), i + 2);
   }
   // A board on the pavement that says what is won today.
   const board = m.at(-818.5, 0.03, -655, ALONG + 0.4);
@@ -136,8 +114,6 @@ export function carPark(m: Model, night: boolean) {
     f.face([[-0.45, 1.25, 0.06], [0.45, 1.25, 0.06], [0.45, 0, 0.35], [-0.45, 0, 0.35]], SUN);
     f.wall(-0.36, 0.72, 0.24, 0.72, 0.32, SCARLET, letters('VIND'), true);
   }
-  // The clipped hedge along the road.
-  for (const { x, z, w, d } of clipped) m.box(x - w / 2, 0, z - d / 2, w, 1, d, 0x6a7a3c, lawn);
 }
 
 // The cars that are parked in a piece of ground.

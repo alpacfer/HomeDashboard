@@ -15,7 +15,9 @@ The S-train and its station are in [RAILWAY.md](RAILWAY.md).
 | The town, in tiles of 128 m | `lib/street/model/town.ts` builds them | 40 to 3,800 faces each |
 | The roads, crossings, stops, the Lidl's door | `lib/street/town/`, by hand | read by the model and by whoever moves |
 | The houses that somebody comes out of | `lib/street/town/homes.ts`, by `npm run town:homes` | 21 of them |
-| The car park of the Lidl | `lib/street/town/carpark.ts`, by hand | bays, lamps, hedges, the way round it |
+| The car park of the Lidl | `lib/street/town/carpark.ts`, by hand | bays, lamps, the way round it |
+| What grows round the Lidl and the station | `lib/street/town/grounds.ts`, by hand | trees, hedges, two lanes |
+| How one walks up to the station | `lib/street/town/forecourt.ts`, by hand | railing, bicycles, lamps, the ways in |
 
 A tile is built from the text when a camera comes near and forgotten when it has gone. The
 mesh of the square carries `beyond`, which says what tiles there are and builds one in small
@@ -74,6 +76,25 @@ measured on the map and looked up in street-level pictures. Bus 164 to Ballerup 
 way: Kildegårds Plads, Kærvangen, Vangede St., left over the railway, right into
 Kildebakkegårds Allé, and stops across the road from the Lidl. The 164 the other way comes
 back by the stop at the station and Ellemosevej.
+
+**Round the Lidl and the station nothing is left to the map alone.** It knows no hedge there,
+few trees and none of what stands in between, and what the build guessed was wrong. So
+`scripts/lib/town-place.mjs` keeps that ground free, and what is there comes from these:
+
+| | Planted or placed in | Built in |
+| --- | --- | --- |
+| Slim hornbeams and a clipped hedge along Vangedevej, the lawn behind the shop | `lib/street/town/grounds.ts` | `lib/street/model/town/gardens.ts` |
+| Pizzeria, kiosk and the red bays along the allé | | `lib/street/model/town/pizzeria.ts` |
+| The forecourt: slabs, green strips, rows of bicycles, railing, S sign | `lib/street/town/forecourt.ts` | `lib/street/model/town/forecourt.ts`, `lib/street/model/town/bicycles.ts` |
+| The car park behind the station, and the corner under the trees | `lib/street/town/grounds.ts` | `lib/street/model/town/yard.ts` |
+| The black offices across the railway | | `lib/street/model/town/offices.ts` |
+| Bushes and birches on the slopes of the cutting | | `lib/street/model/town/scrub.ts` |
+| Lamps with two arms | | `lib/street/model/town/lamps.ts` |
+
+A hedge in `grounds.ts` may say its own `height` and `luck` (its colour); one off the map gets
+both by chance. A tree of the kind `slim` is as narrow as the hornbeams there. The two tiles
+with the Lidl and the station are the fullest of all, some 3,900 and 3,800 faces of the 4,000
+that `tests/street-model-town.test.mjs` allows: what comes in there has to push something out.
 
 ## Seeing it
 

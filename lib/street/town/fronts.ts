@@ -64,7 +64,7 @@ export const fenceSize = (kind: Front) => sizes[kind];
 
 // The front there is at a hedge of the map, how high it is and what is on top of it.
 export function frontOf(o: Hedge) {
-  const u = o.length / 2, seen = edgeAt(o.x + u * Math.cos(o.angle), o.z + u * Math.sin(o.angle), o.angle), luck = Math.abs(Math.round(o.x * 7 + o.z * 3));
+  const u = o.length / 2, seen = o.height !== undefined ? undefined : edgeAt(o.x + u * Math.cos(o.angle), o.z + u * Math.sin(o.angle), o.angle), luck = o.luck ?? Math.abs(Math.round(o.x * 7 + o.z * 3));
   const kind: Front = seen?.kind ?? (o.kind === 'boards' && luck % 5 === 0 ? 'planks' : o.kind === 'pickets' && luck % 3 === 0 ? 'slats' : o.kind === 'stones' && luck % 2 ? 'boulders' : o.kind === 'iron' && luck % 2 ? 'railing' : o.kind);
-  return { kind, height: seen?.height ?? sizes[kind][0] + (luck % 5) * 0.08, over: seen?.over ?? (kind === 'stones' || kind === 'boulders' ? 0.95 : 0), colour: seen?.colour, luck, seen: !!seen };
+  return { kind, height: o.height ?? seen?.height ?? sizes[kind][0] + (luck % 5) * 0.08, over: seen?.over ?? (kind === 'stones' || kind === 'boulders' ? 0.95 : 0), colour: seen?.colour, luck, seen: !!seen };
 }

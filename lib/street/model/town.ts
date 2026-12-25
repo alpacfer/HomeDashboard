@@ -10,6 +10,7 @@ import { crossingGround, gardenPaths, grass, mainRoads, sideStreets } from './to
 import { home } from './town/homes';
 import { footZebras, kerbside } from './town/kerbside';
 import { carPark, cars, corner, parkedIn, shop } from './town/lidl';
+import { bays } from './town/pizzeria';
 import { railway } from './town/railway';
 import { station } from './town/station';
 import { footTunnel, gate, tunnel } from './town/tunnel';
@@ -71,6 +72,8 @@ export function* buildTile(i: number, j: number, night: boolean): Generator<numb
   }
   if (here(corner.x, corner.z)) {
     carPark(m, night);
+    yield mesh.length;
+    bays(m);
     yield mesh.length;
     shop(m, night);
   }

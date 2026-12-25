@@ -3,10 +3,11 @@
 // off the map. It goes on from the net of the square (../paths), which takes these places
 // and pieces in behind its own.
 import {
-  along, arms, halfAt, haltOf, onArm, armHalf, lidl, nearest, roads, stops, TRACK, ZEBRA, zebras,
+  along, arms, halfAt, haltOf, onArm, armHalf, lidl, roads, stops, TRACK, ZEBRA, zebras,
   type CrossingName, type Road, type RoadName, type StopName,
 } from '@/lib/street/town';
 import { homes, type Home } from '@/lib/street/town/homes';
+import { inFront, ways } from '@/lib/street/town/forecourt';
 import { stationDoor } from '@/lib/street/town/rail';
 import { shelters } from './blocks';
 
@@ -34,9 +35,8 @@ const MIDDLE = TRACK + 1.3, FRONT = TRACK + 0.24, ROOM = 0.35, STRAIGHT = 0.16, 
 // Over how many metres one goes round something.
 const TURN = 1.5;
 // How far a shelter reaches along the road from the pole of its stop, against the way that
-// the bus goes, and the pole itself. And from where to where on the bridge the bicycles of
-// those who took the train stand on the pavement, which one passes on the side of the station.
-const SHELTER = [-9.4, 0.9] as const, POLE = [-0.3, 0.3] as const, BICYCLES = [36, 60] as const, BEHIND = TRACK + 3.3;
+// the bus goes, and the pole itself.
+const SHELTER = [-9.4, 0.9] as const, POLE = [-0.3, 0.3] as const;
 
 // The pavement on one side of a road, from one place along it to another. `marks` are the
 // places that have a name, where other pieces meet it.
@@ -49,7 +49,6 @@ function pavement(road: Road, side: 1 | -1, from: number, to: number, marks: rea
     const under = shelters.includes(name as StopName), [a, b] = under ? SHELTER : POLE, ends = [stop.at + side * a, stop.at + side * b];
     round.push({ from: Math.min(...ends), to: Math.max(...ends), out: under ? FRONT : MIDDLE + 0.12 });
   }
-  if (road === roads.bridge) round.push({ from: BICYCLES[0], to: BICYCLES[1], out: BEHIND });
   const off = (d: number) => {
     let out: number = MIDDLE;
     for (const one of round) out += (one.out - MIDDLE) * Math.max(0, Math.min(1, Math.min(d - one.from, one.to - d) / TURN + 1));
@@ -144,8 +143,7 @@ round('station', avenueN, ['avenue', -1], ['north', 1], townNode('northCorner'))
 
 // Over the bridge, on the side of the station.
 const { bridge } = roads, OVER = [bridge.trim[0] + 3, bridge.length - bridge.trim[1] - ZEBRA] as const;
-export const gate = nearest(bridge, stationDoor.x, stationDoor.z).d;
-pavement(bridge, -1, OVER[0], OVER[1], [[OVER[0], 'bridgeStart'], [gate, 'gate'], [OVER[1], 'bridgeEnd']]);
+pavement(bridge, -1, OVER[0], OVER[1], [[OVER[0], 'bridgeStart'], [ways.east.d, 'east'], [ways.west.d, 'west'], [OVER[1], 'bridgeEnd']]);
 round('station', avenueS, ['avenue', 1], ['bridge', -1], townNode('bridgeStart'));
 
 // Over the road south and over the allé, with the corner of the Lidl in between.
@@ -172,7 +170,16 @@ pavement(south, 1, south.trim[0] + ZEBRA + 1, south.length, [...gardens(south, 1
 join(southW, townNode('southCorner'));
 
 const front = node(stationDoor.x + 3 * Math.cos(stationDoor.angle), stationDoor.z + 3 * Math.sin(stationDoor.angle), 'station');
-join(front, townNode('gate'), 0.6);
+// Past either end of the railing, and between the bicycles along the house and those along it.
+for (const [name, { by }] of Object.entries(ways)) {
+  let last = townNode(name);
+  for (const [u, v] of by) {
+    const { x, z } = inFront(u, v), next = node(x, z);
+    join(last, next, 0.5);
+    last = next;
+  }
+  join(last, front, 0.5);
+}
 
 // Up to the front doors, beside whatever stands in the drive. There is no pavement on the other
 // side of the three roads that lead off the map, so nobody comes on foot from the houses there.

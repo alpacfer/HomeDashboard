@@ -27,6 +27,7 @@ import { createFrame } from '../lib/shared/pixel.ts';
 import { EDGE } from '../lib/street/land.ts';
 import { populationOf, railwayOf } from '../lib/street/model.ts';
 import { Street, streetDemo } from '../lib/street/street.ts';
+import { atVangede } from '../lib/street/camera/shown.ts';
 import { printHelp } from './lib/browser.mjs';
 import { png } from './lib/png.mjs';
 
@@ -56,9 +57,10 @@ for (let i = 0; i < Number(values.seconds) * FPS; i++) {
   const camera = film.seen, out = camera && camera.x < EDGE, key = director.shot + ' ' + director.count;
   if (camera && key !== shown) console.log(`${clock(t)}  ${director.shot}${out ? ', in the town' : ''}`);
   if (camera) {
-    if (key !== shown) takes.push({ name: director.shot, frames: 0, out: 0 });
+    if (key !== shown) takes.push({ name: director.shot, frames: 0, out: 0, there: 0 });
     takes.at(-1).frames++;
     takes.at(-1).out += out ? 1 : 0;
+    takes.at(-1).there += atVangede(camera.x, camera.z) ? 1 : 0;
     shown = key;
   }
   if (!every || !world || t - taken < every || (values.town && !out)) continue;
@@ -72,7 +74,7 @@ if (takes.length > 2) {
   // The last one was cut off by the end.
   const lengths = takes.slice(0, -1).map(({ frames }) => frames / FPS).sort((a, b) => a - b), all = takes.reduce((sum, { frames }) => sum + frames, 0), names = new Map();
   for (const { name, frames } of takes) names.set(name, (names.get(name) ?? 0) + frames / all);
-  console.log(`${takes.length} shots of ${lengths[0].toFixed(0)} to ${lengths.at(-1).toFixed(0)} s, half of them over ${lengths[lengths.length >> 1].toFixed(0)}; ${Math.round((100 * takes.reduce((sum, { out }) => sum + out, 0)) / all)} % of the time out in the town.`);
+  console.log(`${takes.length} shots of ${lengths[0].toFixed(0)} to ${lengths.at(-1).toFixed(0)} s, half of them over ${lengths[lengths.length >> 1].toFixed(0)}; ${Math.round((100 * takes.reduce((sum, { out }) => sum + out, 0)) / all)} % of the time out in the town, ${Math.round((100 * takes.reduce((sum, { there }) => sum + there, 0)) / all)} % of it all at the station and the Lidl.`);
   console.log([...names].sort((a, b) => b[1] - a[1]).map(([name, share]) => `${name} ${Math.round(100 * share)} %`).join(', '));
 }
 console.log(longest ? `The picture stood still for ${longest} frames once.` : 'Every frame had its picture.');
