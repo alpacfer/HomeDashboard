@@ -8,6 +8,7 @@ import { best, compare, summary, WARM_UP } from '../scripts/lib/bench.mjs';
 import { HERE } from '../scripts/lib/checkout.mjs';
 import { difference } from '../scripts/lib/difference.mjs';
 import { pool, run } from '../scripts/lib/jobs.mjs';
+import { diary, tally, variety } from '../scripts/lib/trips.mjs';
 import { blobs } from '../scripts/lib/versions.mjs';
 import { PALETTE } from '../lib/shared/tv-art.ts';
 import { createFrame, fillRect } from '../lib/shared/pixel.ts';
@@ -91,4 +92,28 @@ test('npm run check does all that CI does', () => {
     assert.ok(ci.includes('npm ' + step), 'CI: ' + step);
     assert.ok(check.includes('[' + part), 'check: ' + part);
   }
+});
+
+test('the diary of a trip has its parts, where the car stood, and whether it came to its end', () => {
+  const book = diary(), out = { key: 'person:1', by: 'car', to: 'lidl', leg: 'riding', ride: 'car:1', own: 'car:1' }, other = { key: 'person:2', by: 'bus', to: 'lidl', leg: 'waiting', ride: undefined, own: undefined };
+  const at = (x) => new Map([['car:1', { x, z: 0, angle: 0 }]]);
+  book.look(0, [out, other], at(0));
+  Object.assign(out, { leg: 'inside', ride: undefined });
+  book.look(60, [out, other], at(50));
+  book.look(120, [out, other], at(50));
+  Object.assign(other, { by: 'foot', leg: 'walking there' });
+  book.look(180, [other], at(50));
+  const { trips, odd } = book.done();
+  assert.deepEqual(odd, []);
+  assert.deepEqual(trips.map(({ over, legs }) => [over, legs.map((l) => l.leg)]), [[true, ['riding', 'inside']], [false, ['waiting', 'walking there']]]);
+  assert.deepEqual(trips[0].stood, [{ x: 50, z: 0, angle: 0, from: 60, until: 120 }]);
+  assert.deepEqual(tally(trips), [{ name: 'car to lidl', begun: 1, over: 1, minutes: [2, 2, 2] }, { name: 'bus, then foot to lidl', begun: 1, over: 0, minutes: [] }]);
+  // Somebody who sits in nothing is found.
+  const lost = diary();
+  lost.look(5, [{ ...out, ride: 'car:9' }], at(0));
+  assert.equal(lost.done().odd.length, 1);
+});
+
+test('two cars that stand in the same place in the same way are told from two that do not', () => {
+  assert.deepEqual(variety([{ x: 1, z: 1, angle: 0 }, { x: 1, z: 1, angle: 0 }, { x: 1, z: 1, angle: 0.1 }, { x: 4, z: 1, angle: 0 }]), { spots: 4, apart: 2 });
 });
