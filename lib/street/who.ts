@@ -48,15 +48,11 @@ export const POSE = {
   shelter: 44,
   // Bent forward a little, to see what is in a window or on the ground.
   look: 45,
-  // Walking with both arms round a crate, which is no part of the picture: whoever
-  // moves the crate draws it. And bent over one on the ground, to lift it.
-  crate: 46,
-  heave: 54,
 } as const;
-export const POSES = 55;
+export const POSES = 46;
 
 // The walks somebody can be in the middle of, the first picture of each.
-const walks = [POSE.umbrella, POSE.box, POSE.bag, POSE.crate] as const;
+const walks = [POSE.umbrella, POSE.box, POSE.bag] as const;
 export const loadOf = (pose: number) => {
   for (let i = 0; i < walks.length; i++) if (pose >= walks[i] && pose < walks[i] + 8) return walks[i];
   return POSE.walk;

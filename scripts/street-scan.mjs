@@ -42,7 +42,6 @@ async function scenario({seed,hz,weather}) {
     // Read service handoffs only in Node. No diagnostic state on the TV.
     const transfers = new Set();
     for (const { loaded, target } of street.services.calls.values()) if (loaded !== undefined && target) transfers.add(target.key);
-    for (const [k,v] of street.services.cleanup) if (v.carried !== undefined) transfers.add(k);
     return { ...world, transfers, forecast };
   };
 }

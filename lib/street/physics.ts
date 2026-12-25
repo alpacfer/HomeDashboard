@@ -8,7 +8,7 @@
 //   sweep.ts    who is near whom
 //   notice.ts   what one road user sees of another
 //   junctions.ts  who has to wait at a stop line
-//   react.ts    what cargo and parked cars do about it, and who goes on to
+//   react.ts    what parked cars do about it, and who goes on to
 //   walk.ts     what people on foot do about it
 //   bikes/      those who ride, who go by no timetable either:
 //     tracks.ts, parking.ts           where they ride, and where they can leave it

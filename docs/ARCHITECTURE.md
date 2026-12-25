@@ -63,9 +63,9 @@ steered past what stands and moves there (`steer.ts`, `ground.ts`), so whatever 
 where people walk needs an entry with `obstacle` or `post` in its model;
 `tests/street-people-paths.test.mjs` finds the ones without. Whoever is held up tries, in this
 order: wait, go round, give more ground, another way there, something else to do.
-What they do about each other and about what happens in the road is in `company.ts`
-and `fetch.ts`: talk, stay with whoever they came with, look at a breakdown, get up after
-a knock and wait at the kerb for the medic, clear lost crates out of the road.
+What they do about each other and about what happens in the road is in `company.ts`:
+talk, stay with whoever they came with, look at a breakdown, get up after a knock and
+wait at the kerb for the medic.
 The steps are small and taken in order, so a jump of the clock moves nobody.
 
 The crews of the rescue vehicles, and drivers who have broken down, are moved by
@@ -96,7 +96,7 @@ have seen, and nothing else. What is in the folder `lib/street/physics/cars/`:
   lane, so there `outline.ts` moves the whole car along its way in thought and holds it
   against whoever stands near.
 - **The way round something.** `passage.ts` puts down everything that stands in the road
-  for good, the crates off a lorry or a wreck, and looks for one line past all of it at
+  for good, a wreck or a delivery van, and looks for one line past all of it at
   once. If their lane has none it is shut from there on: they change lanes in time, those
   beside them let one in at a time, and the first in a queue that cannot move goes round
   with two wheels up on the kerb. Buses and lorries never do that. Whoever has to wait
@@ -183,18 +183,16 @@ Motorway traffic stays outside this simulation.
 The actors of a frame come from a pool that `StreetPhysics` owns
 (`lib/street/physics/cast.ts`), because clearing up three hundred new ones
 thirty times a second makes the television drop frames. What stood in one frame
-can be read all through the next, and not after that; set `kept` on an actor to
-hold on to it. A new field on `Actor` goes into `createActor` and `blank` there.
+can be read all through the next, and not after that. A new field on `Actor` goes
+into `createActor` and `blank` there.
 The parts an actor is drawn as are its own and used again too
 (`lib/street/model/parts.ts`).
 
-`lib/street/events.ts` samples three independent conditions at 5 Hz from the
+`lib/street/events.ts` samples two independent conditions at 5 Hz from the
 session seed. Through traffic reacts to speed surges and main junction
-outages. Loose cargo uses the same
-collision sweep and retains its displacement. Hard impacts break lamp
-and signal posts for 48 seconds. Broken street lamps leave the active
-light list, and a damaged main signal also trips its junction circuit.
-A sleeping tab skips missed events and clears transient damage.
+outages. Hard impacts break lamp and signal posts for 48 seconds. Broken street
+lamps leave the active light list, and a damaged main signal also trips its
+junction circuit. A sleeping tab skips missed events and clears transient damage.
 
 `lib/street/chassis.ts` stands a vehicle on its wheels. Nearby tyres follow the road mesh.
 Riders lean into turns, turn the cranks when they push and hold them still when they
@@ -213,9 +211,7 @@ a minute and a half, they get the car going somehow and limp on.
 The police go after some of those who speed or jump a light, and an ambulance comes for
 somebody on foot who was knocked over and for the driver of a wreck, who both wait for it.
 Drivers in front of a siren make room between the lanes. Where
-there is no room for that, cars go up on the kerb or the island with two wheels. Crates come
-off a lorry when nobody is under it or right behind (`lib/street/events.ts`), and are
-fetched by whoever is out walking (`lib/street/people/fetch.ts`).
+there is no room for that, cars go up on the kerb or the island with two wheels.
 
 Nothing may wait for ever. The display runs for days, and whatever blocks a
 junction for good fills the whole street behind it. So whoever stands in the

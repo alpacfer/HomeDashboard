@@ -7,8 +7,7 @@ import { Scene, patientOf } from '../lib/street/people.ts';
 import { DO } from '../lib/street/people/person.ts';
 import { struck } from '../lib/street/people/company.ts';
 import { legOf } from '../lib/street/people/way.ts';
-import { interact, populationOf, responders } from '../lib/street/model.ts';
-import { StreetPhysics } from '../lib/street/physics.ts';
+import { populationOf } from '../lib/street/model.ts';
 import { diagnosis } from '../lib/street/services/breakdowns.ts';
 import { leave, respond } from '../lib/street/services/calls.ts';
 import { seated } from '../lib/street/services/crew.ts';
@@ -251,7 +250,7 @@ test('nobody sends for an ambulance when a cyclist touches a post or a medic is 
 test('whoever was knocked over waits at the side for the medic, who finds them there', () => {
   let who, call, least = Infinity, over = false;
   const watch = watchful();
-  live(6, 240, (fleet, t, street) => {
+  live(3, 240, (fleet, t, street) => {
     watch(street, t);
     const { services, physics } = street, { list, scene } = populationOf(physics);
     if (!who) {
@@ -273,27 +272,6 @@ test('whoever was knocked over waits at the side for the medic, who finds them t
   assert.ok(least < 1.8, `the medic was ${least} m from them`);
   assert.ok(over, 'they go on in the end');
   assert.equal(patientOf(who.body.key, new Scene(0)), undefined);
-});
-
-test('what lies in the road is there for whoever is about to fetch, until the clock jumps', () => {
-  const services = new Services(), scene = new Scene(0), load = { key: 'cargo:1:0', x: 0, z: 40, angle: 0 };
-  services.prepare(1, scene);
-  services.clearProp(load, 1);
-  services.prepare(1.1, scene);
-  assert.equal(scene.loose.get(load.key).load, load);
-  services.prepare(9000, scene);
-  assert.ok(!scene.loose.size && !services.calls.size && !services.jobs.size);
-});
-
-test('something in the hands of somebody who is not there does not stop the picture', () => {
-  const physics = new StreetPhysics(), services = new Services(), load = { key: 'cargo:1:0', x: 0, z: 40, angle: 0 };
-  services.prepare(1, new Scene(0));
-  services.cleanup.set(load.key, { load, since: 1, worker: { body: { key: 'person:indoors', x: 3, z: 4, angle: 0 } }, carried: 1 });
-  const actors = [...physics.stage().close()];
-  assert.doesNotThrow(() => {
-    responders(services, 2, actors);
-    interact(physics, 2, actors, []);
-  });
 });
 
 test('a hard blow needs a truck and a light one does not, and an old engine may go either way', () => {
@@ -348,5 +326,13 @@ test('a clock that jumps leaves nobody behind who was at work', () => {
   });
   assert.ok(street.services.jobs.size && street.services.calls.size);
   street.services.prepare(4000);
-  for (const kind of ['calls', 'jobs', 'cleanup', 'props']) assert.equal(street.services[kind].size, 0, kind);
+  for (const kind of ['calls', 'jobs']) assert.equal(street.services[kind].size, 0, kind);
+  // Nor one that goes back.
+  const services = new Services(), car = createDriver('c', chassis(0), choices.south[0].way(), 2, 0);
+  services.prepare(900);
+  services.jobs.set(car.key, createJob(car, 900, true, 9));
+  services.prepare(900.1);
+  assert.equal(services.jobs.size, 1);
+  services.prepare(20);
+  assert.equal(services.jobs.size, 0);
 });

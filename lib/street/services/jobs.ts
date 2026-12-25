@@ -7,7 +7,6 @@ import type { Pose } from '@/lib/street/traffic';
 import type { Hand } from './crew';
 
 export type { Service };
-export type Load = Pose & { key: string };
 
 // A car that does not go, and its driver, who has got out to see about it.
 export type Job = ReturnType<typeof createJob>;

@@ -12,8 +12,8 @@ const ends = places.filter(p => p.kind === 'edge');
 const seats = places.filter(p => p.inX !== p.x || p.inZ !== p.z).filter(p => p.kind !== 'door');
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const fixed = a => a.kind === 'wall' || a.kind === 'pole';
-const height = { wall: 8, pole: 8, crate: 0.85, car: 1.65, parked: 1.65, walker: 1.75, bus: 3.3, bike: 1.8 };
-const speedLimit = { walker: 6, bike: 14, car: 36, parked: 14, bus: 26, pole: 0, wall: 0, crate: 34 };
+const height = { wall: 8, pole: 8, car: 1.65, parked: 1.65, walker: 1.75, bus: 3.3, bike: 1.8 };
+const speedLimit = { walker: 6, bike: 14, car: 36, parked: 14, bus: 26, pole: 0, wall: 0 };
 const round = x => Math.round(x * 1000) / 1000;
 const pose = a => ({ key: a.key, kind: a.kind, x: round(a.x), z: round(a.z), angle: round(a.angle),
   length: a.length, width: a.width, lift: round(a.lift), intent: a.intent, action: a.action });

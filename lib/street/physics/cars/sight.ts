@@ -54,7 +54,7 @@ export const isFixed = (who: ObjectState | undefined) => who?.kind === 'wall' ||
 export function forGood(who: ObjectState | undefined) {
   if (!who || Math.abs(who.vx) + Math.abs(who.vz) > 0.4) return false;
   if (isFixed(who)) return true;
-  if (who.disabled || who.kind === 'parked' || who.kind === 'crate' || who.cyclist?.doing === ON.away) return true;
+  if (who.disabled || who.kind === 'parked' || who.cyclist?.doing === ON.away) return true;
   const his = who.driver;
   if (!his) return who.kind === 'car' && !who.waits;
   return his.dazed > 0 || his.stalled > 0 || his.stuck > 7 || (!!his.call && his.call.since < Infinity);

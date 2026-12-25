@@ -6,7 +6,6 @@
 // an array, a closure or a name put together for every actor. What a function
 // fills in afresh on each call can stand beside it, once, for everybody.
 
-import { originX, originZ, spill } from '@/lib/street/events';
 import { Cast, Riders, castOf, copyActor, createActor, type Body, type StreetPhysics } from '@/lib/street/physics';
 import { People, stranger } from '@/lib/street/people';
 import { platform } from '@/lib/street/platform';
@@ -24,7 +23,7 @@ import type { Actor } from './actor';
 import { sliding, windowLeaves } from './building';
 import { crowd } from './crowd';
 import { hoses } from './fuel';
-import { deadSignal, lamps, lightMesh, stump, crate } from './furniture';
+import { deadSignal, lamps, lightMesh, stump } from './furniture';
 import { footing, groundOf } from './ground';
 import { asWalker, inStep } from './people';
 import { station, trains } from './trains';
@@ -35,28 +34,6 @@ import { pizzaDoors } from './pizzeria';
 import { townLights } from './town/signals';
 
 type Events = StreetPhysics['events'];
-
-// The crates of the street's events, by the names that they have.
-const load = { id: NaN, keys: [''] };
-function eventProps(cast: Cast, events: Events) {
-  if (events.cargo) {
-    const side = events.cargo;
-    if (load.id !== events.cargoId) {
-      load.id = events.cargoId;
-      load.keys = spill.across.map((_, i) => 'cargo:' + events.cargoId + ':' + i);
-    }
-    for (let i = 0; i < spill.across.length; i++) {
-      const box = cast.place();
-      box.mesh = crate;
-      box.kind = 'crate';
-      box.key = load.keys[i];
-      box.x = originX(side) + side * spill.across[i];
-      box.z = originZ(side) + (spill.from(side) + i * spill.step) * side;
-      box.angle = i * 0.7;
-      box.length = box.width = 0.86;
-    }
-  }
-}
 
 // A car, with its door open if somebody gets out of it, and the hose of the pump in its
 // tank (lib/street/people/wheel.ts).
@@ -271,8 +248,7 @@ export function watched(planner: StreetPhysics, actors: Actor[], night: boolean,
 export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, now = seconds * 1000, planner?: StreetPhysics, wet = false) {
   const cast = planner ? planner.stage() : new Cast();
   const events = planner?.events;
-  events?.update(seconds, seed, planner!.road);
-  if (events) eventProps(cast, events);
+  events?.update(seconds, seed);
   const t = seconds + SIGNAL_OFFSET, cold = !!planner?.fleet.begin(t, seed);
   // First where the buses really are, since people go by that.
   planner?.fleet.schedule(trips, seconds, now);
@@ -364,9 +340,7 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
   }
   for (let i = 0; i < actors.length; i++) {
     const a = actors[i];
-    // What lies about is as high as the ground wherever it has been pushed.
-    if (a.kind === 'crate') a.y = 0;
-    else if (!a.stands) continue;
+    if (!a.stands) continue;
     // Whatever somebody has out, or is made fast to a car, is as high as its owner.
     const on = a.parentKey ? bodyOf(bodies, a.parentKey) ?? a : a;
     a.y += footing(ground, on.x, on.z, on.angle);

@@ -80,7 +80,7 @@ test('a survey of the frame leaves out nobody who is near, nor whoever has turne
 
 test('what stands on the ground is found from everywhere within three metres of it', () => {
   const ground = new Ground(), hedge = { kind: 'wall', x: 13, z: -40, angle: 0.7, length: 22, width: 1.1 };
-  ground.learn([hedge, { ...hedge, kind: 'crate', x: 200 }]);
+  ground.learn([hedge, { ...hedge, kind: 'bus', x: 200 }]);
   let seen = 0;
   for (let x = 0; x < 28; x += 0.9) for (let z = -52; z < -28; z += 0.9) {
     const block = { x: 13, z: -40, c: Math.cos(0.7), s: Math.sin(0.7), length: 11, width: 0.55 };

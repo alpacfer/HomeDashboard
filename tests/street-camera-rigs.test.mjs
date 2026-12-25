@@ -17,7 +17,7 @@ import { pace, space, stages } from './helpers/street-stage.mjs';
 const FRAME = 1 / 30;
 const families = {
   behind: ['chase', 'lead', 'stroll', 'portrait'], inside: ['dash', 'bars', 'eyes', 'seat'], above: ['overhead', 'helicopter', 'swoop', 'soar'],
-  flight: ['gull', 'lowpass', 'flake'], low: ['fender', 'roof', 'trackside', 'spill'], tripod: ['incident', 'stop', 'sweep', 'drift'],
+  flight: ['gull', 'lowpass', 'flake'], low: ['fender', 'roof', 'trackside'], tripod: ['incident', 'stop', 'sweep', 'drift'],
 };
 const names = Object.values(families).flat();
 
@@ -174,16 +174,14 @@ test('the way along the motorway goes under both bridges', () => {
 
 test('a crash is seen from close by, and the camera looks at it', () => {
   const at = { x: 6, z: 9 };
-  for (const low of [false, true]) {
-    const rig = incident(at, 4, low), wreck = { ...car(), ...(low && { kind: 'crate', length: 0.8, width: 0.8 }), ...at };
-    for (let i = 0; i < 240; i++) {
-      const { camera: { x, z, s, c } } = rig.at(stage([wreck], i * FRAME), i * FRAME, i ? FRAME : 0), far = Math.hypot(at.x - x, at.z - z);
-      assert.ok(far < 18 && (-s * (at.x - x) - c * (at.z - z)) / far > 0.98);
-    }
-    // Nobody looks at an empty road for long.
-    let more = 0;
-    while (rig.at(stage([], 8 + more * FRAME), 8 + more * FRAME, FRAME)) assert.ok(++more < 60);
+  const rig = incident(at, 4), wreck = { ...car(), ...at };
+  for (let i = 0; i < 240; i++) {
+    const { camera: { x, z, s, c } } = rig.at(stage([wreck], i * FRAME), i * FRAME, i ? FRAME : 0), far = Math.hypot(at.x - x, at.z - z);
+    assert.ok(far < 18 && (-s * (at.x - x) - c * (at.z - z)) / far > 0.98);
   }
+  // Nobody looks at an empty road for long.
+  let more = 0;
+  while (rig.at(stage([], 8 + more * FRAME), 8 + more * FRAME, FRAME)) assert.ok(++more < 60);
 });
 
 // Somebody on foot in the open, who walks east for two seconds and then goes in at a door.
@@ -231,5 +229,5 @@ test('a bus is met at its stop', () => {
 });
 
 test('the way in names every shot', () => {
-  for (const name of names.filter((name) => name !== 'spill')) assert.equal(typeof rigs[name], 'function', name);
+  for (const name of names) assert.equal(typeof rigs[name], 'function', name);
 });

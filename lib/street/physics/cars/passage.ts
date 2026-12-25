@@ -1,7 +1,7 @@
-// The way round whatever stands in the road for good: a wreck, the crates off a lorry, a
-// delivery van. A driver sees all of it at once and not one thing after the other, and
-// looks for one line that is clear of everything in it. If their lane has none it is shut
-// from there on, which ./lanes knows what to do about.
+// The way round whatever stands in the road for good: a wreck, a delivery van. A driver
+// sees all of it at once and not one thing after the other, and looks for one line that is
+// clear of everything in it. If their lane has none it is shut from there on, which
+// ./lanes knows what to do about.
 //
 // A place to the side is that of the middle of the car, to the right of the way.
 import { now, type ObjectState } from '../body';
@@ -52,7 +52,7 @@ function verge(d: Driver, who: ObjectState) {
   if (who.kind === 'bus') return -Infinity;
   // There are cars parked at the kerb.
   if (d.way.town) return -0.4;
-  return d.climbs ? OVER : who.disabled || who.kind === 'crate' || d.on || d.stood > 12 ? 1 : 0.1;
+  return d.climbs ? OVER : who.disabled || d.on || d.stood > 12 ? 1 : 0.1;
 }
 // Whether the car can be so far to the side beside this.
 function fits(d: Driver, i: number, place: number) {

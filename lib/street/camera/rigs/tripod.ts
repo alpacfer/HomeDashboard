@@ -1,6 +1,6 @@
-// For something that happens in one place: a crash, a bus at its stop, a load
-// on the road. And the views that go with no event: a security camera that looks
-// round, and slow moves across the square.
+// For something that happens in one place: a crash, or a bus at its stop. And the
+// views that go with no event: a security camera that looks round, and slow moves
+// across the square.
 import type { Actor } from '@/lib/street/model';
 import { land } from '@/lib/street/land';
 import { localPose } from '@/lib/street/platform';
@@ -13,19 +13,19 @@ import { Boom, clamp, ease, either, frame, look, mix, part, toward, turn, type P
 // Round a place where something has happened. It starts far off with a long lens and
 // comes closer as the lens gets shorter, so what happened keeps its size and the
 // street behind it rushes away.
-export function incident(at: { x: number; z: number }, salt: number, low = false): Rig {
-  const boom = new Boom(), side = either(salt), first = 2 * Math.PI * part(salt, 1), length = low ? 11 : 12 + 4 * part(salt, 2);
+export function incident(at: { x: number; z: number }, salt: number): Rig {
+  const boom = new Boom(), side = either(salt), first = 2 * Math.PI * part(salt, 1), length = 12 + 4 * part(salt, 2);
   let angle: number | undefined, empty = 0;
   return {
-    name: low ? 'spill' : 'incident', family: low ? 'low' : 'tripod', length, blind: boom.blind,
+    name: 'incident', family: 'tripod', length, blind: boom.blind,
     at(stage, age, dt) {
       const { space, actors } = stage;
       // They have all driven on, or have been taken away.
-      empty = actors.some(({ kind, x, z }) => (low ? kind === 'crate' : kind && kind !== 'pole' && kind !== 'wall' && kind !== 'parked') &&
+      empty = actors.some(({ kind, x, z }) => kind && kind !== 'pole' && kind !== 'wall' && kind !== 'parked' &&
         Math.hypot(x - at.x, z - at.z) < 5.5) ? 0 : empty + dt;
       if (empty > 1.2) return;
       const ground = land(at.x, at.z), pivot = { ...at, y: ground + 1.3 };
-      const near = low ? 5.2 : 8.4, up = low ? 0.55 : 3.7;
+      const near = 8.4, up = 3.7;
       const place = (a: number, r: number, y: number): Place => ({ x: at.x + r * Math.cos(a), z: at.z + r * Math.sin(a), y: ground + y });
       if (angle === undefined) {
         // From where there is most room, starting anywhere.
@@ -37,11 +37,11 @@ export function incident(at: { x: number; z: number }, salt: number, low = false
         if (most < 0.4) return;
       }
       const shift = 1 - ease(age / 1.5), away = near * (1 + 0.9 * shift), rise = ease((age - 2) / 7);
-      const a = angle! + side * (0.14 + (low ? 0.05 : 0)) * age;
-      const eye = place(a, away - (low ? 0 : 1.5 * rise), up + (low ? 0.35 : 2.6) * rise);
+      const a = angle! + side * 0.14 * age;
+      const eye = place(a, away - 1.5 * rise, up + 2.6 * rise);
       const got = boom.hold(stage, dt, pivot, eye, undefined, 3.6);
       if (boom.hidden > 1.6) return;
-      return frame(look(got, { ...at, y: ground + (low ? 0.25 : 0.1) }, 1 + 0.9 * shift));
+      return frame(look(got, { ...at, y: ground + 0.1 }, 1 + 0.9 * shift));
     },
   };
 }

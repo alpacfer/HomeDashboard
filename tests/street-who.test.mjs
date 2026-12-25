@@ -15,7 +15,7 @@ test('any number makes somebody, and a child is never an adult', () => {
 
 test('the poses do not overlap, and each walk is eight pictures long', () => {
   for (const [poses, count, long] of [
-    [POSE, POSES, { walk: 8, bag: 8, box: 8, umbrella: 8, crate: 8, eat: 4 }],
+    [POSE, POSES, { walk: 8, bag: 8, box: 8, umbrella: 8, eat: 4 }],
     [CREW, CREW_POSES, { walk: 8, work: 2 }],
   ]) {
     const taken = new Set();
@@ -28,7 +28,7 @@ test('the poses do not overlap, and each walk is eight pictures long', () => {
 });
 
 test('what somebody carries is known from any step of the walk', () => {
-  for (const load of ['walk', 'bag', 'box', 'umbrella', 'crate']) for (let i = 0; i < 8; i++)
+  for (const load of ['walk', 'bag', 'box', 'umbrella']) for (let i = 0; i < 8; i++)
     assert.equal(loadOf(POSE[load] + i), POSE[load]);
-  for (const still of ['stand', 'phone', 'sit', 'tell', 'shelter', 'look', 'heave']) assert.equal(loadOf(POSE[still]), POSE.walk);
+  for (const still of ['stand', 'phone', 'sit', 'tell', 'shelter', 'look']) assert.equal(loadOf(POSE[still]), POSE.walk);
 });

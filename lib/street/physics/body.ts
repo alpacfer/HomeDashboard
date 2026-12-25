@@ -5,7 +5,7 @@ import type { Ride } from '@/lib/street/chassis';
 import type { Driver } from './cars/driver';
 import type { Cyclist } from './bikes/rider';
 
-export type Kind = 'car' | 'parked' | 'bus' | 'walker' | 'bike' | 'pole' | 'wall' | 'crate';
+export type Kind = 'car' | 'parked' | 'bus' | 'walker' | 'bike' | 'pole' | 'wall';
 export type Body = Pose & {
   key: string;
   kind: Kind;

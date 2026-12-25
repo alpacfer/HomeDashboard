@@ -43,7 +43,7 @@ function spare(list: readonly number[], scene: Scene) {
 
 // Whether somebody who wonders what to do next goes to the Lidl. `list` is who does already.
 export function tempted(p: Person, scene: Scene, list: readonly Outing[]) {
-  if (p.rides || p.load || p.task || p.leader >= 0 || p.follower >= 0 || list.length >= MOST || !scene.trading) return false;
+  if (p.rides || p.load || p.leader >= 0 || p.follower >= 0 || list.length >= MOST || !scene.trading) return false;
   const walk = (ROUND * Math.hypot(p.x - STOPS.west.x, p.z - STOPS.west.z)) / p.pace, left = scene.expected - walk;
   if (left < EARLY || left > SOON) return false;
   return 1.1 * p.need[GOODS] + 0.7 * p.need[FOOD] + WHIM * scene.random() > WORTH + EACH * list.length;
