@@ -17,7 +17,6 @@
 //   wheel.ts     and those who come by car
 //   wishes.ts    what makes either of them stop
 //   company.ts   walking together, chatting, and looking on
-//   fetch.ts     getting out of the road what has fallen off a lorry
 //   town/        those out in the town, and whoever goes to the Lidl there by bus
 //   show.ts      what there is to see of them
 //   scene.ts     what all of these share
@@ -28,11 +27,10 @@
 import type { StreetPhysics } from './physics';
 import type { Bus } from './traffic';
 import { SIGNAL_OFFSET } from './traffic';
-import { converse, gape, meet, recover, struck, together, waitsFor } from './people/company';
+import { converse, gape, goesAlong, meet, recover, struck, together, waitsFor } from './people/company';
 import { buses, departed } from './people/boarding';
 import { claim, doors, face, lead, letGo, taken } from './people/doors';
 import { beside, census, choose, enjoy, tire } from './people/errands';
-import { LADEN, askAround, begin, fetch, laden, letBe, shelf, spillAt } from './people/fetch';
 import { edges, nodes } from './people/paths';
 import { DO, createPerson, guided, outdoors, type Person } from './people/person';
 import { homes, places } from './people/places';
@@ -55,7 +53,6 @@ export { carryOn, face, lead } from './people/doors';
 export { Scene } from './people/scene';
 export { APART, look, roomAt } from './people/steer';
 export { besides, headFor, type Around, type Walker } from './people/way';
-export { lifted, type Loose } from './people/fetch';
 export { patientOf } from './people/company';
 
 // Who they are: by day about this many are out at a time, and fewer at night or in
@@ -211,12 +208,6 @@ export class People {
     p.goal = -1;
     let at = from?.node ?? -1;
     if (at < 0 || !from || Math.hypot(from.x - p.x, from.z - p.z) > 6) at = nearestTo(p);
-    if (p.task) {
-      // Off to where it lies, or away with it.
-      const { load } = p.task;
-      if (setOut(p, laden(p) ? shelf(p) : spillAt(load.x).index, scene, at)) return;
-      letBe(p, scene);
-    }
     p.pose = POSE.stand;
     if (p.bike || p.car || p.town) {
       census(this.list, scene);
@@ -273,11 +264,6 @@ export class People {
     p.facing = place.angle;
     if (place.kind === 'door') {
       p.state = DO.queue;
-      return;
-    }
-    if (place.kind === 'spill') {
-      if (p.task) begin(p, this.scene);
-      else this.decide(p);
       return;
     }
     if (place.kind === 'edge') {
@@ -337,7 +323,7 @@ export class People {
     let count = 0;
     for (let i = 0; i < road.length; i++) {
       const o = road[i];
-      if (o.kind === 'car' || o.kind === 'bus' || o.kind === 'bike' || o.kind === 'crate') scene.vehicles[count++] = o;
+      if (o.kind === 'car' || o.kind === 'bus' || o.kind === 'bike') scene.vehicles[count++] = o;
     }
     scene.vehicles.length = count;
     count = 0;
@@ -356,7 +342,6 @@ export class People {
         this.slow = 0;
         meet(list, scene);
         this.letOut();
-        if (scene.loose.size) askAround(list, scene);
       }
       buses(list, trips, now, scene);
       for (let i = 0; i < list.length; i++) {
@@ -417,22 +402,11 @@ export class People {
   private act(p: Person, trips: readonly Bus[]) {
     const { scene, list } = this, { time, dt } = scene, place = places[p.goal];
     tire(p, dt);
-    // Somebody else has taken care of it. Whoever is on the way there does something else.
-    if (p.task && scene.loose.get(p.task.load.key) !== p.task) {
-      letBe(p, scene);
-      if (p.state === DO.walk || p.state === DO.fetch) this.decide(p);
-    }
     if (p.state === DO.walk || p.state === DO.kerb) p.held = waitsFor(p, list, time);
     switch (p.state) {
       case DO.walk: {
-        if (!p.task && gape(p, scene.vehicles, scene)) return;
-        // Asked on the way: that comes first.
-        if (p.task && !laden(p) && place.kind !== 'spill') {
-          p.goal = -1;
-          this.decide(p);
-          return;
-        }
-        const share = p.task ? (laden(p) ? Math.min(1, LADEN / p.pace) : 1.2) : together(p, list, dt);
+        if (gape(p, scene.vehicles, scene)) return;
+        const share = together(p, list, dt);
         if (getUnstuck(p, scene, share < 0.1)) {
           // A child goes back to whoever it came with.
           if (p.leader >= 0) this.accompany(p, list[p.leader]);
@@ -454,7 +428,7 @@ export class People {
           p.pose = (Math.floor(time / 3.1 + p.circle) & 1) === (p.leader < 0 ? 0 : 1) ? POSE.tell : POSE.listen;
           p.facing = Math.atan2(other.z - p.z, other.x - p.x);
         } else p.pose = waited < 1.4 && gap < 0.4 && legOf(p)?.lights && p.nerve > 0.35 ? POSE.reach : p.nerve > 0.62 && waited > 3 ? POSE.phone : POSE.stand;
-        if (mayCross(p, scene)) {
+        if (mayCross(p, scene) || goesAlong(p, list)) {
           p.state = DO.walk;
           p.since = time;
           p.stuck = 0;
@@ -467,13 +441,6 @@ export class People {
         p.waited = 0;
         if (p.leader < 0) this.decide(p);
         else this.accompany(p, list[p.leader]);
-        return;
-      case DO.fetch:
-        if (fetch(p, spillAt(p.x), scene)) {
-          if (!laden(p)) letBe(p, scene);
-          p.goal = -1;
-          this.decide(p);
-        }
         return;
       case DO.aside: {
         const gap = headFor(p, p.spotX, p.spotZ, 1.1, scene), waited = time - p.since;
@@ -533,7 +500,6 @@ export class People {
         p.since = time;
         p.until = time + (p.rides ? this.settles(p).stay(place) : place.least + scene.random() * (place.most - place.least));
         if (p.leader >= 0) p.until = Math.max(time + 1, list[p.leader].until + 0.5);
-        if (p.task) letBe(p, scene, true);
         enjoy(p, place);
         return;
       case DO.inside:
@@ -637,9 +603,9 @@ export class People {
     const { scene, list } = this, { time } = scene;
     const leader = list[p.leader], place = places[p.goal];
     // Whoever came with somebody is fetched, when they go on from there.
-    if (leader ? !outdoors(leader) || leader.goal === p.goal || Math.hypot(leader.x - place.x, leader.z - place.z) > 6 : p.until > time && !p.task) return;
+    if (leader ? !outdoors(leader) || leader.goal === p.goal || Math.hypot(leader.x - place.x, leader.z - place.z) > 6 : p.until > time) return;
     const atHome = p.goal === p.home;
-    if (!leader && atHome && !p.rides && p.index !== this.called && !p.task) return;
+    if (!leader && atHome && !p.rides && p.index !== this.called) return;
     if (!claim(p, scene)) return;
     p.x = place.inX;
     p.z = place.inZ;

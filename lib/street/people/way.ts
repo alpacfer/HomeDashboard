@@ -193,7 +193,7 @@ function stepBack(p: Person, scene: Scene) {
   const { vehicles, ground, crowd, time } = scene;
   for (let i = 0; i < vehicles.length; i++) {
     const o = vehicles[i], dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz);
-    if (d > o.radius + 1.3 || o.disabled || o.kind === 'crate' || Math.abs(o.vx) + Math.abs(o.vz) > 1) continue;
+    if (d > o.radius + 1.3 || o.disabled || Math.abs(o.vx) + Math.abs(o.vz) > 1) continue;
     for (let k = 0; k < 7; k++) {
       const turn = 0.45 * (k & 1 ? -1 : 1) * Math.ceil(k / 2), c = Math.cos(turn), s = Math.sin(turn);
       const x = p.x + ((dx * c - dz * s) / d) * BACK, z = p.z + ((dx * s + dz * c) / d) * BACK;
@@ -278,11 +278,10 @@ export function getUnstuck(p: Person, scene: Scene, waits: boolean) {
   p.stuck = 0;
   p.nearAt = time;
   p.tries++;
-  if (!p.walled) {
-    // Shoulder first, and then with an elbow.
-    p.slim = 2.5;
-    p.apart = p.tries < 3 ? 0.36 : 0.2;
-  }
+  // Shoulder first, and then with an elbow. That is also how they get out from between
+  // two bicycles.
+  p.slim = 2.5;
+  p.apart = p.tries < 3 ? 0.36 : 0.2;
   if (p.tries % 3 === 2 && stepBack(p, scene)) return false;
   if (!p.walled && p.tries < 3) return false;
   p.hand = p.tries === 1 ? (p.turned > 0 ? -1 : 1) : -p.hand;
@@ -309,10 +308,10 @@ export function getUnstuck(p: Person, scene: Scene, waits: boolean) {
 
 // A place beside somebody or something on the ground, as near to whoever goes there
 // as there is room for it. With `other` it is not to be the one that `out` has now.
-export function besides(at: { x: number; z: number }, from: { x: number; z: number }, near: number, scene: Around, own: string | undefined, self: string | undefined, out: Pose, other = false) {
+export function besides(at: { x: number; z: number }, from: { x: number; z: number }, near: number, scene: Around, self: string | undefined, out: Pose, other = false) {
   let least = Infinity;
   const lastX = out.x, lastZ = out.z;
-  look(at, scene.ground, scene.vehicles, scene.crowd, own, self);
+  look(at, scene.ground, scene.vehicles, scene.crowd, undefined, self);
   for (let i = 0; i < 24; i++) {
     const ring = near + 0.7 * Math.floor(i / 8), turn = (i % 8) * (Math.PI / 4), x = at.x + ring * Math.cos(turn), z = at.z + ring * Math.sin(turn);
     const gap = Math.hypot(x - from.x, z - from.z) + 4 * Math.floor(i / 8);

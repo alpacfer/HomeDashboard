@@ -35,15 +35,17 @@ export function openPerf(beside: HTMLElement, cadence: StreetCadence, crew?: Str
   panel.className = 'street-perf';
   beside.after(panel);
   const device = describe(), meter = new StreetMeter();
-  let simulated = 0, shown = -Infinity;
+  let simulated = 0, written = -Infinity;
   return {
     simulated() { simulated = performance.now(); },
-    frame(stamp: number, began: number, drawn: number, done: number, world: Frame) {
-      meter.add(stamp, began, simulated, drawn, done);
-      if (stamp - shown < 1000) return;
-      shown = stamp;
+    // One was made, and one came on.
+    frame(began: number, drawn: number, done: number, world: Frame) {
+      meter.add(began, simulated, drawn, done);
+      if (began - written < 1000) return;
+      written = began;
       panel.textContent = perfText(meter.read(), { rate: cadence.rate, hertz: cadence.hertz }, device, world, crew?.report);
     },
+    shown(stamp: number) { meter.on(stamp); },
     close() { panel.remove(); },
   };
 }

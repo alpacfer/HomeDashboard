@@ -154,7 +154,7 @@ const sheets = {
         bench.box(-0.3, 0.55, -2.2, 0.06, 0.35, 4.4, 0x96673f);
       }]),
       [near, row([[2, 11], [45, 56], [50, 38], [22, 18]], 1.9, ([one, two], x, i) => [put(walker(one, i % 2 ? POSE.tell : POSE.listen), x - 0.45), put(walker(two, i % 2 ? POSE.listen : POSE.tell), x + 0.45, 0, Math.PI)]).flat()],
-      [from(0, 1.8, 7.2, 0.9), [put(walker(4, POSE.crate + 1), -3.2), { ...put(furniture.crate, -2.58), y: 0.48 }, put(walker(22, POSE.heave), -5.2), put(furniture.crate, -4.42), put(mechanics[0][CREW.work], -0.9), wheeled(4, 1.2, Math.PI), put(officers[0][CREW.work], 1.4, 1.5, -quarter)]],
+      [from(0, 1.8, 7.2, 0.9), [put(mechanics[0][CREW.work], -0.9), wheeled(4, 1.2, Math.PI), put(officers[0][CREW.work], 1.4, 1.5, -quarter)]],
       ...[medics, mechanics, officers].flat().map((cast) => crew(cast, [0, 3, CREW.stand, CREW.work, CREW.work + 1], -0.4)),
       crew(motorists.map((cast) => cast[CREW.stand]), [0, 1, 2, 3, 4], -0.4), crew(motorists[2], [0, 3, CREW.stand, CREW.work, CREW.work + 1], -0.4),
     ];
@@ -202,7 +202,7 @@ const sheets = {
     [from(0, 2.2, 7, 2.4), row(furniture.lamps, 2, (mesh, x) => put(mesh, x, 0, 0.3))],
     [from(0, 2.2, 7, 2.4), row([0, 1.2, 2.2, Math.PI], 2, (angle, x) => put(furniture.lamps[3], x, 0, angle))],
     [from(0, 3, 26, 2.4), row(furniture.lamps, 4, (mesh, x) => put(mesh, x, 0, 0.3))],
-    [from(4, 4.2, 14, 1.4), row([furniture.stump, furniture.deadSignal, furniture.crate], 2.4, (mesh, x) => put(mesh, x, 0, 0.4))],
+    [from(4, 4.2, 14, 1.4), row([furniture.stump, furniture.deadSignal], 2.4, (mesh, x) => put(mesh, x, 0, 0.4))],
   ],
   signs: () => {
     const all = (list, gap, angle) => (m) => row(list, gap, (kind, x) => {

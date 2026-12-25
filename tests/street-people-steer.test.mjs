@@ -5,7 +5,7 @@ import { clearLine, green } from '../lib/street/people/crossing.ts';
 import { claim, doors, face, letGo } from '../lib/street/people/doors.ts';
 import { Ground, away } from '../lib/street/people/ground.ts';
 import { links } from '../lib/street/people/paths.ts';
-import { DO } from '../lib/street/people/person.ts';
+import { DO, createPerson } from '../lib/street/people/person.ts';
 import { survey } from '../lib/street/people/steer.ts';
 import { places } from '../lib/street/people/places.ts';
 import { getUnstuck, legOf } from '../lib/street/people/way.ts';
@@ -80,7 +80,7 @@ test('a survey of the frame leaves out nobody who is near, nor whoever has turne
 
 test('what stands on the ground is found from everywhere within three metres of it', () => {
   const ground = new Ground(), hedge = { kind: 'wall', x: 13, z: -40, angle: 0.7, length: 22, width: 1.1 };
-  ground.learn([hedge, { ...hedge, kind: 'crate', x: 200 }]);
+  ground.learn([hedge, { ...hedge, kind: 'bus', x: 200 }]);
   let seen = 0;
   for (let x = 0; x < 28; x += 0.9) for (let z = -52; z < -28; z += 0.9) {
     const block = { x: 13, z: -40, c: Math.cos(0.7), s: Math.sin(0.7), length: 11, width: 0.55 };
@@ -162,4 +162,25 @@ test('whoever waits for a car that never gets away looks for another way in the 
   let over = false;
   while (!over && scene.time < begin + 180) over = wait();
   assert.ok(over || p.state !== DO.walk, 'still there after three minutes');
+});
+
+test('whoever has got in between two parked bicycles squeezes out again', () => {
+  const scene = new Scene(0), bike = (x, z) => vehicle(x, z, { key: 'bike:' + x, kind: 'bike', angle: Math.PI / 2, length: 1.8, width: 0.54 });
+  scene.vehicles.push(bike(0, 0), bike(1.16, 0.64));
+  scene.dt = 1 / 30;
+  // With one on either side, and too near to both. Where they want to go is behind them.
+  const p = Object.assign(createPerson(0, 0, () => 0.5), walker(0.61, -0.48), { goal: 0, leg: 0, count: 0, state: DO.walk, near: 0 });
+  let seconds = 0;
+  for (; Math.hypot(p.x - 0.61, p.z + 0.48) < 1 && seconds < 40; seconds += scene.dt) {
+    scene.time += scene.dt;
+    if (p.state === DO.aside && scene.time > p.until) p.state = DO.walk;
+    if (p.state === DO.walk) getUnstuck(p, scene, false);
+    if (p.state === DO.aside) headFor(p, p.spotX, p.spotZ, 1.1, scene);
+    else headFor(p, 0.6, 8, 1.4, scene);
+    p.vx = p.aimX * p.speed;
+    p.vz = p.aimZ * p.speed;
+    p.x += p.vx * scene.dt;
+    p.z += p.vz * scene.dt;
+  }
+  assert.ok(seconds < 12, `they stand there for ${seconds.toFixed(0)} s`);
 });

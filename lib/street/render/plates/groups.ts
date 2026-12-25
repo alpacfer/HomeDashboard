@@ -9,17 +9,20 @@ import { across, ahead, brush, down, fill, lay, project, texU, texV } from './sp
 import { HOLES, OUTWARD, PLAIN, tones, WHOLE, WORDS, type Packed } from './packed';
 import type { Texture } from '../mesh';
 
-// The farthest thing in every 8 x 8 pixels, as `Tiles` has it.
+// The farthest thing in every 8 x 8 pixels, as `Tiles` has it. Nearness is never less than
+// nought, and of two such fractions the larger is the larger as a whole number too, bit for
+// bit: so they are compared as those, and none has to be turned into another kind first.
 export function readTiles(depth: Float32Array, width: number, height: number, farthest: Float32Array) {
-  const tiles = Math.ceil(width / 8);
+  const tiles = Math.ceil(width / 8), bits = new Int32Array(depth.buffer, depth.byteOffset, depth.length);
+  const least = new Int32Array(farthest.buffer, farthest.byteOffset, farthest.length);
   farthest.fill(Infinity);
   for (let y = 0, i = 0; y < height; y++) {
     const first = (y >> 3) * tiles;
     for (let tile = first; tile < first + tiles; tile++, i += 8) {
-      let far = farthest[tile];
+      let far = least[tile];
       if (far === 0) continue;
-      for (let k = i; k < i + 8; k++) if (depth[k] < far) far = depth[k];
-      farthest[tile] = far;
+      for (let k = i; k < i + 8; k++) if (bits[k] < far) far = bits[k];
+      least[tile] = far;
     }
   }
 }
@@ -75,11 +78,13 @@ export class Groups {
     brush.hazeStart = raster.hazeStart;
     brush.hazeRate = raster.shades.air.hazeRate;
     brush.tones = tones;
+    brush.farthest = undefined;
     this.drawn = 0;
     let look = 0, hides = false;
     for (let k = 0; k < count; k++) {
       if (look < LOOKS.length && k >= count * LOOKS[look]) {
         readTiles(raster.depth, width, height, this.farthest);
+        brush.farthest = this.farthest;
         hides = true;
         look++;
       }

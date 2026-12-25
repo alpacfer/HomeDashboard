@@ -1,6 +1,6 @@
-// Paints the plates of a camera that moves, away from the page's own thread: see
-// lib/street/render/plates/. The page starts two of these and shares the plates out
-// among them: ./street-crew.ts. Nothing is drawn or fetched here, only arrays are
+// Paints the plates, what stands behind the actors, away from the page's own thread: see
+// lib/street/render/plates/. The page starts up to three of these and shares the plates
+// out among them: ./street-crew.ts. Nothing is drawn or fetched here, only arrays are
 // filled in, and they go back and forth without being copied.
 import { neighbourhood } from '@/lib/street/model';
 import { PlateMaker, type Order, type Soon } from '@/lib/street/render';

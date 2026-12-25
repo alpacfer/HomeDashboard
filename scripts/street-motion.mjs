@@ -8,12 +8,9 @@ import { fork } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
-import { Street, streetDemo } from '../lib/street/street.ts';
 import { junctions, zebra } from '../lib/street/traffic.ts';
 import { POSE, loadOf } from '../lib/street/who.ts';
-import { demoTransitData } from '../lib/data/transit-demo.ts';
-import { demoWeatherHours } from '../lib/data/weather-demo.ts';
-import { forecastView } from '../lib/data/forecast-view.ts';
+import { FPS as HZ, openStreet } from './lib/street-play.mjs';
 
 const { values } = parseArgs({ options: {
   seeds: { type: 'string', default: '0,8,177' }, seconds: { type: 'string', default: '300' },
@@ -36,7 +33,7 @@ if (values.help) {
 Counts are frames, or cases where the name says so. No network or server.`);
   process.exit(0);
 }
-const HZ = 30, seconds = Number(values.seconds), room = Number(values.examples);
+const seconds = Number(values.seconds), room = Number(values.examples);
 const seeds = values.seeds.split(',').map(Number);
 if (!seeds.every(Number.isSafeInteger) || !(seconds > 0)) throw Error('Invalid seeds or seconds. See --help.');
 
@@ -106,14 +103,12 @@ function look(a, p, seconds, seed) {
   return q;
 }
 
-function play(seed) {
-  const street = new Street(seed), weather = forecastView(demoWeatherHours(new Date(epoch), values.weather), new Date(epoch));
+async function play(seed) {
+  const { street, advance } = await openStreet({ seed, weather: values.weather, start: epoch });
   const cars = [], traffic = watch();
-  let transit, slot = -1, last = new Map();
+  let last = new Map();
   for (let i = 0; i < seconds * HZ; i++) {
-    const t = i / HZ, now = epoch + t * 1000;
-    if (slot !== Math.floor(t / 120)) transit = streetDemo(demoTransitData(epoch + (slot = Math.floor(t / 120)) * 120000));
-    const { actors } = street.advance({ seconds: t, now, time: now, weather, transit, light: 'day' }), next = new Map();
+    const t = i / HZ, { actors } = advance(t), next = new Map();
     if (values.census) {
       if (i % (600 * HZ) === 0 || i === seconds * HZ - 1) cars.push(actors.filter((a) => a.kind === 'car').length);
       if (i % HZ === 0) traffic.look(actors, t, parked(street));
@@ -177,7 +172,7 @@ function watch() {
 // Each seed is a street of its own, so they are played side by side, a process
 // each, on no more than half of the machine.
 if (process.send) {
-  process.send(play(seeds[0]), () => process.exit(0));
+  process.send(await play(seeds[0]), () => process.exit(0));
   await new Promise(() => {});
 }
 const one = (seed) => new Promise((resolve, reject) => {

@@ -23,15 +23,16 @@ export type Hand = {
 // A plate on order, for the moment `time`, and what `note` says about it.
 type Job<Note> = { order: Order; time: number; note: Note; hand: number; plate?: Plate };
 
-// Frames between the order and the picture. With two hands each has two frames for a
-// plate, and there are three more for the days that everything takes longer.
+// Frames between the order and the picture. With three hands each has three frames for a
+// plate, and there are two more for the times that everything takes longer.
 const LEAD = 5;
 // A plate may be shown this part of a frame before its moment, but not later than the
 // next one is due.
 const EARLY = 0.5;
 // How much of their time the hands may be at work, for a larger plate to be tried, and
-// how many times the work of a small one that is.
-const BUSY = 0.7, LARGER = 3.4;
+// how many times the work of a small one that is: 2.0 to 2.4 in the middle, by day, at night
+// and in the rain. Four times the pixels, but the same walls, and the same light on them.
+const BUSY = 0.8, LARGER = 2.4;
 // One late plate in fifteen, over some seconds, is too many.
 const LATE = 0.065, PATIENCE = 60;
 const FIRST_REST = 60, LONGEST_REST = 1800;
@@ -167,6 +168,15 @@ export class Crew<Note> {
     takes[zoom] = takes[zoom] ? takes[zoom] + (milliseconds - takes[zoom]) / 15 : milliseconds;
     if (this.dropped.delete(id)) this.keep(zoom, buffer);
     else job.plate = plateOf(order, buffer);
+  }
+
+  // Whether the plate for this moment is still being made. Whoever has pictures in hand
+  // had better wait for it: `due` would do without.
+  waits(seconds: number) {
+    const { queue } = this, until = seconds + EARLY * this.interval;
+    let newest: Job<Note> | undefined;
+    for (let i = 0; i < queue.length && queue[i].time <= until; i++) newest = queue[i];
+    return !!newest && !newest.plate;
   }
 
   // The plate for this moment, with its note, or nothing if there is none. It stays

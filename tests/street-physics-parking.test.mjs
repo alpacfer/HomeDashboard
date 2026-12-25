@@ -11,7 +11,7 @@ import { choices } from '../lib/street/physics/bikes/tracks.ts';
 import { StreetPhysics } from '../lib/street/physics.ts';
 import { neighbourhood } from '../lib/street/model.ts';
 import { roadSurface } from '../lib/street/render.ts';
-import { Road } from './helpers/road.mjs';
+import { Road, abandoned } from './helpers/road.mjs';
 
 const fixed = [];
 const ground = roadSurface(neighbourhood(false, fixed));
@@ -99,7 +99,7 @@ test('a rider takes a kerb slowly, and a high one only where there is no other w
 test('a rider finds another way when something stands in the first one, and drives on when there is none', () => {
   const spot = spots.find((s) => s.kind === 'wall'), way = wayOf(spot), pass = passing(way, spot);
   const crowd = (list) => ({ count: list.length, who: list, solid: [], x: list.map((o) => o.x), z: list.map((o) => o.z) });
-  const body = (x, z, size) => ({ key: 'b', kind: 'crate', x, z, vx: 0, vz: 0, c: 1, s: 0, length: size, width: size, radius: size * 0.71 });
+  const body = (x, z, kind, size) => ({ key: 'b', kind, x, z, vx: 0, vz: 0, c: 1, s: 0, length: size, width: size, radius: size * 0.71 });
   const rider = () => {
     const d = createCyclist('r', way, 5, 3);
     d.at = pass - begins(d);
@@ -107,18 +107,17 @@ test('a rider finds another way when something stands in the first one, and driv
   };
   const o = { x: 0, z: 0, c: 1, s: 0 }, free = wayIn(rider(), o, spot, crowd([]));
   assert.ok(free);
-  // A crate on the bend that they would have taken.
+  // Somebody on the bend that they would have taken.
   const at = Math.round(free.count * 0.72);
-  const block = body(free.x[at], free.z[at], 0.4), round = wayIn(rider(), o, spot, crowd([block]));
-  if (round) for (let i = 0; i < round.count - 3; i++) assert.ok(Math.hypot(round.x[i] - block.x, round.z[i] - block.z) > 0.3, 'it goes through the crate');
-  assert.equal(wayIn(rider(), o, spot, crowd([body(spot.x, spot.z, 3)])), undefined);
+  const block = body(free.x[at], free.z[at], 'walker', 0.4), round = wayIn(rider(), o, spot, crowd([block]));
+  if (round) for (let i = 0; i < round.count - 3; i++) assert.ok(Math.hypot(round.x[i] - block.x, round.z[i] - block.z) > 0.3, 'it goes through them');
+  assert.equal(wayIn(rider(), o, spot, crowd([body(spot.x, spot.z, 'car', 3)])), undefined);
   // In the street: somebody has filled the place while they were on the way.
   const road = new Road(), d = road.ride(way, { at: pass - 30, speed: 4 });
   road.run(0.1);
   sendTo(d, spot);
   d.light = way.lights.length;
-  const home = { x: spot.x, z: spot.z, angle: 0 };
-  road.things.push({ key: 'heap', kind: 'crate', length: 2.4, width: 1.2, home, ...home });
+  road.things.push(abandoned(spot.x, spot.z));
   assert.ok(road.run(25, () => d.at > pass + 10 && !d.spot && d.doing === ON.ride), 'rides on');
   assert.ok(!road.physics.impact);
 });
@@ -164,4 +163,26 @@ test('a wall holds people back, whatever makes them walk at it', () => {
     least = Math.min(least, who.z);
   }
   assert.ok(least > 2000.35 && least < 2001, `got to ${(least - 2000).toFixed(2)} m from the middle of it`);
+});
+
+test('nobody on foot pushes a parked bicycle along by walking into it', () => {
+  // Along it from behind, where it would roll, and from the side.
+  for (const turn of [0, Math.PI, Math.PI / 2]) {
+    const spot = spots.find((s) => s.kind === 'lamp'), road = new Road(), d = road.physics.riders.park(spot, 0.4);
+    road.run(0.5);
+    const { x, z } = d.state, angle = spot.angle + turn, c = Math.cos(angle), s = Math.sin(angle), at = { x: x - 2.2 * c, z: z - 2.2 * s };
+    const who = () => road.physics.states.get('person');
+    // One of the people of the street, but one who sees nothing: always straight on.
+    road.others = () => {
+      const { x: px, z: pz } = who() ?? at;
+      return [{ key: 'person', kind: 'walker', led: true, minded: true, x: px + 0.04 * c, z: pz + 0.04 * s, angle, length: 0.44, width: 0.51 }];
+    };
+    let gone = 0, near = Infinity;
+    road.run(6, () => {
+      gone = Math.max(gone, Math.hypot(d.state.x - x, d.state.z - z));
+      near = Math.min(near, Math.hypot(who().x - x, who().z - z));
+    });
+    assert.ok(near < 1.2, `they never got to it, ${near.toFixed(2)} m`);
+    assert.ok(gone < 0.01, `it was pushed ${gone.toFixed(2)} m`);
+  }
 });

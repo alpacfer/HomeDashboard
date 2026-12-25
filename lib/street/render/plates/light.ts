@@ -8,16 +8,17 @@ import { flat, found, sink, slope, type Land } from '@/lib/street/land';
 import type { Point } from '../mesh';
 import { SHADE_END, SHADE_FULL, shading } from '../needs';
 import { FINE, type Pages } from '../pages';
-import { CORNER, fades, SUN_SCALE } from '../shadows';
-import { CORNER as LAMPS_CORNER, LAMPS_SEAM, POOLS, POOL_SCALE } from '../lamps';
+import { CORNER, fades, inShade, SUN_SCALE } from '../shadows';
+import { ALIKE, CORNER as LAMPS_CORNER, LAMPS_SEAM, POOLS, POOL_SCALE } from '../lamps';
 import type { Raster, Shades } from '../raster';
 import { MIXED } from './groups';
 import type { Packed } from './packed';
 
 // What light a face gets: none to think about, shade all over, or it depends.
 export const OPEN = 0, DARK = 1, DEPENDS = 2;
-// The sun's colour in the shade, as `sunlight` has it, and how far it is worked out.
-const FAR = 0.009;
+// The sun's colour in the shade, as `sunlight` has it, and how far it is worked out. And how
+// far a lamp is seen to light anything.
+const FAR = 0.009, DIM = 0.006;
 
 const shadeOf = (sun: number) => [1 - 0.44 * sun, 1 - 0.39 * sun, 1 - 0.22 * sun, 6 * sun + 4, 5 * sun + 4, 9 * sun + 4];
 const darken = (p: number, [r, g, b, r0, g0, b0]: number[]) =>
@@ -119,27 +120,45 @@ export function poolsOn({ corners, starts }: Packed, afar: Pages, lit: Uint8Arra
   }
 }
 
-// How the light of one pixel is handed to its neighbours: they lie on the same
-// surface if they are nearly as far away.
-const ALIKE = 0.02;
+// The mark on two pixels side by side, read as one number: most of a picture has it on all
+// four that share an answer, or on none, and either can be told at a glance.
+const PAIR = MIXED | (MIXED << 8);
+const pairsOf = (marks: Uint8Array) => new Uint16Array(marks.buffer, marks.byteOffset, marks.length >> 1);
 
 // The sun on the pixels that still depend, `step` at a time across and down.
 export function sunOver({ lens, pixels, depth, materials }: Raster, shadows: Float32Array, sun: number, step: 1 | 2, afar?: Pages) {
   const { width, height, focal, sideRay, camera, cp, sp } = lens, { x, z, c, s } = camera, eye = camera.height;
   const size = MAP_SIZE, scale = SUN_SCALE, [kr, kg, kb, r0, g0, b0] = shadeOf(sun), mixed = MIXED;
-  const share = afar ? shading(camera) : 0;
-  const ends = step === 2 ? [0, 1, width, width + 1] : [0];
+  const share = afar ? shading(camera) : 0, full = inShade(sun);
+  const ends = step === 2 ? [0, 1, width, width + 1] : [0], pairs = step === 2 ? pairsOf(materials) : undefined, pair = PAIR;
   for (let row = 0; row < height; row += step) {
     const vy = (row + step / 2 - height / 2) / focal, forward = cp - sp * vy, up = -sp - cp * vy;
     // Along a row the place on the map runs evenly for every metre ahead.
     const ux = c, u0 = -forward * s + 1.25 * up, vx = -s, v0 = -forward * c + 0.43 * up;
     const ax = (x + 1.25 * eye) * scale + size / 2, az = (z + 0.43 * eye) * scale + size / 2;
     for (let col = 0, first = row * width; col < width; col += step, first += step) {
-      let known = -1, dark = false, faint = false, part = 1;
+      let known = -1, dark = false, faint = false, part = 1, whole = false;
+      if (pairs) {
+        const upper = first >> 1, lower = (first + width) >> 1, a = pairs[upper], b = pairs[lower];
+        if (!((a | b) & pair)) continue;
+        if ((a & b & pair) === pair) {
+          // All four have it. If they are of one piece as well, the first answers for all.
+          const near = depth[first], most = near * (1 + ALIKE), least = near * (1 - ALIKE);
+          const right = depth[first + 1], below = depth[first + width], across = depth[first + width + 1];
+          whole = near >= FAR && right >= FAR && below >= FAR && across >= FAR && right <= most && right >= least &&
+            below <= most && below >= least && across <= most && across >= least;
+          if (whole) {
+            pairs[upper] = a ^ pair;
+            pairs[lower] = b ^ pair;
+          }
+        }
+      }
       for (let k = 0; k < ends.length; k++) {
         const i = first + ends[k];
-        if (materials[i] < mixed) continue;
-        materials[i] -= mixed;
+        if (!whole) {
+          if (materials[i] < mixed) continue;
+          materials[i] -= mixed;
+        }
         const near = depth[i];
         if (near < FAR) continue;
         if (known < 0 || near > known * (1 + ALIKE) || near < known * (1 - ALIKE)) {
@@ -156,12 +175,15 @@ export function sunOver({ lens, pixels, depth, materials }: Raster, shadows: Flo
             faint = false;
           }
         }
-        if (!dark) continue;
+        if (!dark) {
+          if (whole) break;
+          continue;
+        }
         const p = pixels[i] | 0;
         if (faint) {
           const r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255;
           pixels[i] = 0xff000000 | ((b + (b * (kb - 1) + b0 - 4) * part + 4) & 248) << 16 | ((g + (g * (kg - 1) + g0 - 4) * part + 4) & 248) << 8 | ((r + (r * (kr - 1) + r0 - 4) * part + 4) & 248);
-        } else pixels[i] = 0xff000000 | ((((p >> 16) & 255) * kb + b0) & 248) << 16 | ((((p >> 8) & 255) * kg + g0) & 248) << 8 | (((p & 255) * kr + r0) & 248);
+        } else pixels[i] = full[(p >> 3) & 31] | full[32 + ((p >> 11) & 31)] | full[64 + ((p >> 19) & 31)];
       }
     }
   }
@@ -172,17 +194,34 @@ const share = Float64Array.from({ length: 256 }, (_, i) => i / 255);
 export function lampsOver({ lens, pixels, depth, materials }: Raster, pools: Uint8Array, land: Land = flat, step: 1 | 2, afar?: Pages) {
   const { width, height, focal, sideRay, camera, cp, sp } = lens, { x, z, c, s } = camera, eye = camera.height;
   const [climb, fall, top, crease, none, edge] = slope(land), mixed = MIXED, seam = afar ? LAMPS_SEAM : -Infinity;
-  const ends = step === 2 ? [0, 1, width, width + 1] : [0];
+  const ends = step === 2 ? [0, 1, width, width + 1] : [0], pairs = step === 2 ? pairsOf(materials) : undefined, pair = PAIR;
   for (let row = 0; row < height; row += step) {
     const vy = (row + step / 2 - height / 2) / focal, forward = cp - sp * vy, up = -sp - cp * vy;
     for (let col = 0, first = row * width; col < width; col += step, first += step) {
-      let known = -1, k = 0;
+      let known = -1, k = 0, whole = false;
+      // As in `sunOver`.
+      if (pairs) {
+        const upper = first >> 1, lower = (first + width) >> 1, a = pairs[upper], b = pairs[lower];
+        if (!((a | b) & pair)) continue;
+        if ((a & b & pair) === pair) {
+          const near = depth[first], most = near * (1 + ALIKE), least = near * (1 - ALIKE);
+          const right = depth[first + 1], below = depth[first + width], across = depth[first + width + 1];
+          whole = near >= DIM && right >= DIM && below >= DIM && across >= DIM && right <= most && right >= least &&
+            below <= most && below >= least && across <= most && across >= least;
+          if (whole) {
+            pairs[upper] = a ^ pair;
+            pairs[lower] = b ^ pair;
+          }
+        }
+      }
       for (let n = 0; n < ends.length; n++) {
         const i = first + ends[n];
-        if (materials[i] < mixed) continue;
-        materials[i] -= mixed;
+        if (!whole) {
+          if (materials[i] < mixed) continue;
+          materials[i] -= mixed;
+        }
         const near = depth[i];
-        if (near < 0.006) continue;
+        if (near < DIM) continue;
         if (known < 0 || near > known * (1 + ALIKE) || near < known * (1 - ALIKE)) {
           known = near;
           k = 0;
@@ -199,7 +238,10 @@ export function lampsOver({ lens, pixels, depth, materials }: Raster, pools: Uin
             if (y >= -0.1 && y <= 6) k = share[strength] * (y > 0 ? 1 - y / 6 : 1) * (d > 85 ? (170 - d) / 85 : 1);
           }
         }
-        if (k <= 0) continue;
+        if (k <= 0) {
+          if (whole) break;
+          continue;
+        }
         const p = pixels[i] | 0, r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255;
         const red = (r + (r * 1.6 + 29) * k + 4) | 0, green = (g + (g * 0.86 + 20) * k + 4) | 0, blue = (b + 10 * k + 4) | 0;
         pixels[i] = 0xff000000 | (blue > 255 ? 248 : blue & 248) << 16 | (green > 255 ? 248 : green & 248) << 8 | (red > 255 ? 248 : red & 248);

@@ -12,7 +12,8 @@ export type Livery = { line: string; modern: boolean };
 // Its axles and tyres. The one at the back is a little behind the point it turns about in
 // lib/street/chassis/makes.ts, because people come out of the doors just ahead of it.
 export const WHEELS = { rear: -3.02, front: 3.15, radius: 0.46, track: 1.06 };
-const NOSE = 6, HALF = 1.29, FLOOR = 0.3, SILL = 1.16, HEAD = 2.56, ARCH = WHEELS.radius + 0.07, TOP = WHEELS.radius * 2 + 0.08;
+export const FLOOR = 0.3;
+const NOSE = 6, HALF = 1.29, SILL = 1.16, HEAD = 2.56, ARCH = WHEELS.radius + 0.07, TOP = WHEELS.radius * 2 + 0.08;
 // How far the corners of its ends are cut off, and how far the windscreen leans back.
 const cut = (modern: boolean) => (modern ? 0.24 : 0.09), rake = (modern: boolean) => (modern ? 0.26 : 0.07);
 const blue = 0x2674bc;
@@ -59,8 +60,10 @@ export function busBody(m: Model, { line, modern }: Livery, near: boolean) {
   if (near) {
     // The dark above and behind the wheels.
     for (const z of [-0.72, 0.72]) m.wall(-5.6, FLOOR, z, 11.2, 0.8, plastic);
-    return;
   }
+}
+// What of it hangs below that, as seen from afar. Near by its wheels turn.
+export function busWheels(m: Model) {
   for (const x of [WHEELS.rear, WHEELS.front]) for (const hand of [-1, 1]) wheel(m, x, hand * (HALF - 0.02), WHEELS.radius, 0, false);
 }
 
@@ -109,6 +112,12 @@ function face(m: Model, modern: boolean, dir: number, low: number, high: number,
 }
 // How far back it is at some height: upright up to the window, and then leaning.
 const lean = (modern: boolean, dir: number, y: number) => Math.max(0, y - SILL) / 1.9 * (dir > 0 ? rake(modern) : 0.05);
+// From the top of an end up to the edge of the roof, and round both corners.
+function brow(m: Model, modern: boolean, dir: number, x: number, eaves: number, colour: number) {
+  const corner = dir * (NOSE - cut(modern)), z = HALF - cut(modern), top = eaves + 0.06;
+  panel(m, [[dir * x, eaves, -z], [dir * x, eaves, z], [corner, top, HALF - 0.1], [corner, top, 0.1 - HALF]], colour);
+  for (const hand of [-1, 1]) panel(m, [[dir * x, eaves, hand * z], [corner, eaves, hand * HALF], [corner, top, hand * (HALF - 0.1)]], colour);
+}
 const sign = (m: Model, dir: number, x: number, line: string, y: number, wide: number, tall: number) => {
   const p = m.at(x, 0, 0, -dir * PI / 2);
   p.wall(-wide / 2, y, 0, wide, tall, lamp, letters(line), true);
@@ -119,9 +128,8 @@ function front(m: Model, modern: boolean, eaves: number, line: string, ends: num
   face(m, modern, 1, FLOOR, low, ends);
   face(m, modern, 1, low, eaves, dark);
   face(m, modern, 1, low + 0.08, 2.36, screen, 0.012, 1, near ? 0.03 : 0.02);
-  // Above it, up to the roof.
-  const x = NOSE - lean(modern, 1, 2.7), top = eaves + 0.06, z = HALF - cut(modern);
-  panel(m, [[NOSE - lean(modern, 1, eaves), eaves, -z], [NOSE - lean(modern, 1, eaves), eaves, z], [NOSE - cut(modern), top, HALF - 0.1], [NOSE - cut(modern), top, 0.1 - HALF]], ends);
+  const x = NOSE - lean(modern, 1, 2.7);
+  brow(m, modern, 1, NOSE - lean(modern, 1, eaves), eaves, ends);
   sign(m, 1, x + 0.03, line, 2.45, 1.8, 0.44);
   const lights = modern ? [0.74, 0.86, 0.5] : [0.56, 0.78, 0.34];
   for (const hand of [-1, 1]) {
@@ -149,7 +157,7 @@ function back(m: Model, modern: boolean, eaves: number, line: string, ends: numb
   const x = -NOSE - 0.012, z = HALF - cut(modern);
   face(m, modern, -1, FLOOR, eaves, ends);
   face(m, modern, -1, modern ? 1.66 : 1.5, 2.36, dark, 0.012, 1, 0.12);
-  panel(m, [[-NOSE + 0.05, eaves, -z], [-NOSE + 0.05, eaves, z], [cut(modern) - NOSE, eaves + 0.06, HALF - 0.1], [cut(modern) - NOSE, eaves + 0.06, 0.1 - HALF]], ends);
+  brow(m, modern, -1, NOSE - 0.05, eaves, ends);
   m.at(x + 0.03, 0, 0, PI / 2).wall(-0.7, 2.44, 0, 1.4, 0.44, dark);
   sign(m, -1, x + 0.02, line, 2.48, 1.2, 0.36);
   for (const hand of [-1, 1]) {

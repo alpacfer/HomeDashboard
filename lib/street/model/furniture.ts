@@ -1,5 +1,4 @@
-// What stands on the pavement or is set down on the road: bus shelters, street
-// lamps, traffic lights, and the crates of the street's events. The
+// What stands on the pavement: bus shelters, street lamps and traffic lights. The
 // shelters and lamps are drawn into the block; a mesh the frame places or swaps
 // is made once here.
 
@@ -171,11 +170,3 @@ export function lightMesh(t: number, across: boolean) {
   const { colour, walk } = signal(t, across);
   return lamps[colour === 'red' ? 3 : colour === 'amber' ? 2 : walk ? 1 : 0];
 }
-
-export const crate = model(m => {
-  m.box(-0.43, 0, -0.43, 0.86, 0.85, 0.86, 0xb66936);
-  for (const s of [-1, 1]) {
-    m.box(s * 0.28 - 0.05, 0, -0.44, 0.1, 0.87, 0.88, 0xf2bc74);
-    m.box(-0.44, 0, s * 0.28 - 0.05, 0.88, 0.865, 0.1, 0x73432a);
-  }
-});

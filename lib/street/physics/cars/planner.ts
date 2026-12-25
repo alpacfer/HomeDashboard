@@ -29,74 +29,112 @@ const curves = [0, -0.5 / TIGHT, 0.5 / TIGHT, -1 / TIGHT, 1 / TIGHT];
 const MOST = 24000, CELL = 0.5, TURNS = 36, WIDEST = 170;
 
 // What has been thought of: where the car is then, what it has cost to get there, and what
-// it came from.
-const px = new Float32Array(MOST), pz = new Float32Array(MOST), pa = new Float32Array(MOST), cost = new Float32Array(MOST), hope = new Float32Array(MOST);
-const before = new Int32Array(MOST), gears = new Int8Array(MOST), bends = new Float32Array(MOST);
-// Whether a place has been thought of in this search, which has a number of its own.
-const seen = new Uint8Array(WIDEST * WIDEST * TURNS * 2);
-let turn = 0;
-// Those not gone on from yet, the best one first.
-const heap = new Int32Array(MOST);
-let size = 0, made = 0;
-function push(n: number) {
-  let i = size++;
-  while (i) {
-    const up = (i - 1) >> 1;
-    if (hope[heap[up]] <= hope[n]) break;
-    heap[i] = heap[up];
-    i = up;
+// it came from. All of it belongs to one planner, since a search goes on over many frames
+// and there may be another street in the same program.
+class Thoughts {
+  readonly px = new Float32Array(MOST);
+  readonly pz = new Float32Array(MOST);
+  readonly pa = new Float32Array(MOST);
+  readonly cost = new Float32Array(MOST);
+  readonly hope = new Float32Array(MOST);
+  readonly before = new Int32Array(MOST);
+  readonly gears = new Int8Array(MOST);
+  readonly bends = new Float32Array(MOST);
+  // Whether a place has been thought of in this search, which has a number of its own.
+  readonly seen = new Uint8Array(WIDEST * WIDEST * TURNS * 2);
+  turn = 0;
+  // Those not gone on from yet, the best one first.
+  private readonly heap = new Int32Array(MOST);
+  size = 0;
+  made = 0;
+
+  clear() {
+    if (++this.turn > 255) {
+      this.seen.fill(0);
+      this.turn = 1;
+    }
+    this.size = this.made = 0;
   }
-  heap[i] = n;
-}
-function pop() {
-  const top = heap[0], last = heap[--size];
-  let i = 0;
-  for (;;) {
-    let k = 2 * i + 1;
-    if (k >= size) break;
-    if (k + 1 < size && hope[heap[k + 1]] < hope[heap[k]]) k++;
-    if (hope[heap[k]] >= hope[last]) break;
-    heap[i] = heap[k];
-    i = k;
+  push(n: number) {
+    const { heap, hope } = this;
+    let i = this.size++;
+    while (i) {
+      const up = (i - 1) >> 1;
+      if (hope[heap[up]] <= hope[n]) break;
+      heap[i] = heap[up];
+      i = up;
+    }
+    heap[i] = n;
   }
-  heap[i] = last;
-  return top;
+  pop() {
+    const { heap, hope } = this, top = heap[0], size = --this.size, last = heap[size];
+    let i = 0;
+    for (;;) {
+      let k = 2 * i + 1;
+      if (k >= size) break;
+      if (k + 1 < size && hope[heap[k + 1]] < hope[heap[k]]) k++;
+      if (hope[heap[k]] >= hope[last]) break;
+      heap[i] = heap[k];
+      i = k;
+    }
+    heap[i] = last;
+    return top;
+  }
 }
 
 // What stands about, and how far it is from the middle of each square to the nearest of
 // it, once somebody has asked.
 const BLOCKS = 120, FINE = 0.5, GRID = 170;
-const bx = new Float64Array(BLOCKS), bz = new Float64Array(BLOCKS), bc = new Float64Array(BLOCKS), bs = new Float64Array(BLOCKS);
-const bl = new Float64Array(BLOCKS), bw = new Float64Array(BLOCKS);
-const known = new Float32Array(GRID * GRID);
-let blocks = 0;
-// How far it is from each square to where one comes in, round whatever stands there and
-// not through it. That is what the search goes by. The squares still to be done stand in
-// a row, the nearest first.
-const WIDE = 1, SIDE = 85;
-const away = new Float32Array(SIDE * SIDE), row = new Int32Array(SIDE * SIDE * 4);
-let first = 0, last = 0;
-function note(o: ObjectState, [x0, z0, x1, z1]: Yard['box']) {
-  if (blocks >= BLOCKS || o.x < x0 - o.radius || o.x > x1 + o.radius || o.z < z0 - o.radius || o.z > z1 + o.radius) return;
-  bx[blocks] = o.x;
-  bz[blocks] = o.z;
-  bc[blocks] = o.c;
-  bs[blocks] = o.s;
-  bl[blocks] = o.length / 2;
-  bw[blocks++] = o.width / 2;
-}
-function gap(x: number, z: number) {
-  let least = 9;
-  for (let i = 0; i < blocks; i++) {
-    const dx = x - bx[i], dz = z - bz[i];
-    const u = Math.abs(dx * bc[i] + dz * bs[i]) - bl[i], v = Math.abs(dz * bc[i] - dx * bs[i]) - bw[i];
-    const far = u <= 0 || v <= 0 ? Math.max(u, v) : Math.sqrt(u * u + v * v);
-    if (far < least) least = far;
+class Obstacles {
+  private readonly bx = new Float64Array(BLOCKS);
+  private readonly bz = new Float64Array(BLOCKS);
+  private readonly bc = new Float64Array(BLOCKS);
+  private readonly bs = new Float64Array(BLOCKS);
+  private readonly bl = new Float64Array(BLOCKS);
+  private readonly bw = new Float64Array(BLOCKS);
+  readonly known = new Float32Array(GRID * GRID);
+  private count = 0;
+
+  clear() {
+    this.count = 0;
+    this.known.fill(NaN);
   }
-  return least;
+  note(o: ObjectState, [x0, z0, x1, z1]: Yard['box']) {
+    const { bx, bz, bc, bs, bl, bw, count } = this;
+    if (count >= BLOCKS || o.x < x0 - o.radius || o.x > x1 + o.radius || o.z < z0 - o.radius || o.z > z1 + o.radius) return;
+    bx[count] = o.x;
+    bz[count] = o.z;
+    bc[count] = o.c;
+    bs[count] = o.s;
+    bl[count] = o.length / 2;
+    bw[count] = o.width / 2;
+    this.count++;
+  }
+  gap(x: number, z: number) {
+    const { bx, bz, bc, bs, bl, bw, count } = this;
+    let least = 9;
+    for (let i = 0; i < count; i++) {
+      const dx = x - bx[i], dz = z - bz[i];
+      const u = Math.abs(dx * bc[i] + dz * bs[i]) - bl[i], v = Math.abs(dz * bc[i] - dx * bs[i]) - bw[i];
+      const far = u <= 0 || v <= 0 ? Math.max(u, v) : Math.sqrt(u * u + v * v);
+      if (far < least) least = far;
+    }
+    return least;
+  }
 }
+// The squares of the ground, and how many of them there are to a side.
+const WIDE = 1, SIDE = 85;
 
 export class Planner {
+  private readonly thoughts = new Thoughts();
+  private readonly obstacles = new Obstacles();
+  // How far it is from each square to where one comes in, round whatever stands there and
+  // not through it. That is what the search goes by. The squares still to be done stand in
+  // a row, the nearest first.
+  private readonly away = new Float32Array(SIDE * SIDE);
+  private readonly row = new Int32Array(SIDE * SIDE * 4);
+  private next = 0;
+  private last = 0;
   private yard!: Yard;
   private into = false;
   private start: Pose = { x: 0, z: 0, angle: 0 };
@@ -123,61 +161,57 @@ export class Planner {
     this.found = undefined;
     this.base = make.rear + make.front;
     this.wheel = make.track;
-    const { start, along } = this, tail = make.length / 2 - make.rear, piece = make.length / 4;
+    const { start, along, obstacles, away, row } = this, tail = make.length / 2 - make.rear, piece = make.length / 4;
     for (let i = 0; i < 4; i++) along[i] = piece * (i + 0.5) - tail;
     this.round = Math.hypot(piece / 2, make.width / 2);
     start.x = x;
     start.z = z;
     start.angle = angle;
-    blocks = 0;
-    for (let i = 0; i < crowd.solid.length; i++) note(crowd.solid[i], yard.box);
+    obstacles.clear();
+    for (let i = 0; i < crowd.solid.length; i++) obstacles.note(crowd.solid[i], yard.box);
     for (let i = 0; i < crowd.count; i++) {
       const o = crowd.who[i];
-      if (o !== self && o.kind !== 'walker' && Math.abs(o.vx) + Math.abs(o.vz) < 0.3 && !(o.driver && !o.driver.visit?.stands && !o.disabled)) note(o, yard.box);
+      if (o !== self && o.kind !== 'walker' && Math.abs(o.vx) + Math.abs(o.vz) < 0.3 && !(o.driver && !o.driver.visit?.stands && !o.disabled)) obstacles.note(o, yard.box);
     }
-    known.fill(NaN);
     away.fill(Infinity);
-    first = last = 0;
+    this.next = this.last = 0;
     for (const m of yard.mouths) {
       const k = Math.floor((m.x - yard.box[0]) / WIDE) * SIDE + Math.floor((m.z - yard.box[1]) / WIDE);
       away[k] = 0;
-      row[last++] = k;
+      row[this.last++] = k;
     }
-    if (++turn > 255) {
-      seen.fill(0);
-      turn = 1;
-    }
-    size = made = this.tried = 0;
+    this.thoughts.clear();
+    this.tried = 0;
     // Whoever stands closer than that to something already gets out of it all the same.
     this.tight = Math.min(SPARE, this.least(x, z, angle) - 0.02);
   }
 
   // The next squares of the ground, from the way in outwards. Returns whether all are done.
   private spread(count: number) {
-    const { box, open } = this.yard;
-    for (let k = 0; k < count && first < last; k++) {
-      const at = row[first++], gx = Math.floor(at / SIDE), gz = at % SIDE;
+    const { away, row, obstacles } = this, { box, open } = this.yard;
+    for (let k = 0; k < count && this.next < this.last; k++) {
+      const at = row[this.next++], gx = Math.floor(at / SIDE), gz = at % SIDE;
       for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) {
         const u = gx + i, v = gz + j, next = u * SIDE + v, far = away[at] + WIDE * (i && j ? 1.41 : 1);
-        if ((!i && !j) || u < 0 || v < 0 || u >= SIDE || v >= SIDE || away[next] <= far || last >= row.length) continue;
+        if ((!i && !j) || u < 0 || v < 0 || u >= SIDE || v >= SIDE || away[next] <= far || this.last >= row.length) continue;
         const x = box[0] + (u + 0.5) * WIDE, z = box[1] + (v + 0.5) * WIDE;
-        if (away[next] === Infinity && (!open(x, z) || gap(x, z) < 0.75)) continue;
+        if (away[next] === Infinity && (!open(x, z) || obstacles.gap(x, z) < 0.75)) continue;
         away[next] = far;
-        row[last++] = next;
+        row[this.last++] = next;
       }
     }
-    return first >= last;
+    return this.next >= this.last;
   }
 
   // How far the nearest thing is from the car there.
   private least(x: number, z: number, angle: number) {
     const c = Math.cos(angle), s = Math.sin(angle);
     let least = 9;
-    for (const at of this.along) least = Math.min(least, gap(x + at * c, z + at * s) - this.round);
+    for (const at of this.along) least = Math.min(least, this.obstacles.gap(x + at * c, z + at * s) - this.round);
     return least;
   }
   private fits(x: number, z: number, angle: number) {
-    const { open, box } = this.yard, { along, round, spare, base, wheel } = this, c = Math.cos(angle), s = Math.sin(angle);
+    const { open, box } = this.yard, { along, round, spare, base, wheel, obstacles } = this, { known } = obstacles, c = Math.cos(angle), s = Math.sin(angle);
     // All four wheels.
     const u = wheel * s, v = wheel * c, bx = x + base * c, bz = z + base * s;
     if (!open(x + u, z - v) || !open(x - u, z + v) || !open(bx + u, bz - v) || !open(bx - u, bz + v)) return false;
@@ -188,20 +222,21 @@ export class Planner {
       if (gx < 0 || gz < 0 || gx >= GRID || gz >= GRID) return false;
       const k = gx * GRID + gz;
       let near = known[k];
-      if (near !== near) near = known[k] = gap(box[0] + (gx + 0.5) * FINE, box[1] + (gz + 0.5) * FINE);
+      if (near !== near) near = known[k] = obstacles.gap(box[0] + (gx + 0.5) * FINE, box[1] + (gz + 0.5) * FINE);
       // Only where it is close does it have to be measured exactly.
       if (near > round + ROOM + 0.3) continue;
       if (near < round + spare - 0.3) return false;
-      const left = gap(u, v) - round;
+      const left = obstacles.gap(u, v) - round;
       if (left < spare) return false;
       if (left < this.room) this.room = left;
     }
     return true;
   }
   private add(x: number, z: number, angle: number, spent: number, from: number, gear: number, bend: number) {
-    if (made >= MOST) return;
-    const n = made++;
-    seen[this.cell(x, z, angle, gear)] = turn;
+    const { thoughts, away } = this, { px, pz, pa, cost, before, gears, bends } = thoughts;
+    if (thoughts.made >= MOST) return;
+    const n = thoughts.made++;
+    thoughts.seen[this.cell(x, z, angle, gear)] = thoughts.turn;
     px[n] = x;
     pz[n] = z;
     pa[n] = angle;
@@ -216,8 +251,8 @@ export class Planner {
     const slope = Math.hypot(du, dv), dir = this.into ? -1 : 1;
     const wrong = slope > 0.1 && far > 3 ? 1 - (dir * (du * Math.cos(angle) + dv * Math.sin(angle))) / slope : 0;
     // Where the squares are too coarse to say, as if it were a long way.
-    hope[n] = spent + 1.2 * (far < 200 ? far : 60) + 4.5 * wrong;
-    push(n);
+    thoughts.hope[n] = spent + 1.2 * (far < 200 ? far : 60) + 4.5 * wrong;
+    thoughts.push(n);
   }
 
   // Which of all the places, and of the ways to stand there, this is.
@@ -229,14 +264,14 @@ export class Planner {
   // Think of so many more. Returns whether it is over, and `found` says how it went.
   step(count: number) {
     if (!this.busy) return true;
-    const dir = this.into ? -1 : 1;
-    if (!made) {
+    const dir = this.into ? -1 : 1, { thoughts } = this, { px, pz, pa, cost, before, gears, bends, seen, turn } = thoughts;
+    if (!thoughts.made) {
       if (this.spread(4 * count)) this.add(this.start.x, this.start.z, this.start.angle, 0, -1, 0, 0);
       return false;
     }
     for (let k = 0; k < count; k++) {
-      if (!size || made >= MOST - 12) return true;
-      const n = pop(), x = px[n], z = pz[n], angle = pa[n], was = gears[n];
+      if (!thoughts.size || thoughts.made >= MOST - 12) return true;
+      const n = thoughts.pop(), x = px[n], z = pz[n], angle = pa[n], was = gears[n];
       this.tried++;
       if (this.joins(n)) return true;
       // Nobody shunts a metre one way and a metre back: it would hardly turn the car.
@@ -257,6 +292,7 @@ export class Planner {
 
   // Whether one bend takes the car from here onto a road, or from the road to here.
   private joins(n: number) {
+    const { px, pz, pa, gears } = this.thoughts;
     // Nobody backs onto a road, or off it.
     if (gears[n] < 0 || !gears[n]) return false;
     const dir = this.into ? -1 : 1, { links } = this.yard, c = Math.cos(pa[n]), s = Math.sin(pa[n]);
@@ -284,7 +320,7 @@ export class Planner {
 
   // The corner itself, cut by `cut` metres on both sides, as points from here to the lane.
   private bend(n: number, cx: number, cz: number, cut: number, link: Link, dir: number) {
-    const x: number[] = [], z: number[] = [], c = Math.cos(pa[n]) * dir, s = Math.sin(pa[n]) * dir;
+    const { px, pz, pa } = this.thoughts, x: number[] = [], z: number[] = [], c = Math.cos(pa[n]) * dir, s = Math.sin(pa[n]) * dir;
     const straight = Math.hypot(cx - px[n], cz - pz[n]) - cut;
     for (let d = 0.5; d < straight; d += 0.5) {
       x.push(px[n] + d * c);
@@ -305,7 +341,7 @@ export class Planner {
 
   // Back from there to the bay, and the whole of it in the order in which it is driven.
   private trace(n: number, link: Link, ends: { x: number[]; z: number[] }): Plan {
-    const chain: number[] = [];
+    const { px, pz, pa, before, gears, bends } = this.thoughts, chain: number[] = [];
     for (let k = n; k >= 0; k = before[k]) chain.push(k);
     chain.reverse();
     const legs: Leg[] = [];
