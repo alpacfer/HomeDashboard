@@ -6,7 +6,7 @@ import { fences, leaves, styles } from '../../lib/street/town/tiles.ts';
 import { EDGE } from '../../lib/street/land.ts';
 import { brinkAt, locate, rail, spotAt } from '../../lib/street/town/rail.ts';
 import { roads, TRACK, WALK } from '../../lib/street/town/roads.ts';
-import { byRail, chance, inTown, road, special, taken, toLine } from './town-place.mjs';
+import { byRail, chance, inTown, ofSquare, road, special, taken, toLine } from './town-place.mjs';
 
 const area = (line) => Math.abs(line.reduce((sum, [x, z], i) => { const [u, v] = line[(i + 1) % line.length]; return sum + x * v - u * z; }, 0)) / 2;
 const middle = (line) => { const n = line.length - 1; return [line.slice(0, n).reduce((s, p) => s + p[0], 0) / n, line.slice(0, n).reduce((s, p) => s + p[1], 0) / n]; };
@@ -257,7 +257,7 @@ export function trees(elements, houses, streets, parking, hedges, drives) {
   const lines = hedges.map((h) => [[h.x, h.z], [h.x + h.length * Math.cos(h.angle), h.z + h.length * Math.sin(h.angle)]]);
   const ways = drives.map((d) => [[d.x, d.z], [d.x + d.length * Math.cos(d.angle), d.z + d.length * Math.sin(d.angle)]]);
   const plant = (x, z, kind, height, room = 1.6) => {
-    if (x > EDGE - 2 || byRail(x, z, 2) || road(x, z).edge < room || taken(x, z, 1.5) || !clear(houses, x, z, room) || parking.some((p) => !clear([p], x, z, 1))) return false;
+    if (x > EDGE - 2 || byRail(x, z, 2) || road(x, z).edge < room || ofSquare(x, z) < room || taken(x, z, 1.5) || !clear(houses, x, z, room) || parking.some((p) => !clear([p], x, z, 1))) return false;
     if (streets.some((o) => toLine([[o.x, o.z], [o.x + o.length * Math.cos(o.angle), o.z + o.length * Math.sin(o.angle)]], x, z).away < o.half + (o.kind ? 0.6 : 2.4))) return false;
     if (lines.some((l) => toLine(l, x, z).away < 0.7) || ways.some((l) => toLine(l, x, z).away < 2.6) || list.some((t) => Math.hypot(t.x - x, t.z - z) < 3.4)) return false;
     list.push({ x, z, kind: leaves.indexOf(kind), height: Math.min(21, height) });

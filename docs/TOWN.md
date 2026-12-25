@@ -33,7 +33,8 @@ there, on a computer that has the time for it:
   the size and from chance.
 - **Hedges, fences and drives** run along the back of the pavement in front of each garden and
   back between two of them, wherever nothing is in the way. The map has fifty of them.
-- **Trees** stand where there is room.
+- **Trees** stand where there is room, and not in the two streets of the square that go on
+  past its edge.
 - **The ground** is a net of triangles with corners 32 m apart, set so that it lies closest to
   the scan on the roads: 8 cm off on average. A finer net was no better to look at and folds
   every road more often. The railway cutting is left out of it: the model digs it.
