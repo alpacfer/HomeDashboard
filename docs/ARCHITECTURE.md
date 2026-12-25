@@ -122,7 +122,9 @@ steers and the back one follows, and both turn as far as it has rolled. `parking
 the places where one can be left, read off the street: the stands, walls without a door or
 a window, and lamps beside a track. `pathfinder.ts` finds the way to one and out again, over
 a low kerb slowly and nearly straight at it, and over a high one only where there is no other
-way. `errand.ts` takes the rider along it.
+way. `errand.ts` takes the rider along it. Whoever stands before something and has no room
+to swing out steps back, those beside and behind them make room for that, and somebody at a
+stop line does the same for a bus that cannot get by their front wheel.
 
 **Whoever stops is a person with a reason.** `lib/street/people/wishes.ts` gives those who
 ride or drive by the same needs as those on foot. If they are short of something that there
