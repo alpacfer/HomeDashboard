@@ -6,13 +6,15 @@ import type { ForecastView } from '@/lib/data/forecast-view';
 import { flat, type Land } from '@/lib/street/land';
 import type { Light } from '@/lib/shared/light';
 import { Cast, covered, drawActor, gather, type Stage } from './actors';
+import { Afar } from './afar';
 import { headlights } from './beams';
 import { blockBounds, roadSurface } from './block';
 import { glowsChanged, lampGlows, lampPools, Lamps } from './lamps';
 import { HEIGHT, Lens, WIDTH, type Camera } from './lens';
 import type { Ground, Instance, Mesh } from './mesh';
+import { needsOf } from './needs';
 import { Foreground } from './plates/over';
-import type { Order, Plate } from './plates/plate';
+import type { Order, Plate, Soon } from './plates/plate';
 import { ACTOR, Raster, Shades } from './raster';
 import { HeightMap, sameShape, sunlight } from './shadows';
 import { settled, Shot, weatherBuffer, type Scene } from './shot';
@@ -22,6 +24,13 @@ import { StillLayer } from './still';
 // What is made in a quiet frame for when it will be needed: faces of the two
 // height maps, or rows of the maps of puddles and snow.
 const SPARE_FACES = 400, SPARE_ROWS = 2;
+// And of the town, in faces built (see ./parts): two milliseconds on the stick for what is
+// ahead of the camera, three for a place that will be cut to, and six for a shot that
+// everybody waits for. After so many frames of that it is made at once.
+const TENDED = 120, PREPARED = 200, AWAITED = 400, PATIENCE = 240;
+// How far around a camera all of the town is there, whichever way it looks: it may turn, and
+// must not run into anything.
+const AROUND = 90;
 
 export class StreetView implements Stage {
   // A frame starts as a copy of the shot on screen: see ./shot. Actors go on top,
@@ -57,6 +66,9 @@ export class StreetView implements Stage {
   // shot from before them has missed all that has changed since.
   private readonly foreground: Foreground;
   private moving = false;
+  // Frames so far, and how many of them the next shot has waited for the town.
+  private count = 0;
+  private waited = 0;
 
   constructor(zoom: 1 | 2 = 1) {
     const air = atmosphere('partly', 'day');
@@ -67,7 +79,7 @@ export class StreetView implements Stage {
     this.shot = new Shot(zoom, this.shades);
     this.scene = {
       mesh: [], bounds: [], light: 'day', air, climate: new GroundWeather().update(null, 0), sky: new Sky(),
-      lamps: new Lamps(), maps: new SurfaceMaps(), shadows: new HeightMap([]), shelter: new HeightMap([], true),
+      lamps: new Lamps(), maps: new SurfaceMaps(), shadows: new HeightMap([]), shelter: new HeightMap([], true), afar: new Afar(),
     };
   }
 
@@ -92,11 +104,46 @@ export class StreetView implements Stage {
     if (!this.live(seconds) || (!moving && (!shot.camera || (shot.from(camera) && shot.zoom >= wanted)))) return true;
     if (this.next?.zoom !== wanted) this.next = new Shot(wanted, this.shades);
     const { next } = this;
-    if (!next.from(camera)) next.begin(camera, scene.air);
+    if (!next.from(camera)) {
+      // What it sees of the town first, so that nothing is missing in it.
+      const { afar } = scene, before = afar.work;
+      const there = afar.prepare(camera, this.needs(camera, 0), ++this.waited > PATIENCE ? Infinity : AWAITED);
+      this.busy = afar.work > before;
+      if (!there) return false;
+      this.waited = 0;
+      next.begin(camera, scene.air);
+      if (this.busy) return false;
+    }
     if (next.done) return true;
     next.advance(scene, this.origin(camera, seconds));
     this.busy = true;
     return false;
+  }
+
+  // Get ready for a cut to a place that may be far off in the town, a little on each call,
+  // and say whether it is. The picture on screen goes on as it is.
+  prepare(camera: Camera) {
+    const { afar } = this.scene;
+    if (this.busy) return false;
+    const before = afar.work, ready = afar.prepare(camera, this.needs(camera, Infinity), PREPARED);
+    this.busy = afar.work > before;
+    return ready;
+  }
+
+  // The same for whoever makes plates.
+  soon(camera: Camera): Soon {
+    const { light, climate } = this.scene;
+    return { camera, light, climate };
+  }
+
+  private needs(camera: Camera, around = AROUND) {
+    const { air, climate } = this.scene;
+    return needsOf(camera, air, climate, true, around);
+  }
+
+  // The parts of the town, for whoever else has a use for them.
+  get afar() {
+    return this.scene.afar;
   }
 
   draw(
@@ -115,10 +162,12 @@ export class StreetView implements Stage {
   follow(light: Light, mesh: Mesh, actors: Instance[], forecast: ForecastView | null, seconds: number) {
     const { scene } = this;
     this.now = seconds;
+    this.count++;
     scene.climate = this.weather.update(forecast, seconds);
     if (light !== scene.light || scene.climate.kind !== scene.air.kind) this.recolour(light);
     if (this.block !== mesh) this.rebuild(mesh);
     if (light === 'night' && scene.lamps.update(mesh, actors)) {
+      scene.afar.light(scene.lamps.active);
       this.shot.relight();
       this.next?.relight();
     }
@@ -135,7 +184,7 @@ export class StreetView implements Stage {
     const { frame } = this, { zoom } = plate.order, live = this.live(this.now);
     this.foreground.draw(plate, this.scene, this.ground, this.land, this.scene.light, actors, beams);
     this.moving = true;
-    this.rested(live);
+    this.rested(live, plate.order.camera);
     if (!this.doubled) return plate.frame;
     new Uint32Array(frame.data.buffer).set(plate.pixels);
     if (zoom === 2) this.doublePixels();
@@ -194,14 +243,18 @@ export class StreetView implements Stage {
     if (climate.rain || climate.snow) precipitation(buffer, scene.maps);
     if (lens.zoom === 2 && this.doubled) this.doublePixels();
 
-    this.rested(live && !cut);
+    this.rested(live && !cut, camera);
     return this.frame;
   }
 
   // The end of a frame, with what is left of its time.
-  private rested(quiet: boolean) {
+  private rested(quiet: boolean, camera: Camera) {
     this.seconds = this.now;
-    if (quiet && !this.busy) this.spare();
+    if (quiet && !this.busy) {
+      const { afar } = this.scene, before = afar.work;
+      afar.tend(camera, this.needs(camera), this.count, TENDED);
+      if (afar.work === before) this.spare();
+    }
     this.busy = false;
   }
 
@@ -235,6 +288,7 @@ export class StreetView implements Stage {
     scene.bounds = blockBounds(mesh);
     this.ground = roadSurface(mesh);
     this.land = mesh.land ?? flat;
+    scene.afar.follow(mesh);
     if (!sameShape(this.block, mesh)) {
       scene.shadows = new HeightMap(mesh);
       scene.shelter = new HeightMap(mesh, true);
@@ -252,11 +306,11 @@ export class StreetView implements Stage {
 
   // The light of the moment on the actors in a raster.
   private readonly lightActors = (raster: Raster) => {
-    const { lens, pixels, depth } = raster, { light, air, lamps, shadows } = this.scene;
+    const { lens, pixels, depth } = raster, { light, air, lamps, shadows, afar } = this.scene, town = afar.parts && afar;
     if (light === 'night') {
-      lampPools(lens, pixels, depth, lamps.pools, this.land, raster);
+      lampPools(lens, pixels, depth, lamps.pools, this.land, raster, 0, lens.height, town?.pools);
       lampGlows(lens, pixels, depth, this.shot.glows, raster);
-    } else if (air.sun > 0) sunlight(lens, pixels, depth, shadows.whole, air.sun, raster);
+    } else if (air.sun > 0) sunlight(lens, pixels, depth, shadows.whole, air.sun, raster, 0, lens.height, town?.sun);
   };
 
   hidden() {

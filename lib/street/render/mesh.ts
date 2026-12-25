@@ -26,21 +26,30 @@ export type Face = { outward?: boolean; points: Vertex[]; texture: Texture; colo
 // ground there. On an actor with `dyes`, a face whose colour is less than how many
 // there are wears the dye of that number: people share the faces of their clothes,
 // each in colours of their own. `worn` says which colour that is.
-// `beyond` is the rest of the world that this is the middle of.
+// `beyond` is the rest of the world that this is the middle of, and `close` what is only
+// there for a camera that is near it, both here and beyond.
 export type Mesh = Face[] & {
-  lights?: Point[]; distant?: Mesh; beams?: number; land?: Land; dyes?: readonly number[]; beyond?: Beyond;
+  lights?: Point[]; distant?: Mesh; beams?: number; land?: Land; dyes?: readonly number[]; beyond?: Beyond; close?: readonly Layer[];
 };
-// What lies past the edge of a mesh, in square parts of `side` metres that are built when
-// a camera comes near and forgotten when it has gone. Part (i, j) starts at i * side,
-// j * side, and only has what lies west of `edge`. A house near its
-// border reaches over it, and the largest things there by up to 75 m.
-export type Beyond = {
+// Something in square parts of `side` metres that are built when a camera comes near and
+// forgotten when it has gone: see ./parts. Part (i, j) starts at i * side, j * side. What
+// stands near its border reaches over it, by up to `over` metres.
+export type Layer = {
   readonly side: number;
-  readonly edge: number;
+  readonly over: number;
+  // From how many metres away anybody would miss it. It throws no shadow and gives no light
+  // or shelter then, because how near the camera is must not change those. Without a reach
+  // it is there as far as the haze lets one see, and does all three.
+  readonly reach?: number;
   // Whether there is such a part.
   holds(i: number, j: number): boolean;
-  // Builds it, a little at each step: the last one has the mesh, with its own `lights`.
-  build(i: number, j: number): Iterator<void, Mesh>;
+  // Builds it, a little at each step, and says how many faces there are by then: the last
+  // one has the mesh, with its own `lights`.
+  build(i: number, j: number): Iterator<number, Mesh>;
+};
+// What lies past the edge of a mesh. It only has what is west of `edge`.
+export type Beyond = Layer & {
+  readonly edge: number;
   // How high one stands there, above the land. Needs no part to be built.
   floor: Ground;
 };

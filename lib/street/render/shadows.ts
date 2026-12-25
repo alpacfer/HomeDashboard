@@ -3,9 +3,13 @@
 // from above which ground is open to the sky.
 import { MAP_SIZE, SHELTER_SCALE } from '@/lib/street/weather';
 import { streetColour } from '@/lib/shared/tv-art';
-import { flat } from '@/lib/street/land';
+import { flat, type Land } from '@/lib/street/land';
+import { GROUP } from './block';
 import type { Lens } from './lens';
 import type { Mesh, Vertex } from './mesh';
+import { SHADE_END, SHADE_FULL, shading } from './needs';
+import { FINE, ORIGIN, type Pages } from './pages';
+import { HOLES, type Packed } from './plates/packed';
 import type { Raster } from './raster';
 
 // What is lower over the land than this casts no shadow, and shelters nothing. The road is
@@ -17,6 +21,8 @@ const MAP = MAP_SIZE,
   SCALE = 5;
 // Cells to a metre, for whoever else reads the map.
 export const SUN_SCALE = SCALE;
+// Where it ends in the west and the pages of the town begin: see ./afar.
+export const SHADE_WEST = -MAP / 2 / SCALE;
 //
 // It takes as long as ten frames, so it can be made ahead of the first shower or
 // the first sunrise: `grow` does some faces, and `whole` whatever is left.
@@ -57,12 +63,56 @@ export class HeightMap {
       let cutout = cutouts.get(pixels);
       if (cutout === undefined) cutouts.set(pixels, (cutout = pixels.includes(0)));
       for (let i = 2; i < points.length; i++)
-        raise(map, projected[0], projected[i - 1], projected[i], cutout ? pixels : undefined);
+        raise(map, MAP, projected[0], projected[i - 1], projected[i], cutout ? pixels : undefined);
     }
     this.done = end;
     if (end === mesh.length) this.mesh = undefined;
     return true;
   }
+}
+// How the ground slides under the rays of the sun: so far to the west and to the north for
+// every metre up.
+export const LEAN_X = 1.25, LEAN_Z = 0.43;
+
+// The same map for a square of the town, `size` cells to a side with (u, v) as the first of
+// them, and heights in so many steps to a metre. Says whether anything of the pack is on it.
+export function raisePack(
+  map: Float32Array, size: number, u: number, v: number, steps: number, { corners, starts, spheres, groups, faces, kinds, skins, textures }: Packed,
+  vertical: boolean, land: Land,
+) {
+  const scale = vertical ? SHELTER_SCALE : SCALE, leanX = vertical ? 0 : LEAN_X, leanZ = vertical ? 0 : LEAN_Z, least = vertical ? ROOF : SHADE;
+  const wide = scale * Math.hypot(1, leanX), deep = scale * Math.hypot(1, leanZ);
+  let any = false;
+  for (let group = 0; group < groups; group++) {
+    const at = group * 4, y = spheres[at + 1], radius = spheres[at + 3];
+    const across = (spheres[at] + leanX * y) * scale - u, down = (spheres[at + 2] + leanZ * y) * scale - v;
+    if (across + radius * wide < 0 || across - radius * wide > size || down + radius * deep < 0 || down - radius * deep > size) continue;
+    for (let face = group * GROUP, end = Math.min(faces, face + GROUP); face < end; face++) {
+      const from = starts[face] * 5, count = starts[face + 1] - starts[face];
+      if (count < 3) continue;
+      let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity;
+      for (let i = 0, k = from; i < count; i++, k += 5) {
+        const p = projected[i], h = corners[k + 1];
+        p[0] = (corners[k] + h * leanX) * scale - u;
+        p[1] = (corners[k + 2] + h * leanZ) * scale - v;
+        p[2] = h * steps;
+        p[3] = corners[k + 3];
+        p[4] = corners[k + 4];
+        west = Math.min(west, p[0]);
+        east = Math.max(east, p[0]);
+        north = Math.min(north, p[1]);
+        south = Math.max(south, p[1]);
+      }
+      if (east < 0 || west > size || south < 0 || north > size) continue;
+      let low = true;
+      for (let k = from, last = from + count * 5; low && k < last; k += 5) low = corners[k + 1] - land(corners[k], corners[k + 2]) < least;
+      if (low) continue;
+      any = true;
+      const holes = kinds[face] & HOLES ? textures[skins[face]].pixels : undefined;
+      for (let i = 2; i < count; i++) raise(map, size, projected[0], projected[i - 1], projected[i], holes);
+    }
+  }
+  return any;
 }
 // The corners of the face being raised, and which textures have holes in them.
 const projected: Vertex[] = Array.from({ length: 8 }, () => [0, 0, 0, 0, 0]);
@@ -77,8 +127,8 @@ export function sameShape(a: Mesh | undefined, b: Mesh) {
   });
 }
 
-// Raise the map to one triangle, wherever its texture is not cut away.
-function raise(map: Float32Array, a: Vertex, b: Vertex, c: Vertex, holes?: Uint8Array) {
+// Raise a map of so many cells to a side to one triangle, wherever its texture is not cut away.
+function raise(map: Float32Array, size: number, a: Vertex, b: Vertex, c: Vertex, holes?: Uint8Array) {
   const bx = b[0] - a[0],
     bz = b[1] - a[1],
     cx = c[0] - a[0],
@@ -92,7 +142,7 @@ function raise(map: Float32Array, a: Vertex, b: Vertex, c: Vertex, holes?: Uint8
   if (high[1] < low[1]) [low, high] = [high, low];
   if (high[1] < middle[1]) [middle, high] = [high, middle];
   const z0 = Math.max(0, Math.ceil(low[1] - 0.500001)),
-    z1 = Math.min(MAP - 1, Math.floor(high[1] - 0.499999));
+    z1 = Math.min(size - 1, Math.floor(high[1] - 0.499999));
   const level = a[2] === b[2] && a[2] === c[2];
   for (let z = z0; z <= z1; z++) {
     const centre = z + 0.5, at = Math.min(high[1], Math.max(low[1], centre));
@@ -100,13 +150,13 @@ function raise(map: Float32Array, a: Vertex, b: Vertex, c: Vertex, holes?: Uint8
     const p = low[0] + (high[0] - low[0]) * ((at - low[1]) / (high[1] - low[1]));
     const q = to[1] > from[1] ? from[0] + (to[0] - from[0]) * ((at - from[1]) / (to[1] - from[1])) : from[0];
     const left = Math.min(p, q), right = Math.max(p, q);
-    const x0 = Math.max(0, Math.floor(left) - 1), x1 = Math.min(MAP, right + 1);
+    const x0 = Math.max(0, Math.floor(left) - 1), x1 = Math.min(size, right + 1);
     // Well inside a level triangle there is nothing left to work out.
     const filled = level && !holes && centre > low[1] + 1e-6 && centre < high[1] - 1e-6;
     const dz = centre - a[1],
       sz = dz * cx,
       tz = dz * bx;
-    for (let x = x0, j = z * MAP + x0; x < x1; x++, j++) {
+    for (let x = x0, j = z * size + x0; x < x1; x++, j++) {
       if (level) {
         if (a[2] <= map[j]) continue;
         if (filled && x > left + 1 && x < right - 2) {
@@ -130,14 +180,19 @@ function raise(map: Float32Array, a: Vertex, b: Vertex, c: Vertex, holes?: Uint8
   }
 }
 
+// How much of the shade there is on a place in the town, so far ahead of a camera, and the
+// number that makes a cell of the map of the square one of the pages.
+export const fades = 1 / (SHADE_END - SHADE_FULL), CORNER = ORIGIN - MAP / 2;
+
 // Darken what the block keeps the sun from. Given a raster, only the actors in
-// it. No row needs another, so they can be done some at a time.
+// it. No row needs another, so they can be done some at a time. `afar` has the
+// shadows of the town, west of what the map of the square covers.
 export function sunlight(
   lens: Lens, pixels: Uint32Array, depth: Float32Array, shadows: Float32Array, sun: number, only?: Raster,
-  from = 0, to = lens.height,
+  from = 0, to = lens.height, afar?: Pages,
 ) {
   const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
-  const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor;
+  const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor, share = afar ? shading(camera) : 0;
   for (let row = from; row < to; row++) {
     const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
       forward = cp - sp * vy,
@@ -150,12 +205,17 @@ export function sunlight(
         y = height + d * up;
       const u = (x + d * (side * c - forward * s) + 1.25 * y) * SCALE + 512;
       const v = (z - d * (side * s + forward * c) + 0.43 * y) * SCALE + 512;
-      if (u < 0 || u >= MAP || v < 0 || v >= MAP || shadows[(v | 0) * MAP + (u | 0)] < y + 0.48) continue;
+      let dark = sun;
+      if (u < 0) {
+        if (!share || afar!.at((u + CORNER) | 0, (v + CORNER) | 0) < (y + 0.48) * FINE) continue;
+        dark = sun * share * (d > SHADE_FULL ? (SHADE_END - d) * fades : 1);
+        if (dark <= 0) continue;
+      } else if (u >= MAP || v < 0 || v >= MAP || shadows[(v | 0) * MAP + (u | 0)] < y + 0.48) continue;
       const p = pixels[i];
       pixels[i] = streetColour(
-        (p & 255) * (1 - 0.44 * sun) + 6 * sun,
-        ((p >> 8) & 255) * (1 - 0.39 * sun) + 5 * sun,
-        ((p >> 16) & 255) * (1 - 0.22 * sun) + 9 * sun,
+        (p & 255) * (1 - 0.44 * dark) + 6 * dark,
+        ((p >> 8) & 255) * (1 - 0.39 * dark) + 5 * dark,
+        ((p >> 16) & 255) * (1 - 0.22 * dark) + 9 * dark,
       );
     }
   }
