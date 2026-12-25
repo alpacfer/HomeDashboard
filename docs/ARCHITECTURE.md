@@ -283,7 +283,7 @@ Most of the time goes to *long takes* (`lib/street/camera/rigs/voyage.ts`): 20 t
 with one car, bicycle, bus or person, going from one angle to another without a cut. The
 angles are a table in `lib/street/camera/angles.ts`, by family and by how large whoever it is
 about is, and which come next is chosen on the way: from where one can see them, what they
-are doing, and what has not been on lately. `rigs/crane.ts` carries the camera there, past
+are doing, and what has not been on lately. `lib/street/camera/rigs/crane.ts` carries the camera there, past
 walls and over roofs. A take is told who somebody is and not what they sit in
 (`lib/street/camera/focus.ts`), so it goes on with them from their front door into the car.
 A change of angle takes longer the further it is and the faster they go: in the town the
