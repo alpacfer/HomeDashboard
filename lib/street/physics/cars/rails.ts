@@ -20,6 +20,8 @@ import type { Way } from './ways';
 type Rider = { way: Way; at: number; off: number; askew: number; aim: number };
 // Beside the line by more than this, or across it, it takes a wheel to get back.
 const BESIDE = 1.3, ACROSS = 0.45;
+// So much further than they drove may somebody get in one go, where one way ends and the next begins.
+const JOG = 0.1;
 
 // A way read as somebody goes along it: over so many metres before a place and after it. Where a
 // lane passes into a way that has been looked for there is a jog of a foot or so, and nobody
@@ -48,6 +50,9 @@ export function slide(o: ObjectState, d: Rider, rear: number, far: number, reach
   read(way, d.at, half);
   const lag = way.gear * ((x - here.x) * here.c + (z - here.z) * here.s);
   if (Math.abs(lag) > 3) return NaN;
+  // The way they have changed to may begin a little further on, and until they are there it has
+  // no place for them.
+  if (d.at + lag < -JOG || d.at + lag > end + JOG) return NaN;
   const at = Math.max(0, Math.min(end, d.at + lag));
   if (Math.abs(lag) > 0.02) read(way, at, half);
   const off = (z - here.z) * here.c - (x - here.x) * here.s, across = o.s * here.c - o.c * here.s, y = off - d.aim;
