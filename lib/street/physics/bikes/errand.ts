@@ -2,7 +2,7 @@
 // Where that is, and whether at all, is up to the rider (lib/street/people/saddle.ts),
 // who is somebody on foot in between. The way there is found when they get near it, and
 // found again if something has got into it (./pathfinder).
-import { clamp, now, type ObjectState } from '../body';
+import { clamp, now, wrap, type ObjectState } from '../body';
 import type { Crowd } from '../cars/sight';
 import { found as place, locate } from '../cars/ways';
 import { passing, type Spot } from './parking';
@@ -28,12 +28,12 @@ export function sendTo(d: Cyclist, spot: Spot) {
   d.ponder = 0;
 }
 // Stand a bicycle there that somebody has left before anybody looked.
-export function leaveAt(d: Cyclist, spot: Spot) {
+export function leaveAt(d: Cyclist, spot: Spot, way = choices[spot.line][0].way()) {
   d.spot = spot;
   d.doing = ON.away;
   d.afoot = true;
   d.speed = 0;
-  onto(d, choices[spot.line][0].way(), 0, 0);
+  onto(d, way, 0, 0);
   prop(d, 1);
 }
 // Pushed up to the wall or away from it, by whoever has a hand on it. If something has
@@ -41,7 +41,7 @@ export function leaveAt(d: Cyclist, spot: Spot) {
 const PUSHES = 0.55;
 function push(d: Cyclist, o: ObjectState, x: number, z: number) {
   const dx = x - o.x, dz = z - o.z, far = Math.hypot(dx, dz), { dt } = now;
-  if (far < 0.004 || far > 0.9 || o.vx || o.vz) {
+  if (far < 0.004 || far > (d.spot!.things ? 2.6 : 0.9) || o.vx || o.vz) {
     d.shove = 0;
     return true;
   }
@@ -51,6 +51,15 @@ function push(d: Cyclist, o: ObjectState, x: number, z: number) {
   o.x += dx * share;
   o.z += dz * share;
   return share === 1;
+}
+// Round on the spot, with the front wheel off the ground.
+const SWINGS = 1.3;
+function swing(o: ObjectState, angle: number, dt: number) {
+  const left = wrap(angle - o.angle);
+  o.angle = wrap(o.angle + clamp(left, SWINGS * dt));
+  o.c = Math.cos(o.angle);
+  o.s = Math.sin(o.angle);
+  return Math.abs(left) < 0.02;
 }
 function prop(d: Cyclist, share: number) {
   const { kind, lean } = d.spot!;
@@ -66,7 +75,7 @@ export function takeBack(d: Cyclist) {
 }
 
 // Go on by another way from wherever the back wheel is now.
-function change(d: Cyclist, o: ObjectState, way: Track, guess: number) {
+export function change(d: Cyclist, o: ObjectState, way: Track, guess: number) {
   locate(way, o.x - REAR * o.c, o.z - REAR * o.s, guess);
   onto(d, way, place.at, Number.isFinite(place.off) ? place.off : 0);
   d.aim = d.off;
@@ -90,11 +99,11 @@ function setOff(d: Cyclist, o: ObjectState, crowd: Crowd) {
 // On with the ride from where they are, if the track is no more than `far` metres away,
 // and which way that goes is for them to say.
 function rideOn(d: Cyclist, o: ObjectState, far: number) {
-  const spot = d.spot!, joins = passing(choices[spot.line][0].way(), spot) + 10, way = onward(spot.line, joins, chance(d));
+  const spot = d.spot!, joins = passing(d.plan ?? choices[spot.line][0].way(), spot) + (spot.turns === undefined ? 10 : 0), way = d.plan ?? onward(spot.line, joins, chance(d));
   locate(way, o.x - REAR * o.c, o.z - REAR * o.s, joins);
   if (!(Math.abs(place.off) < far)) return false;
   change(d, o, way, joins);
-  d.legs = d.spot = undefined;
+  d.legs = d.spot = d.plan = undefined;
   d.errand = -1;
   d.back = d.stuck = 0;
   d.until = Infinity;
@@ -102,7 +111,7 @@ function rideOn(d: Cyclist, o: ObjectState, far: number) {
   return true;
 }
 // How long they try to get out the way they meant to, and from how near they give it up.
-const TRIES = 16, NEAR = 5;
+const TRIES = 16, NEAR = 5, HALF = 8, LAST = 30;
 
 // One frame of the errand, if there is one. Returns whether somebody is in the saddle
 // who has to do the riding.
@@ -152,12 +161,17 @@ export function errand(d: Cyclist, o: ObjectState, crowd: Crowd) {
       d.id = undefined;
       return false;
     case ON.away:
+      // Between two others it has to be straight.
+      if (d.afoot && spot.things && !o.vx && !o.vz) swing(o, spot.angle, 0.4 * dt);
       if (d.afoot && push(d, o, spot.x, spot.z)) prop(d, 1 - Math.exp(-6 * dt));
       return false;
     case ON.fetch:
       // Up with it, and a look over the shoulder.
       d.lean -= clamp(d.lean, 0.5 * dt);
-      if (!push(d, o, spot.stopX, spot.stopZ) || (d.wake -= dt) > 0 || !setOff(d, o, crowd)) return false;
+      // If something stands in the way of turning it round, half round has to do.
+      if (!push(d, o, spot.stopX, spot.stopZ) || (spot.turns !== undefined && !swing(o, spot.turns, dt) && (d.ponder += dt) < HALF) || (d.wake -= dt) > 0) return false;
+      // Whoever finds no way out for long wheels it over to theirs, wherever that is.
+      if (!(spot.turns === undefined ? setOff(d, o, crowd) || (d.wake < -LAST && !!d.plan && rideOn(d, o, 14)) : rideOn(d, o, d.wake < -LAST ? 14 : 2))) return false;
       d.afoot = false;
       d.stands = 1;
       return true;

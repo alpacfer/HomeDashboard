@@ -9,6 +9,7 @@ import { lead } from './doors';
 import { DO, createPerson, type Person } from './person';
 import { places } from './places';
 import type { Scene } from './scene';
+import type { Guests } from './town/guests';
 import { become, doors, goOnTo, somewhere, stayAt, wonder, worth, type Reach } from './wishes';
 
 // How many of them can be on foot at once, and how many cars stand about when the street
@@ -32,6 +33,8 @@ export class Wheel {
   private asked = 0;
   private wait = 0;
   readonly list: Person[] = [];
+  // Who looks after those that go on to the Lidl with it.
+  guests?: Guests;
 
   constructor(people: Person[], private readonly scene: Scene) {
     for (let i = 0; i < MOST; i++) {
@@ -150,7 +153,7 @@ export class Wheel {
     this.wait = 0.1;
     for (let n = 0; n < drivers.length; n++) {
       const d = drivers[(this.asked = (this.asked + 1) % drivers.length)], v = d.visit;
-      if (d.duty || d.legs || d.broken || d.apart || d.make.habit || d.make.length > LONGEST || (v && (v.bay || v.afoot || d.at < v.asked))) continue;
+      if (d.duty || d.legs || d.broken || d.apart || d.make.habit || d.make.length > LONGEST || (v && (v.bay || v.afoot || v.west || d.at < v.asked))) continue;
       this.tempt(d, physics);
       return;
     }
@@ -178,6 +181,7 @@ export class Wheel {
     p.phase = 0;
     p.goal = stands.get(v.bay!.index)!;
     p.body.ownerOf = v.key;
+    this.guests?.handsBack(p, v.key);
   }
   // How far somebody is still sitting, from 0 to 1.
   low(p: Person) {
@@ -261,6 +265,7 @@ export class Wheel {
     v.load = POSE.walk;
     v.errand = -1;
     v.afoot = false;
+    if (p.outing) this.guests!.setsOff(p, v);
     takeCarBack(v);
     p.car = undefined;
     p.body.ownerOf = undefined;
@@ -275,6 +280,8 @@ export class Wheel {
     // Somebody has towed it away. On foot then, like everybody else.
     if (!bay) return places.length - 1;
     p.phase = 0;
+    // With an empty fridge it is over to the Lidl from here.
+    if (p.outing?.leg === 'getting in' || this.guests?.goes(p, 'car', v.key)) return back;
     return goOnTo(p, v, bay.footX, bay.footZ, back, scene, REACH);
   }
   stay(place: (typeof places)[number]) {

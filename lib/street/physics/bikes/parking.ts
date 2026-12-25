@@ -7,6 +7,7 @@ import { pizzaDoor, pizzaFront, pizzaHome } from '@/lib/street/pizza';
 import { entrances, fronts, shops } from '@/lib/street/plan';
 import { streetLights, type Pose } from '@/lib/street/traffic';
 import { wrap } from '../body';
+import type { Box } from '../cars/ground';
 import { REAR, STEP, lines, type Line, type Track } from './tracks';
 
 export type Spot = Pose & {
@@ -20,6 +21,9 @@ export type Spot = Pose & {
   stopX: number; stopZ: number;
   // Where its rider walks up to it.
   footX: number; footZ: number;
+  // For one out in the town, which no line of the square goes by (./cycles): what stands near it,
+  // and which way they turn it by hand before they ride off.
+  things?: readonly Box[]; turns?: number;
 };
 export const spots: Spot[] = [];
 // `right` is how far to the right of the middle of it somebody stands, and `behind` how
@@ -107,7 +111,23 @@ for (const i of [0, 1, 3, 4]) {
 // Where on a way the back wheel is level with that of a bicycle that stands at a place,
 // or -1 if the way does not go by there.
 const passes = new WeakMap<Track, Float32Array>();
+const reaches = new WeakMap<Spot, { way: Track; at: number }>();
+function reachOf(way: Track, spot: Spot) {
+  let one = reaches.get(spot);
+  if (one?.way === way) return one.at;
+  const x = spot.stopX - REAR * Math.cos(spot.angle), z = spot.stopZ - REAR * Math.sin(spot.angle);
+  let best = -1, least = 5 ** 2;
+  for (let i = 0; i < way.count; i++) {
+    const gap = (way.x[i] - x) ** 2 + (way.z[i] - z) ** 2;
+    if (gap >= least) continue;
+    least = gap;
+    best = i * STEP;
+  }
+  reaches.set(spot, (one = { way, at: best }));
+  return one.at;
+}
 export function passing(way: Track, spot: Spot) {
+  if (spot.things) return reachOf(way, spot);
   let list = passes.get(way);
   if (!list) passes.set(way, (list = new Float32Array(spots.length).fill(NaN)));
   if (Number.isNaN(list[spot.index])) {

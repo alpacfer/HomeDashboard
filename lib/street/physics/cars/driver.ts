@@ -4,6 +4,7 @@
 import { garage, type Make } from '@/lib/street/chassis';
 import type { ObjectState } from '../body';
 import type { Duty, Service } from './duty';
+import type { Trip } from './trips';
 import type { Visit } from './visits';
 import type { Gate, Way } from './ways';
 
@@ -132,6 +133,10 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
     state: undefined as ObjectState | undefined,
     // --- An errand on the way, if there is one, and the ways of which this is one. ---
     visit: undefined as Visit | undefined,
+    // What they are about if it is their own car, and they live here: see ./trips. And whether
+    // they are going to back somewhere, so that whoever is behind them leaves the room for it; and
+    // whether they are where everybody turns off, and mind every corner of whoever stands there.
+    trip: undefined as Trip | undefined, backs: false, minds: false,
     call: undefined as Call | undefined, legs: undefined as readonly Way[] | undefined, leg: 0,
   };
   character(d);

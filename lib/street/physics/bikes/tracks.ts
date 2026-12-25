@@ -28,7 +28,8 @@ const halfPi = Math.PI / 2, span = EAST / Math.cos(CROSS);
 // A light that somebody comes to: the back wheel stops at `line`, and is over the
 // junction at `clear`. `side` is that of the road where it is, for when the power is
 // out. In a `box` somebody waits who has crossed one road and wants to cross the other.
-export type Light = { line: number; clear: number; way: Approach; side: number; box: boolean };
+// Where they have to get over a road by themselves they look first: `looks`.
+export type Light = { line: number; clear: number; way: Approach; side: number; box: boolean; looks?: boolean };
 // Between `begins` and `ends` it is on the square, and before and after that in the town.
 export type Track = Way & { lights: Light[]; begins: number; ends: number };
 

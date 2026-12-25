@@ -4,9 +4,10 @@
 import { createBody, type Cyclist, type Visit } from '@/lib/street/physics';
 import { POSE, isChild, isSenior } from '@/lib/street/who';
 import type { Fare } from './boarding';
-import { wants } from './places';
+import { wants, type Place } from './places';
 import { APART, type Stepper } from './steer';
 import type { Outing } from './town/outing';
+import type { Home } from '@/lib/street/town/homes';
 
 // What somebody is about at the moment.
 export const DO = {
@@ -30,7 +31,25 @@ export const DO = {
   over: 15,
   // Knocked over by a car, and waiting at the kerb for somebody to see to them.
   hurt: 16,
+  // Off the net, across a garden or the car park, to a car or a bicycle of their own.
+  roam: 21,
 } as const;
+
+// Whoever has more to do out there than to walk about says at each step what the next one is, and
+// how they get out of what they came with and back into it.
+export type Host = {
+  // Where to next, as an index in `places`; how long they stay there; and how long at a stop.
+  next(p: Person): number;
+  stay(place: Place, p: Person): number;
+  patience(): number;
+  // One frame of getting out or off, and of the way across the ground. True when they go on from
+  // there by the net of ways.
+  dismount(p: Person): boolean;
+  roam(p: Person): boolean;
+  mount(p: Person): unknown;
+  // Keeps the account of their trip. False when it is over.
+  watch(p: Person): boolean;
+};
 
 export type Person = Stepper & {
   index: number;
@@ -99,6 +118,10 @@ export type Person = Stepper & {
   // Whether they are one of those out in the town (./town/folk), where they take the bus to,
   // and how far they are if they are on the way to the Lidl or back.
   town: boolean;
+  // The house out there that is theirs, if they are one of ./town/neighbours.
+  house?: Home;
+  // Who says what they do next, for those out there who have more to do than to walk about.
+  host?: Host;
   fare?: Fare;
   outing?: Outing;
 };
@@ -124,7 +147,7 @@ export function createPerson(index: number, who: number, random: () => number): 
     lane: 0.2 + random() * 0.75, nerve: random(), taste: random() * 9, need, rate, load: POSE.walk, pose: POSE.stand,
     aimX: 1, aimZ: 0, speed: 0, facing: 0, thinkAt: 0, stuck: 0, tries: 0, slim: 0, turnAt: 0, near: Infinity, nearAt: 0, waited: 0, held: false, sociable: random() * 40, level: 0.15,
     phase: 0, rides: false, bike: undefined, car: undefined,
-    town: false, fare: undefined, outing: undefined,
+    town: false, house: undefined, host: undefined, fare: undefined, outing: undefined,
   };
 }
 

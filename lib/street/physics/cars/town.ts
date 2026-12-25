@@ -10,6 +10,7 @@
 import { along, arms, gapAt, halfAt, haltOf, nearest, onArm, roads as lines, zebras as unlit, ZEBRA, ZEBRA_WIDTH, stops, type CrossingName, type Road, type RoadName, type StopName } from '@/lib/street/town';
 import { JOIN, type Pose } from '@/lib/street/traffic';
 import { wrap } from '../body';
+import { straight } from '../bikes/mouths';
 import { approachOf, LINE, PAST } from '../crossings';
 import { Draft } from './network';
 import { INNER, LANE, locate, pave, type Foe, type Gate, type Way, type Zebra } from './ways';
@@ -54,7 +55,7 @@ function strip(draft: Draft, { road: name, dir, from, to, share, off }: Leg) {
 
 // Round a corner: a curve from where the way ends now to where the next part begins.
 const POINTS = 26;
-function round(draft: Draft, to: Pose, angle: number, limit: number) {
+export function round(draft: Draft, to: Pose, angle: number, limit: number) {
   const { x, z } = draft.row, n = x.length - 1, [ax, az] = [x[n], z[n]], turn = Math.abs(wrap(to.angle - angle));
   const far = Math.hypot(to.x - ax, to.z - az), arm = turn < 0.05 ? far / 3 : (far * (4 / 3) * Math.tan(turn / 4)) / (2 * Math.sin(turn / 2));
   const bx = ax + arm * Math.cos(angle), bz = az + arm * Math.sin(angle), cx = to.x - arm * Math.cos(to.angle), cz = to.z - arm * Math.sin(to.angle);
@@ -81,26 +82,31 @@ type Plan = {
   bends?: readonly (Bend | undefined)[];
   // Out of the square, back into it, or neither.
   joins?: 'out' | 'in';
+  // Where there is something that leads off a crossing and is no road (./lot): the first road
+  // begins there, or the last one ends there, with this bend.
+  comes?: Joint; goes?: Joint;
 };
+type Joint = { crossing: CrossingName; bend: Bend };
 
 // How far on either side of JOIN a way of the town and one of the square run together.
 const TOGETHER = 74;
-function trace({ roads, crossings, share, off, bends, joins }: Plan, before?: (draft: Draft) => void, after?: (draft: Draft) => void) {
+function trace({ roads, crossings, share, off, bends, joins, comes, goes }: Plan, before?: (draft: Draft) => void, after?: (draft: Draft) => void) {
   const draft = new Draft();
   if (before) before(draft);
   else if (joins === 'out') draft.road('west', 0, -JOIN - TOGETHER, -JOIN);
   roads.forEach((road, i) => {
     const last = i === roads.length - 1, into = crossings[i - 1], next = crossings[i];
-    const starts = into ? endOf(into, road).end : joins === 'out' ? 0 : 1, dir = starts ? -1 : 1, length = lines[road].length;
-    const from = into ? outOf(into, road, (bends?.[i - 1] ?? BEND)[1]) : starts ? length : 0, to = last ? (starts ? 0 : length) : outOf(next, road, (bends?.[i] ?? BEND)[0]);
+    const turns = into ? { crossing: into, bend: bends?.[i - 1] ?? BEND } : comes, ends = last ? goes : { crossing: next, bend: bends?.[i] ?? BEND };
+    const starts = turns ? endOf(turns.crossing, road).end : joins === 'out' ? 0 : 1, dir = starts ? -1 : 1, length = lines[road].length;
+    const from = turns ? outOf(turns.crossing, road, turns.bend[1]) : starts ? length : 0, to = ends ? outOf(ends.crossing, road, ends.bend[0]) : starts ? 0 : length;
     const leg: Leg = { road, dir, from, to, share: share[i], off: off?.[i] };
-    if (into) {
+    if (turns) {
       const place = along(lines[road], from, dir * (leg.off ? leg.off(from) : laneAt(lines[road], from, leg.share(from))));
       const n = draft.row.x.length - 1;
       place.angle = dir > 0 ? place.angle : wrap(place.angle + Math.PI);
       round(draft, place, Math.atan2(draft.row.z[n] - draft.row.z[n - 1], draft.row.x[n] - draft.row.x[n - 1]), limits[road]);
     }
-    if (!into && joins === 'out') leg.from = 1;
+    if (!turns && joins === 'out') leg.from = 1;
     strip(draft, leg);
   });
   if (after) after(draft);
@@ -108,7 +114,7 @@ function trace({ roads, crossings, share, off, bends, joins }: Plan, before?: (d
   return draft.row;
 }
 export function build(name: string, plan: Plan, before?: (draft: Draft) => void, after?: (draft: Draft) => void): Way {
-  const way = pave(name, trace(plan, before, after), 1), { roads, crossings, joins } = plan;
+  const way = pave(name, trace(plan, before, after), 1), { roads, crossings, joins, comes, goes } = plan;
   way.town = true;
   // The bus knows its way all through the square.
   if (joins === 'in' && !after) way.onward = 'square';
@@ -118,6 +124,8 @@ export function build(name: string, plan: Plan, before?: (draft: Draft) => void,
   crossings.forEach((crossing, i) => {
     for (const road of [roads[i], roads[i + 1]]) zebra(way, road, outOf(crossing, road, ZEBRA), false);
   });
+  if (comes) zebra(way, roads[0], outOf(comes.crossing, roads[0], ZEBRA), false);
+  if (goes) zebra(way, roads[roads.length - 1], outOf(goes.crossing, roads[roads.length - 1], ZEBRA), false);
   way.zebras.sort((a, b) => a.line - b.line);
   return way;
 }
@@ -135,7 +143,9 @@ export function reaches(way: Way, x: number, z: number) {
 // Whoever turns left waits for those on these: how wide a place both need, and how near one
 // of them comes to a place of a way.
 const opposite: Record<CrossingName, readonly Route[]> = { station: ['south-north', 'allé-north'], lidl: ['south-allé'] };
-const ROOM = 2.9;
+// Whom somebody meets there, and whose way it is that they must not stand in.
+export type Meets = { from: RoadName; routes: readonly Route[] };
+const ROOM = 2.9, BIKES = 2.2;
 const traced = new Map<Route, ReturnType<typeof trace>>();
 function apart(way: Way, i: number, route: Route) {
   let row = traced.get(route), least = Infinity;
@@ -146,15 +156,18 @@ function apart(way: Way, i: number, route: Route) {
 
 // The lights on a way, for whoever drives there.
 function gate(way: Way, crossing: CrossingName, from: RoadName, to: RoadName) {
-  const into = approachOf(crossing, from), away = approachOf(crossing, to), near = onArm(into.arm, LINE, 0), past = onArm(away.arm, PAST, 0);
-  const line = reaches(way, near.x, near.z), clear = reaches(way, past.x, past.z);
+  const into = approachOf(crossing, from), away = approachOf(crossing, to), past = onArm(away.arm, PAST, 0);
   const turned = wrap(Math.atan2(away.outS, away.outC) - Math.atan2(into.s, into.c)), turn = Math.abs(turned) < 0.6 ? 0 : turned > 0 ? 1 : -1;
-  const foes: Foe[] = [];
   // Whoever turns left meets those who come from ahead on the same green. Coming out of the
   // side road nobody does.
   const facing = turn < 0 ? crossing === 'station' ? from === 'north' ? 'bridge' : undefined : from === 'allé' ? 'south' : undefined : undefined;
-  if (facing) {
-    const other = approachOf(crossing, facing), d = outOf(crossing, facing, 0);
+  lit(way, crossing, from, turn, past, facing && { from: facing, routes: opposite[crossing] });
+}
+// The same for a way off the crossing at `past`, whatever that is.
+export function lit(way: Way, crossing: CrossingName, from: RoadName, turn: -1 | 0 | 1, past: { x: number; z: number }, meets?: Meets) {
+  const into = approachOf(crossing, from), near = onArm(into.arm, LINE, 0), line = reaches(way, near.x, near.z), clear = reaches(way, past.x, past.z), foes: Foe[] = [];
+  if (meets) {
+    const facing = meets.from, other = approachOf(crossing, facing), d = outOf(crossing, facing, 0);
     for (const share of [0, 1]) {
       const p = onArm(other.arm, 0, -laneAt(lines[facing], d, share));
       const aside = (i: number) => (way.z[i] - p.z) * other.c - (way.x[i] - p.x) * other.s;
@@ -166,9 +179,20 @@ function gate(way: Way, crossing: CrossingName, from: RoadName, to: RoadName) {
   }
   // They wait with the bumper as far on as nobody who comes from there touches it.
   let hold = line;
-  if (foes.length) while (hold < clear && opposite[crossing].every((route) => apart(way, Math.round(hold) + 1, route) > ROOM)) hold++;
+  // Whoever turns off to the right lets those go first who ride straight on beside them.
+  if (turn > 0 && from === 'bridge') {
+    const [p, q] = straight[crossing], long = Math.hypot(q.x - p.x, q.z - p.z), c = (q.x - p.x) / long, s = (q.z - p.z) / long;
+    const aside = (i: number) => (way.z[i] - p.z) * c - (way.x[i] - p.x) * s;
+    for (let i = Math.ceil(line); i < clear; i++) if (aside(i) * aside(i + 1) <= 0) {
+      foes.push({ at: i, x: way.x[i], z: way.z[i], c, s, bikes: true, gate: into });
+      hold = Math.max(line, i - BIKES);
+      break;
+    }
+  }
+  if (meets && foes.length) while (hold < clear && meets.routes.every((route) => apart(way, Math.round(hold) + 1, route) > ROOM)) hold++;
   const one: Gate = { line, hold, clear, turn, way: into, side: 0, foes };
   way.gates.push(one);
+  way.gates.sort((a, b) => a.line - b.line);
 }
 
 function zebra(way: Way, name: RoadName, d: number, asked: boolean) {
@@ -180,13 +204,13 @@ function zebra(way: Way, name: RoadName, d: number, asked: boolean) {
 }
 
 // On the bridge from one lane over to the other, in the middle of it.
-const inner = () => 0, outer = () => 1;
-const over = (from: 0 | 1, dir: 1 | -1) => (d: number) => {
+export const inner = () => 0, outer = () => 1;
+export const over = (from: 0 | 1, dir: 1 | -1) => (d: number) => {
   const u = ease(((dir > 0 ? d : lines.bridge.length - d) - 34) / 30);
   return from + (1 - 2 * from) * u;
 };
 // How they take the corners: to the left deep into the crossing, to the right a long way out.
-const LEFT: Bend = [-5, 8], RIGHT: Bend = [-2, 12];
+export const LEFT: Bend = [-5, 8], RIGHT: Bend = [-2, 12];
 const plans = {
   'avenue-north': { roads: ['avenue', 'north'], crossings: ['station'], share: [outer, inner], bends: [RIGHT], joins: 'out' },
   'avenue-south': { roads: ['avenue', 'bridge', 'south'], crossings: ['station', 'lidl'], share: [inner, inner, inner], bends: [LEFT, LEFT], joins: 'out' },

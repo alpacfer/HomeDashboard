@@ -18,10 +18,15 @@
 //     motion.ts                       what the bicycle does when they do that
 //     rails.ts                        and what it does where nobody sees it
 //     errand.ts, pathfinder.ts        off the track to a place for it, and back
+//     cycles.ts, rides.ts, mouths.ts  those with a bicycle of their own, to the Lidl and home
 //   cars/       the drivers of cars, buses and rescue vehicles, who go by no timetable:
 //     ways.ts, network.ts             the roads, and the ways through them
 //     yards.ts, planner.ts            the places to stop, and how to find a way in and out
 //     fleet.ts, journeys.ts, buses.ts, visits.ts, duty.ts   who comes, and where to
+//     trips.ts, routes.ts, commuters.ts  those with a car of their own, and the ways to and fro
+//     parking.ts, ground.ts, lot.ts   where somebody likes to leave it, on what is there now
+//     manoeuvre.ts, arcs.ts, chain.ts the way in and out of there, forwards and in reverse
+//     manners.ts                      whom they let by first, on a pavement or a car park
 //     driver.ts                       one driver: their character, and all they know
 //     sight.ts, passage.ts            what they see, and where there is a way round it
 //     gap.ts, lanes.ts, pilot.ts      what they make of it
@@ -54,3 +59,4 @@ export { ON, type Cyclist } from './physics/bikes/rider';
 export { Riders } from './physics/bikes/riders';
 export { spots, type Spot } from './physics/bikes/parking';
 export { ahead, sendTo, takeBack } from './physics/bikes/errand';
+export { westwards } from './physics/bikes/cycles';

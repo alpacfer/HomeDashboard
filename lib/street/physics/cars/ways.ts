@@ -47,11 +47,22 @@ export type Way = {
   // beside the lane; and where one drives on from its end: into the town, or back out of it
   // into the square.
   town: boolean; onward: 'town' | 'square' | undefined;
+  // Whether it points at each place exactly the way a car stands there (./arcs): nothing has to be
+  // smoothed for whoever goes along it, and at its end they stand as they were meant to.
+  exact: boolean;
 };
 // What a bend asks of the tyres at `pace`, in metres a second and second, and how
 // soon the brakes come on for it.
 export const LEANS = 3;
 export const EASES = 1.7;
+
+// So many points, with nothing in them yet.
+export function unlaid(name: string, step: number, count: number, gear: 1 | -1): Way {
+  const of = () => new Float32Array(count);
+  return {
+    name, step, count, gear, x: of(), z: of(), c: of(), s: of(), bend: of(), pace: of(), left: of(), right: of(), over: of(), gates: [], zebras: [], town: false, onward: undefined, exact: false,
+  };
+}
 
 // A row of places turned into a way. `limit` is how fast one may go at each.
 export type Row = { x: number[]; z: number[]; limit: number[]; left: number[]; right: number[]; over: number[] };
@@ -67,11 +78,7 @@ export function curve(name: string, row: Row, step: number, gear: 1 | -1 = 1, le
   const along = [0];
   for (let i = 1; i < row.x.length; i++) along.push(along[i - 1] + norm(row.x[i] - row.x[i - 1], row.z[i] - row.z[i - 1]));
   const count = Math.max(4, Math.floor(along[along.length - 1] / step) + 1);
-  const of = () => new Float32Array(count);
-  const way: Way = {
-    name, step, count, gear, x: of(), z: of(), c: of(), s: of(), bend: of(), pace: of(), left: of(), right: of(), over: of(), gates: [], zebras: [], town: false, onward: undefined,
-  };
-  const limit = of(), angle = new Float64Array(count);
+  const way = unlaid(name, step, count, gear), limit = new Float32Array(count), angle = new Float64Array(count);
   for (let i = 0, k = 1; i < count; i++) {
     while (k < along.length - 1 && along[k] < i * step) k++;
     const f = Math.min(1, Math.max(0, (i * step - along[k - 1]) / Math.max(1e-6, along[k] - along[k - 1])));
@@ -179,7 +186,8 @@ export function locate(way: Way, x: number, z: number, guess: number) {
   let i = Math.round(Math.max(0, Math.min(count - 1, guess / step)));
   for (let k = 0; k < 7; k++) {
     const dx = x - way.x[i], dz = z - way.z[i], c = way.c[i], s = way.s[i];
-    const off = dz * c - dx * s, ahead = (gear * (dx * c + dz * s)) / (step * Math.max(0.4, 1 - way.bend[i] * off));
+    // Past the end of it there is no bend any more.
+    const off = dz * c - dx * s, on = gear * (dx * c + dz * s), ahead = on / (step * (i === count - 1 && on > 0 ? 1 : Math.max(0.4, 1 - way.bend[i] * off)));
     const next = Math.round(Math.max(0, Math.min(count - 1, i + ahead)));
     if (next === i) {
       found.at = Math.max(0, i + ahead) * step;

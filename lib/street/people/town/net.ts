@@ -6,6 +6,7 @@ import {
   along, arms, halfAt, haltOf, onArm, armHalf, lidl, nearest, roads, stops, TRACK, ZEBRA, zebras,
   type CrossingName, type Road, type RoadName, type StopName,
 } from '@/lib/street/town';
+import { homes, type Home } from '@/lib/street/town/homes';
 import { stationDoor } from '@/lib/street/town/rail';
 import { shelters } from './blocks';
 
@@ -84,15 +85,22 @@ function pavement(road: Road, side: 1 | -1, from: number, to: number, marks: rea
   }
 }
 
+// Where the paths of the gardens come out, for the houses on this side of a road.
+const gateOf = ({ index }: Home) => 'home' + index;
+function gardens(road: Road, side: 1 | -1, from: number, to: number) {
+  return homes.filter((home) => home.road === road && home.side === side && home.at >= from && home.at <= to).map((home) => [home.at, gateOf(home)] as const);
+}
+
 const { avenue, north, south, allé } = roads, END = avenue.length - avenue.trim[1] - ZEBRA;
 // One walks on the stripes beside the middle, where the sign stands on either side: on that
 // side of it where there is no lamp.
 const stripes = zebras.map((at, i) => at + (i === 2 ? -0.75 : 0.75));
 // Ellegårdsvej: on the side of the station all the way from the square, and on the other from
-// the first zebra on.
+// the first of the houses that somebody lives in.
+const WEST = Math.min(stripes[0], ...homes.filter(({ road, side }) => road === avenue && side > 0).map(({ at }) => at));
 const zebraMarks = (side: string) => stripes.map((at, i) => [at, 'zebra' + i + side] as const);
-pavement(avenue, -1, 14, END, [[14, 'square'], ...zebraMarks('S'), [stops.ellemosevej.at, 'ellemosevej'], [stops.stationEast.at, 'stationEast'], [END, 'avenueS']]);
-pavement(avenue, 1, stripes[0], END, [...zebraMarks('N'), [stops.kærvangen.at, 'kærvangen'], [stops.stationWest.at, 'stationWest'], [END, 'avenueN']]);
+pavement(avenue, -1, 14, END, [[14, 'square'], ...gardens(avenue, -1, 14, END), ...zebraMarks('S'), [stops.ellemosevej.at, 'ellemosevej'], [stops.stationEast.at, 'stationEast'], [END, 'avenueS']]);
+pavement(avenue, 1, WEST, END, [...gardens(avenue, 1, WEST, END), ...zebraMarks('N'), [stops.kærvangen.at, 'kærvangen'], [stops.stationWest.at, 'stationWest'], [END, 'avenueN']]);
 // One waits at the kerb of the track, and drivers give way to whoever does.
 stripes.forEach((at, i) => {
   const [south, north] = [-1, 1].map((side) => {
@@ -131,7 +139,7 @@ join(townNode('avenueS'), avenueS);
 join(townNode('avenueN'), avenueN);
 over('station', 'avenue', avenueS, avenueN);
 // Round the corner into Vangedevej, and out of the town.
-pavement(north, 1, north.trim[0] + 2, north.length, [[north.trim[0] + 2, 'northCorner'], [north.length, 'north']]);
+pavement(north, 1, north.trim[0] + 2, north.length, [...gardens(north, 1, north.trim[0] + 2, north.length), [north.trim[0] + 2, 'northCorner'], [north.length, 'north']]);
 round('station', avenueN, ['avenue', -1], ['north', 1], townNode('northCorner'));
 
 // Over the bridge, on the side of the station.
@@ -158,13 +166,39 @@ toDoor.forEach(([x, z], i) => {
   join(before, next, 0.7);
   before = next;
 });
-pavement(allé, 1, allé.trim[0] + ZEBRA + 1, allé.length, [[allé.trim[0] + ZEBRA + 1, 'alléCorner'], [stops.lidl.at, 'lidlStop'], [allé.length, 'allé']]);
+pavement(allé, 1, allé.trim[0] + ZEBRA + 1, allé.length, [...gardens(allé, 1, allé.trim[0] + ZEBRA + 1, allé.length), [allé.trim[0] + ZEBRA + 1, 'alléCorner'], [stops.lidl.at, 'lidlStop'], [allé.length, 'allé']]);
 join(alléN, townNode('alléCorner'));
-pavement(south, 1, south.trim[0] + ZEBRA + 1, south.length, [[south.trim[0] + ZEBRA + 1, 'southCorner'], [south.length, 'south']]);
+pavement(south, 1, south.trim[0] + ZEBRA + 1, south.length, [...gardens(south, 1, south.trim[0] + ZEBRA + 1, south.length), [south.trim[0] + ZEBRA + 1, 'southCorner'], [south.length, 'south']]);
 join(southW, townNode('southCorner'));
 
 const front = node(stationDoor.x + 3 * Math.cos(stationDoor.angle), stationDoor.z + 3 * Math.sin(stationDoor.angle), 'station');
 join(front, townNode('gate'), 0.6);
+
+// Up to the front doors, beside whatever stands in the drive. There is no pavement on the other
+// side of the three roads that lead off the map, so nobody comes on foot from the houses there.
+export const paths: readonly { home: Home; nodes: readonly number[] }[] = homes.filter((home) => named.has(gateOf(home))).map((home) => {
+  let from = townNode(gateOf(home));
+  return { home, nodes: home.walk.map(({ x, z }) => {
+    const next = node(x, z);
+    join(from, next, 0.1);
+    return (from = next);
+  }) };
+});
+
+// Over the car park of the Lidl: along its two aisles, from one to the other on this side of the
+// cars, and to the door. One walks a little to the right in them, and drivers do too.
+const AISLES = [[-830.4, -633.4, -601], [-814.6, -633.4, -601]] as const, AISLE = 1.1, PACES = 5.4;
+export const aisles: readonly number[] = AISLES.flatMap(([x, from, to]) => {
+  const count = Math.round((to - from) / PACES), list = Array.from({ length: count + 1 }, (_, i) => node(x, from + ((to - from) * i) / count));
+  for (let i = 1; i <= count; i++) join(list[i - 1], list[i], AISLE);
+  return list;
+});
+join(aisles[0], townNode('lidl'), 0.6);
+join(aisles[0], aisles[aisles.length / 2], 0.6);
+join(aisles[aisles.length / 2 - 1], aisles[aisles.length - 1], 0.3);
+// Round the post in front of the shop.
+join(aisles[aisles.length / 2], node(-827.6, -637.8, 'post'), 0.6);
+join(townNode('post'), townNode('lidl'), 0.6);
 
 // Where one waits for a bus: in a row back from its front door, on the kerb side of the track.
 export function waitingAt(stop: StopName, i: number) {

@@ -13,12 +13,12 @@ import { show } from '../lib/street/people/show.ts';
 import { townBlocks } from '../lib/street/people/town/blocks.ts';
 import { FOLK } from '../lib/street/people/town/folk.ts';
 import { stationDoor } from '../lib/street/town/rail.ts';
-import { townNodes, townPieces, waitingAt } from '../lib/street/people/town/net.ts';
+import { aisles, paths, townNode, townNodes, townPieces, waitingAt } from '../lib/street/people/town/net.ts';
 import { begin, end, isOpen, next, patience, tempted, watch } from '../lib/street/people/town/shopping.ts';
 import { townRun } from '../lib/street/physics/cars/coaches.ts';
 import { STOPS } from '../lib/street/traffic.ts';
 import { floor, haltOf, lidl, stops, TRACK } from '../lib/street/town.ts';
-import { POSE, isChild } from '../lib/street/who.ts';
+import { POSE, isChild, isSenior } from '../lib/street/who.ts';
 import { alone } from './helpers/street-people.mjs';
 
 const noon = Date.parse('2026-12-19T12:00:00+01:00');
@@ -31,13 +31,14 @@ test('one can walk from the square to every place in the town, on pavements and 
     const count = router.find(nodeOf('b5'), townNodeOf(name), route, 0);
     assert.ok(count > 3, name + ' cannot be got to');
   }
+  const gardens = new Set([...paths.flatMap((path) => path.nodes), ...aisles, townNode('post')]);
   for (const { from, to, way } of townPieces) {
     const a = townNodes[from], b = townNodes[to], length = Math.hypot(b.x - a.x, b.z - a.z);
     for (let d = 0; d <= length; d += 0.25) {
       const x = a.x + ((b.x - a.x) * d) / length, z = a.z + ((b.z - a.z) * d) / length;
       for (const block of blocks) if (Math.hypot(block.x - x, block.z - z) < 40) assert.ok(away(block, x, z) > 0.24, `${way} at ${x.toFixed(1)}, ${z.toFixed(1)} runs into something`);
-      // Off the road, but for the zebras.
-      if (way === 'walk') assert.ok(floor(x, z) > 0.05 || z < -640, `on the road at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      // Off the road, but for the zebras. A garden and the car park are as low as that.
+      if (way === 'walk' && !gardens.has(to) && !gardens.has(from)) assert.ok(floor(x, z) > 0.05 || z < -640, `on the road at ${x.toFixed(1)}, ${z.toFixed(1)}`);
     }
   }
   // Over a road with lights one goes when they say so, and over the others when it is free.
@@ -165,7 +166,8 @@ test('somebody whose fridge is empty goes for a bus that they can still get, and
   p.need.fill(1);
   scene.trading = true;
   scene.expected = 60;
-  assert.ok(tempted(p, scene, outings));
+  scene.wet = true;
+  assert.equal(tempted(p, scene, outings), 'bus');
   for (const [what, set, back] of [
     ['no bus', () => (scene.expected = Infinity), () => (scene.expected = 60)],
     ['too late for it', () => (scene.expected = 12), () => (scene.expected = 60)],
@@ -178,7 +180,17 @@ test('somebody whose fridge is empty goes for a bus that they can still get, and
     assert.ok(!tempted(p, scene, outings), what);
     back();
   }
-  begin(p, scene, outings);
+  // In dry weather one can walk as well, but only one of them at a time does.
+  scene.wet = scene.night = false;
+  scene.expected = Infinity;
+  p.need.fill(2);
+  Object.assign(p, { who: list.find((q) => !isChild(q.who) && !isSenior(q.who)).who });
+  assert.equal(tempted(p, scene, outings), 'foot');
+  assert.equal(tempted(p, scene, [{ from: 'square', by: 'foot' }]), undefined);
+  scene.wet = true;
+  assert.equal(tempted(p, scene, outings), undefined);
+  scene.expected = 60;
+  begin(p, 'bus', scene, outings);
   assert.equal(outings.length, 1);
   assert.equal(outings[0].key, p.body.key);
   assert.equal(places[next(p, scene)].stop, 'west');
@@ -199,7 +211,7 @@ test('with their shopping done they wait for the bus, and walk home if none come
     if (!p) {
       p = list.find((q) => !q.rides && q.leader < 0 && q.follower < 0 && places[q.home]?.kind === 'door');
       const door = places[townPlace('lidl')];
-      begin(p, scene, outings);
+      begin(p, 'bus', scene, outings);
       Object.assign(p, { state: DO.inside, goal: door.index, since: t, until: t + 5, x: door.inX, z: door.inZ, tries: 0, bike: undefined });
       p.outing.leg = 'walking there';
       watch(p, scene);

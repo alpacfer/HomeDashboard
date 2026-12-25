@@ -5,6 +5,7 @@
 // in between the driver is somebody on foot.
 import { chassis } from '@/lib/street/chassis';
 import type { ObjectState } from '../body';
+import { advance } from './chain';
 import { chance, createDriver, type Driver } from './driver';
 import { giveUp, onto } from './journeys';
 import { Draft, choices } from './network';
@@ -24,6 +25,8 @@ export type Visit = {
   needs: Float32Array | undefined; home: number; errand: number; asked: number; load: number; afoot: boolean;
   // How empty the tank is, from 0 to 1, and who they are when they get out.
   dry: number; who: number;
+  // Whether they are off to the town, and take the road there if there is one from here.
+  west: boolean;
   // How far the door is open, and whether the hose hangs in the tank.
   door: number; fuels: boolean;
   // How often they have looked for a way in vain, and when they look again.
@@ -38,7 +41,7 @@ export type Visit = {
 };
 export const createVisit = (d: Driver): Visit => ({
   key: d.key, driver: d, doing: CAR.ride, bay: undefined, stands: false, needs: undefined, home: -1, errand: -1, asked: 0, load: 0, afoot: false,
-  dry: 0, who: -1, door: 0, fuels: false, tries: 0, again: 0, plan: undefined, lost: false,
+  dry: 0, who: -1, west: false, door: 0, fuels: false, tries: 0, again: 0, plan: undefined, lost: false,
   seen: 0, bumped: false,
   get gone() {
     return d.gone;
@@ -71,7 +74,7 @@ function passing(way: Way) {
 // How far it still is to a yard, for somebody who has time to get into the lane for it, or -1.
 const SOON = 34, LATE = 150;
 export function reachOf(d: Driver, yard: Yard) {
-  if (d.way.gear < 0 || d.legs) return -1;
+  if (d.way.gear < 0 || d.legs || d.trip) return -1;
   const list = passing(d.way);
   for (const { index } of yard.links) {
     if (list[2 * index] < 0) continue;
@@ -122,7 +125,8 @@ function waysOut(d: Driver, { link, legs }: Plan, bay: Bay): Way[] {
     return at >= 0 && (!i || (list[2 * link.index + 1] === 0 && !!turn && turn.line > at + 40));
   });
   let left = chance(d) * fits.reduce((sum, one) => sum + one.share, 0);
-  const onward = (fits.find((one) => (left -= one.share) < 0) ?? choices[link.road][0]).way(), off = passing(onward)[2 * link.index + 1];
+  const west = d.visit!.west ? fits.find(({ way }) => way().onward === 'town') : undefined;
+  const onward = (west ?? fits.find((one) => (left -= one.share) < 0) ?? choices[link.road][0]).way(), off = passing(onward)[2 * link.index + 1];
   const draft = new Draft();
   put(draft, last, SLOW);
   copy(draft, onward, locate(onward, x, z, passing(onward)[2 * link.index]).at + 0.6, Infinity, off);
@@ -136,6 +140,7 @@ const endOf = (way: Way) => (way.count - 1) * way.step - OVER;
 
 // On to the next of their ways, which begins where the last one ended.
 export function nextLeg(d: Driver) {
+  if (d.trip) return advance(d);
   const { state, legs } = d;
   if (!state || !legs) return;
   const { rear } = d.make, way = legs[++d.leg];

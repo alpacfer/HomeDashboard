@@ -16,12 +16,15 @@ export const legs = [
 ] as const;
 export type Leg = (typeof legs)[number];
 export type Outing = {
-  // The name of their actor, which there is none of while they ride or are inside.
-  readonly key: string;
+  // The name of their actor, which there is none of while they ride or are inside. It is another
+  // one after a ride between the square and the town.
+  key: string;
   readonly who: number;
   by: Means;
   // For the shopping, home from somewhere off the map, or off to there.
   to: 'lidl' | 'home' | 'away';
+  // Whether they live by the square, or in one of the houses out there.
+  readonly from: 'square' | 'town';
   leg: Leg;
   // Since when, in seconds.
   since: number;

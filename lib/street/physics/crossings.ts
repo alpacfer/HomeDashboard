@@ -21,11 +21,15 @@ const approach = (crossing: CrossingName, arm: Arm): TownApproach => {
 export const townApproaches = names.flatMap((name) => arms[name].map((arm) => approach(name, arm)));
 export const approachOf = (crossing: CrossingName, road: RoadName) => townApproaches.find((a) => a.crossing === crossing && a.arm.road.name === road)!;
 
+// How long it takes to get over the mouth of a road, in seconds: whoever does that without a
+// light of their own looks at the one of those who stand there.
+const SOON = 8;
 // Look at the lights.
 export function watchTown(time: number) {
   const t = time + SIGNAL_OFFSET;
   for (let i = 0; i < townApproaches.length; i++) {
     const a = townApproaches[i];
     a.open = townSignal(a.crossing, a.arm.road.name, t) === 'green';
+    a.soon = a.open || townSignal(a.crossing, a.arm.road.name, t + SOON) === 'green';
   }
 }

@@ -11,7 +11,7 @@ import { ON } from '../bikes/rider';
 import { chance, nextGate, strays, type Driver, type Neighbour } from './driver';
 import { joins, joint, trails } from './joins';
 import { towards, veer } from './motion';
-import { outline, touch } from './outline';
+import { bystanders, outline, touch } from './outline';
 import { forget, lies, mounts, passages, solids } from './passage';
 import { LANE, locate, type Foe, type Gate } from './ways';
 import { free } from './yards';
@@ -159,7 +159,7 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
     if (gate && gate.turn >= 0 && !gate.way.north && b.kind !== 'walker' && (events.dark(gate.side) || d.duty?.urgent || d.chased) && box(gate, b)) d.busy = true;
   }
   for (let i = 0; i < crowd.loud.length; i++) if (crowd.loud[i] !== o) hear(d, o, crowd.loud[i]);
-  d.emerges = gate?.way === free && (d.emerges || d.stood > 5) && gate.hold - front < 3;
+  d.emerges = (gate?.way === free || !!gate?.way.mouth) && (d.emerges || d.stood > 5) && gate.hold - front < 3;
   if (gate && gate.foes.length && gate.hold - front < 26 && front < gate.hold + 1.6 && !d.blind) {
     for (let k = 0; k < gate.foes.length; k++) {
       const who = comes(d, gate.foes[k], crowd, front);
@@ -179,10 +179,11 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
   if (way.town) d.shut = Math.min(d.shut, laneEnds(d));
   // Whoever is off the beaten track looks out for what stands there.
   if (d.back > 0 || (!yard && (d.by || Math.abs(d.off - d.lane) > 1.2 || Math.abs(d.nudge) > 0.3 || (d.stuck > 1 && d.ahead.gap > 5)))) feel(d, o, crowd.solid);
-  if (d.legs && d.back <= 0 && outline(d, o, crowd)) {
+  if ((d.legs || d.minds) && d.back <= 0 && outline(d, o, crowd)) {
     seen.along = 0;
     nearer(d.ahead, touch.gap, touch.who!);
   }
+  if (d.trip && d.legs && bystanders(d, o, crowd)) halt(d, touch.gap, touch.who!);
   d.full = !!gate && !d.going && (still || d.beyond - d.taken < gate.clear + d.nose + d.tail + 0.6);
   d.ringed = d.stood > 2 && ring(d);
 }
@@ -215,8 +216,9 @@ function along(d: Driver, b: ObjectState, middle: number, gate: Gate | undefined
   if (before && level < -0.5 && gap > -1 && Math.abs(off - d.off) < room) d.faces = Math.min(d.faces, gap);
   if (before) {
     // Whoever is beside already can stay there, however close that is. And who goes round
-    // something looks closely, and is content with less the slower they go.
-    const margin = gap < -0.4 ? 0.03 : stands && d.by ? 0.1 + 0.035 * Math.abs(d.speed) : seen.along > 1 ? 0.18 : 0.24 + 0.012 * Math.abs(d.speed);
+    // something looks closely, and is content with less the slower they go. Around a cyclist who
+    // has stopped half way over a junction the bow swings wide.
+    const margin = b.cyclist?.going && gap > -0.4 && Math.abs(d.speed) < 5 ? 0.7 : gap < -0.4 ? 0.03 : stands && d.by ? 0.1 + 0.035 * Math.abs(d.speed) : seen.along > 1 ? 0.18 : 0.24 + 0.012 * Math.abs(d.speed);
     if (clear < margin) {
       if (opposed) nearer(d.oncoming, gap * guess, b);
       else nearer(d.ahead, gap > 6 ? gap * guess : gap, b);

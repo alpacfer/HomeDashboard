@@ -9,12 +9,14 @@ import { bustle, Luck } from '../cars/journeys';
 import type { Crowd } from '../cars/sight';
 import { here, read } from '../cars/ways';
 import { pedalled } from './motion';
+import { Cycles } from './cycles';
 import { errand, leaveAt } from './errand';
 import type { Spot } from './parking';
 import { ride } from './pilot';
 import { ON, createCyclist, onto, type Cyclist } from './rider';
 import { BASE, REAR, choices, entries, lines, onward, type Line, type Track } from './tracks';
 import type { StreetEvents } from '@/lib/street/events';
+import type { Home } from '@/lib/street/town/homes';
 
 // How many come in a minute by each track, when it is neither busy nor quiet, and how
 // many there can be at once: on the square, and out in the town, where each of them is on
@@ -28,6 +30,8 @@ const lineOf = (way: Track) => way.name.split('-')[0] as Line;
 
 export class Riders {
   readonly list: Cyclist[] = [];
+  // Those that belong to somebody who lives here.
+  readonly cycles = new Cycles();
   private luck = new Luck();
   private next = new Map<Line, { due: number; more: number }>();
   private serial = 0;
@@ -41,7 +45,7 @@ export class Riders {
     this.next.clear();
     let n = 0;
     for (const d of list) {
-      if (d.doing === ON.away || d.doing === ON.fetch) list[n++] = d;
+      if (d.doing === ON.away || d.doing === ON.fetch || d.cycle) list[n++] = d;
       else d.gone = true;
     }
     list.length = n;
@@ -69,6 +73,13 @@ export class Riders {
     this.list.push(d);
     return d;
   }
+  // One that somebody owns who lives here, in front of their house.
+  own(key: string, look: number, seed: number, home: Home) {
+    const cycle = this.cycles.own(key, look, seed, home);
+    this.list.push(cycle.rider);
+    return cycle;
+  }
+  private readonly free = (spot: Spot) => this.isFree(spot);
   // Whether a place is free, and nobody is on the way there.
   isFree(spot: Spot) {
     for (let i = 0; i < this.list.length; i++) if (this.list[i].spot === spot) return false;
@@ -82,10 +93,11 @@ export class Riders {
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
       // Past the end of the way, and nobody rides out of the picture from anywhere else.
-      if (d.gone || (d.doing === ON.ride && d.at > (d.way.count - 1) * d.way.step - 3)) d.gone = true;
+      if (d.gone || (d.doing === ON.ride && !d.cycle && d.at > (d.way.count - 1) * d.way.step - 3)) d.gone = true;
       else list[n++] = d;
     }
     list.length = n;
+    this.cycles.step(this.free);
     this.arrive(t, seed, crowd);
     this.name();
   }
@@ -93,7 +105,8 @@ export class Riders {
   private arrive(t: number, seed: number, crowd: Crowd) {
     const { luck, list } = this;
     let out = 0, away = 0;
-    for (let i = 0; i < list.length; i++) if (outside(list[i])) away++;
+    for (let i = 0; i < list.length; i++) if (list[i].cycle) continue;
+      else if (outside(list[i])) away++;
       else if (list[i].doing !== ON.away) out++;
     for (let i = 0; i < entries.length; i++) {
       const line = entries[i], next = this.next.get(line)!;

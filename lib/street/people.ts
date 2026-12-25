@@ -4,6 +4,8 @@
 // whatever is in the way. Nobody is ever put anywhere: who comes into the picture
 // comes out of a door, off a bus or along the road, and leaves it the same way.
 //
+//   residents.ts who lives here, and where they are to begin with
+//   along.ts     going along with somebody
 //   paths.ts     the net of pavements and crossings, and the way over it
 //   places.ts    where one can go, and what for
 //   errands.ts   what somebody does next
@@ -17,7 +19,7 @@
 //   wheel.ts     and those who come by car
 //   wishes.ts    what makes either of them stop
 //   company.ts   walking together, chatting, and looking on
-//   town/        those out in the town, and whoever goes to the Lidl there by bus
+//   town/        those out in the town, those who live there, and whoever goes to the Lidl by any means
 //   show.ts      what there is to see of them
 //   scene.ts     what all of these share
 //   person.ts    what is kept of somebody
@@ -27,23 +29,27 @@
 import type { StreetPhysics } from './physics';
 import type { Bus } from './traffic';
 import { SIGNAL_OFFSET } from './traffic';
+import { accompany, join, nearestTo } from './people/along';
 import { converse, gape, goesAlong, meet, recover, struck, together, waitsFor } from './people/company';
 import { buses, departed } from './people/boarding';
 import { claim, doors, face, lead, letGo, taken } from './people/doors';
-import { beside, census, choose, enjoy, tire } from './people/errands';
+import { census, choose, enjoy, tire } from './people/errands';
 import { edges, nodes } from './people/paths';
-import { DO, createPerson, guided, outdoors, type Person } from './people/person';
-import { homes, places } from './people/places';
+import { DO, guided, outdoors, type Person } from './people/person';
+import { dwellings, places } from './people/places';
+import { ADULTS, residents, scatter } from './people/residents';
 import { Saddle } from './people/saddle';
 import { Scene } from './people/scene';
 import { show } from './people/show';
 import { survey } from './people/steer';
 import { Townsfolk } from './people/town/folk';
+import { Guests } from './people/town/guests';
+import { Neighbours } from './people/town/neighbours';
 import { begin as setOff, end, isOpen, next, patience, tempted, watch } from './people/town/shopping';
 import type { Outing } from './people/town/outing';
 import { getUnstuck, goOn, headFor, legOf, mayCross, setOut } from './people/way';
 import { Wheel } from './people/wheel';
-import { POSE, childOf } from './who';
+import { POSE } from './who';
 
 export { homes, places } from './people/places';
 export type { Person } from './people/person';
@@ -56,21 +62,19 @@ export { APART, look, roomAt } from './people/steer';
 export { besides, headFor, type Around, type Walker } from './people/way';
 export { patientOf } from './people/company';
 
-// Who they are: by day about this many are out at a time, and fewer at night or in
-// the rain. The looks from `STRANGERS` on are for those the timetable moves.
-const ADULTS = 32, SENIORS = 4, CHILDREN = 4, OUT = 22, RAIN = 16, NIGHT = 11;
+// By day about this many are out at a time, and fewer at night or in the rain. The looks from
+// `STRANGERS` on are for those the timetable moves.
+const OUT = 22, RAIN = 16, NIGHT = 11;
 export const STRANGERS = ADULTS;
 export const stranger = (n: number) => STRANGERS + (((Math.floor(n) % 16) + 16) % 16);
-const looks = [
-  ...Array.from({ length: ADULTS }, (_, i) => i),
-  ...Array.from({ length: SENIORS }, (_, i) => 48 + i),
-  ...Array.from({ length: CHILDREN }, (_, i) => childOf(i)),
-];
 // How long ago the last frame may be, and what counts as one step at most.
 const GAP = 0.6;
+// Which place the front door of each house in the town is.
+const doorOf: number[] = [];
+for (const { house, door } of dwellings) doorOf[house] = door;
 
 export class People {
-  readonly list: Person[] = [];
+  readonly list: Person[];
   readonly scene: Scene;
   // Those of the list who come by bicycle and by car.
   private readonly saddle: Saddle;
@@ -79,125 +83,34 @@ export class People {
   // camera that wants to go along.
   readonly folk: Townsfolk;
   readonly outings: Outing[] = [];
+  // Those who live out there, in houses of their own.
+  private readonly neighbours: Neighbours;
+  // And those who come to the Lidl on wheels from anywhere else.
+  private readonly guests: Guests;
   private last = -Infinity;
   // Whether they have stood on this ground before.
   private lifted = false;
   private slow = 0;
+  private quota = OUT;
   private minute = NaN;
 
   constructor(seed = 0) {
     this.scene = new Scene(seed);
-    const { random } = this.scene;
-    for (let i = 0; i < looks.length; i++) {
-      const p = createPerson(i, looks[i], random);
-      // Two in three live here, and the others come from further off.
-      p.home = i % 3 < 2 ? homes[i % homes.length] : places.length - 1 - Math.floor(random() * edges.length);
-      p.circle = Math.floor(random() * 4);
-      this.list.push(p);
-    }
-    // A child never walks alone, and a few of the adults come in pairs.
-    const { list } = this, first = ADULTS + SENIORS;
-    for (let i = 0; i < CHILDREN; i++) this.pair(list[i * 3 + 1], list[first + i]);
-    for (let i = 0; i < 3; i++) this.pair(list[i * 5 + 14], list[i * 5 + 16]);
+    const list = (this.list = residents(this.scene.random));
     this.saddle = new Saddle(list, this.scene);
     this.wheel = new Wheel(list, this.scene);
     this.folk = new Townsfolk(list, this.scene);
+    // They throw dice of their own for who they are, so that the square starts as it would without them.
+    const { random } = new Scene(seed + 5000);
+    this.neighbours = new Neighbours(list, this.scene, this.outings, random);
+    this.guests = new Guests(list, this.scene, this.outings, random);
+    this.saddle.guests = this.wheel.guests = this.guests;
   }
   private comes(p: Person) {
-    return p.car ? this.wheel : this.saddle;
+    return p.host ?? (p.car ? this.wheel : this.saddle);
   }
   private settles(p: Person) {
     return p.town ? this.folk : this.comes(p);
-  }
-
-  private pair(a: Person, b: Person) {
-    a.follower = b.index;
-    b.leader = a.index;
-    b.home = a.home;
-    b.circle = a.circle;
-    // Side by side, and as fast as the slower one.
-    a.lane = 0.9;
-    b.lane = -0.5;
-    a.pace = b.pace = Math.min(a.pace, b.pace);
-  }
-
-  // Everybody somewhere to begin with: some at home, and the rest in the middle of
-  // what they do.
-  private begin(night: boolean, wet: boolean) {
-    const { list, scene } = this, { random } = scene;
-    this.quota = night ? NIGHT : wet ? RAIN : OUT;
-    for (const p of list) {
-      if (p.rides) continue;
-      const home = places[p.home];
-      p.state = home.kind === 'edge' ? DO.away : DO.inside;
-      p.goal = p.home;
-      p.x = home.inX;
-      p.z = home.inZ;
-      p.since = scene.time - random() * 40;
-      p.until = scene.time + 4 + random() * 70;
-    }
-    let out = 0;
-    for (let i = 0; i < list.length && out < this.quota; i++) {
-      const p = list[(i * 17) % list.length];
-      if (p.leader >= 0 || p.rides) continue;
-      census(list, scene);
-      const place = places[choose(p, scene, p.follower < 0 ? 1 : 2)], from = places[Math.floor(random() * places.length)];
-      if (place.kind === 'edge' || !setOut(p, place.index, scene, from.node)) continue;
-      out++;
-      // At a bench, a window or a stop one can be there already.
-      if (place.kind !== 'door' && place.inX === place.x && p.follower < 0 && random() < 0.6) {
-        p.x = place.x;
-        p.z = place.z;
-        this.arrive(p, place);
-        continue;
-      }
-      // Or somewhere on the way, on a pavement and not too far out.
-      let leg = -1;
-      for (let k = 0, met = 0; k + 1 < p.count; k++) {
-        const a = nodes[p.route[k]];
-        if (legOf(p, k)!.way === 'walk' && Math.abs(a.x - 18) < 78 && Math.abs(a.z) < 105 && random() * ++met < 1) leg = k;
-      }
-      if (leg < 0) {
-        p.state = home(p);
-        p.goal = p.home;
-        out--;
-        continue;
-      }
-      p.leg = leg;
-      const a = nodes[p.route[leg]], b = nodes[p.route[leg + 1]], share = 0.1 + 0.75 * random();
-      this.stand(p, a.x + (b.x - a.x) * share, a.z + (b.z - a.z) * share, Math.atan2(b.z - a.z, b.x - a.x));
-      const other = list[p.follower];
-      if (!other) continue;
-      out++;
-      this.stand(other, p.x - Math.cos(p.facing) * 0.75, p.z - Math.sin(p.facing) * 0.75, p.facing);
-      this.accompany(other, p);
-    }
-  }
-  private quota = OUT;
-  private stand(p: Person, x: number, z: number, facing: number) {
-    p.x = x;
-    p.z = z;
-    p.facing = facing;
-    p.vx = p.pace * Math.cos(facing);
-    p.vz = p.pace * Math.sin(facing);
-  }
-
-  // The same errand as whoever they walk with, and the same way.
-  private accompany(p: Person, leader: Person) {
-    const place = places[leader.goal];
-    let goal = place.room > 1 ? leader.goal : beside(place, this.scene);
-    if (goal < 0) goal = leader.goal;
-    // Somebody who is not with them yet comes by their own way.
-    if (Math.hypot(p.x - leader.x, p.z - leader.z) > 6 && setOut(p, goal, this.scene, nearestTo(p))) return;
-    p.goal = goal;
-    p.route.set(leader.route);
-    p.rest.set(leader.rest);
-    p.count = leader.count;
-    p.leg = leader.leg;
-    p.state = DO.walk;
-    p.since = p.nearAt = this.scene.time;
-    p.near = Infinity;
-    p.stuck = p.hug = p.tries = 0;
   }
 
   // What next: chosen where they stand, and off they go.
@@ -210,7 +123,7 @@ export class People {
     let at = from?.node ?? -1;
     if (at < 0 || !from || Math.hypot(from.x - p.x, from.z - p.z) > 6) at = nearestTo(p);
     p.pose = POSE.stand;
-    if (p.bike || p.car || p.town) {
+    if (p.bike || p.car || p.town || p.host) {
       census(this.list, scene);
       const own = this.settles(p);
       if (!setOut(p, own.next(p), scene, at)) setOut(p, own.next(p), scene, at);
@@ -218,14 +131,15 @@ export class People {
     }
     const other = this.list[p.follower];
     // First of all to whoever they have lost on the way.
-    if (other && this.join(p, other, at)) return;
+    if (other && join(p, other, at, scene)) return;
     census(this.list, scene);
-    if (!p.outing && tempted(p, scene, this.outings)) setOff(p, scene, this.outings);
+    const by = p.outing ? undefined : tempted(p, scene, this.outings);
+    if (by) setOff(p, by, scene, this.outings);
     if (p.outing && this.shop(p, at)) return;
     for (let i = 0; i < 4; i++) if (setOut(p, choose(p, scene, p.follower < 0 ? 1 : 2), scene, at)) break;
     if (!other) return;
     if (other.state === DO.visit && other.pose === POSE.sit) other.until = Math.min(other.until, scene.time);
-    else if (other.state === DO.visit || other.state === DO.walk || other.state === DO.kerb || other.state === DO.queue) this.accompany(other, p);
+    else if (other.state === DO.visit || other.state === DO.walk || other.state === DO.kerb || other.state === DO.queue) accompany(other, p, scene);
   }
   // The next step on the way to the Lidl or back. Returns false if they give it up.
   private shop(p: Person, at: number) {
@@ -234,23 +148,6 @@ export class People {
     end(p, this.outings);
     return false;
   }
-  // After the other one, who went in somewhere else, or out of town.
-  private join(p: Person, other: Person, at: number) {
-    const { scene } = this;
-    if (other.state === DO.away) {
-      let edge = -1, least = Infinity;
-      for (let i = places.length - edges.length; i < places.length; i++) {
-        const far = Math.hypot(places[i].x - p.x, places[i].z - p.z);
-        if (far >= least || i === p.last) continue;
-        least = far;
-        edge = i;
-      }
-      return setOut(p, edge, scene, at);
-    }
-    const inside = other.state === DO.inside || other.state === DO.enter || (p.leader >= 0 && other.state === DO.queue);
-    return inside && (p.leader >= 0 || other.goal !== p.last) && setOut(p, other.goal, scene, at);
-  }
-
   // At the place itself. A shop is gone into, a bench is sat on.
   private arrive(p: Person, place = places[p.goal]) {
     const { time, random } = this.scene;
@@ -273,7 +170,7 @@ export class People {
       p.until = time + place.least + random() * (place.most - place.least);
       return;
     }
-    p.until = time + (p.outing ? patience(p) : place.least + random() * (place.most - place.least));
+    p.until = time + (p.outing ? p.host?.patience() ?? patience(p) : place.least + random() * (place.most - place.least));
     // With their hands full they stand beside the bench.
     const sits = place.pose === POSE.sit && !p.load;
     p.pose = sits || !p.load ? place.pose : p.load;
@@ -284,6 +181,12 @@ export class People {
   opening(name: string) {
     for (let i = 0; i < places.length; i++) if (places[i].name === name) return this.scene.openings[i];
     return 0;
+  }
+
+  // The same for the front door of a house out in the town, by its number in
+  // lib/street/town/homes.ts.
+  ajar(home: number) {
+    return this.scene.openings[doorOf[home]] ?? 0;
   }
 
   // Everybody as they are now. `trips` are the buses about, and `now` their clock.
@@ -310,7 +213,8 @@ export class People {
     scene.darkWest = !!physics?.events.dark(1);
     scene.darkEast = !!physics?.events.dark(-1);
     if (first) {
-      this.begin(night, wet);
+      this.quota = night ? NIGHT : wet ? RAIN : OUT;
+      scatter(list, scene, this.quota, (p, place) => this.arrive(p, place));
       if (physics) {
         this.saddle.furnish(physics);
         this.wheel.furnish(physics);
@@ -320,6 +224,8 @@ export class People {
       this.wheel.step(physics);
     }
     if (scene.dt || first) this.folk.step(trips, first);
+    this.neighbours.step(physics, first);
+    if (physics) this.guests.step(physics);
     const road = physics?.traffic ?? [];
     let count = 0;
     for (let i = 0; i < road.length; i++) {
@@ -351,7 +257,7 @@ export class People {
         const p = list[i];
         if (!(scene.dt = this.spans[i] = physics && outdoors(p) ? physics.turn(p.body.key, dt) : dt)) continue;
         this.act(p, trips);
-        if (p.outing && !watch(p, scene)) end(p, this.outings);
+        if (p.outing && !(p.host ? p.host.watch(p) : watch(p, scene))) end(p, this.outings);
       }
       scene.dt = dt;
       doors(list, scene);
@@ -410,7 +316,7 @@ export class People {
         const share = together(p, list, dt);
         if (getUnstuck(p, scene, share < 0.1)) {
           // A child goes back to whoever it came with.
-          if (p.leader >= 0) this.accompany(p, list[p.leader]);
+          if (p.leader >= 0) accompany(p, list[p.leader], scene);
           else this.decide(p);
           return;
         }
@@ -441,7 +347,7 @@ export class People {
         p.goal = -1;
         p.waited = 0;
         if (p.leader < 0) this.decide(p);
-        else this.accompany(p, list[p.leader]);
+        else accompany(p, list[p.leader], scene);
         return;
       case DO.aside: {
         const gap = headFor(p, p.spotX, p.spotZ, 1.1, scene), waited = time - p.since;
@@ -459,7 +365,7 @@ export class People {
         if (!lead(p, p.spotX, p.spotZ, 0.7, dt)) return;
         p.goal = -1;
         if (p.leader < 0) this.decide(p);
-        else this.accompany(p, list[p.leader]);
+        else accompany(p, list[p.leader], scene);
         return;
       case DO.queue: {
         p.pose = POSE.stand;
@@ -499,7 +405,7 @@ export class People {
         if (p.town && this.folk.goneIn(p, place)) return;
         p.state = DO.inside;
         p.since = time;
-        p.until = time + (p.rides ? this.settles(p).stay(place) : place.least + scene.random() * (place.most - place.least));
+        p.until = time + (p.rides ? this.settles(p).stay(place, p) : place.least + scene.random() * (place.most - place.least));
         if (p.leader >= 0) p.until = Math.max(time + 1, list[p.leader].until + 0.5);
         enjoy(p, place);
         return;
@@ -573,6 +479,9 @@ export class People {
       case DO.mount:
         this.comes(p).mount(p);
         return;
+      case DO.roam:
+        if (p.host!.roam(p)) this.decide(p);
+        return;
       case DO.fuel:
         if (this.wheel.fuel(p)) this.decide(p);
         return;
@@ -589,10 +498,10 @@ export class People {
       return;
     }
     const leader = this.list[p.leader];
-    if (leader.state === DO.walk && leader.goal >= 0) this.accompany(p, leader);
+    if (leader.state === DO.walk && leader.goal >= 0) accompany(p, leader, this.scene);
     else {
       p.last = p.goal;
-      if (this.join(p, leader, nearestTo(p))) return;
+      if (join(p, leader, nearestTo(p), this.scene)) return;
       p.state = DO.visit;
       p.pose = POSE.stand;
       p.until = this.scene.time + 1;
@@ -634,7 +543,7 @@ export class People {
     } else {
       p.x = leader.x - 0.8 * Math.cos(leader.facing);
       p.z = leader.z - 0.8 * Math.sin(leader.facing);
-      this.accompany(p, leader);
+      accompany(p, leader, scene);
     }
     const a = nodes[p.route[0]], b = nodes[p.route[Math.min(1, p.count - 1)]];
     p.facing = Math.atan2(b.z - a.z, b.x - a.x);
@@ -642,19 +551,7 @@ export class People {
     p.body.z = p.z;
   }
 }
-const home = (p: Person) => (places[p.home].kind === 'edge' ? DO.away : DO.inside);
 const busAt = (trips: readonly Bus[], direction: Bus['direction']) => {
   for (let i = 0; i < trips.length; i++) if (trips[i].direction === direction) return true;
   return false;
 };
-function nearestTo(p: Person) {
-  let best = 0, least = Infinity;
-  for (let i = 0; i < nodes.length; i++) {
-    const d = (nodes[i].x - p.x) ** 2 + (nodes[i].z - p.z) ** 2;
-    if (d < least) {
-      least = d;
-      best = i;
-    }
-  }
-  return best;
-}

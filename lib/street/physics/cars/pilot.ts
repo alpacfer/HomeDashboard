@@ -198,7 +198,8 @@ function unstick(d: Driver) {
     if (d.back <= 0) d.pleads = d.returns && d.faces < TURNS;
     return;
   }
-  const free = d.behind.gap - 0.9;
+  // Nor further than where a manoeuvre of their own begins.
+  const free = Math.min(d.behind.gap - 0.9, d.trip && d.legs ? d.at : Infinity);
   d.pleads = free < 1.2;
   if (free <= 0.7) return;
   d.back = Math.min(free, wrong ? 8 + Math.max(0, room(d) - d.rightAhead.gap) : turns ? TURNS - d.ahead.gap : asked ? 2.6 : pushes || yields ? 3.4 : short ? room(d) + 3 - d.straight : needs + 0.5 - left);
@@ -294,8 +295,9 @@ function idle(o: ObjectState, d: Driver) {
   move(o, d);
 }
 
-// For how long somebody tries to get to the very place where they want to stop.
-const TRIES = 15;
+// For how long somebody tries to get to the very place where they want to stop, and how much
+// room it takes to back into one beside the road.
+const TRIES = 15, BERTH = 7;
 function decide(d: Driver, events: StreetEvents) {
   const v = Math.abs(d.speed), { time } = now, { way } = d;
   if (d.dazed > 0) {
@@ -311,7 +313,7 @@ function decide(d: Driver, events: StreetEvents) {
   // Nose to nose with somebody who wants back to their own side, they leave the room for that.
   // And behind the one who stands before it, enough for them to back and steer out.
   const next = d.ahead.who?.driver, steers = !!next && next.straight < 6 && Math.abs(next.speed) < 1.5 && !stays;
-  const coach = next?.returns && d.faces < 20 ? TURNS - 2 : steers ? 2.5 : stays && !leaves ? Math.max(0, room(d) + 0.8 - d.gap) : d.ahead.who?.kind === 'bus' ? 2 : 0;
+  const coach = next?.returns && d.faces < 20 ? TURNS - 2 : next?.backs && d.back <= 0 && !d.backs ? BERTH : steers ? 2.5 : stays && !leaves ? Math.max(0, room(d) + 0.8 - d.gap) : d.ahead.who?.kind === 'bus' ? 2 : 0;
   // Closer up than they like, to get out of somebody's way, or on their way round it.
   const closer = d.siren > 0 ? Math.min(1, 0.55 * d.gap) : stays && leaves ? 0.7 * d.gap : 0;
   let wish = follow(d, Math.max(0.3, d.ahead.gap - coach + closer), d.ahead.speed);

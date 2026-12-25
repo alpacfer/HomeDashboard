@@ -26,8 +26,10 @@ export function lead(p: Pick<Person, 'x' | 'z' | 'facing' | 'speed'>, x: number,
   const off = face(p, facing ?? (gap > 0.02 ? Math.atan2(dz, dx) : p.facing), dt), share = Math.max(0, Math.min(1, 2.5 * Math.cos(off) - 1.5));
   // Nobody is at full pace at once, or stops from it.
   const wish = Math.min(pace * share, 0.25 + Math.sqrt(6 * gap));
+  // Whoever nobody sees does a third of a second at once, and is as fast on the average as in between.
+  const before = p.speed;
   p.speed = Math.max(Math.min(wish, p.speed + 4.5 * dt), p.speed - 9 * dt);
-  const most = p.speed * dt;
+  const most = ((before + p.speed) / 2) * dt;
   if (gap <= most) {
     p.x = x;
     p.z = z;

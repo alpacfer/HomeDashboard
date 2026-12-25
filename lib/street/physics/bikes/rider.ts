@@ -3,6 +3,7 @@
 // frame to frame is on this record.
 import { CYCLISTS } from '@/lib/street/who';
 import type { ObjectState } from '../body';
+import type { Cycle } from './cycles';
 import type { Spot } from './parking';
 import type { Track } from './tracks';
 
@@ -56,6 +57,10 @@ export function createCyclist(key: string, way: Track, seed: number, speed: numb
     spot: undefined as Spot | undefined, exit: Infinity, until: Infinity,
     // The ways out from there, one after the other, and which of them this is.
     legs: undefined as readonly Track[] | undefined, leg: 0,
+    // The way they take from there when they know where they want to go; and when the bicycle is
+    // that of somebody who lives here, whose, and how long until they look again whether they
+    // get over a road (./pilot).
+    plan: undefined as Track | undefined, cycle: undefined as Cycle | undefined, looks: 0,
     // Seconds before they look for a way again, and how fast they push it to the wall.
     ponder: 0, shove: 0,
     // What lib/street/people/saddle.ts keeps of them: whether they are about on foot,

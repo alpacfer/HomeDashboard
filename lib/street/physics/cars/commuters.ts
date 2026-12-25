@@ -5,6 +5,7 @@ import { chassis } from '@/lib/street/chassis';
 import { createDriver, type Driver } from './driver';
 import { anyCar, bustle, Luck, onto, pick, pose, rejoin } from './journeys';
 import { townWay, type Route } from './town';
+import { onward } from './trips';
 import type { Way } from './ways';
 
 // With so many out there nobody else comes in at the ends of the map. Those from the square
@@ -73,9 +74,9 @@ export class Commuters {
 
   // Put whoever has come to the end of the square, or back to it, on their next way.
   handOver(d: Driver, luck = this.luck.next()) {
-    const { way } = d, { onward } = way, left = (way.count - 1) * way.step - d.at;
-    if (!onward || left > HANDOVER[onward] || d.call || (d.legs && d.leg < d.legs.length - 1)) return;
-    const town = onward === 'town', next = town ? choose('avenue', luck) : pick('east', 0, luck);
+    const { way } = d, leads = way.onward, left = (way.count - 1) * way.step - d.at;
+    if (!leads || left > HANDOVER[leads] || d.call || (d.legs && d.leg < d.legs.length - 1)) return;
+    const town = leads === 'town', next = town ? d.trip ? onward(d.trip, luck) : choose('avenue', luck) : pick('east', 0, luck);
     // Either ends as far past the other's beginning as that.
     if (!rejoin(d, next, 0.3, 166 - left)) return;
     d.legs = undefined;
