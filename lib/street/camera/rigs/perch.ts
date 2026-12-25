@@ -9,7 +9,7 @@ import { Boom, clamp, frame, look, mix, part, toward, vehicle, type Place, type 
 import { Head } from './crane';
 
 export type Post = {
-  name: 'lamp' | 'ridge' | 'doorstep' | 'lens' | 'kerb' | 'boot' | 'windscreen';
+  name: 'lamp' | 'ridge' | 'doorstep' | 'lens' | 'boot' | 'windscreen';
   spot: Place;
   // Where it slides to while it is on, slowly.
   to?: Place;
@@ -24,7 +24,7 @@ export type Post = {
   overlay?: Framing['overlay'];
 };
 const families: Record<Post['name'], Rig['family']> = {
-  lamp: 'tripod', ridge: 'tripod', doorstep: 'tripod', lens: 'tripod', kerb: 'low', boot: 'inside', windscreen: 'inside',
+  lamp: 'tripod', ridge: 'tripod', doorstep: 'tripod', lens: 'tripod', boot: 'inside', windscreen: 'inside',
 };
 // How long there may be nothing to see of them.
 const HIDDEN = 1.8;

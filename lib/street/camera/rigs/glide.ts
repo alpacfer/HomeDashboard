@@ -13,7 +13,7 @@ import { Head } from './crane';
 // How fast it flies at the most. A tile of the town takes both hands a while to build (see
 // docs/ARCHITECTURE.md): at this speed those ahead are there in time, at twice that they are
 // not. And how fast it may turn, which brings in more of them at once than going on does.
-export const CRUISE = 13, BENDS = 0.42;
+const CRUISE = 13, BENDS = 0.42;
 // Once it is with whom it was on its way to, it only goes on a little, for they go their own way.
 const STARTS = 2.6, SLOW = 2.5, HOVERS = 5;
 // How far from the end of its way it gives up on whom it has not met, while it still goes.
