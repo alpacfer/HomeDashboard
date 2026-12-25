@@ -32,6 +32,8 @@ function each(build: (paint: number) => Mesh): readonly Mesh[] {
   }));
   return list;
 }
+// What each stands on, for the slope of the road.
+const axles = makes.map(({ front, rear, track }) => ({ front, rear: -rear, half: track }));
 // How far ahead of its middle the headlights are.
 const beams = (paint: number) => makes[paint].length / 2 - 0.05;
 
@@ -84,6 +86,7 @@ export function parkedCar(assets: Actor[] | undefined, m: Model, paint: number) 
   if (!assets) return car(m, paint, { near: false, open: false });
   const { length, width } = makes[paint];
   asset(assets, m, 'parked', length, width, distantCars[paint]);
+  assets[assets.length - 1].axles = axles[paint];
 }
 
 // Two flat silhouettes give airborne vehicles a contact reference without
@@ -177,6 +180,12 @@ const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, groun
   return parts.close();
 };
 
+// One of those on the motorway.
+export function asPassing(a: Actor) {
+  a.mesh = motorwayCars[a.paint!];
+  a.axles = axles[a.paint!];
+}
+
 // Makes a car of an actor whose journey has said where it is, how it rides, and
 // its paint. `empty` when its driver has left it, and `open` with the door open, or on a
 // recovery truck with a crane while that has a car: see ./rescue.
@@ -189,5 +198,6 @@ export function asCar(a: Actor, open = false, empty = false) {
   a.length = makes[paint].length;
   a.width = makes[paint].width;
   a.open = open;
+  a.axles = axles[paint];
   a.assemble = assembleCar;
 }

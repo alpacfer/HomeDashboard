@@ -29,7 +29,7 @@ import { asWalker, inStep } from './people';
 import { station, trains } from './trains';
 import { asBicycle, bikeBag, bikeOrder, carrier, left, seated } from './bicycles';
 import { asBus, lines } from './buses';
-import { motorwayCars, doorPanel, blinkers, asCar } from './vehicles';
+import { asPassing, doorPanel, blinkers, asCar } from './vehicles';
 import { pizzaDoors } from './pizzeria';
 import { houseDoors } from './town/leaves';
 import { townLights } from './town/signals';
@@ -101,7 +101,7 @@ function passing(cast: Cast, t: number, seed: number, trips: Bus[], cold: boolea
     motorway(t, seed, side, cast);
     for (; i < cast.size; i++) {
       const a = list[i];
-      a.mesh = motorwayCars[a.paint!];
+      asPassing(a);
       a.y = CUT.floor;
     }
   }
@@ -292,7 +292,7 @@ function fixturesOf(assets: Actor[]) {
   return fixtures;
 }
 
-const bodyOf = (bodies: Body[], key: string) => {
+const bodyOf = <T extends Body>(bodies: readonly T[], key: string) => {
   for (let i = 0; i < bodies.length; i++) if (bodies[i].key === key) return bodies[i];
 };
 
@@ -351,6 +351,7 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
     // Whatever somebody has out, or is made fast to a car, is as high as its owner. Whoever
     // sits out this frame (lib/street/physics/watch.ts) is as high as on the last one.
     const on = a.parentKey ? bodyOf(bodies, a.parentKey) ?? a : a;
+    if (on !== a) a.aboard = on;
     const floor = o?.rests ? o.floor : footing(ground, on.x, on.z, on.angle);
     if (o) o.floor = floor;
     a.y += floor;
@@ -375,6 +376,7 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
       lights.x = a.x;
       lights.z = a.z;
       lights.y = a.y;
+      lights.aboard = a;
       lights.angle = a.angle;
       // They lean with the body that they are on.
       lights.pitch = (a.ride?.pitch ?? 0) + (a.incline ?? 0);

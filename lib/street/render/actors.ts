@@ -6,6 +6,7 @@ import type { Face, Ground, Instance, Mesh } from './mesh';
 import type { Tiles } from './block';
 import { facesOf, packOf, type Pack } from './pack';
 import { CLIPPED, makeRoom, MIDDLES, OWN, PLAIN, ring, slots, type Raster } from './raster';
+import { lie, settle } from './tilt';
 
 // The numbers of a pose, in this order: x, y, z, angle, spin, pitch, roll, pivot.
 export const POSE = 8;
@@ -65,14 +66,14 @@ export function gather(stage: Stage, actors: Instance[], cast: Cast) {
   const scale = (tele / zoom) ** 2, near = 42 ** 2 * scale, far = SIMPLE ** 2 * scale, { land, raster } = stage;
   // Who is out in the town is not seen through the haze, and the longest of them is a bus.
   const lost = raster.hazeStart + 31 / raster.shades.air.hazeRate + 12;
-  let made = 0, count = 0;
+  let made = 0, count = 0, settled: Instance | undefined;
   for (let i = 0; i < whole + made; i++) {
     const item = i < whole ? actors[i] : parts[i - whole];
-    const { x, z } = item, y = item.y + land(x, z);
+    let { x, z } = item, y = item.y + land(x, z);
     const rx = camera.x - x,
       rz = camera.z - z;
-    const ahead = camera.s * rx + camera.c * rz, aside = Math.abs(camera.c * rx - camera.s * rz);
-    const distance = ahead * cp + (camera.height - y) * sp;
+    let ahead = camera.s * rx + camera.c * rz, aside = Math.abs(camera.c * rx - camera.s * rz);
+    let distance = ahead * cp + (camera.height - y) * sp;
     if (distance < -8 || (x < EDGE && distance > lost) || aside > (distance * WIDTH) / (2 * FOCAL) + 11) continue;
     if (item.assemble) {
       const away = rx * rx + rz * rz, own = item.assemble(stage.ground, away < near, away > far);
@@ -88,13 +89,25 @@ export function gather(stage: Stage, actors: Instance[], cast: Cast) {
     const away = rx * rx + rz * rz;
     while (mesh.distant && away > (mesh.until === undefined ? far : mesh.until * mesh.until * scale)) mesh = mesh.distant;
     if (!mesh.length) continue;
-    const { angle, spin = 0, pitch = 0, roll = 0, pivot = 0.54 } = item, pack = packOf(mesh);
-    if (!pitch && !roll) {
-      const { radius } = pack;
-      const vertical = sp * ahead + cp * (y - camera.height);
-      if (distance + radius < NEAR || aside > distance * halfX + radius * planeX ||
-          Math.abs(vertical) > distance * halfY + radius * planeY) continue;
+    const { angle, spin = 0, pivot = 0.54 } = item, pack = packOf(mesh), owner = i < whole ? item : actors[owners[i - whole]];
+    let { pitch = 0, roll = 0 } = item;
+    const vehicle = owner.aboard ?? owner, { axles } = vehicle;
+    if (axles) {
+      // The parts of one come one after another.
+      if (vehicle !== settled) settle(land, (settled = vehicle), axles);
+      const { east, south } = lie, over = item.y - lie.y + pivot, c = Math.cos(angle), s = Math.sin(angle);
+      y = item.y + lie.ground + east * (x - lie.x) + south * (z - lie.z);
+      x -= east * over;
+      z -= south * over;
+      pitch += east * c + south * s;
+      if (lie.leans) roll += south * c - east * s;
+      const u = camera.x - x, v = camera.z - z;
+      ahead = camera.s * u + camera.c * v;
+      aside = Math.abs(camera.c * u - camera.s * v);
+      distance = ahead * cp + (camera.height - y) * sp;
     }
+    const size = reachOf(pack.radius, pitch, roll, pivot), vertical = sp * ahead + cp * (y - camera.height);
+    if (distance + size < NEAR || aside > distance * halfX + size * planeX || Math.abs(vertical) > distance * halfY + size * planeY) continue;
     if (count === cast.units.length) cast.grow();
     const { poses } = cast, k = count * POSE;
     poses[k] = x;
@@ -122,6 +135,10 @@ export function gather(stage: Stage, actors: Instance[], cast: Cast) {
     order[j] = i;
   }
 }
+
+// How far from its middle any corner of a mesh can be that is tilted like this.
+const reachOf = (radius: number, pitch: number, roll: number, pivot: number) =>
+  radius + (Math.abs(pitch) + Math.abs(roll)) * (2 * radius + Math.abs(pivot));
 
 // How the actor being drawn is turned, and what it is seen through. `place`
 // reads it back for every group of corners.
@@ -174,22 +191,27 @@ function place(places: Float64Array, first: number, last: number, slot: number) 
       dz = pz - z;
     if (tilted) {
       const spinC = frame[12], spinS = frame[13], pitch = frame[14], roll = frame[15], leanC = frame[17], leanS = frame[18];
+      // How far ahead of the axle it has come by spinning.
+      let front = px;
       if (spinS || spinC !== 1) {
-        dx = spinC * px - spinS * py - x;
+        front = spinC * px - spinS * py;
+        dx = front - x;
         dy = spinS * px + spinC * py - height;
       }
       if (leanS) {
         // A spinning wheel and its fork share a rigid lean about
         // the axle. A shear here would stretch the tyre in bends.
         const localY = dy + height;
-        dy = leanC * localY + leanS * pz - height + pitch * px;
+        const above = leanC * localY + leanS * pz;
+        dx -= pitch * above;
+        dy = above - height + pitch * front;
         dz = leanC * pz - leanS * localY - z;
       } else {
         // Small-angle suspension rotation around the chassis centre.
         const above = dy + height - frame[16];
         dx -= pitch * above;
         dz -= roll * above;
-        dy += pitch * px + roll * pz;
+        dy += pitch * front + roll * pz;
       }
     }
     const forward = -s * dx - c * dz;
@@ -232,9 +254,8 @@ export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: numbe
   const { width: WIDTH, height: HEIGHT, focal: FOCAL, halfX, halfY, planeX, planeY } = raster.lens;
   const mesh = cast.meshes[index], pack = cast.packs[index], { poses } = cast, k = index * POSE;
   const { radius } = pack, stretch = Math.abs(poses[k + 5]) + Math.abs(poses[k + 6]);
-  // How far tilting can carry a corner beyond the radius of the mesh, and
-  // whether that is too close to project without clipping.
-  const reach = radius + stretch * (2 * radius + Math.abs(poses[k + 7]));
+  // Whether any of it is too close to project without clipping.
+  const reach = reachOf(radius, poses[k + 5], poses[k + 6], poses[k + 7]);
   close = cast.distances[index] - reach < NEAR + 1e-6;
   pose(raster, poses, k);
   if (!close) {
@@ -253,10 +274,10 @@ export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: numbe
   makeRoom(MIDDLES + groups);
   const { x, y, w, u, v, haze, cell } = slots, { shades } = raster, own = OWN, round = ring;
   place(middles, 0, groups, MIDDLES);
-  // The camera is this high over the actor, less what tilting lifts of an underside that it
-  // could look into. One that is turned on its side has it anywhere.
-  const pitch = Math.abs(frame[14]), roll = Math.abs(frame[15]);
-  const above = frame[13] || frame[18] ? -Infinity : frame[1] - pitch * (Math.abs(frame[0]) + pitch) - roll * (Math.abs(frame[2]) + roll) - 0.05;
+  // How high the camera is as the actor has it, tilted as that is: whether it could look into
+  // an underside. One that is turned on its side has it anywhere.
+  const pitch = frame[14], roll = frame[15], bent = pitch * pitch + roll * roll;
+  const above = frame[13] || frame[18] ? -Infinity : (frame[1] - pitch * frame[0] - roll * frame[2] + bent * frame[16]) / (1 + bent) - 0.05;
   for (let group = 0; group < groups; group++) {
     const at = MIDDLES + group, size = radii[group] * (1 + stretch);
     if (close) {

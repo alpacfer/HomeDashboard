@@ -90,7 +90,8 @@ test('for an hour trains run both ways on their tracks, touch nothing, and move 
       for (let car = 0; car < train.cars; car++) {
         const middle = carAt(train, car);
         if (middle < 8 || middle > LENGTH - 8) continue;
-        carOn(train, car, pose);
+        const climb = carOn(train, car, pose);
+        assert.ok(Math.abs(climb - (train.way * (railAt(middle + 7) - railAt(middle - 7))) / 14) < 0.003, 'climbs like its rails');
         const { d, off } = locate(pose.x, pose.z), c = Math.cos(pose.angle), s = Math.sin(pose.angle);
         assert.ok(Math.abs(off - train.way * halfAt(d)) < 0.05, `${train.key}, car ${car} at ${d.toFixed(0)}: ${(off - train.way * halfAt(d)).toFixed(3)}`);
         assert.ok(Math.abs(pose.y - railAt(d)) < 0.05);

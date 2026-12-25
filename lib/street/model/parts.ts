@@ -25,7 +25,7 @@ export class Parts {
     // note in lib/street/physics/cast.ts.
     const part = (this.pool[i] ??= {
       mesh: nothing, x: 0, y: 0, z: 0, angle: 0, pitch: 0, roll: 0, spin: 0,
-      pivot: undefined, bulb: undefined, broken: undefined, assemble: undefined,
+      pivot: undefined, bulb: undefined, broken: undefined, axles: undefined, aboard: undefined, assemble: undefined,
     });
     part.mesh = mesh;
     part.pitch = part.roll = part.spin = 0;

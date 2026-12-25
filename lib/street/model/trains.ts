@@ -90,6 +90,8 @@ class Carriage {
   private y = 0;
   private z = 0;
   private angle = 0;
+  private high = 0;
+  private climb = 0;
   private end: End = 0;
   private way = 1;
   private car = 0;
@@ -108,7 +110,8 @@ class Carriage {
 
   place(a: Actor, railway: Railway, train: Train, car: number, night: boolean, seconds: number) {
     this.railway = railway;
-    carOn(train, car, spot);
+    this.climb = carOn(train, car, spot);
+    this.high = spot.y;
     const d = carAt(train, car);
     this.x = a.x = spot.x;
     this.z = a.z = spot.z;
@@ -135,6 +138,7 @@ class Carriage {
     part.y = this.y;
     part.z = this.z;
     part.angle = this.angle;
+    part.pitch = this.climb;
     return part;
   }
   readonly assemble = (_: unknown, near: boolean): Instance[] => {
@@ -155,6 +159,7 @@ class Carriage {
       const part = this.add(under(leafOf(hand, night), light)), by = hand * opening * (DOORS - 0.06);
       part.x += c * by;
       part.z += s * by;
+      part.y = sink(part.x, this.high + this.climb * by, part.z);
     }
     if (this.flash) this.add(blink());
     if (car === 2) this.add(reachOf(this.wire));

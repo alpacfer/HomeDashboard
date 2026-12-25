@@ -2,6 +2,7 @@
 // `Model` that builds them. A mesh is a plain list of faces, so the maps, the
 // collisions and the tests read it without the renderer.
 import type { Fade } from './fades';
+import type { Axles } from './tilt';
 import { FOLIAGE, ROOF } from '@/lib/street/weather';
 import { creases, type Land } from '@/lib/street/land';
 
@@ -264,6 +265,10 @@ export type Instance = {
   pivot?: number;
   bulb?: number;
   broken?: boolean;
+  // Of a vehicle, which lies as the road does, and the vehicle that something is a part of
+  // and lies with: see ./tilt.
+  axles?: Axles;
+  aboard?: Instance;
   // `near` is near enough to see how it moves, and `far` so far that one mesh will do.
   assemble?: (ground: Ground, near: boolean, far: boolean) => Instance[];
 };

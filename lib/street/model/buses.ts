@@ -58,6 +58,7 @@ export const LEAF = 1.37;
 export const leafAt = (i: number, opening: number) => (i < 2 ? ENTRY : EXIT) + (i & 1 ? 1 : -1) * (0.334 + opening * 0.65);
 const shadow = model((m) => m.floor(-5.9, 0.008, -1.24, 11.8, 2.48, 0x35313a));
 
+const axles = { front: WHEELS.front, rear: WHEELS.rear, half: WHEELS.track };
 const track = { x: 0, z: 0, c: 1, s: 0, ground: (() => 0) as Parameters<NonNullable<Actor['assemble']>>[0] };
 const under = (d: number) => tread(track.ground, track.x - track.c * d, track.z - track.s * d, track.c, track.s, WHEELS.radius);
 
@@ -128,5 +129,6 @@ export function asBus(a: Actor, trip: Bus, opening = 0) {
   a.stands = true;
   a.angle = trip.angle;
   a.step = opening;
+  a.axles = axles;
   a.assemble = assembleBus;
 }
