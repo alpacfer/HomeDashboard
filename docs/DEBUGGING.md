@@ -69,6 +69,20 @@ makes or of views behind them: `npm run street:models -- cars taxi front back ni
 is the taxi from both ends. The views are `front`, `back`, `side`, `ahead`, `behind`,
 `above`, `far` and `road`, and the states `brake`, `reverse`, `blink`, `door` and `parked`.
 
+## Seeing what the camera tells
+
+`npm run street:film` plays the page in Node and lists every shot with its time, beside what
+goes on out in the town: who has set out for the Lidl and how far they are, and which train
+is where. It puts pictures of it on one PNG. Use it after any change to the director, the
+scout or what they are told, since a trip to the Lidl takes ten minutes to watch.
+
+```sh
+npm run street:film                              # ten minutes, a picture every ten seconds
+npm run street:film -- --town --every 3          # only what is seen out in the town
+npm run street:film -- --shot cab --seconds 300  # one way of filming, whenever there is one
+npm run street:film -- --light night --time 21:10 --seed 4
+```
+
 ## Finding street simulation bugs
 
 `npm run street:scan` runs the real simulation in Node from tick zero with

@@ -137,6 +137,7 @@ npm run strip -- --pose vault          # the level frame by frame, as one PNG; n
 npm run same                           # does every page still draw what it did at the last commit? with a picture of what differs
 npm run bench -- --against HEAD        # the street's cost a frame, now and at the last commit, side by side
 npm run street:motion                  # how people and cars move: trembling, sliding, sudden stops; seconds, no server
+npm run street:film -- --town --every 3 # what the camera tells in ten minutes: every shot, and pictures of it; no server
 npm run street:models -- signals       # the street's models near, far and turned, as one PNG; no server
 npm run bench:page                     # the page in a Chrome slowed 20 times; needs a built site
 npm run probe                          # ask every forecast provider as the browser would

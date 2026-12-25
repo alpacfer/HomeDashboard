@@ -242,6 +242,24 @@ of it. `lib/street/camera/clearance.ts`
 knows where walls, trees and roofs are, and keeps the camera out of them. The
 earlier timed views are available in diagnostic captures only.
 
+Out in the town (`lib/street/camera/abroad.ts`) the camera stays with one person. Nobody
+is sent shopping for it: `People.outings` lists who has set out for the Lidl by themselves
+and how far they are, and the director picks one, rides along on the 164, crosses the road
+with them and waits at the door. Such offers are a `story`: they may be about the same one
+again and again. A rest on the way is a still view that they are about to come past, from
+`outskirts` in `lib/street/camera/viewpoints.ts`. A train does not wait for the camera, so
+the platform is got ready half a minute before it comes, and its arrival cuts in. In every
+case the camera cuts to the town only when the place is ready (`Stage.near`, `Cue.soon`);
+until then it goes on with what there is on the square. `npm run street:film` plays ten
+minutes of this and says what was on.
+
+The traffic of the town is that of the square, driven on. `lib/street/physics/cars/town.ts`
+lays its ways, `commuters.ts` beside it fills them and hands every car from one net to the
+other where they overlap, and `coaches.ts` has the 164 halt where somebody has pressed the
+button or waits. The bicycles go on in `lib/street/physics/bikes/town.ts`, the lights are in
+`lib/street/traffic/lights.ts`, and those on foot walk on `lib/street/people/town/net.ts`.
+Nobody drives over a kerb out there, has an accident or breaks down: no truck would come.
+
 A moving camera would mean drawing the whole block in every frame, which is more
 than one slow core can do. So the picture is made in two halves. The block with its
 sky, light and wet ground is a *plate* (`lib/street/render/plates/`), painted by two
