@@ -169,6 +169,10 @@ export type Rig = {
   at(stage: Stage, age: number, dt: number): Framing | undefined;
   // Whether something is in the way just now.
   blind?(): boolean;
+  // It knows by itself what to do when they stand and wait.
+  patient?: boolean;
+  // What it does at the moment, for the tools.
+  view?(): string;
 };
 // A shot that suits what goes on just now. The director in ./director chooses among these.
 export type Offer = {
@@ -183,6 +187,8 @@ export type Offer = {
   hot?: boolean;
   // It goes on with the same one from shot to shot.
   story?: boolean;
+  // Where it is, if that is out in the town.
+  where?: { x: number; z: number };
   make(salt: number): Rig;
 };
 // A number from 0 to 1 that is always the same for this take.

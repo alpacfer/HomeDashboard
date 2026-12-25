@@ -265,9 +265,10 @@ and count the cars: it should stay near 40.
 film, each with a heat: a car is about 15, a bus at its stop 56, a police chase
 74, a crash up to 100. The director
 (`lib/street/camera/director.ts`) takes the hottest, but likes what has not been
-seen for a while and avoids the same kind of shot or the same person twice in a
-row. A crash or a siren cuts in. Between two shots that are near each
-other the camera flies over instead of cutting, and every three to five of them a
+seen for a while: `lib/street/camera/shown.ts` remembers kinds of shot, people, places and
+angles, and keeps nearly half of the time for the square. A crash or a siren cuts in, a siren
+only when a long take has had its time. Between two shots that are near each
+other the camera flies over instead of cutting, and every four to six of them a
 still view gives the eyes a rest. How a shot is filmed is a rig, one function each in
 `lib/street/camera/rigs/`: behind somebody or through their eyes, from above, behind
 a gull, along the motorway, from a wheel or a tripod. The inside of the bus
@@ -278,16 +279,33 @@ of it. `lib/street/camera/clearance.ts`
 knows where walls, trees and roofs are, and keeps the camera out of them. The
 earlier timed views are available in diagnostic captures only.
 
-Out in the town (`lib/street/camera/abroad.ts`) the camera stays with one person. Nobody
-is sent shopping for it: `People.outings` lists who has set out for the Lidl by themselves
-and how far they are, and the director picks one, rides along on the 164, crosses the road
-with them and waits at the door. Such offers are a `story`: they may be about the same one
-again and again. A rest on the way is a still view that they are about to come past, from
+Most of the time goes to *long takes* (`lib/street/camera/rigs/voyage.ts`): 20 to 45 seconds
+with one car, bicycle, bus or person, going from one angle to another without a cut. The
+angles are a table in `lib/street/camera/angles.ts`, by family and by how large whoever it is
+about is, and which come next is chosen on the way: from where one can see them, what they
+are doing, and what has not been on lately. `lib/street/camera/rigs/crane.ts` carries the camera there, past
+walls and over roofs. A take is told who somebody is and not what they sit in
+(`lib/street/camera/focus.ts`), so it goes on with them from their front door into the car.
+A change of angle takes longer the further it is and the faster they go: in the town the
+camera is to stay under some 14 metres and one radian a second, or the tiles come too late.
+
+Out in the town (`lib/street/camera/abroad.ts`) the camera has a star. Nobody
+is sent shopping for it: `People.outings` lists who has set out by themselves, by what, and
+how far they are. The director picks one and stays with them until they are home, whatever
+they go by; only while they wait or are inside may somebody else take over. The shots for each
+part of the way are in `lib/street/camera/trips.ts`. Such offers are a `story`: they may be
+about the same one again and again, and what one must not miss, how somebody parks or gets to
+their door, may cut in. The next star goes by something else if there is anybody who does.
+Everybody else out there is worth a look too (`lib/street/camera/life.ts`): who drives by, parks
+or crosses the road, and a flight over the roofs (`flights.ts`) to one of them. `posts.ts` finds
+the lamps, ridges, doorsteps and parked cars that somebody is about to come past.
+
+A rest on the way is a still view that they are about to come past, from
 `outskirts` in `lib/street/camera/viewpoints.ts`. A train does not wait for the camera, so
 the platform is got ready half a minute before it comes, and its arrival cuts in. In every
 case the camera cuts to the town only when the place is ready (`Stage.near`, `Cue.soon`);
-until then it goes on with what there is on the square. `npm run street:film` plays ten
-minutes of this and says what was on.
+the director names the place of the next shot while the one before it goes on.
+`npm run street:film` plays ten minutes of this and says what was on.
 
 The traffic of the town is that of the square, driven on. `lib/street/physics/cars/town.ts`
 lays its ways, `commuters.ts` beside it fills them and hands every car from one net to the
@@ -536,6 +554,8 @@ names the place that was forgotten.
 | --- | --- | --- |
 | A still view of the street | a line in `viewpoints`, `lib/street/camera/viewpoints.ts` | look at it by day, by night and in rain: every layer is kept per shot |
 | A way of filming that moves | a rig in the file of `lib/street/camera/rigs/` it fits | when to use it and how hot that is, in `lib/street/camera/stories.ts`; its name in `tests/street-camera-rigs.test.mjs`, which checks that it stays out of walls and does not jerk; `/?shot=<name>` to look at it |
+| An angle for the long takes | a line in the table of `lib/street/camera/angles.ts`: where it is for a person, a bicycle, a car and a bus | nothing else; `tests/street-camera-angles.test.mjs` and `tests/street-camera-voyage.test.mjs` try it on everybody |
+| A flight, or a place to film from | a line in `routes` or `sights`, `lib/street/camera/flights.ts`, or a function in `posts.ts` beside it | it is offered from `lib/street/camera/life.ts`; `tests/street-camera-flights.test.mjs` flies all of them |
 | A vehicle | a line in `lib/street/chassis/makes.ts`: size, mass, power, and how many there are | its look in `lib/street/model/cars/look.ts` and, for a new shape, its outline in `lib/street/model/cars/bodies.ts`, or `lib/street/model/trucks/plans.ts` for a truck. It joins the traffic by itself; `npm run street:models -- cars` shows it |
 | Something drivers do | what they need to have seen in `lib/street/physics/cars/sight.ts`, kept in `driver.ts` | the decision in `pilot.ts` or `lanes.ts`, and a test in `tests/street-physics-cars.test.mjs`, or in `tests/street-physics-stuck.test.mjs` for a way out of a jam |
 | Something raised, or a lowered kerb | its area and its height in `lib/street/plan/paving.ts` | nothing else: the stones, the wheels and the feet follow; `tests/street-model-kerbs.test.mjs` checks that every step has its stone |
