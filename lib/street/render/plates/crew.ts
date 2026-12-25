@@ -29,10 +29,13 @@ const LEAD = 5;
 // A plate may be shown this part of a frame before its moment, but not later than the
 // next one is due.
 const EARLY = 0.5;
-// How much of their time the hands may be at work, for a larger plate to be tried, and
-// how many times the work of a small one that is: 2.0 to 2.4 in the middle, by day, at night
-// and in the rain. Four times the pixels, but the same walls, and the same light on them.
-const BUSY = 0.8, LARGER = 2.4;
+// How much of their time the hands may be at work, for the larger plates to be used.
+const BUSY = 0.8;
+// What a large plate takes is not a fixed number of small ones: that is 1.8 to 2.4, and depends
+// on the light, the weather and the place. So while they are small, a hand with nothing to do
+// makes a large one that nobody will see, once in so many plates, and the last few of those say
+// it. Where even LEAST times a small one is too much there is no need to ask.
+const SAMPLE = 30, SAMPLES = 5, ENOUGH = 3, LEAST = 1.7;
 // One late plate in fifteen, over some seconds, is too many.
 const LATE = 0.065, PATIENCE = 60;
 const FIRST_REST = 60, LONGEST_REST = 1800;
@@ -56,6 +59,11 @@ export class Crew<Note> {
   // What a plate takes, in milliseconds, by size. Nothing until one was made.
   private readonly takes: Record<1 | 2, number> = { 1: 0, 2: 0 };
   private size: 1 | 2 = 1;
+  // What the large plates took that were only made to know it, the number of the one that is
+  // being made, and its memory in between.
+  private readonly samples: number[] = [];
+  private sampling = 0;
+  private spare?: ArrayBuffer;
   // How long the next rest from moving shots is, and the next one from large plates.
   private rest = FIRST_REST;
   private wait = FIRST_REST;
@@ -89,6 +97,7 @@ export class Crew<Note> {
     if (this.night !== night) {
       this.night = night;
       this.warm.fill(false);
+      this.samples.length = 0;
       this.place = undefined;
       this.forgive();
       this.hands.forEach((hand, i) => this.alive[i] && hand.warm(light));
@@ -109,6 +118,8 @@ export class Crew<Note> {
   // A hand is no more. What it was making is lost.
   lost(hand: number) {
     this.alive[hand] = false;
+    // It may have been the one with the sample.
+    this.sampling = 0;
     for (let i = this.queue.length - 1; i >= 0; i--)
       if (this.queue[i].hand === hand && !this.queue[i].plate) this.queue.splice(i, 1);
   }
@@ -151,17 +162,24 @@ export class Crew<Note> {
     if (hand < 0) return;
     // They are so far behind that this one is late before it was begun.
     if (this.queue.length > this.lead + 2) return this.judge(this.looked, true);
-    if (cut && this.size === 2 && time >= this.again && this.fits(1)) this.size = 1;
+    if (cut && this.size === 2 && time >= this.again && this.sampled()) this.size = 1;
     const zoom = wanted > this.size ? wanted : this.size;
     const order: Order = { ...what, id: ++this.count, zoom };
     this.queue.push({ order, time, note, hand });
     this.load[hand]++;
     this.hands[hand].make(order, this.memory[zoom].pop() ?? new ArrayBuffer(plateBytes(zoom)));
+    if (wanted < this.size && time >= this.again && this.count % SAMPLE === 0) this.sample(what);
   }
 
   // What a hand sends back, and how long it was at it.
   delivered(hand: number, id: number, buffer: ArrayBuffer, milliseconds: number) {
     this.load[hand]--;
+    if (id === this.sampling) {
+      this.sampling = 0;
+      this.spare = buffer;
+      if (this.samples.push(milliseconds) > SAMPLES) this.samples.shift();
+      return;
+    }
     const job = this.queue.find(({ order }) => order.id === id) ?? this.dropped.get(id);
     if (!job) return;
     const { order } = job, { zoom } = order, { takes } = this;
@@ -221,10 +239,28 @@ export class Crew<Note> {
 
   // Whether the hands keep up with plates of this size, as far as is known.
   private fits(zoom: 1 | 2) {
-    // Small plates of today say more about a large one than the first few ever made.
-    const { takes, interval } = this, each = zoom === 1 && takes[2] ? takes[2] * LARGER : takes[zoom];
-    const hands = this.alive.filter(Boolean).length;
-    return each < BUSY * hands * interval * 1000;
+    return this.takes[zoom] < this.limit;
+  }
+
+  // The most milliseconds that a plate may take.
+  private get limit() {
+    return BUSY * this.alive.filter(Boolean).length * this.interval * 1000;
+  }
+
+  // Whether they would keep up with large ones, by those made on the side.
+  private sampled() {
+    const { samples } = this;
+    return samples.length >= ENOUGH && samples.reduce((sum, took) => sum + took, 0) / samples.length < this.limit;
+  }
+
+  // Have one made on the side, if somebody has nothing else to do.
+  private sample(what: Omit<Order, 'id' | 'zoom'>) {
+    const hand = this.free();
+    if (hand < 0 || this.load[hand] || this.sampling || this.takes[2] * LEAST > this.limit) return;
+    this.sampling = ++this.count;
+    this.load[hand]++;
+    this.hands[hand].make({ ...what, id: this.sampling, zoom: 1 }, this.spare ?? new ArrayBuffer(plateBytes(1)));
+    this.spare = undefined;
   }
 
   // Begin to count again, after so many frames.
@@ -249,7 +285,7 @@ export class Crew<Note> {
     if (this.size === 1) {
       this.size = 2;
       // What was too much once is not tried on every cut.
-      this.takes[1] = 0;
+      this.takes[1] = this.samples.length = 0;
       this.again = seconds + this.wait;
       this.wait = Math.min(LONGEST_REST, this.wait * 2);
     } else {

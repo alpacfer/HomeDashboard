@@ -79,14 +79,39 @@ test('hands that cannot keep up make smaller plates, and larger ones again when 
 });
 
 test('small plates are given up as soon as large ones would fit, and not before', () => {
-  // Of 66 ms that two hands have for a plate they may be at work for 53, and a large one
-  // takes two and a half times as long as a small one, or a little less.
-  for (const [small, fits] of [[0.021, true], [0.023, false]]) {
-    const { crew, frame, run } = play({ slow: (zoom) => (zoom === 1 ? 0.12 : small), warm: 120 });
+  // Of 66 ms that two hands have for a plate they may be at work for 53. What a large one takes
+  // is not guessed from the small ones: some are made on the side, and nobody sees those.
+  for (const [large, fits] of [[0.051, true], [0.055, false]]) {
+    const { crew, frame, run, log } = play({ slow: (zoom) => (zoom === 1 ? large : 0.021), warm: 120 });
     run(5);
+    assert.ok(log.sizes.every((zoom) => zoom !== 1), 'one of those was shown');
+    assert.ok(log.shown.slice(10).every((off) => Math.abs(off) < FRAME / 2), 'and another was late for it');
     frame(false);
     crew.order(what, 1, 1e3, 0, true);
-    assert.equal(crew.report.zoom, fits ? 1 : 2, small * 1000 + ' ms');
+    assert.equal(crew.report.zoom, fits ? 1 : 2, large * 1000 + ' ms');
+  }
+});
+
+test('nobody makes a large plate on the side that is not wanted, or that could never fit', () => {
+  for (const [small, wanted, some] of [[0.02, 1, true], [0.02, 2, false], [0.04, 1, false]]) {
+    const made = [], crew = new Crew([0, 1].map((hand) => ({ warm() {}, make: (order, buffer) => made.push([hand, order, buffer]) })));
+    crew.open('day', 0);
+    for (const hand of [0, 1]) crew.ready(hand, 120);
+    let large = 0;
+    const memories = new Set();
+    for (let i = 1; i < 300; i++) {
+      crew.order(what, wanted, i / 30 + crew.ahead, i);
+      for (const [hand, order, buffer] of made.splice(0)) {
+        if (order.zoom === 1) {
+          large++;
+          memories.add(buffer);
+        }
+        crew.delivered(hand, order.id, buffer, order.zoom === 1 ? 90 : small * 1000);
+      }
+      crew.due(i / 30);
+    }
+    assert.equal(large > 5, some, `${small * 1000} ms, ${wanted} wanted: ${large}`);
+    assert.ok(large < 12 && memories.size < 2, 'too often, or each in memory of its own');
   }
 });
 

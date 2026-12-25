@@ -2,8 +2,8 @@
 //
 // Three in four of those who are on the move are never in the picture. Whoever is, or can
 // be there soon, moves and thinks on every frame. The others take turns: on theirs they do
-// everything for the whole time since the last one, by a simpler motion (./cars/glide,
-// ./bikes/glide), and until the next they only go on as fast as they went. They are still
+// everything for the whole time since the last one, on rails along their way (./cars/rails,
+// ./bikes/rails), and until the next they only go on as fast as they went. They are still
 // out there, and decide and arrive by themselves.
 //
 // Nobody has to say where the camera is. Then everybody is watched, and there are no turns.
@@ -23,6 +23,10 @@ const BESIDE = 14;
 const NEAR = 20;
 // Beyond this nothing out in the town is seen in the clearest air.
 const HAZE = 310;
+// While a camera turns, the picture counts as wider by as much as it turns in so many frames: at
+// two hundred metres it sweeps over a street faster than anything drives. More than `WHIPS`
+// from one frame to the next is a cut, and `WIDE` is enough for the fastest turn.
+const SOON = 8, WHIPS = 0.25, WIDE = 0.7;
 // For how many seconds yet somebody counts who has just left it.
 const LINGERS = 0.5;
 
@@ -38,6 +42,7 @@ class Cone {
   private half = HALF;
   private beside = BESIDE;
   aim(view: View) {
+    const turns = Math.abs(view.s * this.c - view.c * this.s);
     this.x = view.x;
     this.z = view.z;
     this.height = view.height;
@@ -46,6 +51,7 @@ class Cone {
     this.down = Math.sin(view.pitch);
     this.level = Math.cos(view.pitch);
     this.half = HALF / (view.tele ?? 1);
+    if (turns < WHIPS) this.half += Math.min(WIDE, turns * SOON) * (1 + this.half * this.half);
     // Measured straight out from the edge of the picture, which runs at a slant.
     this.beside = BESIDE * Math.sqrt(1 + this.half * this.half);
   }

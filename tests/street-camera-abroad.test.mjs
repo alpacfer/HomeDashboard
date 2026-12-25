@@ -19,27 +19,47 @@ const listed = (abroad, at, paceOf = still) => {
   return offers;
 };
 
-test('the camera stays with one shopper, until another one has much more to tell', () => {
+test('whoever waits may lose the camera to somebody with more to tell, and nobody who is on the way', () => {
   const abroad = new Abroad(), a = outing('person:1', 'waiting', 4, 2), b = outing('person:2', 'waiting', 5, 2);
   const actors = [walker('person:1', 4, 2), walker('person:2', 5, 2), bus(200)];
-  const about = () => new Set(listed(abroad, stage({ actors, outings: [b, a] })).map((o) => o.about));
+  const about = () => new Set(listed(abroad, stage({ actors, outings: [b, a] }), () => ({ vx: 1, vz: 0 })).map((o) => o.about));
   assert.deepEqual([...about()], ['person:2']);
-  // Both the same: nobody changes over for that.
+  // Both the same, or nearly: nobody changes over for that.
   a.leg = 'walking back';
   assert.deepEqual([...about()], ['person:2']);
-  // This one sits in the bus already.
+  // This one sets out in a car. In the bus or on foot, it is still their name that it goes by.
+  Object.assign(a, { leg: 'getting in', by: 'car' });
+  assert.deepEqual([...about()], ['person:1']);
   Object.assign(a, { leg: 'riding', ride: 'bus:164:west:1' });
-  assert.deepEqual([...about()], ['bus:164:west:1']);
-  b.leg = 'walking there';
-  assert.deepEqual([...about()], ['bus:164:west:1'], 'not left for one who is about as far');
-  a.leg = 'walking home';
+  assert.deepEqual([...about()], ['person:1']);
+  // Not left for anybody now, until they are home.
+  b.leg = 'getting in';
+  for (const leg of ['parking', 'walking there', 'walking back', 'riding home', 'parking at home', 'walking home']) {
+    Object.assign(a, { leg, ride: leg.includes('walking') ? undefined : 'bus:164:west:1' });
+    assert.deepEqual([...about()], ['person:1'], leg);
+  }
+  a.leg = 'inside';
   assert.deepEqual([...about()], ['person:2']);
+});
+
+test('whoever gets nowhere for long is left alone', () => {
+  const abroad = new Abroad(), a = outing('person:1', 'walking there'), b = outing('person:2', 'waiting', 5, 2), actors = [walker('person:1', -400, -180), walker('person:2', 5, 2)];
+  const about = (t) => [...new Set(listed(abroad, stage({ t, actors, outings: [a, b] }), () => ({ vx: 1, vz: 0 })).map((o) => o.about))];
+  for (let t = 0; t < 70; t += 5) assert.deepEqual(about(t), ['person:1'], String(t));
+  // On they go, and it begins anew.
+  a.x += 5;
+  for (let t = 70; t < 140; t += 5) assert.deepEqual(about(t), ['person:1'], String(t));
+  assert.deepEqual(about(150), ['person:2']);
+  // And this one is told to the end.
+  b.leg = 'walking home';
+  assert.deepEqual(about(155), ['person:2']);
 });
 
 test('whatever somebody goes by and however far they are, the camera knows what to make of it', () => {
   for (const by of means) for (const leg of legs) {
     const one = { ...outing('person:1', leg, -400, -180, 'bus:164:west:1'), by }, offers = listed(new Abroad(), stage({ actors: [walker('person:1', -400, -180), bus(300)], outings: [one] }), () => ({ vx: -10, vz: 0 }));
     assert.ok(offers.every(({ make, heat }) => make && heat > 0), by + ' ' + leg);
+    // Nobody begins with somebody who is as good as home.
     if (leg !== 'walking home') assert.ok(offers.length, by + ' ' + leg);
   }
 });
@@ -64,8 +84,13 @@ test('a train that comes in cuts in, once everything there is ready', () => {
   assert.ok(urgent({}).length && urgent({}).every(({ hot, about }) => hot && about === 'train:5'));
   assert.equal(urgent({ near: () => false }).length, 0);
   assert.equal(urgent({ rail: { ...rail, trains: [{ ...train, doing: 'leaving' }] } }).length, 0);
-  // Not for whoever is on the way to the shop with somebody.
-  assert.equal(urgent({ outings: [outing('person:1', 'riding')] }).length, 0);
+  // Not while there is something of the star that one must not miss. That may cut in itself.
+  assert.ok(urgent({ outings: [outing('person:1', 'riding')] }).length);
+  const parks = { outings: [outing('person:1', 'parking')], actors: [front, walker('person:1', -400, -180)] };
+  assert.equal(urgent(parks).length, 0);
+  const cuts = [];
+  new Abroad().urgent(stage({ rail, ...parks }), cuts, () => ({ vx: 1, vz: 0 }));
+  assert.ok(cuts.length > 2 && cuts.every(({ hot, story, about }) => hot && story && about === 'person:1'));
 });
 
 test('the platform is got ready before a train comes, and not when it is, or for nothing', () => {
@@ -102,8 +127,30 @@ test('nobody cuts to a place in the town that is not ready, and says which it is
     const { camera } = cue.moving ?? cue.next ?? {};
     if (cue.soon) asked.add(Math.round(cue.soon.x));
     if (!camera || camera.x > -160) continue;
-    assert.ok(ready, 'in the town after ' + t);
-    shown++;
+    // To fly out there from the square is another matter: that is got ready on the way.
+    assert.ok(ready || !(cue.fresh || cue.next), 'in the town after ' + t);
+    shown += ready;
   }
   assert.ok(asked.size > 1 && shown > 400, `${asked.size} asked for, ${shown} shown`);
+});
+
+test('what cannot wait and cannot be filmed either leaves the take that is on alone', () => {
+  const play = (closed) => {
+    // Nothing is to be seen from any side of the place where it happens.
+    const space = { ready: () => true, reach: (x, z) => (closed && Math.hypot(x - 20, z - 90) < 1 ? 0 : 1), stands: () => false, roof: () => -Infinity }, director = new StreetDirector(5), shots = [];
+    for (let i = 0; i < 1200; i++) {
+      const t = i / 30, one = { ...bus(300, 'bus:150S:1'), x: -40 + t * 2.6, z: 3, angle: 0 };
+      const actors = [one, { kind: 'car', key: 'car:1', disabled: t > 17, y: 0, x: 20, z: 90, angle: 0, length: 4.4, width: 1.8 }];
+      const cue = director.frame(stage({ t, space, actors, trips: [], impact: t > 17 ? { x: 20, z: 90, speed: 6, time: 17 } : undefined }), true);
+      if (cue.next) director.cut(t);
+      if (cue.fresh || cue.next) shots.push([director.shot, t]);
+      // What only was tried does not count as a shot.
+      assert.equal(director.count, shots.length, t.toFixed(1));
+    }
+    return shots;
+  };
+  // It cuts in, if it can.
+  assert.ok(play(false).some(([shot, t]) => shot === 'incident' && t > 17 && t < 19), JSON.stringify(play(false)));
+  const shots = play(true);
+  assert.ok(!shots.some(([shot, t]) => (shot === 'incident' || shot === 'still') && t > 16.9 && t < 20), JSON.stringify(shots));
 });

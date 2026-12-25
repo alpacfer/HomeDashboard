@@ -9,6 +9,16 @@ export function model(draw: (m: Model) => void) {
   draw(new Model(mesh));
   return mesh;
 }
+// The same thing near and far: `distant` takes its place from `until` metres on, and may
+// have a simpler one of its own. A metre at 640 x 360 is 5 pixels tall at 72 of them and
+// 26 at 14. Drawn half as large it is half as far, and through a long lens farther: `gather`
+// in lib/street/render/actors.ts sees to that. Without `until` it is where somebody on foot
+// is ten pixels tall.
+export function levels(mesh: Mesh, until: number | undefined, distant: Mesh): Mesh {
+  mesh.distant = distant;
+  if (until !== undefined) mesh.until = until;
+  return mesh;
+}
 
 // `crown` is how wide it is. An old tree has a second ring of leaves lower down, and
 // a trunk to match. `low` is where the leaves begin.

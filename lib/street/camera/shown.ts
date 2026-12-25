@@ -1,0 +1,103 @@
+// What has been on lately. Whatever was shown a moment ago, who it was about, where that was
+// and from which angle counts against showing it again, and whatever has not been seen for a
+// while counts for it. It also keeps the time shared between the square, where the display
+// hangs, and the town.
+import { EDGE } from '@/lib/street/land';
+import type { AngleName } from './angles';
+import { clamp, type Offer, type Rig } from './stage';
+
+// What a shot loses for being of the same family as the last one or the one before that, for
+// being the very same kind, and for being about the same one, unless it is a story.
+const ALIKE = 34, NEARLY = 9, SAME = 26, AGAIN = 40;
+// What it gains for not having been seen for a while, a second of that at a time.
+const MISSED = 21, EVERY = 13;
+// How long a flight or a place stays stale, in seconds, and what it loses. Another police car
+// is not the same one, but it is one more: that wears off sooner.
+const STALE = 420, OLD = 34, SORT = 150, MORE = 14;
+// How near two places are the same one, and what that costs.
+const NEAR = 60, HERE = 9;
+// How much of the time the square has by right, over how many seconds that is counted, and how
+// much a shot may gain or lose for it.
+const SQUARE = 0.45, OVER = 210, TILT = 24;
+
+type Take = { family: Rig['family']; rig: string; about: string; where?: { x: number; z: number } };
+
+const sortOf = (about: string) => about.split(':', 1)[0];
+
+export class Shown {
+  private readonly takes: Take[] = [];
+  private readonly rigs = new Map<string, number>();
+  private readonly abouts = new Map<string, number>();
+  private readonly sorts = new Map<string, number>();
+  private readonly angles = new Map<AngleName, number>();
+  private share = SQUARE;
+  private t = 0;
+
+  forget() {
+    this.takes.length = 0;
+    this.rigs.clear();
+    this.abouts.clear();
+    this.sorts.clear();
+    this.angles.clear();
+    this.share = SQUARE;
+  }
+
+  // The camera is here, for so long.
+  tick(t: number, dt: number, x: number) {
+    this.t = t;
+    this.share += (Number(x > EDGE) - this.share) * Math.min(1, dt / OVER);
+  }
+  // How much of the last minutes was on the square.
+  get square() {
+    return this.share;
+  }
+
+  begin({ rig, family, about, where }: Offer) {
+    const { takes, t } = this;
+    takes.push({ rig, family, about, where });
+    if (takes.length > 6) takes.shift();
+    this.rigs.set(rig, t);
+    this.abouts.delete(about);
+    this.abouts.set(about, t);
+    this.sorts.set(sortOf(about), t);
+    // Those who drive by are a different one each time.
+    if (this.abouts.size > 60) this.abouts.delete(this.abouts.keys().next().value!);
+  }
+  // What a take has come to since it began: a long one ends in another way than it begins.
+  now(family: Rig['family']) {
+    const last = this.takes[this.takes.length - 1];
+    if (last) last.family = family;
+  }
+  // A shot that stands still: nothing is like it.
+  rest() {
+    this.takes.push({ family: 'tripod', rig: 'still', about: 'still' });
+    if (this.takes.length > 6) this.takes.shift();
+  }
+
+  // For how many seconds a kind of shot, or somebody, has not been seen.
+  since = (rig: string) => this.t - (this.rigs.get(rig) ?? -Infinity);
+  told = (about: string) => this.takes.slice(-4).some((take) => take.about === about);
+  // The same of an angle within a long take, and that it is on now.
+  readonly unseen = (angle: AngleName) => this.t - (this.angles.get(angle) ?? -Infinity);
+  readonly seen = (angle: AngleName) => {
+    this.angles.set(angle, this.t);
+  };
+
+  // What an offer gains or loses for all this.
+  bias({ rig, family, about, story, where }: Offer) {
+    const { takes, t } = this, last = takes[takes.length - 1], before = takes[takes.length - 2];
+    let sum = Math.min(MISSED, this.since(rig) / EVERY);
+    if (last?.family === family) sum -= ALIKE;
+    else if (before?.family === family) sum -= NEARLY;
+    if (last?.rig === rig) sum -= SAME;
+    if (!story) {
+      const again = takes.slice(-4).findIndex((take) => take.about === about);
+      sum -= MORE * clamp(1 - (t - (this.sorts.get(sortOf(about)) ?? -Infinity)) / SORT);
+      if (again >= 0) sum -= AGAIN + 5 * again;
+      else sum -= OLD * clamp(1 - (t - (this.abouts.get(about) ?? -Infinity)) / STALE);
+      if (where) sum -= HERE * takes.slice(-4).filter((take) => take.where && Math.hypot(take.where.x - where.x, take.where.z - where.z) < NEAR).length;
+    }
+    const tilt = clamp((SQUARE - this.share) * 90, -TILT, TILT);
+    return sum + (where ? -tilt * (story ? 0.4 : 1) : tilt);
+  }
+}

@@ -3,7 +3,15 @@
 //
 //   director.ts    the live camera: which shot is on, and what comes after it
 //   stories.ts     what goes on in the street, and which shots would suit it
+//   life.ts        ordinary life, on the square and in the town: who drives by, parks, comes home
+//   abroad.ts      whose trip through the town is told from door to door, and the trains
+//   trips.ts       the shots there are for each part of such a trip; outing.ts has those for a bus
+//   shown.ts       what has been on lately, and counts against whatever is like it
 //   rigs.ts        the shots that move, by family; the parts are in rigs/
+//   angles.ts      the angles that a long take goes through, and how it gets from one to another
+//   focus.ts       whom a long take is with, while they change from their feet to a car
+//   flights.ts     long ways through the air, over the roads or up out of a garden; ways.ts has the roads
+//   posts.ts       the lamps, roofs, doorsteps and parked cars that somebody comes past
 //   viewpoints.ts  the shots that stand still
 //   stage.ts       what a shot is told, whom it follows, and how it is held
 //   clearance.ts   the walls and roofs that a camera must not run into

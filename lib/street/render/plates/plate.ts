@@ -22,6 +22,7 @@ import { batchesOf, settle } from './batches';
 import { Groups, readTiles } from './groups';
 import { DarkShades, DEPENDS, lampsOn, lampsOver, sunOn, sunOver } from './light';
 import { packed, type Packed } from './packed';
+import { lampsInRain } from './rain';
 
 // What a plate is ordered with. Plain data, to be sent as it is.
 export type Order = {
@@ -139,12 +140,13 @@ export class PlateMaker {
     if (!night && shining) this.settle(pack, shadows.whole);
     if (shining) settle(parts, afar, camera, night ? undefined : shadows.whole);
     this.groups[zoom].draw(raster, batchesOf(pack, shining ? this.lit : this.none, parts, camera, far, night ? 'lamps' : shining ? 'sun' : 'none'), this.dark.under(shades));
-    const town = afar.parts && afar;
-    if (night) lampsOver(raster, lamps.pools, mesh.land ?? flat, step, town?.pools);
+    const town = afar.parts && afar, rainy = night && climate.wet > 0 && !climate.cover;
+    if (rainy) lampsInRain(this.ground(raster, air, climate), this.maps, lamps.pools, step, town?.pools);
+    else if (night) lampsOver(raster, lamps.pools, mesh.land ?? flat, step, town?.pools);
     else if (shining) sunOver(raster, shadows.whole, air.sun, step, town?.sun);
     readTiles(raster.depth, lens.width, lens.height, plate.farthest);
     sky.paint(raster.pixels, raster.depth, air, light, origin, 0, lens.height, lens, plate.farthest);
-    if (climate.wet || climate.cover) this.weather(raster, air, climate, night ? [...lamps.active, ...parts.flatMap(({ lights }) => lights)] : [], step);
+    if (climate.wet || climate.cover) this.weather(raster, air, climate, night ? [...lamps.active, ...parts.flatMap(({ lights }) => lights)] : [], step, rainy);
     afar.tend(camera, needsOf(camera, air, climate, false, AROUND), order.id, TENDED);
     return plate;
   }
@@ -156,13 +158,19 @@ export class PlateMaker {
     return this.afar.prepare(camera, needsOf(camera, this.under(light, climate.kind), climate, false, Infinity), PREPARED);
   }
 
-  private weather({ lens, pixels, depth, materials, hazeStart }: Raster, air: Air, climate: Climate, lamps: readonly Point[], step: 1 | 2) {
+  // What the weather needs of a plate.
+  private ground({ lens, pixels, depth, materials, hazeStart }: Raster, air: Air, climate: Climate): WeatherBuffer {
     const { width, height, focal, sideRay, zoom, camera, cp, sp } = lens;
-    const buffer: WeatherBuffer = {
+    return {
       pixels, depth, material: materials, width, height, focal, sideRay, zoom, camera, cp, sp, climate, land: this.mesh.land,
       sky: { ...air, start: hazeStart }, shelter: this.shelter.whole, afar: this.afar.parts && this.afar.shelter,
     };
-    paintMoving(buffer, this.maps, step);
+  }
+
+  // The weather on the ground, but for what `lampsInRain` has done already.
+  private weather(raster: Raster, air: Air, climate: Climate, lamps: readonly Point[], step: 1 | 2, rainy: boolean) {
+    const buffer = this.ground(raster, air, climate);
+    if (!rainy) paintMoving(buffer, this.maps, step);
     if (lamps.length && climate.wet) lampReflections(buffer, this.maps, lamps);
   }
 

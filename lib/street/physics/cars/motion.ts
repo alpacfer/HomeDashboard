@@ -13,7 +13,8 @@ export const G = 9.81;
 // What dry rubber holds, as a part of the weight.
 export const RUBBER = 0.92;
 // How far round the front wheels go, and how fast somebody turns them.
-const LOCK = 0.62, HANDS = 1.15;
+export const LOCK = 0.62;
+const HANDS = 1.15;
 // Tyres that point another way than the car goes bring it round in this time.
 const RELAX = 0.09;
 // Nobody takes a longer step than this, however long the frame was.
@@ -64,9 +65,12 @@ export function veer(d: Driver, angle: number, dir: number) {
   const want = nose(d) * (d.off - d.lane - d.nudge - d.bias), most = Math.tan(LOCK) / (make.rear + make.front);
   return clamp(here.bend - clamp(want / (reach * reach), 1.2 / reach) - (dir * 1.9 * askew) / reach, most);
 }
+// The length of road in which somebody is back on their line. The bow of a bus is so far
+// before its back axle that it would be across the next lane before the axle has begun to
+// move over. It takes the length for it.
+export const stretch = (base: number, speed: number) => Math.max(2.2 + 1.2 * Math.max(0, base - 3.6), Math.min(11, 1.5 + 0.74 * speed));
 // Turn the wheel towards the way, as far as arms and rack allow. On the back axle a
-// place to the side and a heading are all there is to put right: `reach` is the length
-// of road in which that is done.
+// place to the side and a heading are all there is to put right.
 export function steer(d: Driver, x: number, z: number, angle: number, dt: number) {
   const { way, make, cable } = d, speed = Math.abs(d.speed), base = make.rear + make.front;
   if (cable) {
@@ -84,9 +88,7 @@ export function steer(d: Driver, x: number, z: number, angle: number, dt: number
   const askew = wrap(angle - Math.atan2(here.s, here.c));
   d.off = off;
   d.askew = askew;
-  // The bow of a bus is so far before its back axle that it would be across the next lane
-  // before the axle has begun to move over. It takes the length for it.
-  const long = Math.max(0, base - 3.6), reach = Math.max(2.2 + 1.2 * long, Math.min(11, 1.5 + 0.74 * speed));
+  const long = Math.max(0, base - 3.6), reach = stretch(base, speed);
   const want = nose(d) * (off - d.aim);
   // The slower it goes, the sharper somebody dares to pull out.
   const sharp = (0.55 + (0.75 * Math.max(0, 1 - speed / 5)) / (1 + long)) / reach;
@@ -119,7 +121,7 @@ function body(d: Driver, along: number, across: number, dt: number) {
 }
 
 // Move the car on by one frame. The driver has already decided on `wish` and `lane`. For
-// one that nobody sees there is ./glide.
+// one that nobody sees there is ./rails.
 export function move(o: ObjectState, d: Driver) {
   const { dt, grip } = now, { rear, front } = d.make, base = rear + front;
   if (!dt) return;

@@ -3,6 +3,7 @@
 // So what stands down there is drawn from a copy: darker, or by night as if the lamps shone
 // on it. A copy is made once for each, and has its corners in common with the first.
 import type { Face, Mesh } from '@/lib/street/render';
+import { levels } from '../shapes';
 
 // By day in the mouth of the tunnel and further in, by night beside the platform and on it.
 export type Light = 'plain' | 'dusk' | 'dark' | 'glow' | 'lit';
@@ -29,7 +30,7 @@ export function under(mesh: Mesh, light: Light): Mesh {
       return { ...face, shade: face.shade * shade, colour: face.colour < own ? face.colour : face.colour | shine };
     }));
     if (mesh.dyes) copy.dyes = shine ? brighter(mesh.dyes, shine) : mesh.dyes;
-    if (mesh.distant) copy.distant = under(mesh.distant, light);
+    if (mesh.distant) levels(copy, mesh.until, under(mesh.distant, light));
     return copy;
   });
 }

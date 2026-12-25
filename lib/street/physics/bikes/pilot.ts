@@ -5,8 +5,8 @@ import { now, type ObjectState } from '../body';
 import { isFree } from '../cars/manners';
 import type { Crowd } from '../cars/sight';
 import { chance, type Cyclist } from './rider';
-import { glide } from './glide';
 import { move as moves } from './motion';
+import { ride as rail } from './rails';
 import { clearBehind, due, look } from './sight';
 import type { Light } from './tracks';
 
@@ -127,10 +127,8 @@ function setOff(d: Cyclist, wish: number) {
   return d.wake > 0.001 ? -1 : wish;
 }
 
-// How much longer it is from one look to the next for those whom nobody sees.
-const SELDOM = 1.7;
 // As it really goes, or as simply as nobody can tell who does not see it.
-const move = (o: ObjectState, d: Cyclist) => (o.watched ? moves(o, d) : glide(o, d));
+const move = (o: ObjectState, d: Cyclist) => (o.watched ? moves(o, d) : rail(o, d));
 
 export function ride(o: ObjectState, d: Cyclist, crowd: Crowd, events: StreetEvents) {
   const { dt } = now, a = o.body, v = Math.max(0, d.speed);
@@ -147,7 +145,7 @@ export function ride(o: ObjectState, d: Cyclist, crowd: Crowd, events: StreetEve
   }
   d.line = light(d, events, crowd);
   if (due(d)) {
-    d.next = (0.1 + 0.16 * (1 - d.care) + 0.06 * chance(d)) * (o.watched ? 1 : SELDOM);
+    d.next = 0.1 + 0.16 * (1 - d.care) + 0.06 * chance(d);
     look(o, d, crowd);
     indicate(d);
   } else {
