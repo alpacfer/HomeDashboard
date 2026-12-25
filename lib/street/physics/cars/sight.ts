@@ -10,6 +10,7 @@ import { now, type ObjectState } from '../body';
 import { ON } from '../bikes/rider';
 import { chance, nextGate, strays, type Driver, type Neighbour } from './driver';
 import { towards, veer } from './motion';
+import { outline, touch } from './outline';
 import { forget, lies, mounts, passages, solids } from './passage';
 import { LANE, locate, type Foe, type Gate } from './ways';
 import { free } from './yards';
@@ -143,7 +144,11 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
   d.climbs = mounts(d);
   passages(d, front);
   // Whoever is off the beaten track looks out for what stands there.
-  if (!yard && (d.by || d.back > 0 || Math.abs(d.off - d.lane) > 1.2 || Math.abs(d.nudge) > 0.3 || (d.stuck > 1 && d.ahead.gap > 5))) feel(d, o, crowd.solid);
+  if (d.back > 0 || (!yard && (d.by || Math.abs(d.off - d.lane) > 1.2 || Math.abs(d.nudge) > 0.3 || (d.stuck > 1 && d.ahead.gap > 5)))) feel(d, o, crowd.solid);
+  if (d.legs && d.back <= 0 && outline(d, o, crowd)) {
+    seen.along = 0;
+    nearer(d.ahead, touch.gap, touch.who!);
+  }
   d.full = !!gate && !d.going && d.beyond - d.taken < gate.clear + d.nose + d.tail + 0.6;
   d.ringed = d.stood > 2 && ring(d);
 }

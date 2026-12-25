@@ -162,6 +162,8 @@ const TURNS = 7;
 // somebody has to come and help.
 function unstick(d: Driver) {
   // A car that crawls with the pedal down has something before it that the driver has not seen.
+  // Whoever is parked stands in nobody's way.
+  if (d.visit?.stands) return;
   const { dt } = now, shoves = d.pull > 1 && Math.abs(d.speed) < 0.6, still = shoves || Math.abs(d.speed) < 0.25;
   d.vain = still && d.pull > 0.4 ? d.vain + dt : 0;
   if (!still) {

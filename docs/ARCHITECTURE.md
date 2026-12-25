@@ -92,6 +92,9 @@ have seen, and nothing else. What is in the folder `lib/street/physics/cars/`:
   over many frames, and a way that was found before somebody else set off is thrown away.
 - **What they see**, a few times a second and not exactly: `sight.ts`. Some look at a
   telephone now and then. At a junction they look right across it.
+- **The corners of the car.** On a tight bend into a yard the front swings out beyond the
+  lane, so there `outline.ts` moves the whole car along its way in thought and holds it
+  against whoever stands near.
 - **The way round something.** `passage.ts` puts down everything that stands in the road
   for good, the crates off a lorry or a wreck, and looks for one line past all of it at
   once. If their lane has none it is shut from there on: they change lanes in time, those

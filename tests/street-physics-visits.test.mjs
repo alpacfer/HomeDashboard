@@ -5,12 +5,13 @@ import assert from 'node:assert/strict';
 import { chassis, makes } from '../lib/street/chassis.ts';
 import { neighbourhood } from '../lib/street/model.ts';
 import { roadSurface } from '../lib/street/render.ts';
-import { read } from '../lib/street/physics/cars/ways.ts';
+import { outline, touch } from '../lib/street/physics/cars/outline.ts';
+import { pave, read } from '../lib/street/physics/cars/ways.ts';
 import { choices } from '../lib/street/physics/cars/network.ts';
 import { OVER, Planner } from '../lib/street/physics/cars/planner.ts';
 import { CAR, createVisit, fedUp, reachOf, takeCarBack } from '../lib/street/physics/cars/visits.ts';
 import { bays, free, links, yards } from '../lib/street/physics/cars/yards.ts';
-import { Road, abandoned, live } from './helpers/road.mjs';
+import { Road, abandoned, live, straight } from './helpers/road.mjs';
 
 const fixed = [];
 const ground = roadSurface(neighbourhood(false, fixed));
@@ -171,6 +172,29 @@ test('whoever stands before a driveway that is taken has enough of it in the end
   assert.ok(!d.legs && !d.call, 'and is on the road again');
   fleet.visits.update(50.1, fleet.crowd);
   assert.ok(!v.bay && v.doing === CAR.ride && !fleet.visits.live.length, 'with nothing on their mind');
+});
+
+test('on a tight bend a driver reckons with the corner that swings out, and on a straight road with none', () => {
+  // The same bicycle stands a metre and a third beside the way: once by the bend, once by the road.
+  const R = 6, row = { x: [], z: [], limit: [], left: [], right: [], over: [] }, wide = 1.35;
+  for (let a = 0; a <= 28; a++) {
+    const t = Math.max(0, a - 6) / R;
+    row.x.push(Math.min(a, 6) + R * Math.sin(t));
+    row.z.push(3000 + R - R * Math.cos(t));
+    for (const list of [row.left, row.right, row.over]) list.push(0);
+    row.limit.push(5);
+  }
+  const bend = pave('test', row, 1), road = new Road(), d = road.add(bend, { paint: 0, at: 5, speed: 3 }), stood = road.add(straight({ z: 4000 }), { paint: 0, at: 5, speed: 3 });
+  road.run(0.05);
+  const bike = (x, z, angle) => record({ kind: 'bike', x, z, angle, length: 1.8, width: 0.54 }), among = (o) => ({ count: 1, who: [o] });
+  // To the outside of it, which is on the left.
+  const t = 0.8, out = bike(6 + (R + wide) * Math.sin(t), 3000 + R - (R + wide) * Math.cos(t), t);
+  assert.ok(outline(d, d.state, among(out)) && touch.gap > 0 && touch.gap < 6, `${touch.gap} m to it`);
+  assert.equal(touch.who, out);
+  assert.ok(!outline(stood, stood.state, among(bike(12, 4000 - wide, 0))), 'there is room enough beside a straight road');
+  // Whoever is on the move is gone by then, and whoever stands behind the car is no reason to stay.
+  assert.ok(!outline(d, d.state, among({ ...out, vx: 2 })));
+  assert.ok(!outline(d, d.state, among(bike(d.state.x - 2.6, d.state.z, 0))));
 });
 
 test('nobody heads for a bay that somebody has, or that something stands in', () => {
