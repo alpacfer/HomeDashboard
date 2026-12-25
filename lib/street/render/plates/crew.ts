@@ -27,8 +27,9 @@ type Job<Note> = { order: Order; time: number; note: Note; hand: number; plate?:
 // plate, and there are two more for the times that everything takes longer.
 const LEAD = 5;
 // A plate may be shown this part of a frame before its moment, but not later than the
-// next one is due.
-const EARLY = 0.5;
+// next one is due. More than half: a picture that slips by one refresh of the screen is half
+// a frame off, and would be given now the plate before it and now the one after.
+const EARLY = 0.6;
 // How much of their time the hands may be at work, for the larger plates to be used.
 const BUSY = 0.8;
 // What a large plate takes is not a fixed number of small ones: that is 1.8 to 2.4, and depends
@@ -197,18 +198,37 @@ export class Crew<Note> {
     return !!newest && !newest.plate;
   }
 
+  // For which moment the street is to be worked out, if a picture is wanted for this one: that
+  // of the plate which `due` will give out. A plate has the camera of its own moment, and
+  // whoever that follows would jump in the picture if they were anywhere else by then. `last`
+  // is the moment before, and time only goes on. Behind a camera that stands still any plate
+  // will do, and everybody goes on evenly in front of it.
+  moment(seconds: number, last: number) {
+    const { queue } = this, at = this.newest(seconds), next = queue[Math.max(0, at)];
+    if (next && next.order.camera === this.shown?.order.camera) return Math.max(last, seconds);
+    if (at >= 0) return Math.max(last, queue[at].time);
+    // They are all late. Do not go past the first of them, which can be shown next then.
+    if (queue.length && queue[0].time <= seconds + EARLY * this.interval && queue[0].time > last) return (last + queue[0].time) / 2;
+    return Math.max(last, seconds);
+  }
+
+  // The last plate that is there of those for this moment or before it, by its place in the
+  // queue. -1: there is none.
+  private newest(seconds: number) {
+    const { queue } = this, until = seconds + EARLY * this.interval;
+    let at = -1;
+    for (let i = 0; i < queue.length && queue[i].time <= until; i++) if (queue[i].plate) at = i;
+    return at;
+  }
+
   // The plate for this moment, with its note, or nothing if there is none. It stays
   // whole until the next one is given out.
   due(seconds: number): { plate: Plate; note: Note } | undefined {
-    const { queue } = this, gap = seconds - this.looked;
+    // Asked before the interval is another one, so that it is the plate `moment` spoke of.
+    const { queue } = this, gap = seconds - this.looked, at = this.newest(seconds);
+    const wanted = queue.length > 0 && queue[0].time <= seconds + EARLY * this.interval;
     if (gap > 0 && gap < 0.2) this.interval += (gap - this.interval) / 20;
     this.looked = seconds;
-    const until = seconds + EARLY * this.interval;
-    let at = -1, wanted = false;
-    for (let i = 0; i < queue.length && queue[i].time <= until; i++) {
-      wanted = true;
-      if (queue[i].plate) at = i;
-    }
     const job = queue[at], fresh = job && job.time > seconds - 1.5 * this.interval;
     if (wanted) this.judge(seconds, !fresh);
     if (!job) return;

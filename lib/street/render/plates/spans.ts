@@ -1,12 +1,18 @@
 // A flat face onto the pixels, for a camera that moves. `Raster.cover` divides
 // for every pixel, which is right to the last one and the dearest thing the
 // stick's processor can be asked for. Here a stretch of sixteen shares one
-// division, and what lies between is taken to be even.
+// division, and what lies between is taken to be even. A row of level ground is one
+// stretch, but only if its texture is then nowhere out of place: `HARDLY` says how.
 import { ALL } from '../fades';
 import { NEAR } from '../lens';
 
 // Pixels that share a division, and the bits of a texel's fraction.
 const STRETCH = 16, BITS = 12, ONE = 1 << BITS;
+// The most that nearness may change along a row that is one stretch, as a part of it. And that
+// times the texels it runs over: a quarter of this is how far the texture is off at the most.
+// Ground that is almost level is not level enough. The place on a texture counts from the
+// middle of the world, so what is a hundredth out there is a paving stone.
+const HARDLY = 0.02, ASTRAY = 0.25;
 
 // Everything a face is drawn with. One object, filled anew for each face, because
 // a dozen numbers handed to a function are a dozen numbers made.
@@ -177,22 +183,25 @@ function span(at: number, end: number, first: number) {
   if (at === end) return;
   if (inv <= 0) return;
   // A level road or roof is as far away along all of a row.
-  const steady = dx * dx * 1e10 < inv * inv, { hazeStart, hazeRate } = brush;
+  const { hazeStart, hazeRate } = brush;
   if (!texels) {
     line[0] = inv;
-    return plain(at, end, steady);
+    return plain(at, end, dx * dx * 1e10 < inv * inv);
   }
   const { pixels, marks, ramp, tones, shade, mark, row, width } = brush, one = ONE, holes = brush.holes || row !== 15;
   const du = plane[3], dv = plane[6], off = first + 0.5 - width / 2;
   let s = plane[5] + drop * plane[4] + off * du, r = plane[8] + drop * plane[7] + off * dv;
   let d = 1 / inv, u = s * d, v = r * d;
-  const stretch = steady ? end - at : STRETCH;
+  let stretch = STRETCH;
+  const all = end - at, turn = Math.abs(dx * all * d);
+  if (all > STRETCH && turn < HARDLY) {
+    const last = 1 / (inv + dx * all), wide = Math.abs((s + du * all) * last - u) + Math.abs((r + dv * all) * last - v);
+    if (wide * turn < ASTRAY) stretch = all;
+  }
   while (at < end) {
     const stop = at + stretch < end ? at + stretch : end, n = stop - at;
     // Haze and faded detail are those of the middle of the stretch.
-    const next = inv + dx * n;
-    let far = d;
-    if (!steady) far = next > 1e-4 ? 1 / next : 1e4;
+    const next = inv + dx * n, far = next > 1e-4 ? 1 / next : 1e4;
     s += du * n;
     r += dv * n;
     const u2 = s * far, v2 = r * far, mean = (d + far) / 2;

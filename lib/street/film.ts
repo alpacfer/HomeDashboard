@@ -30,6 +30,9 @@ export type Scene = Omit<Stage, 'space' | 'ahead' | 'weather' | 'near'> & { bloc
 
 // How far from a place that is ready another one still counts as that.
 const NEAR = 60;
+// How much further ahead than usual a camera may be asked where it will be. After a pause the
+// street is behind the clock for one picture, and whoever is followed brakes or turns meanwhile.
+const FAR = 1.5;
 
 export class Film {
   private space?: Clearance;
@@ -41,6 +44,10 @@ export class Film {
   private seen?: Camera;
   private overlay: Framing['overlay'];
   private last = -Infinity;
+  // The moment that the street was last worked out for, and how far the next one is behind the
+  // clock: see `moment`.
+  private played = -Infinity;
+  private behind = 0;
   // Where the camera was last, and the place in the town that everybody is ready for.
   private at?: Camera;
   private there?: Camera;
@@ -51,33 +58,47 @@ export class Film {
 
   constructor(private readonly view: StreetView, readonly director: StreetDirector, private readonly crew?: Crew<Note>) {}
 
+  // For which moment everybody is to be where they are in the next picture, which will be on
+  // at `seconds`. That is the moment of the plate behind them. The two are the same unless a
+  // picture or a plate was late: whoever the camera follows would jump back and forth then.
+  moment(seconds: number) {
+    const { crew, last, played } = this, goesOn = seconds >= last && seconds - last <= 1;
+    const t = crew && goesOn ? crew.moment(seconds, played) : seconds;
+    this.behind = seconds - t;
+    return t;
+  }
+
   // The next picture, and what is drawn over it. No picture: the one on screen stays,
   // because the plate for this one is late.
   frame({ block, forecast, watch, ...scene }: Scene): { picture?: Frame; overlay: Framing['overlay'] } {
-    const { view, crew, director } = this, { t, light, actors } = scene;
-    if (t < this.last || t - this.last > 1) {
+    // Everybody is where they are at `t`. The crew goes by the clock.
+    const { view, crew, director } = this, { t, light, actors } = scene, { behind } = this, clock = t + behind;
+    this.behind = 0;
+    if (clock < this.last || clock - this.last > 1) {
       crew?.clear();
       this.rolling = false;
     }
-    this.last = t;
+    this.last = clock;
+    this.played = t;
     if (this.block !== block) this.at = this.there = undefined;
     this.block = block;
     view.follow(light, block, actors, forecast, t);
-    const open = !!crew?.open(light, t), ahead = crew?.ahead ?? 0;
-    const cue = director.frame(this.stage({ block, forecast, ...scene }, ahead), open);
+    const open = !!crew?.open(light, clock), lead = crew?.ahead ?? 0, shownAt = clock + lead, ahead = behind + lead;
+    const cue = director.frame(this.stage({ block, forecast, ...scene, t: clock, moment: t }, ahead), open);
     if (cue.next && open) {
       // To the crew it is a shot like any other, only that the camera stays where it is.
       this.still = cue.next;
-      this.order(cue.next, t, true);
-      director.cut(t);
+      this.order(cue.next, shownAt, true);
+      director.cut(clock);
     } else if (cue.next && (!this.rolling && !this.still || view.ready(cue.next.camera, t))) {
       this.still = cue.next;
       this.at = cue.next.camera;
       this.rolling = false;
       crew?.clear();
-      director.cut(t);
-    } else if (cue.moving) this.order(cue.moving, t, cue.fresh);
-    else if (this.still && open) this.order(this.still, t);
+      director.cut(clock);
+    } else if (cue.moving) {
+      if (cue.fresh || !crew || ahead <= FAR * lead) this.order(cue.moving, shownAt, cue.fresh);
+    } else if (this.still && open) this.order(this.still, shownAt);
     // The crew has given up in the middle of a still shot.
     else if (this.still && this.rolling && !cue.next && view.ready(this.still.camera, t)) {
       this.rolling = false;
@@ -88,7 +109,7 @@ export class Film {
     if (this.at && view.afar.work === this.work) this.space!.tend(this.at.x, this.at.z);
     this.work = view.afar.work;
 
-    const due = crew?.due(t);
+    const due = crew?.due(clock);
     this.seen = due ? due.plate.order.camera : this.rolling ? this.seen : this.still?.camera;
     const next = (cue.next ?? cue.moving)?.camera ?? this.seen;
     if (next) watch?.(this.seen ?? next, next);
@@ -115,7 +136,8 @@ export class Film {
   skip(scene: Scene) {
     // Nobody has to draw it, so every place is as good as ready.
     const cue = this.director.frame({ ...this.stage(scene, 0), near: undefined });
-    this.last = scene.t;
+    this.last = this.played = scene.t;
+    this.behind = 0;
     // What was on screen is long gone.
     this.crew?.clear();
     this.rolling = false;
@@ -128,14 +150,13 @@ export class Film {
     return { shot: cue.next ? 'still' : cue.shot, ...(cue.next ?? cue.moving ?? this.still!) };
   }
 
-  // The plate for this, to be shown a little later. `fresh` is whether it is another shot.
-  private order({ camera, hide, cast, overlay }: Framing, t: number, fresh?: boolean) {
+  // The plate for this, to be shown at `time`. `fresh` is whether it is another shot.
+  private order({ camera, hide, cast, overlay }: Framing, time: number, fresh?: boolean) {
     const { view, crew } = this;
     if (!crew) return;
     // Nobody was told. The hands make all of it before the first plate, and are late.
     if (fresh && !this.near(camera.x, camera.z)) crew.excuse();
     this.at = camera;
-    const time = t + crew.ahead;
     crew.order(view.order(camera, time), view.wanted, time, { hide: hide?.key, cast, overlay }, fresh);
   }
 

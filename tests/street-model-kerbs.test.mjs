@@ -51,6 +51,22 @@ test('nothing sticks up out of a junction, where everybody drives', () => {
     for (let u = -4; u <= 4; u += 0.5) for (let v = -4; v <= 4; v += 0.5) assert.ok(ground(x + u, z + v) < 0.045, `${u}, ${v} from ${x}, ${z}`);
 });
 
+test('no wall of the cut comes up through the road of a bridge', () => {
+  let crossed = 0;
+  for (const { points } of block) {
+    const highs = points.map(([x, y, z]) => y - land(x, z)), top = Math.max(...highs);
+    if (points.length !== 4 || Math.min(...highs) > -1 || top < -0.1 || top > 0.3) continue;
+    const [a, b] = points.filter((_, i) => highs[i] > top - 0.01), long = b ? Math.hypot(b[0] - a[0], b[2] - a[2]) : 0;
+    for (let d = 0.1; d < long; d += 0.2) {
+      const x = a[0] + (d / long) * (b[0] - a[0]), z = a[2] + (d / long) * (b[2] - a[2]), sides = [ground(x - 0.3, z), ground(x + 0.3, z)];
+      if (sides.some((h) => h < LEVEL.road - 0.001 || h > 0.045)) continue;
+      crossed++;
+      assert.ok(top < LEVEL.road, `a wall ${top} m high in the road at ${x}, ${z}`);
+    }
+  }
+  assert.ok(crossed > 100, crossed + ' places looked at');
+});
+
 test('a face of the block never has more corners than the renderer takes', () => {
   assert.ok(block.every(({ points }) => points.length <= 8));
 });

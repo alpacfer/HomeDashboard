@@ -62,6 +62,47 @@ test('a plate that comes late is left out, and what is shown never goes back in 
   assert.ok(missed > 0 && missed < 60, missed + ' pictures missed');
 });
 
+test('everybody is where they are at the moment of the plate behind them, also after a slip', () => {
+  const crew = new Crew([{ warm() {}, make: (order, buffer) => crew.delivered(0, order.id, buffer, 20) }]);
+  crew.open('day', 0);
+  crew.ready(0);
+  let seconds = 0, last = -Infinity, shown = 0;
+  const frame = (step, camera = {}) => {
+    seconds += step;
+    const moment = crew.moment(seconds, last);
+    assert.ok(moment > last, 'time stood still or went back');
+    last = moment;
+    const time = seconds + crew.ahead;
+    crew.order({ ...what, camera }, 1, time, time);
+    const due = crew.due(seconds);
+    if (due) shown++;
+    return { moment, due };
+  };
+  for (let i = 0; i < 200; i++) {
+    // Now and then a picture comes on one refresh of the screen late.
+    const { moment, due } = frame(i % 17 === 16 ? 1.5 * FRAME : FRAME);
+    if (due) assert.equal(due.note, moment);
+  }
+  assert.ok(shown > 180, shown + ' plates shown');
+  // In front of a camera that stands still they go by the clock.
+  const camera = {};
+  for (let i = 0; i < 10; i++) frame(FRAME, camera);
+  assert.equal(frame(1.5 * FRAME, camera).moment, seconds);
+});
+
+test('while the plates are late nobody goes past the first of them', () => {
+  const orders = [], crew = new Crew([{ warm() {}, make: (order, buffer) => orders.push([order.id, buffer]) }]);
+  crew.open('day', 0);
+  crew.ready(0);
+  for (const time of [1, 1 + FRAME, 1 + 2 * FRAME]) crew.order({ ...what, camera: {} }, 1, time, time);
+  const moment = crew.moment(1 + FRAME, 1 - FRAME);
+  assert.ok(moment > 1 - FRAME && moment < 1);
+  crew.delivered(0, ...orders[0], 20);
+  assert.equal(crew.moment(1 + FRAME, moment), 1);
+  // Nor does it go back for one that is too late.
+  assert.equal(crew.moment(1 + FRAME, 1.01), 1.01);
+});
+
 test('hands that cannot keep up make smaller plates, and larger ones again when a cut hides it', () => {
   let load = 1;
   const { crew, frame, run, log } = play({ slow: (zoom) => (zoom === 1 ? 0.09 : 0.025) * load });

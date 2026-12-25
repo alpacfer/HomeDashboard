@@ -286,7 +286,9 @@ export class Street {
   // only lent until the next call. `simulated` is called between the simulation and the
   // drawing.
   paint(state: Omit<StreetState, 'trips'>, reduced: boolean, simulated?: () => void) {
-    const prepared = this.prepare(state, reduced);
+    // The moment of what is behind everybody, which is not quite this one if it was late.
+    const moment = reduced || !this.live ? state.seconds : this.live.moment(state.seconds), off = moment - state.seconds;
+    const prepared = this.prepare(off ? { ...state, seconds: moment, now: state.now + off * 1000 } : state, reduced);
     this.view.doubled = false;
     const { picture, overlay, seconds, night } = this.film(prepared, reduced, simulated);
     const world = picture === this.view.frame && this.view.lens.zoom === 2 ? this.small : picture;

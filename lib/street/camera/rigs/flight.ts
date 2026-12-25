@@ -112,8 +112,8 @@ export function gull(space: Clearance, salt: number, to?: { x: number; z: number
   const one = flier(way, salt, pace), other = part(salt, 12) < 0.6 ? flier(way, salt + 1, pace) : undefined, hand = either(salt, 5);
   return {
     name: 'gull', family: 'flight', length,
-    at({ t, ahead }: Stage, age, dt) {
-      const gone = start + age * pace, eye = fly(gone, dt), now = t + ahead;
+    at({ t, moment = t, ahead }: Stage, age, dt) {
+      const gone = start + age * pace, eye = fly(gone, dt), now = moment + ahead;
       // It drifts about ahead of the camera, but never out of the picture.
       const far = LEAD + 0.22 * Math.sin(age * 0.47), aside = 0.36 * Math.sin(age * 0.6 + salt), c = Math.cos(eye.angle), s = Math.sin(eye.angle);
       const cast = [one(gone + LEAD, now, dt, () => ({

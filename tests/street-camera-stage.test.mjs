@@ -58,6 +58,15 @@ test('whoever is followed is where they will be when the picture is on screen', 
   assert.ok(Math.abs(subject.speed - 9) < 0.1);
   const { x, z } = subject.from(2, 1);
   assert.ok(Math.abs(x - subject.x - 2) < 1e-9 && Math.abs(z - subject.z - 1) < 1e-9);
+  // How fast they are goes by the moment they are where they are, and not by the clock.
+  const late = new Subject(actor, 9, 0), x0 = actor.x;
+  for (let i = 0; i < 30; i++) {
+    const moment = 5 + i * FRAME + (i % 3) * 0.01;
+    actor.x = x0 + (moment - 5) * 9;
+    late.follow({ ...stage([actor], 5 + i * FRAME, open, 0.2), moment });
+  }
+  assert.ok(Math.abs(late.speed - 9) < 1e-6 && Math.abs(late.x - actor.x - 1.8) < 1e-6);
+  actor.x = x0;
   // Somebody else has the same name and is far away.
   assert.equal(subject.follow(stage([{ ...actor, x: 90 }], 60 * FRAME)), false);
 });

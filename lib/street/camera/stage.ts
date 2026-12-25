@@ -12,8 +12,11 @@ import type { Clearance } from './clearance';
 import { hash, type Framing } from './framing';
 
 export type Stage = {
-  // Seconds of the street, and how many more until what is decided now is on screen.
+  // Seconds on the clock, by which a camera moves. Then the moment at which the actors are where
+  // they are, if that is another one because a picture was late, and how many seconds after it
+  // what is decided now is on screen.
   t: number;
+  moment?: number;
   ahead: number;
   actors: readonly Actor[];
   space: Clearance;
@@ -93,7 +96,7 @@ export class Subject {
   }
 
   // Says whether they are still there.
-  follow({ t, ahead, actors }: Stage) {
+  follow({ t: clock, moment: t = clock, ahead, actors }: Stage) {
     const { actor: before } = this, dt = t - this.at;
     if (dt === 0) return true;
     const first = this.at === -Infinity;

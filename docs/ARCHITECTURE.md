@@ -353,7 +353,9 @@ sky, light and wet ground is a *plate* (`lib/street/render/plates/`), painted by
 three background workers (`components/street-crew.ts`) a sixth of a second before it is
 needed. The camera is therefore asked where it will be, and a rig follows its
 subject to where they will be. The page itself only draws the actors into the
-plate. `Crew` hands out the work, shows each plate at its moment and leaves out one
+plate, where they are at the moment of that plate and not of the clock
+(`Film.moment`): after a pause the two are some milliseconds apart, and whoever the
+camera follows would jump back and forth. `Crew` hands out the work, shows each plate at its moment and leaves out one
 that comes late. When that happens too often plates go over to half the size, and
 if that does not help either there are only still shots for a while. While they are
 small, a worker with nothing to do makes a large one now and then that nobody sees: how

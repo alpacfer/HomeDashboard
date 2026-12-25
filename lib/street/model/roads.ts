@@ -17,6 +17,8 @@ import { busPost, shelter, lampPost } from './furniture';
 import { aside } from './details/aside';
 
 const road = 0x777078, slab = 0xbcb19c;
+// How high what carries the bridges reaches: a little way under the road.
+const UNDER = -0.02;
 
 // The stretches beside the cut between the ends of the bridges, at one side of
 // it. An end is as wide as the crossings that land on it.
@@ -27,6 +29,12 @@ function openings(side: number): [number, number][] {
   });
   return [[-250, ends[0]], [ends[1], ends[2]], [ends[3], 250]];
 }
+// Where the road of a bridge goes over a wall of the cut: from and to.
+function crossed(side: number, north: boolean): [number, number] {
+  const { z } = junctionAt(side, north), wall = side > 0 ? CUT.west : CUT.east;
+  const edge = north ? 7.3 : 10.6 / Math.cos(CROSS), middle = z + (wall - (side > 0 ? 0 : EAST)) * (north ? 0 : SKEW);
+  return [middle - edge, middle + edge];
+}
 // The corners of the bridges, where the crossings of Lyngbyvej land.
 function bridgeEnds(m: Model, assets?: Actor[]) {
   for (const side of [1, -1]) {
@@ -35,8 +43,8 @@ function bridgeEnds(m: Model, assets?: Actor[]) {
       const from = open[i][1], to = open[i + 1][0], x = Math.min(wall, kerb), width = Math.abs(wall - kerb);
       m.box(x, CUT.floor, from, width, -0.02 - CUT.floor, to - from, slab, paving);
       m.floor(x, LEVEL.pavement, from, width, to - from, slab, paving);
-      const { north, z } = junctionAt(side, !i), edge = north ? 7.3 : 10.6 / Math.cos(CROSS), middle = z + (wall - (side > 0 ? 0 : EAST)) * (north ? 0 : SKEW);
-      for (const [a, b] of [[from, middle - edge], [middle + edge, to]]) {
+      const [start, end] = crossed(side, !i);
+      for (const [a, b] of [[from, start], [end, to]]) {
         obstacle(assets, m.at(wall - side * 0.12, 0, (a + b) / 2), 0.14, b - a);
         for (const y of [0.5, 1.15]) m.box(wall - side * 0.12 - 0.06, y, a, 0.12, 0.09, b - a, metal);
         for (let v = a; v < b; v += 1.38) m.box(wall - side * 0.12 - 0.04, 0.15, v, 0.08, 1, 0.08, metal);
@@ -58,7 +66,11 @@ function motorwayCut(m: Model, assets?: Actor[]) {
   m.floor(BED, 0, -400, 400, 800, 0x8a974b, lawn);
   m.floor(west, floor, -400, east - west, 800, road, asphalt);
   m.at(west, floor, 250, -PI / 2).wall(0, 0, 0, 500, 2.2, 0x55565b, paving);
-  m.at(east, floor, -250, PI / 2).wall(0, 0, 0, 500, 0.1 - floor, 0x3a3d45, ribbed);
+  // Up to the bridges, and higher only beside them: it would come through the road.
+  m.at(east, floor, -250, PI / 2).wall(0, 0, 0, 500, UNDER - floor, 0x3a3d45, ribbed);
+  const north = crossed(-1, true), south = crossed(-1, false);
+  for (const [from, to] of [[-250, north[0]], [north[1], south[0]], [south[1], 250]])
+    m.at(east, UNDER, from, PI / 2).wall(0, 0, 0, to - from, 0.1 - UNDER, 0x3a3d45, ribbed);
   for (const [from, to] of openings(1)) {
     // The slope, and the shrubs that cover it to the top.
     m.face([[VERGE, 0.5, from], [VERGE, 0.5, to], [west, floor + 2.2, to], [west, floor + 2.2, from]], 0x56693a, lawn, 0.86);

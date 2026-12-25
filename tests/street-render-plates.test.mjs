@@ -8,7 +8,7 @@ import { Lens } from '../lib/street/render/lens.ts';
 import { HeightMap } from '../lib/street/render/shadows.ts';
 import { Sky } from '../lib/street/render/sky.ts';
 import { packed, HOLES, OUTWARD, PLAIN, WHOLE } from '../lib/street/render/plates/packed.ts';
-import { across, ahead, brush, down, fill, lay, project } from '../lib/street/render/plates/spans.ts';
+import { across, ahead, brush, down, fill, lay, project, texU, texV } from '../lib/street/render/plates/spans.ts';
 import { Groups, MIXED, readTiles } from '../lib/street/render/plates/groups.ts';
 import { DARK, DEPENDS, DarkShades, lampsOn, lampsOver, OPEN, sunOn } from '../lib/street/render/plates/light.ts';
 import { Foreground } from '../lib/street/render/plates/over.ts';
@@ -148,6 +148,27 @@ test('a face that reaches behind the camera is cut off in front of it', () => {
   assert.equal(project(3), true);
   put([[-1, 0, -1], [1, 0, -1], [0, 1, -5]]);
   assert.equal(project(3), false);
+});
+
+test('the texture of ground that is almost level lies where it should, all along a row', () => {
+  const kept = { ...brush }, size = 640 * 360, HIGH = 5;
+  // Every texel says how far east it is. Eight hundred metres from the middle of the world.
+  const texels = Uint8Array.from({ length: 128 * 128 }, (_, i) => i & 31), east = (x) => (x + 800) * 14;
+  for (const slant of [0, 1e-4, 1e-3, 0.03]) {
+    Object.assign(brush, {
+      pixels: new Uint32Array(size), depth: new Float32Array(size), marks: new Uint8Array(size), width: 640, height: 360, focal: 386, hazeStart: 0, hazeRate: 0,
+      ramp: Uint32Array.from({ length: 1024 }, (_, i) => i & 31), tones: Uint8Array.from({ length: 1 << 14 }, (_, i) => i & 31), texels, shade: 0, holes: false, farthest: undefined,
+    });
+    [[-40, 4], [40, 4], [40, 60], [-40, 60]].forEach(([x, z], i) => ([across[i], down[i], ahead[i], texU[i], texV[i]] = [x, HIGH + slant * x, z, east(x), z * 14]));
+    assert.ok(project(4) && lay(0, 1, 2));
+    fill();
+    for (let row = 230; row < 360; row += 7) for (let col = 0; col < 640; col += 3) {
+      const u = (col + 0.5 - 320) / 386, v = (row + 0.5 - 180) / 386, is = brush.pixels[row * 640 + col], should = east((u * HIGH) / (v - slant * u));
+      const off = Math.abs(((is + 0.5 - should) % 32 + 48) % 32 - 16);
+      assert.ok(off < 0.8, `${off} texels off at ${col}, ${row}, on a slant of ${slant}`);
+    }
+  }
+  Object.assign(brush, kept);
 });
 
 test('the farthest thing in every square of eight pixels is known', () => {

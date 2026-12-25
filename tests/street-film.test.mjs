@@ -95,6 +95,27 @@ test('whether the plate for a moment is on its way is only asked while one frame
   assert.equal(film.waits(60), false);
 });
 
+test('a camera moves by the clock, and knows at which moment those are whom it follows', () => {
+  const times = [], asked = [], late = { ahead: 0.1, open: () => true, moment: (seconds) => seconds - 0.02, order: (...what) => times.push(what[2]), due: (seconds) => void asked.push(seconds), clear() {} };
+  const { film, cue, stages } = studio(late), scene = { actors, block, forecast: null, light: 'day', trips: [], now: 0 }, near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' and not ' + b);
+  assert.equal(film.moment(1), 1, 'nothing has been on yet');
+  film.frame({ ...scene, t: 1 });
+  cue.now = pan(1);
+  const t = film.moment(1 + FRAME);
+  near(t, 1 + FRAME - 0.02);
+  film.frame({ ...scene, t });
+  const [stage] = stages[1];
+  near(stage.t, 1 + FRAME);
+  assert.equal(stage.moment, t);
+  near(stage.moment + stage.ahead, 1 + FRAME + 0.1);
+  near(times[1], 1 + FRAME + 0.1);
+  near(asked[1], 1 + FRAME);
+  // After a pause that would be too far ahead to know, and there is no plate for it.
+  late.moment = (seconds) => seconds - 0.2;
+  film.frame({ ...scene, t: film.moment(1 + 9 * FRAME) });
+  assert.equal(times.length, 2);
+});
+
 test('without a crew nothing moves, and a late picture leaves the one before it on screen', () => {
   const none = studio(null);
   none.frame();
