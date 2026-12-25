@@ -133,8 +133,9 @@ test('whoever comes back into the picture is up to date in that frame, and jumps
   // What may change in that frame: where they are against where they were going, in metres, how
   // fast they are and how they stand. In speed that is a quarter of a second of braking, and
   // those on foot turn on their heel anyhow. That much speed is 6 cm in a frame. A bicycle that somebody pushes has no speed of its own,
-  // and in a turn of a quarter of a second it is pushed so far.
-  const most = { car: [0.07, 1.8, 0.2], bus: [0.07, 1.8, 0.2], bike: [0.15, 2, 0.2], walker: [0.12, 3.4, 3.2] };
+  // and in a turn of a quarter of a second it is pushed so far. A rider in a tight bend comes round by
+  // a third of a radian meanwhile, one in a thousand of those who come back.
+  const most = { car: [0.07, 1.8, 0.2], bus: [0.07, 1.8, 0.2], bike: [0.15, 2, 0.45], walker: [0.12, 3.4, 3.2] };
   let last = new Map(), back = 0;
   play(8, 45, (t) => (t % 1.7 < 0.9 ? AWAY : SQUARE), (physics, t) => {
     const here = new Map();
