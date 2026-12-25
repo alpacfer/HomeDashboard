@@ -45,13 +45,13 @@ export class Foreground implements Stage {
       drawActor(this, raster, cast, at, plain ? PLAIN : ACTOR);
     }
     if (night) {
-      lampPools(lens, pixels, depth, lamps.pools, land, raster, 0, lens.height, town?.pools);
+      lampPools(lens, pixels, depth, lamps.pools, land, raster, 0, lens.height, town?.pools, order.zoom === 1);
       // What stands in front of a bulb by now hides its halo.
       const far = hazeEnd(order.camera, air), fog = air.kind === 'fog', glows = findGlows(lens, depth, lamps.active, fog, blockEnd(order.camera, far));
       for (const { lights } of afar.seen(lens, far)) findGlows(lens, depth, lights, fog, far, glows);
       lampGlows(lens, pixels, depth, glows);
       headlights(lens, pixels, depth, beams, land);
-    } else if (sun) sunlight(lens, pixels, depth, shadows.whole, air.sun, raster, 0, lens.height, town?.sun);
+    } else if (sun) sunlight(lens, pixels, depth, shadows.whole, air.sun, raster, 0, lens.height, town?.sun, order.zoom === 1);
     if (climate.rain || climate.snow) precipitation(weatherBuffer(raster, scene), maps);
   }
 

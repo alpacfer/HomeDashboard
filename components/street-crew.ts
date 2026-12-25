@@ -2,13 +2,14 @@ import { Crew, type Hand } from '@/lib/street/render';
 import type { Note } from '@/lib/street/street';
 import type { Answer, Ask } from './street-plates.worker';
 
-// The workers that paint for a camera that moves, and the crew that shares the work
+// The workers that paint what stands behind the actors, and the crew that shares the work
 // out among them. A browser that has none, or a device with nothing to spare, gets
-// null: the street then keeps to its still shots.
+// null: the street then keeps to its still shots, and makes them by itself.
 
 export type StreetCrew = { crew: Crew<Note>; close(): void };
 
-export function openCrew(): StreetCrew | null {
+// `done` is called whenever one of them has sent something back.
+export function openCrew(done: () => void): StreetCrew | null {
   // One processor is for the page. Of four the other three paint, each for about half of
   // its time, and the browser's own drawing takes turns with them; of fewer one is left to it.
   const cores = navigator.hardwareConcurrency || 1, count = cores > 3 ? 3 : cores - 2;
@@ -30,11 +31,13 @@ export function openCrew(): StreetCrew | null {
       if ('warm' in data) crew.ready(i, data.warm);
       else if ('soon' in data) crew.prepared(i, data.number, data.soon);
       else crew.delivered(i, data.id, data.buffer, data.took);
+      done();
     };
     // A worker that fails is let go. With none left there are only still shots.
     worker.onerror = () => {
       worker.terminate();
       crew.lost(i);
+      done();
     };
   }
   return { crew, close: () => workers.forEach((worker) => worker.terminate()) };

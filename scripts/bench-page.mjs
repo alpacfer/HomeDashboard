@@ -49,19 +49,34 @@ for (let i = 0; i < argv.length; i++) {
 }
 if (options.help) { await printHelp(import.meta.url); process.exit(0); }
 
-// Runs before the page's own code: a stopwatch round every animation frame that
-// painted.
+// Runs before the page's own code: what the workers send. The one that has the screen says
+// when a picture came on and how wide it is, and before it made pictures ahead the page
+// painted them itself.
 const WATCH = `
-  window.bench = { frames: [], plates: [] };
+  window.bench = { frames: [], plates: [], made: [] };
+  let painted = false;
   window.Worker = class extends Worker {
+    postMessage(message, ...rest) {
+      if (message.picture) painted = true;
+      super.postMessage(message, ...rest);
+    }
     constructor(...args) {
       super(...args);
       this.addEventListener('message', ({ data }) => {
+        if (data.on && data.width) window.bench.frames.push([data.on - performance.timeOrigin, 0, data.width]);
         if (data.took) window.bench.plates.push([performance.now(), data.took, data.buffer.byteLength > 1e6 ? 640 : 320]);
       });
     }
   };
-  let painted = false;
+  const own = Object.getOwnPropertyDescriptor(MessagePort.prototype, 'onmessage');
+  Object.defineProperty(MessagePort.prototype, 'onmessage', { ...own, set(callback) {
+    own.set.call(this, event => {
+      painted = false;
+      const began = performance.now();
+      callback.call(this, event);
+      if (painted) window.bench.made.push([began, performance.now() - began]);
+    });
+  } });
   for (const name of ['putImageData', 'drawImage']) {
     const paint = CanvasRenderingContext2D.prototype[name];
     CanvasRenderingContext2D.prototype[name] = function (...args) { painted = true; return paint.apply(this, args); };
@@ -71,7 +86,9 @@ const WATCH = `
     painted = false;
     const began = performance.now();
     callback(stamp);
-    if (painted) window.bench.frames.push([began, performance.now() - began, document.querySelector('.tv-screen')?.width]);
+    if (!painted) return;
+    window.bench.made.push([began, performance.now() - began]);
+    window.bench.frames.push([began, 0, document.querySelector('.tv-screen')?.width]);
   });`;
 // Runs in a worker before its own code.
 const slow = times => `{
@@ -122,21 +139,26 @@ try {
   const [born, first] = await evaluate('window.bench.frames[0]') ?? [];
   if (options.warm) {
     await wait(options.warm);
-    await brake(options.throttle);
-    await wait(2);
+    // In steps, and with time to settle. All at once would leave the workers with a pile of
+    // late plates, which no device has, and they would keep to small ones for a minute.
+    for (let step = 1; step <= 8; step++) {
+      await brake(options.throttle ** (step / 8));
+      await wait(1);
+    }
+    await wait(4);
   }
-  await evaluate('window.bench.frames.length = window.bench.plates.length = 0');
+  await evaluate('window.bench.frames.length = window.bench.plates.length = window.bench.made.length = 0');
   await wait(options.seconds);
-  const { frames, plates } = await evaluate('window.bench');
+  const { frames, plates, made } = await evaluate('window.bench');
   // The street's clock starts with its first frame.
-  const minute = frames.filter(([began]) => Math.abs(began - born - 60_000) < 1500);
+  const minute = made.filter(([began]) => Math.abs(began - born - 60_000) < 1500);
   console.log(url + '  slowed ' + options.throttle + ' times');
   if (frames.length < 2) { console.log('  nothing was painted'); process.exitCode = 1; }
   else {
     console.log('  frames a second    ' + (frames.length / options.seconds).toFixed(1));
     const sizes = Map.groupBy(frames, frame => frame[2]);
     console.log('  picture            ' + [...sizes].map(([width, some]) => width + ' wide in ' + Math.round(100 * some.length / frames.length) + '%').join(', '));
-    console.log('  work in a frame    ' + spread(frames.map(frame => frame[1])));
+    console.log('  work in a frame    ' + spread(made.map(picture => picture[1])));
     console.log('  between frames     ' + spread(frames.slice(1).map((frame, i) => frame[0] - frames[i][0])));
     console.log('  first frame        ' + (first ?? 0).toFixed(0) + ' ms');
     for (const [size, some] of Map.groupBy(plates, plate => plate[2]))
@@ -144,8 +166,8 @@ try {
     const fives = Map.groupBy(frames, ([began]) => Math.floor((began - frames[0][0]) / 5000));
     console.log('  by five seconds    ' + [...fives.values()].map(some => (some.length / 5).toFixed(0).padStart(3)).join(' ') + '  frames a second');
     console.log('                     ' + [...fives.values()].map(some => Math.round(100 * some.filter(frame => frame[2] === 640).length / some.length).toString().padStart(3)).join(' ') + '  % at 640');
-    const slowest = frames.toSorted((a, b) => b[1] - a[1]).slice(0, 8).sort((a, b) => a[0] - b[0]);
+    const slowest = made.toSorted((a, b) => b[1] - a[1]).slice(0, 8).sort((a, b) => a[0] - b[0]);
     console.log('  slowest            ' + slowest.map(([began, took]) => ((began - born) / 1000).toFixed(1) + ' s ' + took.toFixed(0) + ' ms').join(', '));
-    if (minute.length && options.seconds >= 59) console.log('  across a minute    ' + at(minute.map(frame => frame[1]), 1).toFixed(0) + ' ms at worst');
+    if (minute.length && options.seconds >= 59) console.log('  across a minute    ' + at(minute.map(picture => picture[1]), 1).toFixed(0) + ' ms at worst');
   }
 } finally { await close(); }

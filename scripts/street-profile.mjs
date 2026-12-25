@@ -14,8 +14,8 @@
 //   --scene <sky>      A condition and a light. Default: clear/day.
 //   --seconds <n>      How long to play, after ten seconds to get warm. Default: 20.
 //   --seed <n>         Which street. Default: 0.
-//   --of <who>         page or plates. While the camera moves two workers paint the block
-//                      behind the actors: that is `plates`, for each plate. The rest is
+//   --of <who>         page or plates. Three workers paint the block behind the
+//                      actors: that is `plates`, for each plate. The rest is
 //                      `page`, for each frame. Default: both.
 //   --worst <share>    Count only this share of the frames of the page, the slowest.
 //   --lines <name>     The source of the functions with this name, with microseconds.
@@ -88,7 +88,8 @@ const { profile } = await session.post(values.garbage ? 'HeapProfiler.stopSampli
 const other = stretches && apart(profile, 'strikeTheClock', struck), chose = stretches && within(stretches);
 const tree = values.garbage ? heapTree(profile.head) : treeOf(profile, chose && ((at) => chose(at - other)));
 
-const isPlate = (node) => inside(node, 'paintPlate', 'street-profile.mjs');
+// By the function that makes them: V8 may have put the one above into its caller.
+const isPlate = (node) => inside(node, 'paintPlate', 'street-profile.mjs') || inside(node, 'make', 'render/plates/plate.ts');
 const isOurs = (node) => inside(node, 'paint', 'street/street.ts');
 const sides = [
   { of: 'page', per: 'frame', by: chosen?.length ?? frames.length, tree: tree.filter((node) => isOurs(node) && !isPlate(node)) },

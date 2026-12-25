@@ -25,9 +25,16 @@ export function paintMoving(b: WeatherBuffer, maps: SurfaceMaps, step: 1 | 2) {
   const snowR = night ? 47 : 177, snowG = night ? 72 : 192, snowB = night ? 112 : 211;
   const strength = clamp(cover * 4), pulse = Math.floor(seconds * 9), drops = rain && wet ? Math.ceil(rain * 9) : 0;
   const ends = step === 2 ? [0, 1, width, width + 1] : [0], { start, hazeRate } = sky;
+  // The surfaces of two pixels side by side, read as one number. With this added, the top bit
+  // of either half says that it is a wall or the like, on which nothing lies.
+  const pairs = step === 2 ? new Uint16Array(material.buffer, material.byteOffset, material.length >> 1) : undefined, over = (127 - last) * 257;
   for (let row = 0; row < height; row += step) {
     const vy = (row + step / 2 - height / 2) / focal, forward = cp - sp * vy, up = -sp - cp * vy, grazing = 0.59 + 0.32 * up;
     for (let col = 0, first = row * width; col < width; col += step, first += step) {
+      if (pairs) {
+        const upper = pairs[first >> 1], lower = pairs[(first + width) >> 1];
+        if (!(upper | lower) || ((upper + over) & (lower + over) & 0x8080) === 0x8080) continue;
+      }
       // What the four have in common, worked out for the first and again for any that
       // is not beside it.
       let known = -1, on = 0, sheen = 0, water = 0, ripple = 0, white = 0, drift = 0, seen = 0;

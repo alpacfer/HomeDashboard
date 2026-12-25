@@ -14,6 +14,7 @@ npm run audit                 check every scene at 1280 x 720 for scale, fill, p
 npm run same                  what all three pages draw against the last commit, with a picture of what differs
 npm run bench                 what a frame of the street costs; --against HEAD for before and after
 npm run street:profile        where that time goes, by function and by line, and who throws memory away
+npm run street:device         whether a device 10 to 30 times slower keeps its 30 frames a second, and how sharp
 npm run street:look           who is in a picture of the street, and which line of code made the thing at a pixel
 npm test -- --changed         the tests that your uncommitted work can reach
 npm run probe                 ask every forecast provider as the browser would
@@ -203,17 +204,20 @@ page runs cold. Add `&weather=demo&condition=heavy-rain&sky=night`
 for the dearest street. The second line is the size of the street by now:
 `320 x 180` means the stick could not hold 30 frames a second at the larger one.
 With `&quality=full` it stays large, and the panel shows by how much it misses.
-The `plates` line is about the background workers that paint for a moving camera:
-two of them have 66 ms for each plate. `half` size means that they could not keep
-up at the larger one, and `none` that there are only still shots.
+The `plates` line is about the background workers that paint what is behind the actors:
+three of them have 100 ms for each plate. `half` size means that they could not keep
+up at the larger one, and `none` that they rest, and the page makes still shots alone.
+The frames counted are those that came on screen, whoever made them and when.
+To know what the stick is like, look for the two figures `street:device` prints for
+each column, a picture and a plate, that come nearest to those of the panel.
 Three more readings say where to look.
 
 - Frames below the rate aimed for, with the usual work well under a frame (33
   ms at 30): the time goes outside the script, in compositing or the driver.
 - A longest gap far over the usual one: something runs now and then, such as
   the minute's planning or a garbage collection.
-- "Handing over" covers the script's side of `putImageData` only. The browser
-  uploads the pixels afterwards.
+- "Handing over" is copying the picture and sending it to the worker that shows it. The
+  browser uploads the pixels afterwards.
 
 To see a junction whose lights are out during a speed surge, use this direct
 capture. The seed fixes the conditions. Vehicle positions still depend
@@ -357,7 +361,9 @@ npm run motion -- --scene studio --offline --transit-demo --reduced-motion
 ```
 
 `scripts/measure-motion.mjs` wraps the canvas's `putImageData` in headless
-Chrome, reads every frame as it lands for `--seconds` (default 4), and reports:
+Chrome, reads every frame as it lands for `--seconds` (default 4), and reports what follows. The
+street is shown by a worker, where nothing can be wrapped: there the tool listens to what
+that worker tells the page of each picture, and reads a copy of the canvas.
 
 | Reading | What it catches |
 | --- | --- |
@@ -464,6 +470,29 @@ function that is not built into the loop, and a choice between a fraction and a 
 whole number, `x < 0 ? x * 0.03 : 0`. The first is handed over in an array
 (`tracks` in `lib/street/weather/maps.ts`), the second takes its nought out of one
 (`slope` in `lib/street/land.ts`). Together they were 1.6 MB a frame in snow.
+
+## Would a slower device keep up? `npm run street:device`
+
+The bench gives milliseconds on this computer. A viewer sees frames that come late, and a
+picture that has gone small. This plays the street as the page does, with its pacing, its
+pictures ahead and its workers, on a clock of its own where everything takes 10, 15, 20,
+25 or 30 times as long, and says for each how many pictures a second there were and for
+how much of the time at 640 x 360.
+
+```sh
+npm run street:device                                      # a clear day and heavy rain at night
+npm run street:device -- --against HEAD --slower 20        # one device, now and at the last commit
+```
+
+The second table is for finding the television among the columns: what a picture and a
+plate would take there, to be held against `/?perf=1` on the stick. Nobody has done that
+yet, so how much slower the stick is remains a guess. The model is on the strict side: all
+its workers share one processor's cache, so a plate takes longer than its factor says.
+
+The clock is made of processor time, set against a small piece of work of known length, so
+another program running at the same time does not count. Much of it does all the same,
+because memory is shared: run it alone, and read a difference of ten points in the share of
+the full size as nothing. The share goes to pieces first in heavy rain at night.
 
 ## Where does the time go? `npm run street:profile`
 

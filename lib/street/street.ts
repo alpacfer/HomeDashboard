@@ -292,6 +292,11 @@ export class Street {
     const world = picture === this.view.frame && this.view.lens.zoom === 2 ? this.small : picture;
     return { world, instruments: this.legend(prepared, overlay, seconds, night) };
   }
+  // Whether the picture for this moment had better be made a little later, because what is
+  // behind the actors in it is still being painted.
+  waits(seconds: number) {
+    return !!this.live?.waits(seconds);
+  }
   // Forget what the instruments last showed, after the browser has lost it.
   refresh() {
     this.read = undefined;

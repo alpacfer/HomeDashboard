@@ -5,7 +5,8 @@ import { MAP_SIZE, SHELTER_SCALE } from '@/lib/street/weather';
 import { streetColour } from '@/lib/shared/tv-art';
 import { flat, type Land } from '@/lib/street/land';
 import { GROUP } from './block';
-import type { Lens } from './lens';
+import { WIDTH, type Lens } from './lens';
+import { ALIKE } from './lamps';
 import { cutAway, type Mesh, type Vertex } from './mesh';
 import { SHADE_END, SHADE_FULL, shading } from './needs';
 import { FINE, ORIGIN, type Pages } from './pages';
@@ -208,22 +209,28 @@ export function inShade(sun: number) {
   return shade;
 }
 
+// Of every two columns of two rows: how near the pixel was that asked, and whether it is in
+// the shade.
+const known = new Float32Array(WIDTH >> 1), shaded = new Uint8Array(WIDTH >> 1);
+
 // Darken what the block keeps the sun from. Given a raster, only the actors in
 // it. No row needs another, so they can be done some at a time. `afar` has the
-// shadows of the town, west of what the map of the square covers.
+// shadows of the town, west of what the map of the square covers. With `shared`, four pixels
+// that lie together and are of one piece have one answer, as they do on a plate.
 export function sunlight(
   lens: Lens, pixels: Uint32Array, depth: Float32Array, shadows: Float32Array, sun: number, only?: Raster,
-  from = 0, to = lens.height, afar?: Pages,
+  from = 0, to = lens.height, afar?: Pages, shared = false,
 ) {
-  const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
+  const { width, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
   const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor, fours = only?.fours, any = ANY, slack = SLACK;
   const share = afar ? shading(camera) : 0, full = inShade(sun);
   for (let row = from; row < to; row++) {
     const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
       forward = cp - sp * vy,
       up = -sp - cp * vy;
-    const left = only ? only.lefts[row] : 0, right = only ? only.rights[row] : WIDTH;
-    for (let col = left, i = row * WIDTH + left; col < right; col++, i++) {
+    const left = only ? only.lefts[row] : 0, right = only ? only.rights[row] : width;
+    if (!(row & 1)) known.fill(0);
+    for (let col = left, i = row * width + left; col < right; col++, i++) {
       if (fours && !(i & 3)) {
         while (col < right && !(fours[i >> 2] & any)) {
           col += 4;
@@ -231,8 +238,21 @@ export function sunlight(
         }
         if (col >= right) break;
       }
-      if ((materials && materials[i] !== actor) || depth[i] < 0.009) continue;
-      const d = 1 / depth[i],
+      const near = depth[i];
+      if ((materials && materials[i] !== actor) || near < 0.009) continue;
+      if (shared) {
+        const at = col >> 1, before = known[at];
+        if (near <= before * (1 + ALIKE) && near >= before * (1 - ALIKE)) {
+          if (shaded[at]) {
+            const p = pixels[i];
+            pixels[i] = full[(p >> 3) & 31] | full[32 + ((p >> 11) & 31)] | full[64 + ((p >> 19) & 31)];
+          }
+          continue;
+        }
+        known[at] = near;
+        shaded[at] = 0;
+      }
+      const d = 1 / near,
         side = sideRay[col],
         y = height + d * up;
       const u = (x + d * (side * c - forward * s) + 1.25 * y) * SCALE + 512;
@@ -245,9 +265,12 @@ export function sunlight(
       } else if (u >= MAP || v < 0 || v >= MAP || shadows[(v | 0) * MAP + (u | 0)] < y + slack) continue;
       const p = pixels[i];
       if (dark === sun) {
+        if (shared) shaded[col >> 1] = 1;
         pixels[i] = full[(p >> 3) & 31] | full[32 + ((p >> 11) & 31)] | full[64 + ((p >> 19) & 31)];
         continue;
       }
+      // Every pixel of a shade that fades has its own.
+      known[col >> 1] = 0;
       pixels[i] = streetColour(
         (p & 255) * (1 - 0.44 * dark) + 6 * dark,
         ((p >> 8) & 255) * (1 - 0.39 * dark) + 5 * dark,

@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { People } from '../lib/street/people.ts';
+import { goesAlong, waitsFor } from '../lib/street/people/company.ts';
 import { links, nodes } from '../lib/street/people/paths.ts';
 import { taken } from '../lib/street/people/doors.ts';
 import { DO } from '../lib/street/people/person.ts';
 import { legOf } from '../lib/street/people/way.ts';
-import { POSE } from '../lib/street/who.ts';
+import { POSE, isChild } from '../lib/street/who.ts';
 import { quiet } from './helpers/quiet.mjs';
 
 const RATE = 15;
@@ -76,4 +77,24 @@ test('two who wait on the same side of a door stand beside each other, not on on
   // Not for somebody at another door, who only walks past, or while they are still far off.
   assert.ok(!taken(far, 0, 0, [at(0.1, 0, 4), at(0.1, 0, 3, DO.walk), far]));
   assert.ok(!taken(at(0.9, 0), 0, 0, [near]));
+});
+
+test('a child goes over the road with whoever it is with, and is not left in a doorway', () => {
+  const people = new People(0), { list } = people, child = list.find((p) => p.leader >= 0 && isChild(p.who)), adult = list[child.leader];
+  let last = 0;
+  for (const t of play(people, 0, 600)) {
+    last = t;
+    if (adult.state !== DO.walk || child.state !== DO.kerb || legOf(child) !== legOf(adult) || off(child, adult) > 5) continue;
+    assert.equal(goesAlong(child, list), true);
+    assert.equal(goesAlong(adult, list), false, 'the other way round');
+  }
+  // The doorway by hand: whether that happens is up to them.
+  Object.assign(child, { state: DO.leave, x: adult.x + 2, z: adult.z });
+  Object.assign(adult, { state: DO.walk });
+  assert.equal(waitsFor(adult, list, last), true, 'gone without it');
+  child.x += 30;
+  assert.equal(waitsFor(adult, list, last), false);
+  Object.assign(child, { state: DO.leave, x: adult.x + 2 });
+  Object.assign(adult, { state: DO.kerb, since: last - 100 });
+  assert.equal(waitsFor(adult, list, last), false, 'they would stand there for ever');
 });

@@ -1,35 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StreetCadence, StreetClock } from '../lib/street/pace.ts';
+import { Projector, Reel } from '../lib/street/reel.ts';
 
 const noise = (seed) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
 
-// A browser with one busy thread. The next callback comes at the next refresh,
-// or at once with the stamp of the last one if the thread was still working.
-// `other` is what each painted frame costs outside the script. The street goes
-// over to the small picture in half a second, and to the full one at a cut, of
-// which there is one every `cut` seconds.
+// A page that makes pictures ahead on one busy thread, and a screen that somebody else looks
+// after, as in components/street-dashboard.tsx. `other` is what each picture costs outside the
+// script. The street goes over to the small picture in half a second, and to the full one at
+// a cut, of which there is one every `cut` seconds.
 function play(pace, { seconds, work, other = 3, hertz = 60, from = 0, random = noise(7), cut = 0, sharp = pace.full }) {
-  const refresh = 1000 / hertz, stamps = [], rates = [], sizes = [];
-  let asked = from, scene = 0;
-  let stamp = Math.ceil(from / refresh) * refresh, free = stamp;
-  while (stamp < from + seconds * 1000) {
-    const began = Math.max(stamp, free) + random();
-    free = began;
-    if (pace.due(stamp, false)) {
-      const turn = cut ? Math.floor(stamp / 1000 / cut) : 0;
-      if (pace.full === sharp) asked = stamp;
-      else if (!cut || (pace.full ? turn > scene : stamp - asked > 500)) sharp = pace.full;
-      scene = turn;
-      if (sizes.at(-1)?.sharp !== sharp) sizes.push({ stamp, sharp });
-      const cost = typeof work === 'function' ? work(stamp, random, sharp) : work;
-      pace.record(cost, sharp);
-      free = began + cost + other;
-      stamps.push(stamp);
-      // The measured refresh wanders in the last decimals.
-      if (rates.at(-1) !== Math.round(pace.rate)) rates.push(Math.round(pace.rate));
-    }
-    stamp = Math.max(stamp + refresh, Math.floor(free / refresh) * refresh);
+  const refresh = 1000 / hertz, stamps = [], rates = [], sizes = [], reel = new Reel(), screen = new Projector(), sent = [];
+  let asked = from, scene = 0, stamp = Math.ceil(from / refresh) * refresh, free = stamp;
+  const make = () => {
+    const moment = reel.next(free, pace.stays, pace.beat);
+    if (moment === undefined) return (free = Infinity);
+    const turn = cut ? Math.floor(moment / 1000 / cut) : 0;
+    if (pace.full === sharp) asked = moment;
+    else if (!cut || (pace.full ? turn > scene : moment - asked > 500)) sharp = pace.full;
+    scene = turn;
+    if (sizes.at(-1)?.sharp !== sharp) sizes.push({ stamp: moment, sharp });
+    const cost = typeof work === 'function' ? work(moment, random, sharp) : work;
+    pace.record(cost, sharp);
+    free += cost + other;
+    reel.add(moment);
+    sent.push({ at: free, every: pace.stays });
+  };
+  for (; stamp < from + seconds * 1000; stamp += refresh) {
+    while (free < stamp) make();
+    while (sent.length && sent[0].at <= stamp) screen.add('picture', sent.shift().every);
+    if (!screen.turn(stamp)) continue;
+    reel.on(stamp);
+    pace.heard(screen.refresh);
+    pace.shown(stamp);
+    if (free === Infinity) free = stamp;
+    stamps.push(stamp);
+    if (rates.at(-1) !== Math.round(pace.rate)) rates.push(Math.round(pace.rate));
   }
   const gaps = stamps.slice(1).map((s, i) => Math.round((s - stamps[i]) / refresh));
   return { gaps, rates, sizes, sharp, changes: rates.length - 1, end: stamp };
@@ -57,16 +63,18 @@ test('on the edge of two rates the tries grow rare instead of hunting', () => {
   const { gaps, changes } = play(new StreetCadence(), { seconds: 3600, work: 27, other: 9 });
   assert.ok(changes >= 3 && changes < 30, changes + ' changes in an hour');
   const last = gaps.slice(gaps.length >> 1);
-  assert.ok(last.filter((gap) => gap !== 3).length < last.length / 100);
+  // A try lasts for as long as the pictures in hand do.
+  assert.ok(last.filter((gap) => gap !== 3).length < last.length / 50);
 });
 
 test('a hitch is ignored, a slow spell is not, and the rate comes back after it', () => {
   const pace = new StreetCadence();
   const hitch = play(pace, { seconds: 120, work: (stamp) => (stamp % 5000 < 17 ? 90 : 14) });
   assert.equal(hitch.changes, 0);
+  assert.deepEqual(settled(hitch.gaps, 0.1), new Set([2]), 'the pictures in hand did not cover it');
   const slow = play(pace, { seconds: 30, work: 38, from: hitch.end });
   assert.equal(Math.round(pace.rate), 20);
-  assert.ok(slow.gaps.findIndex((gap, i) => i > 20 && gap === 3) < 60);
+  assert.ok(slow.gaps.findIndex((gap, i) => i > 20 && gap === 3) < 150);
   play(pace, { seconds: 60, work: 14, from: slow.end });
   assert.equal(Math.round(pace.rate), 30);
 });
@@ -124,25 +132,22 @@ test('a picture held at one size gives way in its rate alone', () => {
   }
 });
 
-test('a frame after a late one keeps its full distance', () => {
-  const pace = new StreetCadence();
-  assert.ok(pace.due(0, false));
-  assert.ok(!pace.due(16.7, false));
-  assert.ok(pace.due(50, false));
-  assert.ok(!pace.due(66.7, false));
-  assert.ok(pace.due(83.3, false));
+test('a try that held for a while is made again soon, one that failed at once is not', () => {
+  // The full picture fits, but for five seconds in every fifty.
+  const spells = (stamp, random, sharp) => (stamp % 50_000 < 5000 ? (sharp ? 45 : 20) : sharp ? 24 : 15) + 2 * random();
+  const { rates, sizes, end } = play(new StreetCadence(), { seconds: 1800, work: spells, cut: 5 });
+  assert.deepEqual(rates, [30]);
+  const full = sizes.reduce((sum, { stamp, sharp }, i) => sum + (sharp ? (sizes[i + 1]?.stamp ?? end) - stamp : 0), 0) / end;
+  assert.ok(full > 0.6, Math.round(full * 100) + '% of the time at full size');
 });
 
-test('reduced motion paints once a second and leaves at once', () => {
+test('pictures that are only wanted once a second are not taken for late ones', () => {
   const pace = new StreetCadence();
-  const count = (from, reduced) => {
-    let frames = 0;
-    for (let i = 0; i < 180; i++) frames += pace.due(from + (i * 1000) / 60, reduced);
-    return frames;
-  };
-  assert.equal(count(0, false), 90);
-  assert.equal(count(3000, true), 3);
-  assert.equal(count(6000, false), 90);
+  for (let i = 0; i < 300; i++) pace.shown((i * 1000) / 30);
+  for (let i = 0; i < 120; i++) pace.shown(10_000 + i * 1000, true);
+  for (let i = 0; i < 300; i++) pace.shown(130_000 + (i * 1000) / 30);
+  assert.equal(Math.round(pace.rate), 30);
+  assert.equal(pace.full, true);
 });
 
 test('motion follows the frame timestamps however late the callback runs', () => {

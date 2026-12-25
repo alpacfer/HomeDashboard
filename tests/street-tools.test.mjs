@@ -4,9 +4,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { apart, endOf, linesOf, listing, partOf, shares, slowest, treeOf, within } from '../scripts/lib/profile.mjs';
+import { onDevice, verdict } from '../scripts/lib/device.mjs';
 import { busyNote } from '../scripts/lib/quiet.mjs';
 import { brief, callers, extents, makersOf, Probe, rememberMakers, traces } from '../scripts/lib/street-pick.mjs';
 import { FPS, openStreet } from '../scripts/lib/street-play.mjs';
+import { StreetCadence } from '../lib/street/pace.ts';
+import { Projector, Reel } from '../lib/street/reel.ts';
 import * as actors from '../lib/street/render/actors.ts';
 import { Lens } from '../lib/street/render/lens.ts';
 import { Model } from '../lib/street/render/mesh.ts';
@@ -123,4 +126,21 @@ test('the same options are the same street, and the seed is another one', async 
   assert.ok(one.length > 20);
   assert.deepEqual(one, same);
   assert.notDeepEqual(one, other);
+});
+
+// A street that costs what it is told to, at the full size and at the small one.
+async function device(slower, cost, seconds = 40) {
+  let full = true, spent = 0;
+  const street = { resize: (sharp) => (full = sharp), waits: () => false };
+  const open = async () => ({ street, paint: (t) => { spent = cost(t, full); return { world: { width: full ? 640 : 320 } }; } });
+  const time = (work) => { const result = work(); return { result, ms: spent }; };
+  return verdict(await onDevice({ Crew: class {}, StreetCadence, Projector, Reel }, { slower, seconds, makers: [], open, time }), seconds, 10);
+}
+
+test('a slower device shows what it has the time for, and one slow picture does not show', async () => {
+  const cost = (t, full) => (t % 5 < 0.03 ? 6 : full ? 1 : 0.6), fast = await device(10, cost), slow = await device(40, cost), hopeless = await device(100, cost);
+  assert.deepEqual([Math.round(fast.rate), fast.full, Math.round(fast.longest)], [30, 1, 33]);
+  assert.equal(Math.round(fast.usual), 10);
+  assert.ok(slow.rate > 29 && slow.full < 0.1, JSON.stringify(slow));
+  assert.ok(hopeless.rate < 20, JSON.stringify(hopeless));
 });

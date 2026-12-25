@@ -34,9 +34,9 @@
 //                      against them. For two computers, or two states of a tree.
 //   --json             The numbers as JSON.
 //
-// While the camera moves, the block behind the actors is painted by workers in the page.
-// Here that happens in between and is timed by itself: `plate` is the usual one, and two
-// workers have 66 ms for each.
+// The block behind the actors is painted by workers in the page. Here that happens in
+// between and is timed by itself: `plate` is the usual one, and three workers have 100 ms
+// for each.
 
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';

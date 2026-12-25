@@ -428,7 +428,8 @@ export function pageUrl(options) {
 // Open a page and wait for it to settle: one tab, the domains both tools need,
 // the emulated viewport, then navigate, wait for load, for fonts, and for the
 // caller's settle time. Everything the page logs is collected into `logged`.
-export async function openPage(devtools, { url, width, height, reducedMotion = false, wait = 4000 }) {
+// `before` is run in the page ahead of its own code.
+export async function openPage(devtools, { url, width, height, reducedMotion = false, wait = 4000, before }) {
   const { targetId } = await devtools.send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await devtools.send('Target.attachToTarget', { targetId, flatten: true });
   const send = (method, params, timeoutMs) => devtools.send(method, params, sessionId, timeoutMs);
@@ -444,6 +445,7 @@ export async function openPage(devtools, { url, width, height, reducedMotion = f
   await send('Log.enable');
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   if (reducedMotion) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  if (before) await send('Page.addScriptToEvaluateOnNewDocument', { source: before });
   const loaded = devtools.once('Page.loadEventFired', sessionId);
   await send('Page.navigate', { url });
   await loaded;

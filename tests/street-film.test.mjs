@@ -23,16 +23,19 @@ function studio(crew = alone(() => new PlateMaker(() => block))) {
 }
 const pan = (i) => ({ moving: { camera: orbit(6 + i / 10) }, shot: 'pan' });
 
-test('still shots come from the view, and moving ones out of the crew', () => {
+test('every shot comes out of the crew, also one that stands still', () => {
   const { view, cue, cuts, frame } = studio();
-  assert.equal(frame().picture, view.frame);
+  assert.notEqual(frame().picture, view.frame);
   assert.equal(cuts.length, 1);
+  // It goes on with nothing said about it.
+  for (let i = 0; i < 3; i++) assert.equal(frame().picture.width, 320);
   for (let i = 0; i < 5; i++) {
     cue.now = { ...pan(i), fresh: !i };
     const { picture } = frame();
     assert.notEqual(picture, view.frame);
     assert.equal(picture.width, 320);
   }
+  assert.equal(cuts.length, 1);
 });
 
 test('whoever is only there for one picture is in that one', () => {
@@ -51,12 +54,16 @@ test('whoever is only there for one picture is in that one', () => {
   for (const [, beams] of shown) assert.equal(beams, actors);
 });
 
-test('a moving camera goes on until the still shot after it is made, and then there is one cut', () => {
-  const { view, cue, cuts, frame } = studio();
+test('when the crew can do no more the view makes the still shot, and the camera goes on until then', () => {
+  let open = true;
+  const crew = alone(() => new PlateMaker(() => block)), able = crew.open.bind(crew);
+  crew.open = (...asked) => able(...asked) && open;
+  const { view, cue, cuts, frame } = studio(crew);
   frame();
   cue.now = { ...pan(0), fresh: true };
   frame();
   cuts.length = 0;
+  open = false;
   let frames = 0;
   while (!cuts.length) {
     cue.now = { ...pan(++frames), next: { camera: orbit(70) } };
@@ -64,6 +71,27 @@ test('a moving camera goes on until the still shot after it is made, and then th
     if (frame().picture === view.frame) assert.equal(cuts.length, 1);
   }
   assert.ok(frames > 9, 'made in ' + frames + ' frames, which somebody will see');
+});
+
+test('a still shot that the crew leaves half done is taken over by the view', () => {
+  let open = true;
+  const crew = alone(() => new PlateMaker(() => block)), able = crew.open.bind(crew), order = crew.order.bind(crew);
+  crew.open = (...asked) => able(...asked) && open;
+  crew.order = (...asked) => open && order(...asked);
+  const { view, frame, cuts } = studio(crew);
+  assert.notEqual(frame().picture, view.frame);
+  open = false;
+  let frames = 0;
+  while (frame().picture !== view.frame) assert.ok(++frames < 30, 'nobody took it over');
+  assert.equal(cuts.length, 1, 'it is still the same shot');
+});
+
+test('whether the plate for a moment is on its way is only asked while one frame follows another', () => {
+  const crew = { ahead: 0, open: () => true, order() {}, due() {}, clear() {}, waits: () => true }, { film, frame } = studio(crew);
+  assert.equal(film.waits(1), false);
+  frame();
+  assert.equal(film.waits(1 + 2 * FRAME), true);
+  assert.equal(film.waits(60), false);
 });
 
 test('without a crew nothing moves, and a late picture leaves the one before it on screen', () => {

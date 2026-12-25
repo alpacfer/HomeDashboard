@@ -75,7 +75,7 @@ and split the rest. Reading is not writing: `Explore` agents need no area.
 | --- | --- | --- |
 | Street: movement | `street-movement` | `lib/street/physics.ts`, `lib/street/agents.ts`, `lib/street/traffic.ts`, `lib/street/services.ts`, `lib/street/events.ts`, `lib/street/chassis.ts`, `lib/street/plan.ts`, `lib/street/platform.ts`, `lib/street/pizza.ts`, `lib/street/people.ts`, `lib/street/who.ts`, `lib/street/trains.ts` |
 | Street: picture | `street-picture` | `lib/street/render.ts`, `lib/street/weather.ts`, `lib/street/camera.ts` |
-| Street: page, instruments, pacing | `street-page` | `lib/street/street.ts`, `lib/street/film.ts`, `lib/street/pace.ts`, `lib/street/perf.ts`, `components/street-dashboard.tsx`, `components/street-crew.ts`, `components/street-plates.worker.ts`, `components/street-perf.ts`, `app/page.tsx` |
+| Street: page, instruments, pacing | `street-page` | `lib/street/street.ts`, `lib/street/film.ts`, `lib/street/pace.ts`, `lib/street/reel.ts`, `lib/street/perf.ts`, `components/street-dashboard.tsx`, `components/street-crew.ts`, `components/street-plates.worker.ts`, `components/street-screen.ts`, `components/street-screen.worker.ts`, `components/street-show.ts`, `components/street-perf.ts`, `app/page.tsx` |
 | The level | `level` | `lib/level/`, `components/level-game.tsx`, `app/level/`, `docs/LEVEL.md` |
 | Home TV | `home-tv` | `lib/tv/`, `components/home-tv.tsx`, `app/tv/`, `docs/HOME_TV.md` |
 | Data | `data` | `lib/data/`, `app/api/`, `components/use-departures.ts`, `components/use-forecast.ts`, `components/use-week.ts`, `components/use-provider-chain.ts`, `components/open-meteo-lockout.ts`, `components/refresh-triggers.ts`, `components/device-storage.ts`, `tests/compact-transit.test.mjs`, `docs/TRANSPORT.md`, `docs/DAILY_FACTS.md` |
@@ -140,6 +140,7 @@ npm run street:profile                 # where a frame's time goes, by function;
 npm run street:look -- --at 42 --pixel 312,205   # what is there and which line of code made it; also --who, --ask; no server
 npm run street:motion                  # how people and cars move: trembling, sliding, sudden stops; seconds, no server
 npm run street:models -- signals       # the street's models near, far and turned, as one PNG; no server
+npm run street:device                  # would a device 10 to 30 times slower keep 30 a second, and how sharp; no server
 npm run bench:page                     # the page in a Chrome slowed 20 times; needs a built site
 npm run probe                          # ask every forecast provider as the browser would
 npm run probe:transit                  # ask every departure provider as the route would
@@ -165,6 +166,7 @@ index and the two rules that are not negotiable.
 | `npm run motion` | **After any change that animates something**, and again with `--reduced-motion`. A screenshot cannot show whether the canvas paints evenly or holds still when asked to. Exits 1 on a fault. |
 | `npm run bench` | **After any change to the street meant to make it faster**, with `--against HEAD`: every part of a frame now and at that commit, and the garbage. Nothing to save beforehand. `--only rain` for one sky, `--slow` for the slowest frames. Exits 1 if a single sampled frame differs. |
 | `npm run street:profile` | **Before making the street faster**: which functions and lines the time goes to, `--worst 0.05` for the slowest frames alone, `--garbage` for who throws memory away. |
+| `npm run street:device` | **After making the street faster, to see whether a viewer gets anything of it.** Pictures a second and the share of the time at 640 x 360, on devices 10 to 30 times slower than this computer; `--against HEAD` for before and after. Plays the page's own pacing in Node. A minute or more: run it alone. |
 | `npm run street:look` | **Something on the street looks wrong, or somebody does.** Stops at a second: who is in the picture, what is at a `--pixel` and which line built it, all that is known of `--who`, any `--ask`. About 3 s, no server. |
 | `npm run same` | **After moving code about, and after any change that should not be seen.** Plays the three pages in Node and sets them against `HEAD`, or `--against <ref>`: names the first frame that differs, and writes how it was, how it is and which pixels changed to `screenshots/same/`. About 20 s; `--only street` for one page. Exits 1 on a difference. |
 | `npm run strip` | **After any change to how the fox moves or how anything in the level is drawn.** Consecutive frames of one move as a PNG, played in Node: `--pose vault`, `--feature wall`, `--sprites`; `--gallery` for every asset stood on flat ground, `--full` for whole frames. Needs no server. |

@@ -9,7 +9,7 @@ import type { Point } from '../mesh';
 import { SHADE_END, SHADE_FULL, shading } from '../needs';
 import { FINE, type Pages } from '../pages';
 import { CORNER, fades, inShade, SUN_SCALE } from '../shadows';
-import { CORNER as LAMPS_CORNER, LAMPS_SEAM, POOLS, POOL_SCALE } from '../lamps';
+import { ALIKE, CORNER as LAMPS_CORNER, LAMPS_SEAM, POOLS, POOL_SCALE } from '../lamps';
 import type { Raster, Shades } from '../raster';
 import { MIXED } from './groups';
 import type { Packed } from './packed';
@@ -120,9 +120,6 @@ export function poolsOn({ corners, starts }: Packed, afar: Pages, lit: Uint8Arra
   }
 }
 
-// How the light of one pixel is handed to its neighbours: they lie on the same
-// surface if they are nearly as far away.
-const ALIKE = 0.02;
 // The mark on two pixels side by side, read as one number: most of a picture has it on all
 // four that share an answer, or on none, and either can be told at a glance.
 const PAIR = MIXED | (MIXED << 8);

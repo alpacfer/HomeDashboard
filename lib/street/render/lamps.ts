@@ -2,7 +2,7 @@
 // round each bulb in view.
 import { streetColour } from '@/lib/shared/tv-art';
 import { flat, found, sink, slope, type Land } from '@/lib/street/land';
-import { NEAR, type Lens } from './lens';
+import { NEAR, WIDTH, type Lens } from './lens';
 import type { Instance, Mesh, Point } from './mesh';
 import { ORIGIN, type Pages } from './pages';
 import { ANY, type Raster } from './raster';
@@ -12,6 +12,8 @@ export const POOLS = 1024, POOL_SCALE = 2;
 // The first lamp of the town shines as far as this, and there its own maps begin: in metres,
 // and in cells of the map of the square. And how to count cells as those maps do.
 export const LAMPS_WEST = -157, LAMPS_SEAM = LAMPS_WEST * POOL_SCALE + POOLS / 2 + 0.5, CORNER = ORIGIN - POOLS / 2;
+// Two pixels are of one piece if they are as near as each other, but for this part.
+export const ALIKE = 0.02;
 // The light of each strength in the pools, from none to all of it.
 const shares = Float64Array.from({ length: 256 }, (_, i) => i / 255);
 // A bulb in view: where, how far, the depth cell that can hide it, and its halo, and how much
@@ -71,19 +73,22 @@ export function pool(map: Uint8Array | Float32Array, size: number, [x, , z]: Poi
 
 // Light what stands in a pool. Given a raster, only the actors in it. No row
 // needs another, here or in the halos, so they can be done some at a time. `afar` has the
-// pools of the town, where those of the square end.
+// pools of the town, where those of the square end. With `shared`, four pixels that lie
+// together and are of one piece have one answer, as they do on a plate.
 export function lampPools(
   lens: Lens, pixels: Uint32Array, depth: Float32Array, pools: Uint8Array, land: Land = flat, only?: Raster, from = 0, to = lens.height, afar?: Pages,
+  shared = false,
 ) {
-  const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
+  const { width, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
   const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor, fours = only?.fours, any = ANY;
   const [climb, fall, top, crease, none, edge] = slope(land), seam = afar ? LAMPS_SEAM : -Infinity;
   for (let row = from; row < to; row++) {
     const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
       forward = cp - sp * vy,
       up = -sp - cp * vy;
-    const left = only ? only.lefts[row] : 0, right = only ? only.rights[row] : WIDTH;
-    for (let col = left, i = row * WIDTH + left; col < right; col++, i++) {
+    const left = only ? only.lefts[row] : 0, right = only ? only.rights[row] : width;
+    if (!(row & 1)) known.fill(0);
+    for (let col = left, i = row * width + left; col < right; col++, i++) {
       if (fours && !(i & 3)) {
         while (col < right && !(fours[i >> 2] & any)) {
           col += 4;
@@ -91,8 +96,18 @@ export function lampPools(
         }
         if (col >= right) break;
       }
-      if ((materials && materials[i] !== actor) || depth[i] < 0.006) continue;
-      const d = 1 / depth[i], side = sideRay[col];
+      const near = depth[i];
+      if ((materials && materials[i] !== actor) || near < 0.006) continue;
+      if (shared) {
+        const at = col >> 1, before = known[at];
+        if (near <= before * (1 + ALIKE) && near >= before * (1 - ALIKE)) {
+          if (answers[at]) lighten(pixels, i, answers[at]);
+          continue;
+        }
+        known[at] = near;
+        answers[at] = 0;
+      }
+      const d = 1 / near, side = sideRay[col];
       const wx = x + d * (side * c - forward * s), wz = z - d * (side * s + forward * c);
       // Bias by half a cell before truncating positive map coordinates.
       const u = wx * POOL_SCALE + 512.5,
@@ -109,14 +124,22 @@ export function lampPools(
         y -= found[0];
       } else y = y - climb * (wz < top ? wz : top) - (wx < crease ? fall * (wx - crease) : none);
       if (y < -0.1 || y > 6) continue;
-      const p = pixels[i] | 0, r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255;
       const k = shares[strength] * (y > 0 ? 1 - y / 6 : 1) * (d > 85 ? (170 - d) / 85 : 1);
-      // `streetColour`, written out: a big lorry close by is thirty thousand pixels,
-      // and to hand each its three fractions costs more than all the rest.
-      const red = (r + (r * 1.6 + 29) * k + 4) | 0, green = (g + (g * 0.86 + 20) * k + 4) | 0, blue = (b + 10 * k + 4) | 0;
-      pixels[i] = 0xff000000 | (blue > 255 ? 248 : blue & 248) << 16 | (green > 255 ? 248 : green & 248) << 8 | (red > 255 ? 248 : red & 248);
+      if (shared) answers[col >> 1] = k;
+      lighten(pixels, i, k);
     }
   }
+}
+
+// Of every two columns of two rows: how near the pixel was that asked, and what it heard.
+const known = new Float32Array(WIDTH >> 1), answers = new Float64Array(WIDTH >> 1);
+
+// `streetColour`, written out: a big lorry close by is thirty thousand pixels, and to hand
+// each its three fractions costs more than all the rest.
+function lighten(pixels: Uint32Array, i: number, k: number) {
+  const p = pixels[i] | 0, r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255;
+  const red = (r + (r * 1.6 + 29) * k + 4) | 0, green = (g + (g * 0.86 + 20) * k + 4) | 0, blue = (b + 10 * k + 4) | 0;
+  pixels[i] = 0xff000000 | (blue > 255 ? 248 : blue & 248) << 16 | (green > 255 ? 248 : green & 248) << 8 | (red > 255 ? 248 : red & 248);
 }
 
 // How many metres before the end of what is drawn a halo begins to fade.

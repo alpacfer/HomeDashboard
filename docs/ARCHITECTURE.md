@@ -19,17 +19,31 @@ It is deployed to a Render free-plan web service and viewed in the Silk browser 
 | `npm run shot`, `npm run audit`, `npm run motion`, `npm run probe`, `npm run probe:transit` | `scripts/` | Debugging tools: a headless-Chrome capture, the canvas audit, the paint-cadence measurement, and a check of every forecast and departure provider through the project's own parsers. See [DEBUGGING.md](DEBUGGING.md). |
 
 The three displays share the data hooks. On the main page,
-`components/street-dashboard.tsx` paints two canvases. The street is the
-renderer's own buffer, 640 × 360 or 320 × 180, handed over every frame and
-scaled by CSS.
+`components/street-dashboard.tsx` makes pictures for two canvases. The street is the
+renderer's own buffer, 640 × 360 or 320 × 180, scaled by CSS.
 The clock, weather, bus board and their shading are a clear 640 × 360 layer
 over it, repainted only when `lib/street/street.ts` finds that they say something new.
 `Street.paint` serves the page and `Street.draw` gives the tools both in one
-picture. `lib/street/pace.ts` runs the animation on the browser's frame
-timestamps, easing it towards the wall clock and cutting when that was set or
-the device slept. It aims for 30 frames per second, always a whole number of
-screen refreshes apart. When frames arrive late it steps down, first to the
-smaller street and then to 20 or 15. `StreetView` makes the smaller one beside
+picture.
+
+Making a picture and showing it are two jobs. The page makes them for moments that are
+evenly spaced and up to a third of a second away, as many as ten ahead, and a worker of
+its own (`components/street-screen.worker.ts`) puts each on screen at its refresh. So a
+picture that takes three times as long as the others costs one of those in hand, and
+nobody sees it. `lib/street/reel.ts` holds both sides of that: `Reel` says which moment
+the next picture is for, `Projector` which picture is on. `components/street-screen.ts`
+opens the worker and sends it copies of the pictures; without `OffscreenCanvas`, or when
+the worker fails or falls silent, the page shows them itself by the same
+`components/street-show.ts`. With reduced motion there is one picture a second and one in
+hand.
+
+`lib/street/pace.ts` runs the animation on the timestamps of the screen, easing it
+towards the wall clock and cutting when that was set or the device slept. It aims for
+30 frames per second, always a whole number of screen refreshes apart. When the
+pictures in hand run out, or making them takes too much of the time there is, it steps
+down, first to the smaller street and then to 20 or 15. A step back up that held for
+half a minute is tried again soon after the next slow spell; one that failed at once is
+tried ever more rarely. `StreetView` makes the smaller one beside
 the picture on screen, as it does the next still shot, so going over to it
 costs no pause. The larger one comes back at a camera cut.
 The simulation uses elapsed time at every cadence. It skips hidden frames.
@@ -238,17 +252,19 @@ of it. `lib/street/camera/clearance.ts`
 knows where walls, trees and roofs are, and keeps the camera out of them. The
 earlier timed views are available in diagnostic captures only.
 
-A moving camera would mean drawing the whole block in every frame, which is more
-than one slow core can do. So the picture is made in two halves. The block with its
-sky, light and wet ground is a *plate* (`lib/street/render/plates/`), painted by two
-background workers (`components/street-crew.ts`) a sixth of a second before it is
+Drawing the whole block in every frame is more than one slow core can do. So the picture
+is made in two halves. The block with its
+sky, light and wet ground is a *plate* (`lib/street/render/plates/`), painted by up to
+three background workers (`components/street-crew.ts`) a sixth of a second before it is
 needed. The camera is therefore asked where it will be, and a rig follows its
 subject to where they will be. The page itself only draws the actors into the
 plate. `Crew` hands out the work, shows each plate at its moment and leaves out one
 that comes late. When that happens too often plates go over to half the size, and
 if that does not help either there are only still shots for a while. Plates and
-their memory go back and forth without being copied. `lib/street/film.ts` joins the
-two kinds of shot: a still one is made beside a moving one over half a second.
+their memory go back and forth without being copied. Still shots are made of plates as
+well, which costs the page half of what drawing them by itself does. Only while the
+workers rest, or on a device that has none, does the page make a still shot, beside the
+moving one before it and over half a second: `lib/street/film.ts` decides which.
 `lib/street/model.ts` builds the block and reusable
 meshes for vehicles, people, bicycles and moving door panels; the top of the
 file says which part in `lib/street/model/` holds what.
