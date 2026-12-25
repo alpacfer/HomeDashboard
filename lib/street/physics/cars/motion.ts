@@ -9,9 +9,9 @@ import type { Driver } from './driver';
 import { roll } from './kerbs';
 import { here, read } from './ways';
 
-const G = 9.81;
+export const G = 9.81;
 // What dry rubber holds, as a part of the weight.
-const RUBBER = 0.92;
+export const RUBBER = 0.92;
 // How far round the front wheels go, and how fast somebody turns them.
 const LOCK = 0.62, HANDS = 1.15;
 // Tyres that point another way than the car goes bring it round in this time.
@@ -33,7 +33,7 @@ export const stops = (mass: number) => 1 / (1 + Math.max(0, mass - 1500) / 12000
 // The pedals: what the foot does takes time, in the leg, the pipes and the engine. Above
 // nothing it is the engine, below it the brakes, and those only ever hold a car back.
 const GEARS = [4.6, 8.8, 13.6];
-function pedals(d: Driver, dt: number) {
+export function pedals(d: Driver, dt: number) {
   const { grip } = now, hold = RUBBER * G * Math.min(grip, stops(d.make.mass));
   let ask = d.wish;
   if (d.stalled > 0 && ask > 0) ask = 0;
@@ -67,7 +67,7 @@ export function veer(d: Driver, angle: number, dir: number) {
 // Turn the wheel towards the way, as far as arms and rack allow. On the back axle a
 // place to the side and a heading are all there is to put right: `reach` is the length
 // of road in which that is done.
-function steer(d: Driver, x: number, z: number, angle: number, dt: number) {
+export function steer(d: Driver, x: number, z: number, angle: number, dt: number) {
   const { way, make, cable } = d, speed = Math.abs(d.speed), base = make.rear + make.front;
   if (cable) {
     // Nobody steers. The front wheels follow the rope.
@@ -101,7 +101,7 @@ function steer(d: Driver, x: number, z: number, angle: number, dt: number) {
 // Where the wheel is aimed: from lane to lane at a slant that suits the speed, and a
 // little to and fro in it, as people drive. Backwards it is straight on if there is
 // somebody in the lane that they want to be in.
-function drift(d: Driver, dt: number) {
+export function drift(d: Driver, dt: number) {
   // Nobody drives quite straight, unless they have to look closely.
   const sway = d.by || d.way.town ? 0 : 0.1 * Math.sin(d.rolled / 17 + d.nerve * 9);
   const speed = Math.abs(d.speed), goal = d.back > 0 && d.hemmed && !d.swings ? d.off : d.lane + d.nudge + d.bias + sway;
@@ -118,7 +118,8 @@ function body(d: Driver, along: number, across: number, dt: number) {
   d.roll += d.sway * dt;
 }
 
-// Move the car on by one frame. The driver has already decided on `wish` and `lane`.
+// Move the car on by one frame. The driver has already decided on `wish` and `lane`. For
+// one that nobody sees there is ./glide.
 export function move(o: ObjectState, d: Driver) {
   const { dt, grip } = now, { rear, front } = d.make, base = rear + front;
   if (!dt) return;
@@ -180,7 +181,10 @@ export function move(o: ObjectState, d: Driver) {
   o.vz = d.vz = (z + rear * o.s - o.z) / dt;
   o.yaw = d.spun = d.turn;
   o.thrust = d.pull * towards(d);
-  // The lights at the back go with the pedal, and not off and on again at a light touch.
+  lights(d);
+}
+// The lights at the back go with the pedal, and not off and on again at a light touch.
+export function lights(d: Driver) {
   d.brakes = d.pull < (d.brakes ? -0.15 : -0.45) || (Math.abs(d.speed) < 0.15 && d.wish <= 0);
 }
 // Which way the driver wants to go: 1 is where the nose points.

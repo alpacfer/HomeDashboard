@@ -119,17 +119,15 @@ export class Riders {
   // The camera follows somebody who has most of their way still in front of them.
   private name() {
     for (const line of entries) {
-      let holder: Cyclist | undefined, next: Cyclist | undefined;
-      for (let i = 0; i < this.list.length; i++) {
-        const d = this.list[i];
-        if (d.id === names[line]) holder = d;
-        else if (!next && d.doing === ON.ride && !d.id && !d.spot && lineOf(d.way) === line) {
-          const done = share(d);
-          if (done > 0.18 && done < 0.5) next = d;
-        }
-      }
+      let holder: Cyclist | undefined;
+      for (let i = 0; i < this.list.length; i++) if (this.list[i].id === names[line]) holder = this.list[i];
       if (holder && (holder.doing !== ON.ride || share(holder) > 0.86)) holder.id = holder = undefined;
-      if (!holder && next) next.id = names[line];
+      for (let i = 0; i < this.list.length && !holder; i++) {
+        const d = this.list[i], done = share(d);
+        if (d.doing !== ON.ride || d.id || d.spot || done <= 0.18 || done >= 0.5 || lineOf(d.way) !== line) continue;
+        holder = d;
+        d.id = names[line];
+      }
     }
   }
 

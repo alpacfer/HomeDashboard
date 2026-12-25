@@ -333,7 +333,7 @@ export class People {
       this.wheel.step(physics);
     }
     if (scene.dt || first) this.folk.step(trips, first);
-    const road = physics?.road ?? [];
+    const road = physics?.traffic ?? [];
     let count = 0;
     for (let i = 0; i < road.length; i++) {
       const o = road[i];
@@ -360,13 +360,25 @@ export class People {
       }
       buses(list, trips, now, scene);
       for (let i = 0; i < list.length; i++) {
-        this.act(list[i], trips);
-        if (list[i].outing && !watch(list[i], scene)) end(list[i], this.outings);
+        // Nobody sees those who sit out this frame, and they do it all on their next turn: see
+        // lib/street/physics/watch.ts.
+        const p = list[i];
+        if (!(scene.dt = this.spans[i] = physics && outdoors(p) ? physics.turn(p.body.key, dt) : dt)) continue;
+        this.act(p, trips);
+        if (p.outing && !watch(p, scene)) end(p, this.outings);
       }
+      scene.dt = dt;
       doors(list, scene);
     }
-    for (let i = 0; i < list.length; i++) if (outdoors(list[i])) show(list[i], scene, this.wheel.low(list[i]), this.lifted);
+    const { dt: span } = scene;
+    for (let i = 0; i < list.length; i++) {
+      if (!outdoors(list[i]) || (span && !(scene.dt = this.spans[i]))) continue;
+      show(list[i], scene, this.wheel.low(list[i]), this.lifted);
+    }
+    scene.dt = span;
   }
+  // For how many seconds each of them moves and thinks in this frame.
+  private readonly spans: number[] = [];
 
   // Where the last step has really taken somebody.
   private feel(p: Person) {
