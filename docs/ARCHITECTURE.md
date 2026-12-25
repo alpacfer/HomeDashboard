@@ -174,6 +174,14 @@ actor by the renderer, and to the camera. A floor or a wall that has to be level
 is built through `Model.level`. So a new face needs nothing, and a height that is
 compared with one from the block must have the land taken off or added.
 
+A vehicle also leans with it. It says where its axles are (`axles` on an actor), and
+`lib/street/render/tilt.ts` finds the slope below them and turns all its parts about the
+road together: wheels, body, doors, lamps, shadow. What is fixed to one, such as the car on
+a recovery truck, is `aboard` it and takes its slope; `interact` sets that for whatever has a
+`parentKey`. A bicycle climbs and never leans sideways, and people stand upright. So a new
+kind of vehicle needs its `axles` and nothing else. A train follows its rails instead:
+`carOn` in `lib/street/trains/run.ts` says how steep they are.
+
 **Whoever is not in the picture is simulated for less.** Three in four of those on the move
 never are. Once a frame is drawn, `watched` in `lib/street/model/frame.ts` tells the physics
 where the camera on screen is and where the next cut goes (`StreetPhysics.look`), and for the

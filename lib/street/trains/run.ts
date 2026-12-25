@@ -129,12 +129,13 @@ export function settle(train: Train) {
   }
 }
 // Where a car stands between its two axles, facing the way it goes.
+// It says how much it climbs for a metre ahead.
 export function carOn({ axles }: Train, car: number, out: Spot) {
   const a = axles[car], b = axles[car + 1];
   out.x = (a.x + b.x) / 2;
   out.y = (a.y + b.y) / 2;
   out.z = (a.z + b.z) / 2;
   out.angle = Math.atan2(a.z - b.z, a.x - b.x);
-  return out;
+  return (a.y - b.y) / Math.hypot(a.x - b.x, a.z - b.z);
 }
 export const floorAt = (d: number) => railAt(d) + 1.1;

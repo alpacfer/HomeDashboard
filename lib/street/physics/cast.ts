@@ -23,7 +23,7 @@ const nothing: Actor['mesh'] = [];
 export function createActor(): Actor {
   return {
     mesh: nothing, x: 0, y: 0, z: 0, angle: 0,
-    assemble: undefined, pitch: undefined, roll: undefined, spin: undefined, pivot: undefined,
+    assemble: undefined, pitch: undefined, roll: undefined, spin: undefined, pivot: undefined, axles: undefined, aboard: undefined,
     id: undefined, stands: undefined, key: undefined, kind: undefined, length: 0, width: 0,
     paint: undefined, style: undefined, ride: undefined,
     ownerOf: undefined, parentKey: undefined,
@@ -39,7 +39,7 @@ export function createActor(): Actor {
 export function blank(a: Partial<Actor>) {
   a.mesh = nothing;
   a.x = a.y = a.z = a.angle = 0;
-  a.assemble = a.pitch = a.roll = a.spin = a.pivot = undefined;
+  a.assemble = a.pitch = a.roll = a.spin = a.pivot = a.axles = a.aboard = undefined;
   a.id = a.stands = a.key = a.kind = undefined;
   a.length = a.width = 0;
   a.paint = a.style = a.ride = undefined;

@@ -70,6 +70,7 @@ const bikeShadow = model((m) => m.floor(-0.83, 0.006, -0.072, 1.66, 0.144, 0x434
 
 // What a bicycle is made of where it stands: the frame with whoever is on it,
 // what it carries, and two wheels. From `far` on it is one mesh and what it carries.
+const axles = { front: 0.56, rear: -0.54, half: 0 };
 const rear: Pose = { x: 0, z: 0, angle: 0 }, front: Pose = { x: 0, z: 0, angle: 0 };
 const assembleBike: NonNullable<Actor['assemble']> = function (this: Actor, ground, near, far) {
   const { ride, rider: style, cargo } = this;
@@ -124,5 +125,6 @@ export function asBicycle(a: Actor, mesh: Mesh, rider?: number, cargo?: Mesh[]) 
   a.width = 0.54;
   a.rider = rider;
   a.cargo = cargo;
+  a.axles = axles;
   a.assemble = assembleBike;
 }

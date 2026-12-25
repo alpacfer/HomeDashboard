@@ -78,7 +78,13 @@ test('its parts are few, and follow the car they belong to', () => {
     far += a.assemble(land, false).reduce((sum, { mesh }) => sum + mesh.length, 0);
     const parts = a.assemble(land, true);
     near += parts.reduce((sum, { mesh }) => sum + mesh.length, 0);
-    for (const { x, y, z } of parts) assert.ok(Math.hypot(x - a.x, z - a.z) < 0.9 && y === a.y);
+    // A door that has slid open is a hair higher or lower, as the rails climb.
+    const high = a.y + land(a.x, a.z), climb = parts[0].pitch;
+    assert.ok(Math.abs(climb) < 0.012, 'as steep as a railway');
+    for (const { x, y, z, pitch } of parts) {
+      const away = Math.hypot(x - a.x, z - a.z);
+      assert.ok(away < 0.9 && pitch === climb && Math.abs(y + land(x, z) - high) <= Math.abs(climb) * away + 1e-9);
+    }
   }
   assert.ok(far < 160 && near < 1100, `${far} and ${near} faces`);
 });
