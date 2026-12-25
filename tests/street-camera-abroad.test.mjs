@@ -42,6 +42,19 @@ test('whoever waits may lose the camera to somebody with more to tell, and nobod
   assert.deepEqual([...about()], ['person:2']);
 });
 
+test('whoever gets nowhere for long is left alone', () => {
+  const abroad = new Abroad(), a = outing('person:1', 'walking there'), b = outing('person:2', 'waiting', 5, 2), actors = [walker('person:1', -400, -180), walker('person:2', 5, 2)];
+  const about = (t) => [...new Set(listed(abroad, stage({ t, actors, outings: [a, b] }), () => ({ vx: 1, vz: 0 })).map((o) => o.about))];
+  for (let t = 0; t < 70; t += 5) assert.deepEqual(about(t), ['person:1'], String(t));
+  // On they go, and it begins anew.
+  a.x += 5;
+  for (let t = 70; t < 140; t += 5) assert.deepEqual(about(t), ['person:1'], String(t));
+  assert.deepEqual(about(150), ['person:2']);
+  // And this one is told to the end.
+  b.leg = 'walking home';
+  assert.deepEqual(about(155), ['person:2']);
+});
+
 test('whatever somebody goes by and however far they are, the camera knows what to make of it', () => {
   for (const by of means) for (const leg of legs) {
     const one = { ...outing('person:1', leg, -400, -180, 'bus:164:west:1'), by }, offers = listed(new Abroad(), stage({ actors: [walker('person:1', -400, -180), bus(300)], outings: [one] }), () => ({ vx: -10, vz: 0 }));

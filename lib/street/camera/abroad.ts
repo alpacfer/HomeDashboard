@@ -34,6 +34,8 @@ const begins: Record<Part, number> = {
 const dull: ReadonlySet<Part> = new Set(['to the stop', 'waiting', 'waiting there', 'inside']), LOYAL = 2.5;
 // What somebody loses who was the star not long ago, and who goes by what the last one went by.
 const KNOWN = 4, ALIKE = 2.5;
+// How long somebody on the way may be in one place, in seconds: longer than at any light.
+const STUCK = 75;
 // What the shots of a bus are worth next to the long takes.
 const LESS = 9;
 
@@ -54,22 +56,28 @@ export type Star = { x: number; z: number; vx: number; vz: number };
 
 export class Abroad {
   private star?: string;
+  // Since when they have been where they are.
+  private stands?: { x: number; z: number; t: number };
   // Who were it before, and what they went by.
   private readonly told: { key: string; by: Means }[] = [];
 
   constructor(private readonly shown = new Shown()) {}
 
   forget() {
-    this.star = undefined;
+    this.star = this.stands = undefined;
     this.told.length = 0;
   }
 
   // The trip that is told, if there is any.
-  private errand({ outings }: Stage) {
-    const { told } = this, now = outings?.find(({ key }) => key === this.star);
+  private errand({ outings, t }: Stage) {
+    const { told, stands } = this, star = outings?.find(({ key }) => key === this.star);
+    if (star && (!stands || dull.has(star.leg) || Math.hypot(star.x - stands.x, star.z - stands.z) > 3 || t < stands.t)) this.stands = { x: star.x, z: star.z, t };
+    // Whoever gets nowhere may do that without a camera.
+    const now = star && t - this.stands!.t < STUCK ? star : undefined;
     if (now && !dull.has(now.leg)) return now;
     let best = now, most = now ? begins[now.leg] + LOYAL : 0;
     if (outings) for (const one of outings) {
+      if (one === star && !now) continue;
       const before = told.findIndex(({ key }) => key === one.key), last = told[told.length - 1];
       const worth = begins[one.leg] && begins[one.leg] - (one !== now && before >= 0 ? KNOWN : 0) - (one !== now && last?.by === one.by ? ALIKE : 0) + (hash(one.who) % 100) / 400;
       if (one !== now && worth > most) [best, most] = [one, worth];
@@ -78,6 +86,7 @@ export class Abroad {
       told.push({ key: best.key, by: best.by });
       if (told.length > 5) told.shift();
     }
+    if (best !== star) this.stands = undefined;
     this.star = best?.key;
     return best;
   }
