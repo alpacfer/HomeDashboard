@@ -38,7 +38,8 @@
     "audit": "node scripts/audit-ui.mjs",
     "street:scan": "node --import tsx scripts/street-scan.mjs",
     "street:motion": "node --import tsx scripts/street-motion.mjs",
-    "street:models": "node --import tsx scripts/street-models.mjs"
+    "street:models": "node --import tsx scripts/street-models.mjs",
+    "street:details": "node --import tsx scripts/street-details.mjs"
   },
   "dependencies": {
     "next": "16.5.1",

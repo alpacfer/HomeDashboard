@@ -111,3 +111,108 @@ Nine in ten are from 1920 to 1960 and small: 8 to 12 m wide, one storey and a us
 `lib/street/town/portraits.ts` has one line for each house of the front row that could be
 seen, and `lib/street/town/fronts.ts` what runs along the pavement there. The houses behind
 them follow the shares above by chance.
+
+## The things
+
+Sixty kinds, each drawn in code as everything on the street is. `lib/street/town/details/sizes.ts`
+is the list, with the room each needs; how they look is in `lib/street/model/details/`:
+
+| File | Holds |
+| --- | --- |
+| `planting.ts` | shrub, rhododendron, rose, hydrangea, forsythia, box in balls and cubes, thuja, juniper, pampas grass, lavender, heather, a bed of flowers, a bed of vegetables, a young tree, a red maple, a pot, tufts, fallen leaves, stones, a trellis |
+| `garden.ts` | table and chairs, parasol, bench, grill, trampoline, greenhouse, playhouse, stack of wood, pool, swing, party tent, flagpole, lamp on a post |
+| `drives.ts` | bin, letter box, bank of letter boxes, trailer, caravan, boat, container, bicycle, bicycle rack, basketball board |
+| `pavement.ts` | cable cabinet, manhole, gully, bollard, sign against parking, litter bin, the pair of deep bins, a board for a house for sale, the name of a street |
+| `shops.ts` | trolleys, picnic table, board, bollard with a white band, white bin, bowl with box, poster, guard rail |
+| `doors.ts` | on a house: sills, bars in the windows, curtains and plants behind them, gutter and downpipe, mat, pots, lamp, number, rail at the steps, meter, something that climbs, an aerial |
+| `closer.ts` | a second skin of leaves on a hedge and a ragged top, pickets, iron bars, the tips of the paling, boughs and clusters of leaves on a tree |
+
+- **Two forms.** The rich one has at most 200 faces and the plain one at most 70, most of
+  them far fewer. Both ask the same chances first, so they are the same size and colour, and one can take the place of the other.
+- **Chance that stays.** A thing is drawn from a seed, and the seed comes from where the house
+  stands. The same garden is the same after a year, by night as well as by day, and nothing has
+  to be kept: a cell that is dropped comes back as it was.
+- **No clones.** Size, colour and form come from the seed, so there is no list of ready models.
+
+## What stands where
+
+`lib/street/town/details.ts` reckons it a cell at a time, out of the houses, hedges, drives and
+trees that the map has. Nothing is written into the map.
+
+1. **What was seen at one place** (`seen.ts`) goes there, or to the nearest spot within seven
+   metres that is free.
+2. **What stands in front of the Lidl** (`shopfront.ts`) and **along the pavements**
+   (`streetside.ts`): cabinets, covers, names of streets, bollards at the paths, bins at the stops.
+   They keep out of the mouths of drives and side streets.
+3. **Each garden** (`yards.ts`): first the drive with its letter box and bins, then the beds in
+   front, then what is behind the house, each as often as the shares above say. A block of
+   flats shares its bins, racks and letter boxes; an allotment has beds in rows.
+4. **Tufts** at the feet of the hedges and **leaves** under the trees.
+
+`room.ts` says whether something fits. It knows the houses, the hedges with their thickness, the
+trunks, the drives, the side streets, the car parks, the main roads up to the back of the
+pavement, the railway, the closed ground of the Lidl and the station, and the way to every door.
+What does not fit after a few tries is left out.
+
+## How near one has to be
+
+A thing is worth its faces from where it is some three pixels large, at 640 x 360 and with the
+street's lens: 128 m for each metre of it. So each kind belongs to one of three rings:
+
+| Ring | What | Seen from |
+| --- | --- | --- |
+| 1 | a metre or more: bins, shrubs, trampolines, cabinets | 92 m |
+| 2 | smaller: letter boxes, roses, box balls, bicycles | 44 m |
+| 3 | what one has to stand in front of: pots, covers, tufts, leaves, and the rich form of everything | 16 m |
+
+A **cell** is a square of 32 m. By how far the camera is from the nearest point of it
+(`levelAt`), it is there as level 1 (ring 1, plain), level 2 (rings 1 and 2, plain), level 3
+(everything, rich, with the houses, hedges and trees in it dressed) or not at all. The first
+ring ends before a hundred metres on purpose: from there a garden costs what it did before.
+
+What that comes to, with the camera in the middle of the road, every five metres of the way:
+
+| | Median | Most |
+| --- | --- | --- |
+| Cells there at once | 39 | 41 |
+| of them in level 3 | 4 | 4 |
+| Faces of level 1 | 1,481 | 2,298 |
+| Faces of level 2 | 705 | 1,539 |
+| Faces of level 3 | 2,564 | 5,050 |
+| All of them | 5,059 | 7,564 |
+
+A cell is built in steps, as a tile is: the longest takes 0.4 ms on a laptop once the code is
+warm, 99 in 100 less than 0.15.
+
+## The engine: what is still to be built
+
+The gardens above are drawn by the sheet and its tests, and not yet on the page. This is the
+plan for it, on top of the loader of the tiles:
+
+1. **A keeper of cells** beside the keeper of tiles. Each frame it asks `levelAt` for the cells
+   within 92 m, with three metres of slack so that a camera at the edge does not make it change
+   its mind, and builds the nearest one that is missing for a fixed time a frame. It never holds
+   more than 60 meshes; the one furthest away goes first. A cut to a new place builds before
+   the cut where the next shot is known, and otherwise shows the plain town until it has caught up.
+2. **No popping.** A cell that comes, goes or changes its level does so through a 4 x 4 pattern of
+   dots over eight frames, the old level going out in the dots where the new one comes in. A cell in
+   the middle of that is the only one drawn twice.
+3. **The square** gets cells in the same way: what is a metre or less in `furniture.ts`,
+   `greenery.ts`, `signs.ts`, `bicycles.ts` and the shops moves out of the one big mesh into
+   lists by cell, with a plain form. What the crowd walks round stays where it is.
+4. **The tiles lose what the cells have**: the bins, flags and trampolines of
+   `lib/street/model/town/gardens.ts`, and the trolleys of the Lidl.
+
+## To see it
+
+| | |
+| --- | --- |
+| `npm run street:details` | every kind twice near and twice plain, on one sheet |
+| `npm run street:details -- bin bench` | only these |
+| `npm run street:details -- --count` | how many faces each has |
+| `npm run street:details -- --at "[-516,-330,1.8,-525,-335,1.1]"` | the town from a place, with what a camera there would have of the small things; several of them make one picture |
+| ... `--bare` | the same without them |
+| ... `--light night` | in another light |
+
+`tests/street-town-details.test.mjs` sets every single thing of the town against every house,
+hedge, drive, road and door, and `tests/street-model-details.test.mjs` looks at the models.

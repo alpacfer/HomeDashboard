@@ -4,12 +4,11 @@
 // chance in the same shares: always the same for the same house. One further off is four
 // walls and a roof. The parts are in the folder beside this file.
 import { Model, solid } from '@/lib/street/render';
-import { portraitOf, type Portrait } from '@/lib/street/town/portraits';
+import { chances, plotOf } from '@/lib/street/town/plots';
 import type { House } from '@/lib/street/town/tiles';
-import { dark, metal, random, turn, white, windows } from '../materials';
-import { guess } from './homes/guess';
+import { dark, metal, turn, white, windows } from '../materials';
 import { garageDoor, likeness, outbuilding } from './homes/likeness';
-import { entrance, evenings, glimmer, pane, type Look, type Pick } from './homes/openings';
+import { entrance, evenings, glimmer, pane, type Look, type Opening } from './homes/openings';
 import { CHALK, cover, pitched, shell, stuff } from './homes/shell';
 
 const trims = [white, white, white, white, white, 0x31463f, 0x2f3542, 0x7a3b30, 0xb9c3c4], doors = [0x305450, 0x824739, 0x2f3542, 0xb03a2e, 0x3d5f86, 0xd9c79c, 0x5b6b3a, 0xcfcac0];
@@ -47,19 +46,17 @@ function shed(p: Model, { w, d, style }: House, look: Look) {
 export function homes(m: Model, list: readonly House[], night: boolean) {
   for (const o of list) home(m, o, night);
 }
-export function home(m: Model, o: House, night: boolean) {
-  const seed = (Math.round(o.x * 20) * 73856093) ^ (Math.round(o.z * 20) * 19349663), rng = random(seed), pick: Pick = (list) => list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
-  // The first ones it gives for seeds that are near each other are near each other as well.
-  for (let i = 0; i < 4; i++) rng();
-  const { style, w, d } = o, seen = portraitOf(o.x, o.z), like: Portrait = seen ?? guess(o, rng, pick), [wall, stone] = stuff[like.wall];
-  const look: Look = { wall, stone, roof: pick(cover[like.roof]), trim: pick(trims), door: pick(doors), rng, pick, evening: evenings(night, seed) };
+// `note` is filled with where its windows and its door are: see homes/openings.
+export function home(m: Model, o: House, night: boolean, note?: Opening[]) {
+  const { style, w, d } = o, plot = plotOf(o), { like, seen, seed } = plot, { rng, pick } = chances(seed), [wall, stone] = stuff[like.wall];
+  const look: Look = { wall, stone, roof: pick(cover[like.roof]), trim: pick(trims), door: pick(doors), rng, pick, evening: evenings(night, seed), note };
   const p = m.at(o.x, 0, o.z, o.angle).level();
-  if (['garages', 'carport', 'hut', 'fuel'].includes(like.shape)) return outbuilding(p, o, look, like);
+  if (['garages', 'carport', 'hut', 'fuel'].includes(like.shape)) return outbuilding(p, o, look, plot);
   if (!seen) {
     if (style === 'shed' || style === 'garage') return shed(p, o, look);
     if (style === 'terrace' || style === 'flats' || style === 'offices') return row(p, o, look);
   }
-  if (seen || o.near) return likeness(p, o, look, like);
+  if (seen || o.near || note) return likeness(p, o, look, plot);
   const upper = like.storeys >= 2;
   glimmer(p, w, d, 0.95, look, true);
   if (upper) glimmer(p, w, d, 3.75, look, true);

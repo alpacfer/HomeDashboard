@@ -1,7 +1,7 @@
 // What runs along the pavement in front of the gardens on the way to the Lidl, from Street
 // View: see docs/DETAILS.md. The map has where a garden ends; this says what stands there.
 import { nearest, roads, type RoadName } from './roads';
-import type { Fence } from './tiles';
+import type { Fence, Hedge } from './tiles';
 
 // What a front is, other than what ./tiles has: sticks bound with wire, boards that lie
 // between posts, thin ones with gaps, round stones and hewn ones, iron on a foot of
@@ -53,4 +53,18 @@ export function edgeAt(x: number, z: number, angle: number): Edge | undefined {
     const found = edges.find((e) => e.road === name && e.side === Math.sign(off) && d >= e.from && d < e.to);
     if (found) return found;
   }
+}
+
+// How thick each is, and how high where nobody has looked.
+const sizes: Record<Front, readonly [height: number, thick: number]> = {
+  low: [1.1, 0.6], hedge: [1.6, 0.75], tall: [2.2, 0.9], pickets: [1.05, 0.07], boards: [1.7, 0.08], stones: [0.6, 0.35], iron: [1.1, 0.06],
+  paling: [1.8, 0.08], planks: [1.5, 0.06], slats: [0.95, 0.06], boulders: [0.6, 0.6], blocks: [0.5, 0.35], railing: [1.1, 0.06], rail: [1.05, 0.06], plaster: [1.6, 0.25], open: [0, 0], bare: [0, 0],
+};
+export const fenceSize = (kind: Front) => sizes[kind];
+
+// The front there is at a hedge of the map, how high it is and what is on top of it.
+export function frontOf(o: Hedge) {
+  const u = o.length / 2, seen = edgeAt(o.x + u * Math.cos(o.angle), o.z + u * Math.sin(o.angle), o.angle), luck = Math.abs(Math.round(o.x * 7 + o.z * 3));
+  const kind: Front = seen?.kind ?? (o.kind === 'boards' && luck % 5 === 0 ? 'planks' : o.kind === 'pickets' && luck % 3 === 0 ? 'slats' : o.kind === 'stones' && luck % 2 ? 'boulders' : o.kind === 'iron' && luck % 2 ? 'railing' : o.kind);
+  return { kind, height: seen?.height ?? sizes[kind][0] + (luck % 5) * 0.08, over: seen?.over ?? (kind === 'stones' || kind === 'boulders' ? 0.95 : 0), colour: seen?.colour, luck, seen: !!seen };
 }

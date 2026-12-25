@@ -1,10 +1,17 @@
 // The windows, doors and dormers of the houses in the town, and what stands at a front door.
 import { Model, type Point, type Texture } from '@/lib/street/render';
+import type { Pick } from '@/lib/street/town/guess';
 import { glass, lamp, leaves, metal, PI, random, reflection, tile, turn, white } from '../../materials';
 import { STONE } from './shell';
 
-export type Pick = <T>(list: readonly T[]) => T;
-export type Look = { wall: number; stone: Texture; roof: number; trim: number; door: number; rng: () => number; pick: Pick; evening: () => number };
+// Where a house has its windows, its door and its eaves, for ../../details/doors: on the wall
+// that `m` stands at, `z` in front of it. `light`: somebody has a lamp on behind it. The `h`
+// of the eaves is how high the ridge above them is.
+export type Opening = { kind: 'pane' | 'door' | 'eaves'; m: Model; x: number; y: number; w: number; h: number; z: number; trim: number; light: boolean };
+export type Look = {
+  wall: number; stone: Texture; roof: number; trim: number; door: number;
+  rng: () => number; pick: Pick; evening: () => number; note?: Opening[];
+};
 
 // What burns behind a window at night: mostly a warm lamp, now and then a cooler one or a
 // screen. Nothing: it is dark. It has a chance of its own, or a house would have another
@@ -21,6 +28,7 @@ export function evenings(night: boolean, seed: number) {
 // A window on a wall that looks along +z: its frame, the glass and a bar down it.
 export function pane(m: Model, x: number, y: number, w: number, h: number, look: Look, z = 0) {
   const lit = look.evening();
+  look.note?.push({ kind: 'pane', m, x, y, w, h, z, trim: look.trim, light: !!lit });
   m.wall(x, y, z + 0.025, w, h, look.trim);
   m.wall(x + 0.09, y + 0.09, z + 0.05, w - 0.18, h - 0.18, lit || glass, reflection);
   if (w > 1.1) m.wall(x + w / 2 - 0.04, y, z + 0.07, 0.08, h, look.trim);
@@ -44,6 +52,7 @@ export function porthole(m: Model, x: number, y: number, w: number, h: number, l
 // A front door whose sill is `foot` above the ground, with the steps up to it, and over it a
 // small roof, a porch on two posts, an arch or nothing.
 export function entrance(m: Model, x: number, foot: number, look: Look, over?: 'porch' | 'arch') {
+  look.note?.push({ kind: 'door', m, x, y: foot, w: 1.24, h: 2.2, z: 0, trim: look.trim, light: false });
   m.wall(x - 0.62, foot, 0.03, 1.24, 2.2, look.trim);
   m.wall(x - 0.5, foot + 0.04, 0.055, 1, 2.05, look.door);
   if (look.rng() < 0.6) m.wall(x - 0.28, foot + 1.35, 0.075, 0.56, 0.5, look.evening() || glass);

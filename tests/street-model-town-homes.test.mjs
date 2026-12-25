@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Model } from '../lib/street/render.ts';
 import { home } from '../lib/street/model/town/homes.ts';
-import { fenceSize, frontOf, hedges } from '../lib/street/model/town/gardens/fences.ts';
+import { hedges } from '../lib/street/model/town/gardens/fences.ts';
 import { portraitOf, portraits, shapes } from '../lib/street/town/portraits.ts';
-import { edgeAt, edges } from '../lib/street/town/fronts.ts';
+import { edgeAt, edges, fenceSize, frontOf } from '../lib/street/town/fronts.ts';
 import { keys, tileOf } from '../lib/street/town/tiles.ts';
 import { along, halfAt, roads, TRACK, WALK } from '../lib/street/town/roads.ts';
 

@@ -1,11 +1,8 @@
 // A house put together after its portrait: see lib/street/town/portraits.ts for the words.
-//
-// The map has the smallest rectangle round everything that is built together. A house is no
-// deeper under its roof than the people of the time could span, some ten metres: what is
-// left of the rectangle is a lower wing beside it or a flat one behind.
+// How it is laid out is in lib/street/town/plots.ts.
 import { Model, solid, type Point } from '@/lib/street/render';
 import type { House } from '@/lib/street/town/tiles';
-import type { Portrait } from '@/lib/street/town/portraits';
+import type { Plot } from '@/lib/street/town/plots';
 import { brick, dark, glass, metal, reflection, turn, white, windows } from '../../materials';
 import { climber, dormers, entrance, glimmer, pane, porthole, wallDormer, type Look } from './openings';
 import { boards, CHALK, INK, mansard, onRoof, pitched, PLINTH, shell, slab, STONE } from './shell';
@@ -23,8 +20,8 @@ function storey(front: Model, w: number, y: number, look: Look, size: { wide: nu
   for (let i = 0; i < size.bays; i++) if (i !== skip) pane(front, 0.4 + (i + 0.5) * step - size.wide / 2, y, size.wide, size.high, look);
 }
 
-function wing(base: Model, x: number, z: number, w: number, d: number, look: Look, garage: boolean) {
-  const p = base.at(x, 0, z), h = 2.55;
+function wing(all: Model, { x, z, w, d, garage }: NonNullable<Plot['wing']>, look: Look) {
+  const p = all.at(x, 0, z), h = 2.55;
   shell(p, w, d, h, look.wall, [look.stone, windows, look.stone, windows], -0.5);
   slab(p, w, d, h, look.pick([metal, INK, 0x77736e]), 0.12, 0.2);
   const front = p.at(0, 0, d);
@@ -32,23 +29,16 @@ function wing(base: Model, x: number, z: number, w: number, d: number, look: Loo
   else pane(front, w / 2 - Math.min(1.8, w - 0.6) / 2, 0.85, Math.min(1.8, w - 0.6), 1.3, look);
 }
 
-export function likeness(p: Model, o: House, look: Look, { shape, storeys, has }: Portrait) {
-  const { rng, pick } = look, { w, d } = o, across = shape === 'gable' || shape === 'halfgable', flat = shape === 'flat', limit = storeys >= 2 ? 10.6 : 9.6;
-  // What is under the roof, and what is beside and behind it.
-  let bw = w, bd = d;
-  if (across && w > limit + 1.8) bw = limit;
-  else if (!flat && !across && d > limit + 1.6) bd = limit;
-  if ((has.wing || has.garage) && bw === w && w > 9.5) bw = w - 3.3;
-  if (across && d > 15) bd = 14;
-  const rest = w - bw, mirrored = rng() < 0.5, x0 = mirrored ? rest : 0, all = p.at(-w / 2, 0, -d / 2), base = all.at(x0, 0, d - bd);
-  if (rest > 1) wing(all, mirrored ? 0 : bw, d - Math.min(bd - 1.2, 7.5) - 1.2, rest, Math.min(bd - 1.2, 7.5), look, !!has.garage);
-  if (d - bd > 1.2) {
-    const back = all.at(x0 + (mirrored ? bw * 0.35 : 0), 0, 0);
-    shell(back, bw * 0.65, d - bd, 2.6, look.wall, [solid, windows, windows, windows], -0.5);
-    slab(back, bw * 0.65, d - bd, 2.6, metal, 0.1, 0.2);
+export function likeness(p: Model, o: House, look: Look, plot: Plot) {
+  const { pick } = look, { like: { shape, storeys, has }, body, foot, bays, across } = plot, { w: bw, d: bd } = body, flat = shape === 'flat';
+  const all = p.at(-o.w / 2, 0, -o.d / 2), base = all.at(body.x, 0, body.z);
+  if (plot.wing) wing(all, plot.wing, look);
+  if (plot.back) {
+    const { x, z, w, d } = plot.back, back = all.at(x, 0, z);
+    shell(back, w, d, 2.6, look.wall, [solid, windows, windows, windows], -0.5);
+    slab(back, w, d, 2.6, metal, 0.1, 0.2);
   }
-
-  const foot = has.cellar ? 0.85 : has.steps ? 0.5 : 0.14, h = foot + (EAVES[storeys] ?? 2.9) + (flat ? 0.2 : 0);
+  const h = foot + (EAVES[storeys] ?? 2.9) + (flat ? 0.2 : 0);
   shell(base, bw, bd, h, look.wall, [look.stone, has.blank ? look.stone : windows, windows, windows]);
   if (has.cellar) shell(base.at(-0.05, 0, -0.05), bw + 0.1, bd + 0.1, foot - 0.12, PLINTH, [solid, solid, solid, solid]);
   for (let s = 0; s < Math.max(1, Math.floor(storeys)); s++) glimmer(base.at(bw / 2, 0, bd / 2), bw, bd, foot + 0.8 + 2.8 * s, look, false);
@@ -63,24 +53,22 @@ export function likeness(p: Model, o: House, look: Look, { shape, storeys, has }
   else if (shape === 'mansard') at = mansard(base, bw, bd, h, look.roof);
   else {
     at = pitched(slopes[0], long, span, h, rise, hip, look.roof, top, topStone);
+    for (const slope of slopes) look.note?.push({ kind: 'eaves', m: slope, x: -0.3, y: at(-0.38), w: long + 0.6, h: h + rise, z: span + 0.33, trim: look.trim, light: false });
     slopes[0].box(long * pick([0.3, 0.45, 0.62]), h + rise - 1, span / 2 - 0.35, 0.8, 1.9, 0.7, pick([0x9a5442, 0x9a5442, look.wall, 0x55565e]), brick);
   }
   const wide = has.widedormer ? 1 : 0, n = has.dormer ?? wide;
   if (n) for (const slope of slopes) dormers(slope, n, wide ? Math.min(4.4, long * 0.5) : shape === 'mansard' ? 1.2 : 1.7, long, span, at, look, shape === 'mansard' ? 0.1 : 0.9);
   if (has.gabledormer && !across) wallDormer(base, bw * 0.5 - 1.7, 3.4, h, bd, rise / (bd / 2), look);
-  if (has.sky) for (const slope of slopes) for (let i = 0; i < Math.ceil(has.sky / slopes.length); i++) {
+  if (has.sky && !flat) for (const slope of slopes) for (let i = 0; i < Math.ceil(has.sky / slopes.length); i++) {
     const count = Math.ceil(has.sky / slopes.length), x = (long * (i + 0.7)) / (count + 0.4) - 0.4, up = n ? 0.62 : 0.4;
     onRoof(slope, x, 0.8, span * 0.5 * up, span * 0.5 * up + 1, span, at, look.evening() || 0x39404e, reflection);
   }
-  if (has.panels) onRoof(slopes[0], long * 0.22, long * 0.5, span * 0.1, span * 0.36, span, at, 0x232a3d, windows);
+  if (has.panels && !flat) onRoof(slopes[0], long * 0.22, long * 0.5, span * 0.1, span * 0.36, span, at, 0x232a3d, windows);
 
   // The front: the door, and the windows of every storey.
-  const bays = Math.max(2, Math.round(bw / (has.french ? 2.6 : 3))), size = { bays, wide: Math.min(has.french ? 1.15 : pick([1.25, 1.55, 1.9]), (bw - 0.8) / bays - 0.35), high: has.french ? 2 : 1.35 };
-  const where = has.left ? 0 : has.right ? bays - 1 : has.mid ? bays >> 1 : pick([0, bays >> 1, bays - 1]);
-  // Many that turn their gable to the street have the door at the side.
-  const door = has.shops ? -1 : across && !has.steps && !has.arch && !has.porch && !has.left && !has.right && rng() < 0.35 ? -2 : where, levels = Math.max(1, Math.floor(storeys));
-  const doorAt = 0.4 + ((door + 0.5) * (bw - 0.8)) / bays;
-  if (door >= 0) entrance(front, doorAt, foot, look, has.porch ? 'porch' : has.arch ? 'arch' : undefined);
+  const size = { bays, wide: Math.min(has.french ? 1.15 : pick([1.25, 1.55, 1.9]), (bw - 0.8) / bays - 0.35), high: has.french ? 2 : 1.35 };
+  const door = plot.door?.bay ?? -1, levels = Math.max(1, Math.floor(storeys));
+  if (plot.door) entrance(front, plot.door.x + o.w / 2 - body.x, foot, look, has.porch ? 'porch' : has.arch ? 'arch' : undefined);
   if (has.shops) {
     front.wall(0.2, 0.35, 0.03, bw - 0.4, 2.3, look.evening() || glass, reflection);
     for (let x = 0.2; x < bw - 1; x += 3.4) front.wall(x, 0, 0.06, 0.4, 3, look.trim);
@@ -101,14 +89,14 @@ export function likeness(p: Model, o: House, look: Look, { shape, storeys, has }
 
   // What is built on in front.
   if (has.bay) {
-    const wide = Math.min(2.8, bw * 0.36), x = where ? 0.5 : bw - wide - 0.5;
+    const wide = Math.min(2.8, bw * 0.36), x = door ? 0.5 : bw - wide - 0.5;
     front.box(x, -0.4, 0, wide, 0.4 + foot + 2.35, 0.95, look.wall, look.stone);
     pane(front, x + 0.2, foot + 0.75, wide - 0.4, 1.4, look, 0.96);
   }
   if (has.gallery || has.balcony) for (let s = 1; s < levels; s++) for (const [x, wide] of has.gallery ? [[0, bw]] : [[0.4, 2.8], [bw - 3.2, 2.8]])
     front.box(x, foot + s * 2.8 - 0.1, 0, wide, 1.05, 1.15, pick([CHALK, 0xa5a29a]));
   if (has.quoins) for (const x of [0, bw - 0.4]) front.wall(x, foot, 0.04, 0.4, h - foot, CHALK, brick);
-  if (has.climbers) climber(front, where ? 0.2 : bw - 2.6, 2.4, 2.9);
+  if (has.climbers) climber(front, door ? 0.2 : bw - 2.6, 2.4, 2.9);
   if (has.stairs) {
     // Up the side of the house to a door under the roof.
     const s = base.at(bw, 0, bd * 0.75, turn);
@@ -119,7 +107,7 @@ export function likeness(p: Model, o: House, look: Look, { shape, storeys, has }
 
 // What the map calls houses and are not: a row of garages, a roof on posts, a hut among the
 // allotments, and the roof over the pumps.
-export function outbuilding(p: Model, { w, d }: House, look: Look, { shape }: Portrait) {
+export function outbuilding(p: Model, { w, d }: House, look: Look, { like: { shape } }: Plot) {
   const base = p.at(-w / 2, 0, -d / 2), { pick } = look;
   if (shape === 'garages') {
     shell(base, w, d, 2.55, look.wall, [look.stone, look.stone, look.stone, look.stone], -0.5);

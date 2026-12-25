@@ -1,8 +1,9 @@
 // What a house looks like that nobody has written down: by chance, in the shares there are
 // along the way. See "The houses" in docs/DETAILS.md.
-import type { House } from '@/lib/street/town/tiles';
-import type { Cover, Feature, Portrait, Shape, Stuff } from '@/lib/street/town/portraits';
-import type { Pick } from './openings';
+import type { Cover, Feature, Portrait, Shape, Stuff } from './portraits';
+import type { House } from './tiles';
+
+export type Pick = <T>(list: readonly T[]) => T;
 
 const some = <T>(...shares: readonly (readonly [T, number])[]) => shares.flatMap(([one, n]) => Array<T>(n).fill(one));
 const walls = some<Stuff>(['red', 9], ['yellow', 6], ['white', 5], ['deep', 2], ['cream', 1], ['ash', 1], ['rose', 1], ['gold', 1], ['blackboards', 1], ['timber', 1]);
@@ -26,7 +27,7 @@ export function guess({ x, z, w, d, style }: House, rng: () => number, pick: Pic
   else if (rng() < 0.2) has.steps = 1;
   const along = shape === 'long' || shape === 'halflong' || shape === 'hip', on = rng();
   if (storeys === 1.5 && along && on < 0.55) has[on < 0.42 ? 'dormer' : on < 0.5 ? 'widedormer' : 'gabledormer'] = w > 10 && on < 0.2 ? 2 : 1;
-  else if (on < 0.8) has.sky = pick([1, 2, 2, 3]);
+  else if (on < 0.8 && shape !== 'flat') has.sky = pick([1, 2, 2, 3]);
   if (rng() < 0.08) has.panels = 1;
   if (rng() < 0.12) has.bay = 1;
   if (rng() < 0.12) has.porch = 1;

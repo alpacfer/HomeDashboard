@@ -2,7 +2,7 @@
 // there is on the way to the Lidl. Along the road it is what stands there in Street View, by
 // lib/street/town/fronts.ts, and anywhere else what the map has guessed.
 import { Model, solid, texture } from '@/lib/street/render';
-import { edgeAt, type Front } from '@/lib/street/town/fronts';
+import { fenceSize, frontOf } from '@/lib/street/town/fronts';
 import type { Hedge } from '@/lib/street/town/tiles';
 import { lawn, paving, PI, ribbed, white } from '../../materials';
 import { boards } from '../homes/shell';
@@ -18,26 +18,12 @@ const rubble = texture(1.7, (x, y) => {
 rubble.coarse = solid.pixels;
 const WOOD = [0x6d5a48, 0x4a4540, 0x8a7a66, 0x9c9484, 0x7a3b30], ROCK = [0xa9a093, 0xb5ab98, 0x97928b];
 
-// How thick each is, and how high where nobody has looked.
-const sizes: Record<Front, readonly [height: number, thick: number]> = {
-  low: [1.1, 0.6], hedge: [1.6, 0.75], tall: [2.2, 0.9], pickets: [1.05, 0.07], boards: [1.7, 0.08], stones: [0.6, 0.35], iron: [1.1, 0.06],
-  paling: [1.8, 0.08], planks: [1.5, 0.06], slats: [0.95, 0.06], boulders: [0.6, 0.6], blocks: [0.5, 0.35], railing: [1.1, 0.06], rail: [1.05, 0.06], plaster: [1.6, 0.25], open: [0, 0], bare: [0, 0],
-};
-export const fenceSize = (kind: Front) => sizes[kind];
-
-// The front there is at a hedge of the map, how high it is and what is on top of it.
-export function frontOf(o: Hedge) {
-  const u = o.length / 2, seen = edgeAt(o.x + u * Math.cos(o.angle), o.z + u * Math.sin(o.angle), o.angle), luck = Math.abs(Math.round(o.x * 7 + o.z * 3));
-  const kind: Front = seen?.kind ?? (o.kind === 'boards' && luck % 5 === 0 ? 'planks' : o.kind === 'pickets' && luck % 3 === 0 ? 'slats' : o.kind === 'stones' && luck % 2 ? 'boulders' : o.kind === 'iron' && luck % 2 ? 'railing' : o.kind);
-  return { kind, height: seen?.height ?? sizes[kind][0] + (luck % 5) * 0.08, over: seen?.over ?? (kind === 'stones' || kind === 'boulders' ? 0.95 : 0), colour: seen?.colour, luck, seen: !!seen };
-}
-
 export function hedges(m: Model, list: readonly Hedge[]) {
   for (const o of list) fence(m, o);
 }
 function fence(m: Model, o: Hedge) {
-  const { kind, height: h, over, colour, luck } = frontOf(o), p = m.at(o.x, 0, o.z, o.angle), { length } = o, thick = sizes[kind][1];
-  const green = luck % 9 === 0 ? BROWN : GREENS[luck % GREENS.length];
+  const { kind, height: h, over, colour, luck, seen } = frontOf(o), p = m.at(o.x, 0, o.z, o.angle), { length } = o, thick = fenceSize(kind)[1];
+  const green = !seen && luck % 9 === 0 ? BROWN : GREENS[luck % GREENS.length];
   const both = (y: number, high: number, paint: number, tex = solid, half = thick / 2, from = 0, to = length) => {
     p.wall(from, y, half, to - from, high, paint, tex);
     p.at(to, 0, -half, PI).wall(0, y, 0, to - from, high, paint, tex);
