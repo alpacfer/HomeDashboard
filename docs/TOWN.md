@@ -4,6 +4,7 @@ The street at `/` is a square, Kildegårds Plads, and from its western edge a to
 down into the dip and up again to Vangede station, over the railway, and the Lidl at
 Vangedevej 142. That is 1.1 km of road and some 880 houses, all where the map has them, on
 ground as high as it is there. It is far too much to hold at once, so it is made in parts.
+The S-train and its station are in [RAILWAY.md](RAILWAY.md).
 
 ## What is kept and what is made
 

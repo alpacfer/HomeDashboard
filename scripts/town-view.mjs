@@ -5,6 +5,8 @@
 //   --light day        day, night, dawn or dusk
 //   --weather clear    a condition
 //   --columns 2
+//   --train 2026-12-23T08:03:20+01:00   With the S-trains and whoever is at Vangede station
+//                      at that moment.
 //   --count            How many faces every tile has, instead of a picture.
 //   --out file.png     defaults to screenshots/town.png
 // No network or server.
@@ -13,7 +15,10 @@ import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { aim } from '../lib/street/camera/framing.ts';
 import { neighbourhood } from '../lib/street/model.ts';
+import { trains } from '../lib/street/model/trains.ts';
+import { createActor } from '../lib/street/physics/cast.ts';
 import { StreetView } from '../lib/street/render.ts';
+import { Railway } from '../lib/street/trains.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
 import { forecastView } from '../lib/data/forecast-view.ts';
 import { createFrame } from '../lib/shared/pixel.ts';
@@ -22,7 +27,7 @@ import { png } from './lib/png.mjs';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   light: { type: 'string', default: 'day' }, weather: { type: 'string', default: 'clear' }, columns: { type: 'string', default: '2' },
-  count: { type: 'boolean' }, out: { type: 'string', default: 'screenshots/town.png' }, help: { type: 'boolean', short: 'h' },
+  train: { type: 'string' }, count: { type: 'boolean' }, out: { type: 'string', default: 'screenshots/town.png' }, help: { type: 'boolean', short: 'h' },
 } });
 if (values.help || (!positionals.length && !values.count)) { await printHelp(import.meta.url); process.exit(0); }
 const { light } = values, columns = Number(values.columns), home = neighbourhood(light === 'night'), { beyond } = home;
@@ -47,6 +52,16 @@ if (values.count) {
   console.log(all.reduce((a, b) => a + b), 'faces in', all.length, 'tiles, and', home.length, 'round the square');
   process.exit(0);
 }
+// The railway as it is at one moment, seen from a place: played for four minutes up to then.
+function railwayAt(moment, x, z) {
+  const railway = new Railway(1), actors = [], until = Date.parse(moment) / 1000;
+  for (let at = until - 240; at <= until; at += 1 / 30) {
+    railway.step(at, at * 1000);
+    railway.look(x, z);
+  }
+  trains({ place() { const a = createActor(); actors.push(a); return a; } }, railway, until, light === 'night');
+  return actors;
+}
 const REACH = 280, W = 640, H = 360, instant = new Date('2026-12-19T14:30:25Z');
 const weather = forecastView(demoWeatherHours(instant, values.weather), instant);
 const sheet = createFrame(W * Math.min(columns, positionals.length), H * Math.ceil(positionals.length / columns)), target = new Uint32Array(sheet.data.buffer);
@@ -61,7 +76,7 @@ positionals.map((text) => JSON.parse(text)).forEach(([x, z, height, tx, tz, ty],
     if (beyond.holds(i, j)) add(part(i, j));
   mesh.land = home.land;
   mesh.lights = lights;
-  const frame = new StreetView(1).draw(aim(x, z, height, tx, tz, ty), light, mesh, [], weather, 1), pixels = new Uint32Array(frame.data.buffer);
+  const frame = new StreetView(1).draw(aim(x, z, height, tx, tz, ty), light, mesh, values.train ? railwayAt(values.train, x, z) : [], weather, 1), pixels = new Uint32Array(frame.data.buffer);
   const corner = Math.floor(k / columns) * H * sheet.width + (k % columns) * W;
   for (let y = 0; y < H; y++) target.set(pixels.subarray(y * W, y * W + W), corner + y * sheet.width);
 });
