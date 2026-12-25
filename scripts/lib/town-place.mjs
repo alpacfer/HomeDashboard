@@ -46,9 +46,12 @@ export function toLine(line, x, z) {
   return { away: least, at };
 }
 // The streets of the square go on past the edge of it, and Kongelysvej is none of the roads
-// above: how far it is to the back of the pavement of the nearest.
+// above: how far it is to the back of the pavement of the nearest, and which way leads off.
 const ours = decks.map(({ north, from, to, edge }) => ({ edge, line: [from, to].map((at) => roadPose(at, 0, north)).map((p) => [p.x, p.z]) }));
-export const ofSquare = (x, z) => Math.min(...ours.map(({ line, edge }) => toLine(line, x, z).away - edge));
+export const ofSquare = (x, z) => ours.map(({ line, edge }) => {
+  const { away, at } = toLine(line, x, z);
+  return { edge: away - edge, u: (x - at[0]) / (away || 1), v: (z - at[1]) / (away || 1) };
+}).reduce((a, b) => (a.edge < b.edge ? a : b));
 // Whether it is on the railway or on its slopes, or on the path that goes under it.
 const { west, steps, path } = underpass;
 export const byRail = (x, z, margin = 1) => byRailway(x, z, margin) || [west, steps, path].some((line) => toLine(line, x, z).away < underpass.half + 1.2 + margin);

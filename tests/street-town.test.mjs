@@ -73,12 +73,23 @@ test('hedges and trees keep off the pavement and out of the road', () => {
   }
 });
 
-test('no tree stands in a street of the square, where that goes on past the edge of it', () => {
-  for (const { north, from, to, edge } of decks) {
-    const a = roadPose(from, 0, north), b = roadPose(to, 0, north), length = Math.hypot(b.x - a.x, b.z - a.z), c = (b.x - a.x) / length, s = (b.z - a.z) / length;
-    for (const { trees } of all) for (const { x, z } of trees) {
-      const u = (x - a.x) * c + (z - a.z) * s, off = Math.abs((z - a.z) * c - (x - a.x) * s);
-      assert.ok(u < 0 || u > length || off > edge + 0.4, `a tree at ${x}, ${z}`);
+test('nothing stands in a street of the square, where that goes on past the edge of it', () => {
+  const lines = decks.map(({ north, from, to, edge }) => {
+    const a = roadPose(from, 0, north), b = roadPose(to, 0, north), length = Math.hypot(b.x - a.x, b.z - a.z);
+    return { x: a.x, z: a.z, c: (b.x - a.x) / length, s: (b.z - a.z) / length, length, edge };
+  });
+  const off = (what, x, z, room) => {
+    for (const o of lines) {
+      const u = (x - o.x) * o.c + (z - o.z) * o.s, away = Math.abs((z - o.z) * o.c - (x - o.x) * o.s) - o.edge;
+      assert.ok(u < 0 || u > o.length || away > room, `${what} at ${x}, ${z}`);
+    }
+  };
+  for (const { houses, hedges, trees } of all) {
+    for (const t of trees) off('a tree', t.x, t.z, 0.4);
+    for (const h of hedges) for (let d = 0; d <= h.length; d += 0.5) off('a hedge', h.x + d * Math.cos(h.angle), h.z + d * Math.sin(h.angle), 0);
+    for (const h of houses) for (const u of [-0.5, 0, 0.5]) for (const v of [-0.5, 0, 0.5]) {
+      const c = Math.cos(h.angle), s = Math.sin(h.angle);
+      off('a house', h.x + u * h.w * c - v * h.d * s, h.z + u * h.w * s + v * h.d * c, 0.3);
     }
   }
 });
