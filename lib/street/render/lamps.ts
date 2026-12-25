@@ -1,7 +1,7 @@
 // The street lamps at night: the light they pool on the ground, and the halo
 // round each bulb in view.
 import { streetColour } from '@/lib/shared/tv-art';
-import { CLIMB, CREASE, FALL, TOP, flat, type Land } from '@/lib/street/land';
+import { flat, slope, type Land } from '@/lib/street/land';
 import { NEAR, type Lens } from './lens';
 import type { Instance, Mesh, Point } from './mesh';
 import type { Raster } from './raster';
@@ -58,8 +58,7 @@ export function lampPools(
 ) {
   const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
   const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor;
-  // `land`, written out: to ask it for every pixel would allocate each answer.
-  const climb = land === flat ? 0 : CLIMB, fall = land === flat ? 0 : FALL;
+  const [climb, fall, top, crease, none] = slope(land);
   for (let row = from; row < to; row++) {
     const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
       forward = cp - sp * vy,
@@ -77,7 +76,7 @@ export function lampPools(
       if (!strength) continue;
       // Above the road, though not to the centimetre. The lawns are at nought, give or
       // take a rounding error.
-      const y = height + d * up - climb * (wz < TOP ? wz : TOP) - (wx < CREASE ? fall * (wx - CREASE) : 0);
+      const y = height + d * up - climb * (wz < top ? wz : top) - (wx < crease ? fall * (wx - crease) : none);
       if (y < -0.1 || y > 6) continue;
       const p = pixels[i] | 0, r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255;
       const k = share[strength] * (y > 0 ? 1 - y / 6 : 1) * (d > 85 ? (170 - d) / 85 : 1);

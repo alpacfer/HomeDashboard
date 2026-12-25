@@ -8,11 +8,7 @@ import { demo, palette, key, watch, paletteOnly } from './helpers/level-draw.mjs
 
 test('every look in the wardrobe is drawn from the palette, in every pose she takes', () => {
   for (const outfit of Object.keys(WARDROBE)) {
-    watch({ ...demo, outfit }, 'day', 61, 0.9, (frame, level, t) => {
-      for (let i = 0; i < frame.data.length; i += 4) {
-        if (!palette.has(frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2])) assert.fail(outfit + ' at ' + t.toFixed(1) + ' s, she ' + level.pose);
-      }
-    });
+    watch({ ...demo, outfit }, 'day', 61, 0.9, (frame, level, t) => paletteOnly(frame, outfit + ' at ' + t.toFixed(1) + ' s, she ' + level.pose));
   }
 });
 
@@ -42,9 +38,7 @@ test('a coat covers her body and nothing else, and every coat and hat is from th
       drawSprite(frame, HERO.stand, 12, 14);
       if (look.coat) drawCoat(frame, HERO.stand, 12, 14, look.coat, upright(HERO.stand, 0, 0));
       for (const piece of look.pieces) drawSprite(frame, piece.art, 12 + piece.dx, 14 + piece.dy);
-      for (let i = 0; i < frame.data.length; i += 4) {
-        if (frame.data[i + 3] && !palette.has(frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2])) assert.fail(kind + ' look ' + index);
-      }
+      paletteOnly(frame, kind + ' look ' + index, true);
     });
   }
   // The look moves on a wardrobe visit, not when a loop is generated.
@@ -83,9 +77,7 @@ test('on a holiday she wears its hat, every look on the day and every other look
     const frame = createFrame(40, 40);
     drawSprite(frame, HERO.stand, 12, 16);
     drawSprite(frame, hat.art, 12 + hat.dx, 16 + hat.dy);
-    for (let i = 0; i < frame.data.length; i += 4) {
-      if (frame.data[i + 3] && !palette.has(frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2])) assert.fail(kind);
-    }
+    paletteOnly(frame, kind, true);
   }
 });
 

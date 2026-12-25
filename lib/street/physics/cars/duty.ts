@@ -24,12 +24,13 @@ function beside(way: Way, x: number, z: number, from: number) {
   return Math.abs(past) > 2 * way.step || off < -way.left[i] - 2.4 || off > way.right[i] + KERB ? -1 : at;
 }
 
-let serial = 0;
 // Send one to a place where the road runs along `c` and `s`. If one of them is on the
 // way there already it takes the job, and otherwise one comes in from the edge of the map.
+// `sent` counts those of one street. A name gives its driver a temper, so a count that
+// two streets shared would let the one change what happens in the other.
 export function send(
   role: Service, x: number, z: number, c: number, s: number, luck: number, drivers: Driver[],
-  free: (way: Way, lane: number) => number,
+  free: (way: Way, lane: number) => number, sent: { count: number },
 ): Driver | undefined {
   for (const d of drivers) {
     if (d.duty?.role !== role || d.duty.busy || d.broken || d.gone || d.way.gear < 0) continue;
@@ -52,7 +53,7 @@ export function send(
   }
   if (!best) return undefined;
   const list = garage[role], make = chassis(list[Math.floor(luck * list.length)]);
-  const d = createDriver(role + ':' + ++serial, make, best, Math.floor(luck * 2 ** 31), 0);
+  const d = createDriver(role + ':' + ++sent.count, make, best, Math.floor(luck * 2 ** 31), 0);
   onto(d, best, 1, side);
   d.off = d.aim = side;
   d.speed = Math.min(best.pace[0], 9);

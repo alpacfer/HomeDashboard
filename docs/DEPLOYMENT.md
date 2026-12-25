@@ -42,7 +42,7 @@ loop, or anything that runs on the server.
    work only: a third one would take the core the browser draws with. In dry weather the
    two sizes cost nearly the same, because only what moves is drawn again; in
    heavy rain at night the larger is 1.7 times the work. Measure
-   with `npm run bench` before and after, and `npm run bench:page` for the whole
+   with `npm run bench -- --against HEAD`, and `npm run bench:page` for the whole
    page in a slowed-down Chrome. Garbage counts as work: what a frame throws
    away is collected later, in the middle of another frame. So does anything
    done only now and then: planning, baking and parsing all land inside one

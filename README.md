@@ -169,9 +169,10 @@ local: no image, font or icon is fetched.
 npm run check
 ```
 
-That runs lint, typecheck, tests, the documentation check, the project rules
-check, and the production build, in that order. CI runs the same stages on
-every push and pull request, and two more that need a running site or the
+That runs lint, typecheck, tests, the documentation check and the project rules
+check side by side, and then the production build. While you work,
+`npm run check -- --quick` does the same for what you have changed. CI runs the
+same stages on every push and pull request, and two more that need a running site or the
 network: the display checks (`npm run audit` and `npm run motion` against the
 built site, both blocking) and a dependency audit. A green local run means the
 first job is green; the display job is what catches a fault in the picture.

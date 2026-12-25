@@ -4,7 +4,7 @@
 // and no lamp reaches a roof. Those are painted in the right colour to begin with.
 // Of the rest, four pixels that lie together share one answer.
 import { MAP_SIZE } from '@/lib/street/weather';
-import { CLIMB, CREASE, FALL, flat, TOP, type Land } from '@/lib/street/land';
+import { flat, slope, type Land } from '@/lib/street/land';
 import type { Point } from '../mesh';
 import { SUN_SCALE } from '../shadows';
 import { POOLS, POOL_SCALE } from '../lamps';
@@ -135,7 +135,7 @@ export function sunOver({ lens, pixels, depth, materials }: Raster, shadows: Flo
 const share = Float64Array.from({ length: 256 }, (_, i) => i / 255);
 export function lampsOver({ lens, pixels, depth, materials }: Raster, pools: Uint8Array, land: Land = flat, step: 1 | 2) {
   const { width, height, focal, sideRay, camera, cp, sp } = lens, { x, z, c, s } = camera, eye = camera.height;
-  const climb = land === flat ? 0 : CLIMB, fall = land === flat ? 0 : FALL, mixed = MIXED;
+  const [climb, fall, top, crease, none] = slope(land), mixed = MIXED;
   const ends = step === 2 ? [0, 1, width, width + 1] : [0];
   for (let row = 0; row < height; row += step) {
     const vy = (row + step / 2 - height / 2) / focal, forward = cp - sp * vy, up = -sp - cp * vy;
@@ -155,7 +155,7 @@ export function lampsOver({ lens, pixels, depth, materials }: Raster, pools: Uin
           const u = wx * POOL_SCALE + 512.5, v = wz * POOL_SCALE + 512.5;
           const strength = u < 0 || v < 0 || u >= POOLS || v >= POOLS ? 0 : pools[(v | 0) * POOLS + (u | 0)];
           if (strength) {
-            const y = eye + d * up - climb * (wz < TOP ? wz : TOP) - (wx < CREASE ? fall * (wx - CREASE) : 0);
+            const y = eye + d * up - climb * (wz < top ? wz : top) - (wx < crease ? fall * (wx - crease) : none);
             if (y >= -0.1 && y <= 6) k = share[strength] * (y > 0 ? 1 - y / 6 : 1) * (d > 85 ? (170 - d) / 85 : 1);
           }
         }

@@ -2,18 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { drawClosingDoors, drawWardrobeStation, WARDROBE_STATIONS } from '../lib/level/wardrobe.ts';
 import { createFrame } from '../lib/shared/pixel.ts';
-import { PALETTE } from '../lib/shared/tv-art.ts';
+import { paletteOnly } from './helpers/palette.mjs';
 
 test('five station silhouettes, doors, and flashes stay in the dashboard palette', () => {
-  const palette = new Set(Object.values(PALETTE).map(colour => colour.join(',')));
   const shapes = new Set();
   for (const station of WARDROBE_STATIONS) {
     const make = (closed, flash) => {
       const frame = createFrame(64, 64);
       drawWardrobeStation(frame, 32, 58, station, 44, 2, closed, flash);
-      for (let i = 0; i < frame.data.length; i += 4) {
-        if (frame.data[i + 3]) assert.ok(palette.has(frame.data.slice(i, i + 3).join(',')), station);
-      }
+      paletteOnly(frame, station, true);
       return frame.data;
     };
     const open = make(false, false);

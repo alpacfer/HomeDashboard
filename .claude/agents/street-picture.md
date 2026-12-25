@@ -16,6 +16,6 @@ same time, each in its own worktree. Your brief says what to do.
    A layer kept too long freezes something that should move, in one camera
    angle only: look at every angle your change can reach.
 4. Before you commit, run lint, typecheck and the tests, and
-   `npm run bench -- --save <file>` before and `--compare <file>` after when
-   no picture should change, or `npm run shot -- --url / --offline` with
+   `npm run same -- --only street --against <starting commit>` when no picture
+   should change, or `npm run shot -- --url / --offline` with
    `--then` for each state when one should.

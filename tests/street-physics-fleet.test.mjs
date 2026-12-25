@@ -186,7 +186,7 @@ test('a bus drives to its stop, opens the doors there for a while, and drives on
 test('whoever is sent for comes in by road, from the side that is right for the place', () => {
   const south = choices.south[0].way(), p = { ...read(south, 260) }, free = () => 90;
   for (const role of Object.keys(garage)) {
-    const drivers = [], d = send(role, p.x, p.z, p.c, p.s, 0.4, drivers, free);
+    const drivers = [], d = send(role, p.x, p.z, p.c, p.s, 0.4, drivers, free, { count: 0 });
     assert.ok(garage[role].includes(d.paint));
     assert.ok(d.at < 3 && drivers.includes(d) && d.duty.busy);
     const { at } = locate(d.way, p.x, p.z, 260), i = Math.round(at);
@@ -194,8 +194,8 @@ test('whoever is sent for comes in by road, from the side that is right for the 
     assert.ok(d.way.c[i] * p.c + d.way.s[i] * p.s > 0.7, 'in the direction of the traffic');
     // The one that is passing anyway takes the job.
     d.duty.busy = false;
-    assert.equal(send(role, p.x, p.z, p.c, p.s, 0.9, drivers, free), d);
-    assert.equal(send(role, p.x, p.z, p.c, p.s, 0.9, [], () => 5), undefined, 'nobody squeezes in');
+    assert.equal(send(role, p.x, p.z, p.c, p.s, 0.9, drivers, free, { count: 0 }), d);
+    assert.equal(send(role, p.x, p.z, p.c, p.s, 0.9, [], () => 5, { count: 0 }), undefined, 'nobody squeezes in');
   }
   const d = createDriver('a', chassis(0), south, 1, 9);
   d.chased = 2;

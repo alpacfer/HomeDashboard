@@ -11,6 +11,9 @@ npm run shot -- [options]     screenshot the running display, headless Chrome, 1
 npm run motion -- [options]   measure how evenly the canvas paints, and whether it holds still for reduced motion
 npm run strip -- [options]    a filmstrip of the level, frame by frame, with no browser and no server
 npm run audit                 check every scene at 1280 x 720 for scale, fill, palette and console faults
+npm run same                  what all three pages draw against the last commit, with a picture of what differs
+npm run bench                 what a frame of the street costs; --against HEAD for before and after
+npm test -- --changed         the tests that your uncommitted work can reach
 npm run probe                 ask every forecast provider as the browser would
 npm run probe:transit         ask every departure provider as the route would
 npm run check:rules           the AGENTS.md rules a script can check
@@ -373,13 +376,73 @@ for, and every scene of Home TV in every light. About twenty seconds, no browser
 and no server.
 
 ```sh
-npm run same -- --save /tmp/before.json       # before the change
-npm run same -- --compare /tmp/before.json    # after it: names the first frame that differs
-npm run same -- --only level --compare /tmp/before.json   # one page, while working on it
+npm run same                                  # against the last commit
+npm run same -- --against origin/main         # a whole branch
+npm run same -- --only level                  # one page, while working on it
 ```
 
-A difference is not always a fault: a change that is meant to be seen will show
-here too. It says nothing about speed, which is `npm run bench`.
+Nothing has to be saved before the change. The old version comes out of git into
+`.cache/versions/` and is played there ([scripts/lib/versions.mjs](../scripts/lib/versions.mjs)),
+once for each commit.
+
+For the first four runs that differ it writes a picture to `screenshots/same/`: the
+frame as it was, as it is, and in grey with every changed pixel in magenta and a line
+round them. "4 pixels, within 2 x 2" is a rounding; half a street is a camera that
+went another way. A difference is not always a fault: a change that is meant to be
+seen will show here too.
+
+Every run of the street is played in a process of its own. Rescue vehicles were once
+numbered by a counter that all streets shared, so a street played after another one
+had other drivers in it. `tests/street-physics-apart.test.mjs` watches for that.
+
+## What does a frame cost? `npm run bench`
+
+Plays half a minute of the street under five skies in Node, by the same call as the
+page, and says what the usual, the slow and the slowest frame cost, how that is shared
+between moving everybody, choosing the camera and drawing, what a plate costs a worker,
+and how much memory a frame throws away.
+
+```sh
+npm run bench                                 # as it is
+npm run bench -- --against HEAD               # and at the last commit, side by side
+npm run bench -- --only rain --slow           # one sky, and its ten slowest frames
+```
+
+The times are those of this computer. Read them as before and after, never as a frame
+rate, and run nothing else beside it: old and new are played at once so that both are
+disturbed alike, and 2 per cent is still noise. On a busy computer the worst frame
+swings by a fifth either way and the garbage by a quarter: run it again before you
+believe either. The pictures are exact.
+
+**Garbage** is what `KB thrown` counts. Two things in a loop over every pixel make an
+object of each answer, and neither can be seen by reading it: a fraction handed to a
+function that is not built into the loop, and a choice between a fraction and a plain
+whole number, `x < 0 ? x * 0.03 : 0`. The first is handed over in an array
+(`tracks` in `lib/street/weather/maps.ts`), the second takes its nought out of one
+(`slope` in `lib/street/land.ts`). Together they were 1.6 MB a frame in snow.
+
+## Which tests? `npm test`
+
+`npm test` runs them all, the dearest file first, and prints only what fails: the
+assertion, where it is, and what that file wrote. While you work, run fewer:
+
+```sh
+npm test -- --changed                         # what your uncommitted work can reach
+npm test -- street-people level-bag           # by name
+npm test -- --grep "a child is never"         # by the words of the test
+npm test -- --times                           # where the time goes
+```
+
+`--changed` follows the imports of every test, however far round
+([scripts/lib/test-files.mjs](../scripts/lib/test-files.mjs)). A test that reads files or
+starts a program is always run, because its imports do not say what it depends on, and
+a change to `package.json` or `tsconfig.json` runs everything. `npm run check --
+--quick` is that with lint, types, documentation and rules.
+
+A test that is asked a question for every pixel or for everybody in every frame makes
+its words only once something is wrong: `if (!right) assert.fail(...)`, not
+`assert.ok(right, ...)` with the message built each time. For the palette there is
+`paletteOnly` in `tests/helpers/palette.mjs`.
 
 ## Screenshots: `npm run shot`
 

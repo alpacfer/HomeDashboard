@@ -5,11 +5,10 @@ import { auroraWeather, cuckooOut, gardenHeight, raceHeight, streetAt, towerFloo
 import { createLevel, EVENTS, eventNow, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../lib/level/world.ts';
 import { levelFacts } from '../lib/level/facts.ts';
 import { createFrame } from '../lib/shared/pixel.ts';
-import { PALETTE } from '../lib/shared/tv-art.ts';
 import { demoTransitData } from '../lib/data/transit-demo.ts';
 import { pinnedNow } from '../lib/shared/debug-flags.ts';
+import { offPalette } from './helpers/palette.mjs';
 
-const palette = new Set(Object.values(PALETTE).map(colour => colour.join(',')));
 
 test('the raccoon jumps between island tops and ignores hidden platforms', () => {
   const l = createLevel(7);
@@ -24,13 +23,6 @@ const factsAt = (hour, minute, extra = {}) => {
   return { ...levelFacts({ transit: demoTransitData(at), ribbon: null, days: null, now: at }), ...extra };
 };
 const hud = light => ({ clock: '23:00', date: 'MON 7 DEC', light });
-function offPalette(frame) {
-  for (let i = 0; i < frame.data.length; i += 4) {
-    const colour = frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2];
-    if (!palette.has(colour)) return colour + ' at ' + ((i / 4) % LEVEL_WIDTH) + ',' + Math.floor(i / 4 / LEVEL_WIDTH);
-  }
-  return '';
-}
 // A level played to `seconds` with a wish, drawn every so often.
 function run(facts, wish, seconds, look) {
   const level = createLevel(5);

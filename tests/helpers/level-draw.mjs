@@ -1,7 +1,6 @@
 // What the suites that read the level's picture share: the facts it is drawn
 // from, `watch`, which plays it and hands over frames, and ways to draw one
 // thing alone. Not a suite: `npm test` runs nothing in this folder.
-import assert from 'node:assert/strict';
 import { drawLevel } from '../../lib/level/draw.ts';
 import { BASE, CAMERA_X, createLevel, FOOTER_TOP, HUD_HEIGHT, LEVEL_HEIGHT, LEVEL_WIDTH, STEP_SECONDS, stepLevel } from '../../lib/level/world.ts';
 import { levelFacts } from '../../lib/level/facts.ts';
@@ -11,6 +10,8 @@ import { demoTransitData } from '../../lib/data/transit-demo.ts';
 import { demoWeatherHours } from '../../lib/data/weather-demo.ts';
 import { forecastView } from '../../lib/data/forecast-view.ts';
 import { pinnedNow } from '../../lib/shared/debug-flags.ts';
+
+export { paletteOnly } from './palette.mjs';
 
 const AT = pinnedNow({ hour: 18, minute: 42 }, new Date(Date.UTC(2026, 9, 4, 12)));
 const T = AT.getTime();
@@ -38,17 +39,6 @@ export function watch(facts, light, seconds, every, look, wish = {}) {
     next += every;
     drawLevel(frame, level, facts, hud(light));
     look(frame, level, t);
-  }
-}
-
-// Every pixel of a frame is from the palette. As one number a colour, not as
-// text: a frame is 57,600 pixels and the suites read thousands of frames.
-const packed = new Set(Object.values(PALETTE).map(([r, g, b]) => r << 16 | g << 8 | b));
-export function paletteOnly(frame, what) {
-  const { data } = frame;
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] === 255 && packed.has(data[i] << 16 | data[i + 1] << 8 | data[i + 2])) continue;
-    assert.fail(what + ': pixel ' + ((i / 4) % LEVEL_WIDTH) + ',' + Math.floor(i / 4 / LEVEL_WIDTH) + ' is ' + data[i] + ',' + data[i + 1] + ',' + data[i + 2]);
   }
 }
 

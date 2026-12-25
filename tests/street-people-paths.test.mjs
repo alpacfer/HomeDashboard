@@ -69,12 +69,18 @@ test('one can stand at every place, and there is one for all that somebody can m
 // What is drawn between the knee and the head has to be known to those who walk there,
 // or they go through it.
 test('whatever is drawn where people walk has a footprint', () => {
-  const near = (x, z) => links.some((l) => {
-    if (l.way !== 'walk') return false;
-    const a = nodes[l.from], b = nodes[l.to], u = (b.x - a.x) / l.length, w = (b.z - a.z) / l.length;
-    const on = Math.max(0, Math.min(l.length, (x - a.x) * u + (z - a.z) * w));
-    return Math.hypot(x - a.x - u * on, z - a.z - w * on) < l.room + 0.2;
+  // Asked a million times, so what a link has to say is worked out once.
+  const walks = links.filter((l) => l.way === 'walk').map(({ from, to, length, room }) => {
+    const a = nodes[from], b = nodes[to];
+    return { x: a.x, z: a.z, u: (b.x - a.x) / length, w: (b.z - a.z) / length, length, reach: (room + 0.2) ** 2 };
   });
+  const near = (x, z) => {
+    for (const { x: ax, z: az, u, w, length, reach } of walks) {
+      const on = Math.max(0, Math.min(length, (x - ax) * u + (z - az) * w)), dx = x - ax - u * on, dz = z - az - w * on;
+      if (dx * dx + dz * dz < reach) return true;
+    }
+    return false;
+  };
   const bare = new Set();
   for (const { points } of mesh) {
     const heights = points.map(([x, y, z]) => y - land(x, z)), xs = points.map((p) => p[0]), zs = points.map((p) => p[2]);
