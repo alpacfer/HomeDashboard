@@ -165,10 +165,11 @@ test('out in the town nobody is sent for, and even a wreck goes on by itself in 
 });
 
 test('whoever drives as one should not is stopped and spoken to, and is wiser after it', () => {
-  // They do not catch everybody, so it takes more than one street.
+  // Most of them are out of the street before anybody has caught up with them: it comes to
+  // this in one street of four. So there are enough of them here that none of it hangs on
+  // which street is which, and the first in which it happens is the last that is played.
   let stopped = 0, d, before;
-  // Most of them are out of the street before anybody has caught up with them.
-  for (const seed of [10, 5, 6, 11, 1, 3]) {
+  for (let seed = 13; seed < 29; seed++) {
     const watch = watchful();
     live(seed, 200, (fleet, t, street) => {
       watch(street, t);
