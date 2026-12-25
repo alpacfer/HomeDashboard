@@ -43,9 +43,16 @@ export const cyclists: Cyclist[] = [
   on('olive', 'olive', person('tall', 7, ['short', 'black'], ['puffer', 'orange'], ['pant', 'grey'], 'white', { hat: ['beanie', 'cream', 'cream'] })),
 ];
 
-// The top of the saddle, and where the shoulders are above it.
-export const HIP = { x: -0.16, y: 1 }, NECK = { x: 0.09, y: 1.41 };
-function body(m: Model, { top, gear, scarf }: Figure, wide: number) {
+// The top of the saddle, where the shoulders are above it, and the chin above those: high enough
+// that one sees a neck, which leans the way they do.
+export const HIP = { x: -0.16, y: 1 }, NECK = { x: 0.09, y: 1.41 }, CHIN = { x: 0.2, y: 1.565 };
+// A head is drawn around the chin, and then put on the neck.
+export const onNeck = (m: Model) => moved(m, (p) => {
+  p[0] = CHIN.x + p[0] * 0.9;
+  p[1] = CHIN.y + p[1] * 0.9;
+  p[2] *= 0.9;
+});
+function body(m: Model, { hat, top, gear, scarf }: Figure, wide: number) {
   const thick = top === 'puffer' ? 0.03 : 0, r = 0.14 + thick, w = wide + thick;
   tube(m, [NECK.x, NECK.y, r, w], [HIP.x, HIP.y, r, w * 0.92], TOP, { lids: 1 });
   m.box(-0.29, 0.93, -0.155, 0.26, 0.13, 0.31, BOTTOM);
@@ -55,8 +62,10 @@ function body(m: Model, { top, gear, scarf }: Figure, wide: number) {
   if (top === 'yoke') tube(m, [ax, ay, r + 0.01, w + 0.01], [bx, by, r + 0.01, w + 0.01], TRIM, { lids: 1 });
   if (top === 'sweater') tube(m, [cx, cy, r + 0.01, w + 0.01], [bx, by, r + 0.01, w + 0.01], TRIM);
   if (top === 'coat' || top === 'parka' || top === 'dress') block(m, [-0.2, 1.06, 0.14, w], [-0.3, 0.72, 0.09, w + 0.03], TOP, { lids: 0 });
+  tube(m, [0.08, 1.4, 0.068, 0.078], [CHIN.x - 0.035, CHIN.y + 0.02, 0.068, 0.078], hat === 'hood' ? TOP : SKIN);
+  // What is round it, which leaves some of it to be seen.
+  if (scarf || top === 'jacket' || top === 'coat') tube(m, [0.12, 1.485, 0.095, 0.105], [0.08, 1.4, 0.105, 0.115], scarf ? SCARF : TRIM, { lids: 1 });
   if (top === 'hoodie' || top === 'parka') hoodDown(m.at(0.09, 1.43, 0), top === 'parka');
-  else m.box(0.045, 1.4, -0.09, 0.16, 0.13, 0.18, scarf ? SCARF : top === 'jacket' || top === 'coat' ? TRIM : SKIN);
   if (scarf) m.box(-0.22, 1.33, 0.02, 0.2, 0.13, 0.08, SCARF);
   if (gear === 'backpack') {
     const [x, y] = at(0.08, r + 0.09), [u, v] = at(0.86, r + 0.09), [p, q] = at(0.45, r + 0.2), [g, h] = at(0.8, r + 0.2);
@@ -75,8 +84,9 @@ function behind(m: Model, kind: Cyclist['behind'] | 'seat') {
   if (kind === 'seat') return m.box(-0.74, 0.8, -0.15, 0.3, 0.06, 0.3, GEAR);
   block(m, [-0.62, 1.24, 0.1, 0.14], [-0.62, 0.86, 0.12, 0.16], GEAR);
   for (const s of [-1, 1]) tube(m, [-0.56, 0.9, 0.05, 0.05, s * 0.14], [-0.42, 0.62, 0.05, 0.05, s * 0.16], GEAR);
-  m.box(-0.72, 1.23, -0.11, 0.22, 0.24, 0.22, SKIN);
-  m.box(-0.75, 1.37, -0.135, 0.27, 0.14, 0.27, PANEL);
+  block(m, [-0.61, 1.3, 0.05, 0.055], [-0.61, 1.22, 0.05, 0.055], SKIN, { lids: 0 });
+  m.box(-0.72, 1.28, -0.11, 0.22, 0.24, 0.22, SKIN);
+  m.box(-0.75, 1.42, -0.135, 0.27, 0.14, 0.27, PANEL);
 }
 // The knees follow the pedals, which are half a turn apart.
 export function kneeOf(step: number, side: number) {
@@ -132,14 +142,10 @@ export function cyclist(one: Cyclist, seat: number): Mesh {
   const head = (name: string, draw: (m: Model) => void) =>
     piece('riding ' + name, (m) => {
       draw(m);
-      moved(m, (p) => {
-        p[0] = 0.184 + p[0] * 0.9;
-        p[1] = 1.5 + p[1] * 0.9;
-        p[2] *= 0.9;
-      });
+      onNeck(m);
     });
   return [
-    ...piece('body ' + top + own + !!one.scarf + wide, (m) => body(m, { ...one, gear: own }, wide)),
+    ...piece('body ' + top + own + !!one.scarf + (hat === 'hood') + wide, (m) => body(m, { ...one, gear: own }, wide)),
     ...piece('pedal ' + step + bottom + down, (m) => pedalling(m, step, bottom, down)),
     ...piece('bars ' + sleeve + wide + out, (m) => holding(m, sleeve, wide, out)),
     ...head('skull ' + features, (m) => skull(m, features)),

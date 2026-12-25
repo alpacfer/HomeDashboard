@@ -5,9 +5,9 @@
 import type { Mesh, Model, Point } from '@/lib/street/render';
 import { SEAT } from '@/lib/street/who';
 import { dark, green, metal } from '../materials';
-import { HIP, NECK, kneeOf, type Cyclist } from '../people/cyclists';
+import { CHIN, HIP, NECK, kneeOf, onNeck, type Cyclist } from '../people/cyclists';
 import { blade, farHair, farLocks, farSkull } from '../people/far';
-import { BOTTOM, GEAR, PANEL, SHIN, SLEEVE, TOP, UMBRELLA, block, moved, piece, tube } from '../people/shape';
+import { BOTTOM, GEAR, PANEL, SHIN, SKIN, SLEEVE, TOP, UMBRELLA, block, piece, tube } from '../people/shape';
 import { LAMP, hoop } from './wheels';
 
 const REAR = -0.54, FRONT = 0.56, HUB = 0.35, TAIL = 0x1ff3427;
@@ -28,7 +28,7 @@ function behind(m: Model, kind: Cyclist['behind'] | 'seat') {
   }
   if (kind === 'seat') return block(m, [-0.79, 1.28, 0.05, 0.16], [-0.79, 0.78, 0.05, 0.16], metal);
   block(m, [-0.62, 1.26, 0.12, 0.14], [-0.62, 0.8, 0.14, 0.16], GEAR, { lids: 0 });
-  block(m, [-0.61, 1.51, 0.13, 0.13], [-0.61, 1.24, 0.11, 0.11], PANEL);
+  block(m, [-0.61, 1.56, 0.13, 0.13], [-0.61, 1.26, 0.11, 0.11], PANEL);
 }
 function legs(m: Model, step: number, gown: boolean, down: number) {
   for (const side of [-1, 1]) {
@@ -53,11 +53,7 @@ export function farCyclist(one: Cyclist, seat: number): Mesh {
   const head = (name: string, draw: (m: Model) => void) =>
     piece('far riding ' + name, (m) => {
       draw(m);
-      moved(m, (p) => {
-        p[0] = 0.184 + p[0] * 0.9;
-        p[1] = 1.5 + p[1] * 0.9;
-        p[2] *= 0.9;
-      });
+      onNeck(m);
     });
   const mesh: Mesh = [
     ...piece('far bicycle', bicycle),
@@ -65,6 +61,7 @@ export function farCyclist(one: Cyclist, seat: number): Mesh {
       tube(m, [NECK.x + 0.03, NECK.y + 0.06, 0.14 + thick, wide + thick], [HIP.x, HIP.y - 0.05, 0.14 + thick, wide], TOP, { lids: 1 })),
     ...piece('far pedal ' + step + gown + down, (m) => legs(m, step, gown, down)),
     ...piece('far bars ' + wide + out, (m) => arms(m, wide, out)),
+    ...piece('far neck', (m) => blade(m, [0.12, 1.45, 0], [CHIN.x - 0.035, CHIN.y, 0], 0.07, SKIN)),
     ...head('skull', farSkull),
     ...head('hair ' + one.hair + one.hat, (m) => farHair(m, one.hair, one.hat)),
     ...head('locks ' + one.hair + one.hat, (m) => farLocks(m, one.hair, one.hat)),
