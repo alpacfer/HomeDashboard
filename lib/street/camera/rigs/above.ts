@@ -7,10 +7,11 @@ import { chase, trailing } from './behind';
 export class Over {
   private lift = 0;
   private fresh = true;
-  clear({ space }: Stage, dt: number, eye: Eye, room = 5, margin = 2.5): Eye {
+  // `roof` is how high whatever is there is, for whoever has looked already.
+  clear({ space }: Stage, dt: number, eye: Eye, room = 5, margin = 2.5, roof = space.roof(eye.x, eye.z, room)): Eye {
     const above = eye.height - land(eye.x, eye.z);
     // Down between the houses there are other ways to keep clear of them.
-    const need = Math.max(0, space.roof(eye.x, eye.z, room) + margin - eye.height) * clamp((above - 7) / 5);
+    const need = Math.max(0, roof + margin - eye.height) * clamp((above - 7) / 5);
     this.lift += (need - this.lift) * (this.fresh ? 1 : toward(need > this.lift ? 4 : 1, dt));
     this.fresh = false;
     return { ...eye, height: eye.height + this.lift };
