@@ -79,6 +79,7 @@ export class StreetDirector {
   private foresaw = -Infinity;
   // When something that could not wait could not be filmed either.
   private failed = -Infinity;
+  private tried = 0;
   private readonly scout = new Scout();
   private shot = '';
   // Who was worth a shot but too far off to cut to at once, a camera beside them, and until
@@ -117,7 +118,12 @@ export class StreetDirector {
       if (first) return cue({ moving: first, fresh: true, shot: this.shot });
       // What could not wait cannot be filmed just now either. Nothing is given up for that.
       this.failed = t;
-      if (goesOn) return cue();
+      if (goesOn) {
+        // It is no new shot, but the next try is to be another one.
+        this.count--;
+        this.tried++;
+        return cue();
+      }
     }
     this.next = this.stand(stage, moves, along);
     return cue();
@@ -137,7 +143,7 @@ export class StreetDirector {
   }
 
   private salt(n = 0) {
-    return hash(this.seed + this.count * 157 + n * 7919);
+    return hash(this.seed + this.count * 157 + this.tried * 3571 + n * 7919);
   }
 
   private get shown() {
@@ -150,7 +156,7 @@ export class StreetDirector {
     this.scout.abroad.forget();
     this.shown.forget();
     this.alarm = this.foresaw = this.failed = -Infinity;
-    this.count = this.idle = 0;
+    this.count = this.idle = this.tried = 0;
     this.rest = 3;
   }
 

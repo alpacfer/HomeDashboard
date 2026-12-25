@@ -144,6 +144,8 @@ test('what cannot wait and cannot be filmed either leaves the take that is on al
       const cue = director.frame(stage({ t, space, actors, trips: [], impact: t > 17 ? { x: 20, z: 90, speed: 6, time: 17 } : undefined }), true);
       if (cue.next) director.cut(t);
       if (cue.fresh || cue.next) shots.push([director.shot, t]);
+      // What only was tried does not count as a shot.
+      assert.equal(director.count, shots.length, t.toFixed(1));
     }
     return shots;
   };

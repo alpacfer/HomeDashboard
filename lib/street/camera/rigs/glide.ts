@@ -16,6 +16,8 @@ import { Head } from './crane';
 export const CRUISE = 13, BENDS = 0.42;
 // Once it is with whom it was on its way to, it only goes on a little, for they go their own way.
 const STARTS = 2.6, SLOW = 2.5, HOVERS = 5;
+// How far from the end of its way it gives up on whom it has not met, while it still goes.
+const LAST = 14;
 // How far along the way it looks, and how steeply down at least.
 const GAZE = 38, DOWN = 0.2;
 
@@ -44,6 +46,8 @@ export function glide({ name, way, to, aim, near = 30, seconds = 40 }: Flight): 
       if (end) {
         const far = Math.hypot(end.x - eye.x, end.z - eye.z), u = ease(1 - (far - 1.2 * near) / 45);
         there ||= far < near;
+        // Whoever it was on its way to has turned off: it does not hang about at the end.
+        if (to && !there && way.length - gone < LAST) return;
         to3 = { x: mix(to3.x, end.x, u), z: mix(to3.z, end.z, u), y: mix(to3.y, end.y, u) };
       }
       const { space } = stage, ahead = [0, 9, 20].map((d) => way.at(gone + d)), roof = Math.max(...ahead.map(({ x, z }) => space.roof(x, z, 4)));

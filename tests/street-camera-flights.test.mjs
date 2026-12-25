@@ -79,6 +79,23 @@ test('it flies over to a cyclist and stays with them', () => {
   assert.ok(Math.hypot(last.x - bike.x, last.z - bike.z) < 38);
 });
 
+test('it does not hang about over the road if whom it was on its way to turns off', () => {
+  const start = at({ road: 'avenue', d: 620 }, 4), car = { key: 'car:1', kind: 'car', mesh: [], y: 0, length: 4.4, width: 1.8, ...start };
+  for (let salt = 0; salt < 6; salt++) {
+    const from = startFor({ ...start, vx: 0, vz: 0 }, salt), rig = meeting(car, { ...start, vx: 0, vz: 0 }, from, salt, {});
+    let last, seconds = 0, slow = 0;
+    for (let age = 0; age < rig.length; age += FRAME) {
+      // Up a side road and out of reach.
+      const away = Math.min(150, 9 * age), next = rig.at(stage(age, [Object.assign(car, { x: start.x - away * Math.sin(start.angle), z: start.z + away * Math.cos(start.angle) })]), age, age ? FRAME : 0);
+      if (!next) break;
+      seconds = age;
+      if (last && age > 2 && pace(last, next.camera).speed < 1) slow += FRAME;
+      last = next.camera;
+    }
+    assert.ok(seconds > 5 && seconds < 24 && slow < 1, [salt, seconds.toFixed(1), slow.toFixed(1)].join(' '));
+  }
+});
+
 test('nobody flies after a car that is off the road or drives away', () => {
   assert.equal(startFor({ x: -470, z: -100, vx: 0, vz: 0 }, 1), undefined);
   // It comes from the front, whatever the chance says.
