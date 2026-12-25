@@ -10,7 +10,7 @@ import { move as pedal } from '../lib/street/physics/bikes/motion.ts';
 import { sendTo, takeBack } from '../lib/street/physics/bikes/errand.ts';
 import { passing, spots } from '../lib/street/physics/bikes/parking.ts';
 import { ON } from '../lib/street/physics/bikes/rider.ts';
-import { choices as tracks, lay } from '../lib/street/physics/bikes/tracks.ts';
+import { STEP, choices as tracks, lay } from '../lib/street/physics/bikes/tracks.ts';
 import { move } from '../lib/street/physics/cars/motion.ts';
 import { Draft, choices } from '../lib/street/physics/cars/network.ts';
 import { ride } from '../lib/street/physics/cars/rails.ts';
@@ -130,6 +130,39 @@ test('looked at and looked away from, nothing jumps: not the place, nor the spee
       last = { x, z, angle, vx, vz, v, watched };
     });
     assert.ok(turns > 30, `${turns} times`);
+  }
+});
+
+test('unseen, whoever changes to a way that begins a little further on drives there, and is not put there', () => {
+  // Where one road of the town goes over into the next there can be a gap of a metre or two.
+  const street = (from) => {
+    const row = { x: [], z: [], limit: [], left: [], right: [], over: [] };
+    for (let i = 0; i < 100; i++) [from + i, 2000, 14, 0, 0, 0].forEach((v, k) => Object.values(row)[k].push(v));
+    return pave('on', row, 1);
+  };
+  const path = (from) => {
+    const draft = new Draft();
+    for (let x = 0; x < 100; x += STEP) draft.add(from + x, 2000, 9, 0.7, 0.7, 0);
+    return lay('on', draft);
+  };
+  for (const [name, start, on] of [
+    ['car', (road) => road.add(straight({ lanes: 1 }), { at: 40, speed: 12, mood: calm }), street],
+    ['bike', (road) => road.ride(track(), { at: 40, speed: 5, mood: { nerve: 0.5, care: 1, side: 0, cruise: 5 } }), path],
+  ]) {
+    const road = new Filmed(), d = start(road);
+    let changed, last;
+    road.run(14, (t) => {
+      const o = d.state;
+      if (last && !o.rests) {
+        const far = Math.hypot(o.x - last.x, o.z - last.z), most = Math.max(d.speed, last.speed) * (t - last.t);
+        assert.ok(far < most + 0.12, `${name} gets ${far.toFixed(2)} m on and not ${most.toFixed(2)}`);
+      }
+      if (!last || !o.rests) last = { x: o.x, z: o.z, t, speed: d.speed };
+      if (changed || d.at < 60) return;
+      changed = on(d.at + 1.6);
+      Object.assign(d, { way: changed, at: 0 });
+    });
+    assert.ok(changed && d.way === changed && d.at > 20, `${name} goes on along it, and is at ${d.at.toFixed(1)}`);
   }
 });
 
