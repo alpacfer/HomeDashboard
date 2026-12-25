@@ -1,0 +1,59 @@
+# The way to the Lidl
+
+The street at `/` is a square, Kildegårds Plads, and from its western edge a town: Ellegårdsvej
+down into the dip and up again to Vangede station, over the railway, and the Lidl at
+Vangedevej 142. That is 1.1 km of road and some 880 houses, all where the map has them, on
+ground as high as it is there. It is far too much to hold at once, so it is made in parts.
+
+## What is kept and what is made
+
+| | Where | How large |
+| --- | --- | --- |
+| The square, as before, up to `EDGE` (x = -160) | `lib/street/model/`, one mesh | 23,000 faces, always there |
+| What stands where in the town | `lib/street/town/map.ts`, as text | 33 kB, 13 of them over the wire |
+| The town, in tiles of 128 m | `lib/street/model/town.ts` builds them | 40 to 3,800 faces each |
+| The roads, crossings, stops, the Lidl's door | `lib/street/town/`, by hand | read by the model and by whoever moves |
+
+A tile is built from the text when a camera comes near and forgotten when it has gone. The
+mesh of the square carries `beyond`, which says what tiles there are and builds one in small
+steps: see `Beyond` in `lib/street/render/mesh.ts`. Nothing is fetched, and the server knows
+nothing of it.
+
+## The map data
+
+`npm run town:build` writes `lib/street/town/map.ts`. It asks OpenStreetMap for the outlines
+and Mapterhorn for a laser scan of the ground, once, and keeps the answers in `.cache/town/`;
+`--refresh` asks again. `--draw plan.png` draws a plan of the result. All the thinking is done
+there, on a computer that has the time for it:
+
+- **Houses** are the smallest rectangle round each outline, turned so that the front looks at
+  the nearest street. One that goes round corners is cut into slices. The map knows no
+  heights or roofs, so the kind (cottage, bungalow, villa, cube, terrace, flats) follows from
+  the size and from chance.
+- **Hedges, fences and drives** run along the back of the pavement in front of each garden and
+  back between two of them, wherever nothing is in the way. The map has fifty of them.
+- **Trees** stand where there is room.
+- **The ground** is a net of triangles with corners 32 m apart, set so that it lies closest to
+  the scan on the roads: 8 cm off on average. A finer net was no better to look at and folds
+  every road more often. The railway cutting is left out of it: the model digs it.
+
+Chance is always the same for the same place, so a house looks the same each time its tile is
+built. `lib/street/model/town/homes.ts` puts each together from some sixteen walls, nine
+roofs, eight trims, eight doors, three kinds of ridge, dormers, rooflights, panels, porches
+and what was built on later. One beside the bus route has all of it, thirty to sixty faces;
+one a street away is ten.
+
+## What is by hand
+
+The Lidl, the station, the bridge, the two crossings, the bus stops and the zebras were
+measured on the map and looked up in street-level pictures. Bus 164 to Ballerup takes this
+way: Kildegårds Plads, Kærvangen, Vangede St., left over the railway, right into
+Kildebakkegårds Allé, and stops across the road from the Lidl. The 164 the other way comes
+back by the stop at the station and Ellemosevej.
+
+## Seeing it
+
+`npm run town:view -- "[x, z, height, look x, look z, look height]"` draws it from any place,
+several at once, with `--light night` or `--weather snow`; `--count` lists the tiles with their
+faces. It lays the tiles round the camera into one block, so it shows the models and not how
+they are loaded.

@@ -59,6 +59,8 @@ function distantHouse(p: Model, w: number, d: number, h: number, wall: number, c
 }
 
 export function houses(m: Model, night: boolean, rng: () => number, assets?: Actor[]) {
+  // A tree that is in ./town now had this one. Without it every house here changes its colour.
+  rng();
   for (const [x, z, w, d, a, n, r] of plots) {
     const plot = m.at(x, 0, z, a).level();
     if (Math.hypot(x, z) < 148) {

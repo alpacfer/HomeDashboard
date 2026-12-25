@@ -2,7 +2,7 @@
 // `Model` that builds them. A mesh is a plain list of faces, so the maps, the
 // collisions and the tests read it without the renderer.
 import { FOLIAGE, ROOF } from '@/lib/street/weather';
-import { CREASE, TOP, type Land } from '@/lib/street/land';
+import { creases, type Land } from '@/lib/street/land';
 
 export type Point = [number, number, number];
 // x, y, z, and where on the texture.
@@ -26,7 +26,24 @@ export type Face = { outward?: boolean; points: Vertex[]; texture: Texture; colo
 // ground there. On an actor with `dyes`, a face whose colour is less than how many
 // there are wears the dye of that number: people share the faces of their clothes,
 // each in colours of their own. `worn` says which colour that is.
-export type Mesh = Face[] & { lights?: Point[]; distant?: Mesh; beams?: number; land?: Land; dyes?: readonly number[] };
+// `beyond` is the rest of the world that this is the middle of.
+export type Mesh = Face[] & {
+  lights?: Point[]; distant?: Mesh; beams?: number; land?: Land; dyes?: readonly number[]; beyond?: Beyond;
+};
+// What lies past the edge of a mesh, in square parts of `side` metres that are built when
+// a camera comes near and forgotten when it has gone. Part (i, j) starts at i * side,
+// j * side, and only has what lies west of `edge`. A house near its
+// border reaches over it, and the largest things there by up to 75 m.
+export type Beyond = {
+  readonly side: number;
+  readonly edge: number;
+  // Whether there is such a part.
+  holds(i: number, j: number): boolean;
+  // Builds it, a little at each step: the last one has the mesh, with its own `lights`.
+  build(i: number, j: number): Iterator<void, Mesh>;
+  // How high one stands there, above the land. Needs no part to be built.
+  floor: Ground;
+};
 export const worn = ({ dyes }: Mesh, colour: number) => (dyes && colour < dyes.length ? dyes[colour] : colour);
 export const solid: Texture = { pixels: new Uint8Array(128 * 128).fill(16), size: 1 };
 
@@ -36,25 +53,44 @@ export function texture(size: number, sample: (x: number, y: number) => number, 
   return { pixels, size, surface };
 }
 
-// The part of a face on one side of a line, across `axis`. The corners keep
-// their order, so a wall still starts with its two upper ones.
-function cut(points: Vertex[], axis: 0 | 2, at: number, side: 1 | -1) {
+// The part of a face on one side of a line: across x, across z, or where x - z is `at`.
+// The corners keep their order, so a wall still starts with its two upper ones.
+type Axis = 'x' | 'z' | 'x-z';
+const reach = (p: Vertex, axis: Axis) => (axis === 'x' ? p[0] : axis === 'z' ? p[2] : p[0] - p[2]);
+function cut(points: Vertex[], axis: Axis, at: number, side: 1 | -1) {
   const part: Vertex[] = [];
   for (const [i, a] of points.entries()) {
-    const b = points[(i + 1) % points.length], from = (a[axis] - at) * side, to = (b[axis] - at) * side;
-    if (from >= 0) part.push(a);
+    const b = points[(i + 1) % points.length], from = (reach(a, axis) - at) * side, to = (reach(b, axis) - at) * side;
+    // One that lies on the line belongs to both parts, each with a corner of its own: the
+    // height of the land is added to it later.
+    if (from >= 0) part.push(from ? a : [...a]);
     if (from * to < 0) part.push(a.map((v, k) => v + ((b[k] - v) * from) / (from - to)) as Vertex);
   }
   return part;
 }
-// The land bends along two lines. A face across one of them is two faces, or
-// its middle would hang in the air or sink into the ground.
+// The land bends along some lines. A face across one of them is two faces, or its middle
+// would hang in the air or sink into the ground. By how much it has to reach over one:
+// round the square the ground bends little, and further west a kerb would show it.
+const OVER = 0.5, WEST_OVER = 0.04;
 function folded(points: Vertex[]) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, , z] of points) {
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (z < z0) z0 = z;
+    if (z > z1) z1 = z;
+  }
+  const { across, down, slant, west } = creases(x0, x1, z0, z1), over = west ? WEST_OVER : OVER;
   let parts = [points];
-  for (const [axis, at] of [[0, CREASE], [2, TOP]] as const)
+  for (const [axis, lines] of [['x', across], ['z', down], ['x-z', slant]] as const) for (const at of lines)
     parts = parts.flatMap((part) => {
-      const values = part.map((p) => p[axis]), low = Math.min(...values), high = Math.max(...values);
-      return low < at - 0.5 && high > at + 0.5 ? [cut(part, axis, at, -1), cut(part, axis, at, 1)] : [part];
+      let low = Infinity, high = -Infinity;
+      for (const p of part) {
+        const v = reach(p, axis);
+        if (v < low) low = v;
+        if (v > high) high = v;
+      }
+      return low < at - over && high > at + over ? [cut(part, axis, at, -1), cut(part, axis, at, 1)] : [part];
     });
   return parts;
 }

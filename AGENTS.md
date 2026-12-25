@@ -45,6 +45,7 @@ Where to read before changing something:
 | Departures, stop names, headsigns, disruptions | [docs/TRANSPORT.md](docs/TRANSPORT.md) |
 | The daily facts (kept, not on screen) | [docs/DAILY_FACTS.md](docs/DAILY_FACTS.md) |
 | The level at `/level`: what it shows, how it is generated | [docs/LEVEL.md](docs/LEVEL.md) |
+| The way to the Lidl: map data, tiles, heights | [docs/TOWN.md](docs/TOWN.md) |
 | How to see, measure or diagnose any of it | [docs/DEBUGGING.md](docs/DEBUGGING.md) |
 
 `npm run shot`, `audit` and `motion` open `/tv` unless given `--url`; for the
@@ -77,7 +78,7 @@ and split the rest. Reading is not writing: `Explore` agents need no area.
 | The level | `level` | `lib/level/`, `components/level-game.tsx`, `app/level/`, `docs/LEVEL.md` |
 | Home TV | `home-tv` | `lib/tv/`, `components/home-tv.tsx`, `app/tv/`, `docs/HOME_TV.md` |
 | Data | `data` | `lib/data/`, `app/api/`, `components/use-departures.ts`, `components/use-forecast.ts`, `components/use-week.ts`, `components/use-provider-chain.ts`, `components/open-meteo-lockout.ts`, `components/refresh-triggers.ts`, `components/device-storage.ts`, `tests/compact-transit.test.mjs`, `docs/TRANSPORT.md`, `docs/DAILY_FACTS.md` |
-| Shared: the lead's, or one agent's when its brief says so | none | `lib/shared/`, `lib/street/model.ts`, `lib/street/land.ts`, `components/keep-awake.tsx`, `components/use-reduced-motion.ts`, `app/layout.tsx`, `app/globals.css`, `scripts/`, `tests/browser-tools.test.mjs`, `tests/engine-tools.test.mjs`, `tests/fixtures/`, `tests/helpers/`, and everything the table does not name |
+| Shared: the lead's, or one agent's when its brief says so | none | `lib/shared/`, `lib/street/model.ts`, `lib/street/land.ts`, `lib/street/town.ts`, `components/keep-awake.tsx`, `components/use-reduced-motion.ts`, `app/layout.tsx`, `app/globals.css`, `scripts/`, `tests/browser-tools.test.mjs`, `tests/engine-tools.test.mjs`, `tests/fixtures/`, `tests/helpers/`, and everything the table does not name |
 
 A module stands for its parts too: `lib/street/render.ts` is also everything in a
 folder `render/` beside it. A test belongs with the module it is named after.
@@ -140,6 +141,8 @@ npm run bench:page                     # the page in a Chrome slowed 20 times; n
 npm run probe                          # ask every forecast provider as the browser would
 npm run probe:transit                  # ask every departure provider as the route would
 npm run facts:generate                 # rebuild the facts calendar from the local cache, seconds
+npm run town:build                     # the town west of the square from the kept map data, seconds; --draw plan.png
+npm run town:view -- "[-806,-650,2,-833,-641,3]"   # the town from any place, as one PNG; no server
 npm run facts:stats                    # the calendar by the numbers; every figure in DAILY_FACTS.md
 npm run worktrees                      # every checkout: branch, server, uncommitted and unmerged work
 npm run agents:sync                    # rewrite the Codex copies of .claude/ after editing it
@@ -344,6 +347,9 @@ in the same change.
 - `public/facts/daily/*.json` — 366 dated files and an index, all generated. Change
   `data/daily-fact-overrides.json` and run `npm run facts:generate` instead.
   See [docs/DAILY_FACTS.md](docs/DAILY_FACTS.md).
+- `lib/street/town/map.ts` — the houses, hedges, trees and heights between the square
+  and the Lidl, written by `npm run town:build`. Change `scripts/build-town.mjs` and what
+  is beside it instead. See [docs/TOWN.md](docs/TOWN.md).
 - `lib/data/transit.ts` stop names and `lib/data/transitous.ts` headsigns — these match
   a live provider's exact strings and fail closed when wrong. The two providers
   do not use the same destination strings; `docs/TRANSPORT.md` has the table.

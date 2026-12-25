@@ -40,7 +40,7 @@ test('window doors pivot within the railing and leave space to walk to the fixed
 });
 
 test('all mapped and background plots leave the street corridors and each other clear', () => {
-  assert.ok(plots.length >= 270);
+  assert.ok(plots.length >= 200);
   for (const [i, p] of plots.entries()) {
     for (const road of roadBounds) assert.ok(!overlaps(p, road, 1), 'road encroachment at ' + p);
     for (const q of plots.slice(0, i)) assert.ok(!overlaps(p, q, 1), 'plots overlap ' + p + ' and ' + q);

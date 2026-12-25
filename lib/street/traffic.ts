@@ -13,6 +13,8 @@ export const SKEW = 0.6;
 export const WEST = 0.431;
 export const WEST_BEND = -52.8;
 const FAR_WEST = 0.31;
+// Where Ellegårdsvej leaves the square for good, and lib/street/town/roads.ts has the rest.
+export const JOIN = -170;
 export const NORTH = -96.5;
 export const NORTH_BENDS = [-50, 114] as const;
 // The motorway: the feet of its two walls, the middle, and the lanes on each

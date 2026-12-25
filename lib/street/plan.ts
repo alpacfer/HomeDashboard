@@ -2,7 +2,7 @@
 // of the corner block, the block opposite, the fuel stations and the houses.
 import { houses, streets, type Plot } from './plan/houses';
 import { land } from './land';
-import { CROSS, NORTH_BENDS, WEST_BEND, roadPose, type Pose } from './traffic';
+import { CROSS, JOIN, NORTH_BENDS, WEST_BEND, roadPose, type Pose } from './traffic';
 
 export { streets, type Plot };
 
@@ -102,7 +102,7 @@ roadBox(19.7, -320, 19.7, 320, 27.4);
 // The straights of the two roads across, and half the width of each.
 export const straights = {
   north: [[-270, NORTH_BENDS[0], 6.4], [...NORTH_BENDS, 7.4], [NORTH_BENDS[1], 285, 7.4]],
-  south: [[-270, WEST_BEND, 8.7], [WEST_BEND, 0, 10.7], [0, 280, 10.7]],
+  south: [[JOIN, WEST_BEND, 8.7], [WEST_BEND, 0, 10.7], [0, 280, 10.7]],
 } as const;
 for (const north of [true, false])
   for (const [from, to, half] of straights[north ? 'north' : 'south']) {

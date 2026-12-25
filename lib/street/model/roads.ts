@@ -3,6 +3,7 @@
 // bridges across and of the side streets. The asphalt and the kerbs are in ./kerbs, the
 // paint of the junctions in ./markings, and where the lanes run in lib/street/traffic.ts.
 
+import { EDGE } from '@/lib/street/land';
 import { Model } from '@/lib/street/render';
 import { straights, streets } from '@/lib/street/plan';
 import { BED, KERB, LEVEL, VERGE, decks, lengthwise } from '@/lib/street/plan/paving';
@@ -49,7 +50,7 @@ function bridgeEnds(m: Model, assets?: Actor[]) {
 function motorwayCut(m: Model, assets?: Actor[]) {
   const { west, east, middle, floor } = CUT;
   // The yard of the corner block lies lower than this, and has its own floor.
-  m.floor(-400, 0, -400, 400 - 41.4, 800, 0x8a974b, lawn);
+  m.floor(EDGE, 0, -400, -41.4 - EDGE, 800, 0x8a974b, lawn);
   m.floor(-41.4, 0, -400, 41.4 + VERGE, 400 - 51.2, 0x8a974b, lawn);
   m.floor(-20.6, 0, -51.2, 20.6 + VERGE, 13.3, 0x8a974b, lawn);
   m.floor(-41.4, 0, -37.9, 41.4 + VERGE, 437.9, 0x8a974b, lawn);

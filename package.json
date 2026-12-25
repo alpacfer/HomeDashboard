@@ -20,6 +20,8 @@
     "facts:generate": "node scripts/generate-daily-facts.mjs",
     "facts:harvest": "node scripts/harvest-anniversaries.mjs",
     "facts:stats": "node --import tsx scripts/facts-stats.mjs",
+    "town:build": "node --import tsx scripts/build-town.mjs",
+    "town:view": "node --import tsx scripts/town-view.mjs",
     "check:rules": "node scripts/check-rules.mjs",
     "worktrees": "node scripts/worktrees.mjs",
     "agents:sync": "node scripts/sync-agent-config.mjs",

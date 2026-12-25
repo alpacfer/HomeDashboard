@@ -6,7 +6,7 @@
 // cuts them out of whatever else is on the ground, and sets a kerb wherever one is
 // higher than the other: see lib/street/model/kerbs.ts.
 import {
-  CROSS, EAST, NORTH, STOPS, WEST, WEST_BEND, bridgeLane, cycleLane, islands, junctionAt, roadPose, trackWidth,
+  CROSS, EAST, JOIN, NORTH, STOPS, WEST, WEST_BEND, bridgeLane, cycleLane, islands, junctionAt, roadPose, trackWidth,
 } from '../traffic';
 import { straights } from '../plan';
 import { turning, type Corner } from './clip';
@@ -111,7 +111,7 @@ for (const side of [1, -1]) {
     [chainOf(BED - 0.4, lane, CROSS), chainOf(EAST + east, lane, CROSS), LEVEL.crossing],
   ];
   for (const [from, to, hand] of crossovers) if (hand === side) lows.push([from, to, LEVEL.drop]);
-  const bends = [-FAR, ...steps(WEST_BEND - 6, WEST_BEND + 6, 2), -21, -14, WIDER - 0.001, WIDER, -7, ...steps(-6, 6, 2), 14, 280];
+  const bends = [JOIN, ...steps(WEST_BEND - 6, WEST_BEND + 6, 2), -21, -14, WIDER - 0.001, WIDER, -7, ...steps(-6, 6, 2), 14, 280];
   lay('deckTrack', bends, lows, (at, y) => {
     const p = bridgeLane(at, side), out = side * HALF;
     // From the kerb of the road, which is nearer the middle in the west.

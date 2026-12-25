@@ -12,7 +12,7 @@
 import { land } from '@/lib/street/land';
 import { Model, type Mesh } from '@/lib/street/render';
 import { fronts, market, stations } from '@/lib/street/plan';
-import { CROSS, EAST, roadPose } from '@/lib/street/traffic';
+import { CROSS, EAST, JOIN, roadPose } from '@/lib/street/traffic';
 import { random, asphalt, paving } from './materials';
 import { type Actor, obstacle } from './actor';
 import { corner } from './corner';
@@ -27,6 +27,7 @@ import { pave, setKerbs } from './kerbs';
 import { roads } from './roads';
 import { roadSigns } from './signs';
 import { pizzeria } from './pizzeria';
+import { town } from './town';
 
 // The forecourts reach the kerb of Lyngbyvej too, and cross the pavement of
 // Kildegårdsvej by dropped kerbs.
@@ -78,13 +79,14 @@ function pavements(m: Model) {
   for (const [from, to] of [[-250, -103], [-91, -26], [-1, 21], [44, 250]]) strip(46.8, from, 2.1, to - from);
   strip(49.1, -26, 2, 25);
   // Ellegårdsvej is wider than its bed west of the shops.
-  const out = roadPose(-160, 8.6), west = m.at(out.x, 0, out.z, out.angle);
-  west.floor(-110, 0.153, 0, 218, 2, 0xbdb7a5, paving);
+  const out = roadPose(JOIN, 8.6), west = m.at(out.x, 0, out.z, out.angle);
+  west.floor(0, 0.153, 0, 118, 2, 0xbdb7a5, paving);
 }
 
 export function neighbourhood(night: boolean, assets?: Actor[]) {
   const mesh: Mesh = [];
   mesh.land = land;
+  mesh.beyond = town(night);
   const m = new Model(mesh);
   pave(m);
   const laid = mesh.length;
