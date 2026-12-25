@@ -3,7 +3,6 @@
 // in afresh for a frame by ../people.
 import type { ObjectState } from '@/lib/street/physics';
 import type { Direction } from '@/lib/street/traffic';
-import type { Loose } from './fetch';
 import { Ground } from './ground';
 import { Router } from './paths';
 import { places } from './places';
@@ -35,8 +34,6 @@ export class Scene {
   // Everything on wheels that is not parked, and everybody on foot.
   readonly vehicles: ObjectState[] = [];
   readonly crowd: Other[] = [];
-  // What lies in the road and has to be fetched, by name. lib/street/services.ts keeps it.
-  loose: Map<string, Loose> = new Map();
   readonly ground = new Ground();
   readonly router = new Router();
   // How many are at each place or on their way there, who is on its threshold, and

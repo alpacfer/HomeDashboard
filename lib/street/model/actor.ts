@@ -28,8 +28,6 @@ export type Actor = Instance & Partial<Body> & {
   cargo?: Mesh[];
   // What `assemble` last put together. It stays with the actor, whoever that is next.
   parts?: Parts;
-  // Somebody needs it beyond the next frame, so it is not used again.
-  kept?: boolean;
 };
 
 // Use the drawing transform for the collision footprint as well. Static

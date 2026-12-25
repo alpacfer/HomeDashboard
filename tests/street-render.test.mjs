@@ -5,8 +5,8 @@ import { blockBounds, drawBlock, GROUP, Tiles } from '../lib/street/render/block
 import { findGlows, lampGlows, lampPools } from '../lib/street/render/lamps.ts';
 import { Lens } from '../lib/street/render/lens.ts';
 import { facesOf, packOf } from '../lib/street/render/pack.ts';
-import { MIDDLES, OWN, Raster } from '../lib/street/render/raster.ts';
-import { HeightMap, sunlight } from '../lib/street/render/shadows.ts';
+import { ACTOR, MIDDLES, OWN, Raster } from '../lib/street/render/raster.ts';
+import { HeightMap, inShade, sunlight } from '../lib/street/render/shadows.ts';
 import { Sky } from '../lib/street/render/sky.ts';
 import { forecastView } from '../lib/data/forecast-view.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
@@ -362,12 +362,52 @@ test('lamp light written out for speed gives the colours that streetColour does'
   assert.ok(changed > size * 0.1, changed + ' pixels lit');
 });
 
+test('a colour in the shade can be looked up, and is what the sum gives', () => {
+  for (const sun of [0.35, 1, 0.8]) for (let i = 0; i < 32; i++) {
+    const v = i * 8, shade = inShade(sun);
+    const looked = (shade[i] | shade[32 + (31 - i)] | shade[64 + i]) >>> 0, w = 248 - v;
+    assert.equal(looked, streetColour(v * (1 - 0.44 * sun) + 6 * sun, w * (1 - 0.39 * sun) + 5 * sun, v * (1 - 0.22 * sun) + 9 * sun), sun + ' of ' + v);
+  }
+});
+
+test('light falls on every pixel of an actor and on no other, wherever in a row they are', () => {
+  const lens = new Lens(2);
+  lens.aim({ x: 0, z: 0, height: 5, c: 1, s: 0, angle: 0, pitch: 0.1 });
+  const { width, height } = lens, size = width * height, raster = new Raster(lens, new Uint32Array(size), undefined);
+  const ground = Uint32Array.from({ length: size }, (_, i) => (0xff000000 | (Math.imul(i, 0x9e3779b1) >>> 8 & 0xf8f8f8)) >>> 0);
+  raster.depth.fill(1 / 30);
+  // Alone, in pairs and in long stretches, among ground of every kind.
+  for (let i = 0; i < size; i++) raster.materials[i] = Math.imul(i >> (i % 5000 < 2500 ? 0 : 5), 0x9e3779b1) >>> 28 < 3 ? ACTOR : i % 8;
+  for (let row = 0; row < height; row++) {
+    raster.lefts[row] = row % 11;
+    raster.rights[row] = width - (row % 7);
+  }
+  const pools = new Uint8Array(1024 * 1024).fill(200), shadows = new Float32Array(1024 * 1024).fill(50);
+  for (const light of [(pixels, only) => lampPools(lens, pixels, raster.depth, pools, undefined, only), (pixels, only) => sunlight(lens, pixels, raster.depth, shadows, 1, only)]) {
+    const all = ground.slice(), some = ground.slice();
+    light(all);
+    light(some, raster);
+    let lit = 0;
+    for (let i = 0; i < size; i++) {
+      const col = i % width, row = (i - col) / width, inside = col >= raster.lefts[row] && col < raster.rights[row];
+      if (some[i] !== (raster.materials[i] === ACTOR && inside ? all[i] : ground[i])) assert.fail('pixel ' + i);
+      if (some[i] !== ground[i]) lit++;
+    }
+    assert.ok(lit > 1000, lit + ' pixels');
+  }
+});
+
 test('a car half behind the camera marks the columns it is drawn in, not the whole screen', () => {
   const car = shape((m) => m.box(-2, 0.1, -0.9, 4, 1.4, 1.8, 0xaa3322)), marks = [];
-  // Past the left shoulder, past the right one, and with the camera's nose in it.
-  for (const [x, z] of [[-1.9, 9], [2.1, 9.2], [0.4, 8.6], [-1.2, 11]]) {
+  // Under a lamp: who is out of the light has no columns to mark.
+  const under = shape((m) => {
+    m.floor(-40, 0.1, -60, 80, 70, 0x777078);
+    m.light(0, 7.5, 9.5);
+  });
+  // Past the left shoulder, past the right one, and right before the lens.
+  for (const [x, z] of [[-1.9, 9], [2.1, 9.2], [0.4, 7], [-1.2, 11]]) {
     const view = new StreetView(2);
-    view.draw({ x: 0, z: 10, height: 1.5, c: 1, s: 0, angle: 0, pitch: 0.15 }, 'night', block, [{ mesh: car, x, y: 0, z, angle: 1.4 }]);
+    view.draw({ x: 0, z: 10, height: 1.5, c: 1, s: 0, angle: 0, pitch: 0.15 }, 'night', under, [{ mesh: car, x, y: 0, z, angle: 1.4 }]);
     const { materials, lefts, rights, actor, lens: { width, height } } = view.raster;
     let drawn = 0, looked = 0;
     for (let row = 0; row < height; row++) {

@@ -3,7 +3,7 @@
 // thousand faces. One that moves draws it in every frame, so all that can be known
 // of a face beforehand is worked out here, once.
 import type { Mesh, Texture } from '../mesh';
-import { solid } from '../mesh';
+import { cutAway, solid } from '../mesh';
 import { blockBounds, GROUP } from '../block';
 import { fadesOf, type Fades } from '../fades';
 import { inkOf } from '../raster';
@@ -48,13 +48,6 @@ export type Packed = {
   // Which of them are only there for a camera that is near, or only for one that is not.
   fades?: Fades;
 };
-
-const holes = new WeakMap<Uint8Array, boolean>();
-function cutAway({ pixels }: Texture) {
-  let cut = holes.get(pixels);
-  if (cut === undefined) holes.set(pixels, (cut = pixels.includes(0)));
-  return cut;
-}
 
 // Whether the corners are those of a parallelogram, on the ground and on the
 // texture alike. Nearly all of them are.

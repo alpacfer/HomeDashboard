@@ -206,15 +206,6 @@ test('what stood in one frame can be read all through the next', () => {
   }
 });
 
-test('an actor somebody keeps is not used for anybody else', () => {
-  const physics = new StreetPhysics();
-  const box = physics.stage().place();
-  box.key = 'box';
-  box.kept = true;
-  for (let i = 0; i < 4; i++) assert.notEqual(physics.stage().place(), box);
-  assert.equal(box.key, 'box');
-});
-
 test('actors leave a cast in order, and a list made by hand gets one too', () => {
   const cast = new Cast();
   for (let i = 0; i < 6; i++) cast.place().paint = i;

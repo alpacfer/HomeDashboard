@@ -21,7 +21,7 @@
 // meshes are in ./vehicles. The parts import from each other and never from this file.
 
 import { makes } from '@/lib/street/chassis';
-import { Model, type Point } from '@/lib/street/render';
+import { hull, Model, type Point } from '@/lib/street/render';
 import { dark, metal } from './materials';
 import { bed } from './cars/bed';
 import { beetle, beetleLamps } from './cars/beetle';
@@ -32,7 +32,7 @@ import { livery } from './cars/livery';
 import { lookOf } from './cars/look';
 import { between, inset, panel, plastic, shaded } from './cars/panel';
 import { shapeOf } from './cars/shape';
-import { shell, type Detail } from './cars/shell';
+import { ends, shell, type Detail } from './cars/shell';
 import { silhouette } from './cars/silhouette';
 import { trim } from './cars/trim';
 import { paintedWheel, wheelsOf } from './cars/wheels';
@@ -50,8 +50,14 @@ export function car(m: Model, paint: number, detail: Detail) {
   const shape = shapeOf(paint), { make, look } = shape;
   if (make.style === 'beetle') beetle(m, shape, detail);
   else {
-    shell(m, shape, detail);
-    cabin(m, shape, detail);
+    const body = () => {
+      shell(m, shape, detail);
+      cabin(m, shape, detail);
+    };
+    // With a door or the bed open one looks inside, and from below through the arches.
+    if (detail.open || make.style === 'pickup') body();
+    else hull(m.mesh, shape.floor, body);
+    ends(m, shape);
     trim(m, shape, detail);
     if (make.style === 'pickup') bed(m, shape, detail.near);
     livery(m, shape, detail.near);

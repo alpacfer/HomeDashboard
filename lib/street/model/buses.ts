@@ -4,13 +4,13 @@
 
 import { spring, steer, tread } from '@/lib/street/chassis';
 import { ENTRY, EXIT } from '@/lib/street/platform';
-import type { Mesh } from '@/lib/street/render';
+import { hull, type Mesh } from '@/lib/street/render';
 import type { Bus } from '@/lib/street/traffic';
 import { PI, dark, glass, gold, reflection } from './materials';
 import { type Actor } from './actor';
 import { Parts } from './parts';
 import { model } from './shapes';
-import { WHEELS, busBody, busLamps } from './buses/body';
+import { FLOOR, WHEELS, busBody, busLamps, busWheels } from './buses/body';
 import { wheelsOf } from './cars/wheels';
 
 type Kind = { near: Mesh; far: Mesh; brakes: Mesh; reversing: Mesh; signals: Mesh[]; wheels: ReturnType<typeof wheelsOf> };
@@ -35,7 +35,10 @@ const kinds = new Map<string, (Kind | undefined)[]>(lines.map((line) => [line, [
 export function busOf(line: string, modern: boolean) {
   const made = kinds.get(line), known = made?.[Number(modern)];
   if (!made || known) return known;
-  const [near, far] = [true, false].map((close) => Object.assign(model((m) => busBody(m, { line, modern }, close)), { beams: 6 }));
+  const [near, far] = [true, false].map((close) => Object.assign(model((m) => {
+    hull(m.mesh, FLOOR, () => busBody(m, { line, modern }, close));
+    if (!close) busWheels(m);
+  }), { beams: 6 }));
   const kind = { near, far, ...gear[Number(modern)]() };
   made[Number(modern)] = kind;
   kindOf.set(near, kind);

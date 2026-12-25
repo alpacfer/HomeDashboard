@@ -8,9 +8,12 @@
 //   block.ts     what stands still: road heights, culling, drawn once per shot
 //   actors.ts    what moves: placed, turned down early, drawn every frame
 //   pack.ts      the mesh of an actor in groups that share corners, worked out once
+//   shut.ts      which faces of it nobody ever sees from behind
+//   reach.ts     whom the sun or the lamps make no difference to, who is not asked about it
 //   still.ts     actors at rest: drawn once and kept until one of them moves
 //   sky.ts       behind it all: the panorama of clouds, the stars, the sun
 //   shadows.ts   the height map, and the sunlight pass that reads it
+//   tops.ts      how high it gets in every eight by eight cells of such a map
 //   lamps.ts     the street lamps: their pools of light and their halos
 //   beams.ts     what the headlights of a vehicle light up on the road
 //   shot.ts      the block from one camera, in layers: on screen, or for the next cut
@@ -42,6 +45,7 @@
 export { WIDTH, HEIGHT, FOCAL, orbit, type Camera } from './render/lens';
 export { Model, solid, texture, type Beyond, type Face, type Ground, type Instance, type Layer, type Mesh, type Point, type Texture, type Vertex } from './render/mesh';
 export { roadSurface } from './render/block';
+export { hull } from './render/shut';
 export { Afar, outskirts } from './render/afar';
 export { FINE, NOTHING, ORIGIN, PAGE, Pages } from './render/pages';
 export { Parts } from './render/parts';

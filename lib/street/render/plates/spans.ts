@@ -28,6 +28,9 @@ export const brush = {
   level: 16,
   holes: false,
   mark: 0,
+  // The farthest thing in every 8 x 8 pixels, once there is enough in the picture to hide
+  // anything: a face behind that is not begun.
+  farthest: undefined as Float32Array | undefined,
   // Which dots of every 4 x 4 are drawn, a bit each: see ../fades. Then those of this row.
   dots: ALL,
   row: 15,
@@ -116,6 +119,7 @@ export function fill() {
   const y0 = high <= 0.5 ? 0 : Math.ceil(high - 0.5) | 0, y1 = low >= height ? height : Math.ceil(low - 0.5) | 0;
   if (y0 >= y1 || east <= 0.5 || west >= width - 0.5 || Math.ceil(west - 0.5) >= Math.ceil(east - 0.5)) return;
   const dx = plane[0], base = plane[2] - (width / 2 - 0.5) * dx;
+  if (brush.farthest && behind(brush.farthest, west, east, y0, y1)) return;
   let i = top, j = top, iEnd = -Infinity, jEnd = -Infinity;
   let ix = 0, iy = 0, iTurn = 0, jx = 0, jy = 0, jTurn = 0;
   for (let y = y0; y < y1; y++) {
@@ -146,6 +150,18 @@ export function fill() {
     brush.row = (brush.dots >> ((y & 3) << 2)) & 15;
     span(y * width + first, y * width + last, first);
   }
+}
+
+// Whether all of a face is behind what is there already, by the tiles that the box around it
+// touches. Nearness changes evenly, so it is greatest in one of the corners of that box.
+function behind(farthest: Float32Array, west: number, east: number, y0: number, y1: number) {
+  const { width, height } = brush, dx = plane[0], dy = plane[1];
+  const left = west > 0 ? west : 0, right = east < width ? east : width;
+  // Room for roundoff.
+  const nearest = (plane[2] + ((dx > 0 ? right : left) - width / 2) * dx + ((dy > 0 ? y1 : y0) - height / 2) * dy) * 1.000001;
+  const tiles = width >> 3, x0 = left >> 3, x1 = (right < width ? right : width - 1) >> 3;
+  for (let y = y0 >> 3; y <= (y1 - 1) >> 3; y++) for (let x = x0; x <= x1; x++) if (farthest[y * tiles + x] <= nearest) return false;
+  return true;
 }
 
 // One row of it. `inv` is the nearness at the pixel it has come to.

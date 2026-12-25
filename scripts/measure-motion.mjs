@@ -58,12 +58,20 @@ function parseArgs(argv) {
 }
 
 // Runs in the page: wrap putImageData so every frame is seen as it lands, and
-// read the canvas back at each one.
+// read the canvas back at each one. The street's canvas belongs to a worker, which
+// tells the page about each picture that comes on (components/street-show.ts).
+const LISTEN = `window.Worker = class extends Worker {
+  constructor(...args) {
+    super(...args);
+    this.addEventListener('message', ({ data }) => { if (data.on && data.width) window.pictureOn?.(data.on - performance.timeOrigin); });
+  }
+};`;
 function watcher(selector, seconds) {
   return `(async () => {
   const canvas = document.querySelector(${JSON.stringify(selector)});
   if (!canvas || !canvas.getContext) return { error: true };
-  const context = canvas.getContext('2d');
+  let context = null;
+  try { context = canvas.getContext('2d'); } catch { /* It has been given away. */ }
   const proto = CanvasRenderingContext2D.prototype;
   const original = proto.putImageData;
   const frames = [];
@@ -72,7 +80,14 @@ function watcher(selector, seconds) {
     if (this.canvas === canvas) frames.push({ at: performance.now(), data: context.getImageData(0, 0, canvas.width, canvas.height).data });
     return result;
   };
+  // The worker that has the canvas says when a picture came on. It is here a moment later.
+  const copy = !context && new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true });
+  window.pictureOn = context ? undefined : at => requestAnimationFrame(() => {
+    copy.drawImage(canvas, 0, 0, copy.canvas.width, copy.canvas.height);
+    frames.push({ at, data: copy.getImageData(0, 0, copy.canvas.width, copy.canvas.height).data });
+  });
   await new Promise(resolve => setTimeout(resolve, ${seconds} * 1000));
+  window.pictureOn = undefined;
   proto.putImageData = original;
   const gaps = frames.slice(1).map((frame, index) => frame.at - frames[index].at).sort((a, b) => a - b);
   const quantile = at => gaps.length ? gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * at))] : 0;
@@ -121,7 +136,7 @@ async function main() {
   await waitForServer(url);
   const { devtools, close } = await launchChrome(findChrome(options.chrome), width, height);
   try {
-    const { evaluate, logged } = await openPage(devtools, { url, width, height, reducedMotion: options.reducedMotion, wait: options.wait ?? 4000 });
+    const { evaluate, logged } = await openPage(devtools, { url, width, height, reducedMotion: options.reducedMotion, wait: options.wait ?? 4000, before: LISTEN });
     const visibility = await evaluate('document.visibilityState');
     const measured = await evaluate(watcher(selector, seconds), (seconds + 20) * 1000);
     if (measured.error) throw new Error(await noMatchMessage(evaluate, '--selector', selector));

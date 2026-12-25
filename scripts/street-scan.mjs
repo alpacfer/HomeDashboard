@@ -2,11 +2,8 @@
 import { parseArgs } from 'node:util';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Street, streetDemo } from '../lib/street/street.ts';
-import { demoTransitData } from '../lib/data/transit-demo.ts';
-import { demoWeatherHours } from '../lib/data/weather-demo.ts';
-import { forecastView } from '../lib/data/forecast-view.ts';
 import { Inspector } from './lib/street-inspector.mjs';
+import { openStreet } from './lib/street-play.mjs';
 import { strip, measureVisibility } from './lib/street-report.mjs';
 
 const { values } = parseArgs({ options: {
@@ -37,20 +34,14 @@ async function report(data) {
   await writeFile(target,template.replace('/*DATA*/',() => json));
   console.log(target);
 }
-const epoch = Date.parse('2026-12-19T14:30:25Z');
 const conditions = ['clear','snow','heavy-rain','rain','fog','sleet','drizzle','overcast','partly','cloudy'];
-function scenario({seed,hz,weather}) {
-  const street = new Street(seed);
-  const instant = new Date(epoch);
-  const forecast = forecastView(demoWeatherHours(instant,weather),instant);
-  const transit = streetDemo(demoTransitData(epoch));
+async function scenario({seed,hz,weather}) {
+  const { street, advance, weather: forecast } = await openStreet({ seed, weather });
   return tick => {
-    const seconds = tick/hz, now = epoch + seconds*1000;
-    const world = street.advance({ seconds, now, time: now, transit, weather: forecast, light:'day' });
+    const world = advance(tick/hz);
     // Read service handoffs only in Node. No diagnostic state on the TV.
     const transfers = new Set();
     for (const { loaded, target } of street.services.calls.values()) if (loaded !== undefined && target) transfers.add(target.key);
-    for (const [k,v] of street.services.cleanup) if (v.carried !== undefined) transfers.add(k);
     return { ...world, transfers, forecast };
   };
 }
@@ -68,7 +59,7 @@ if (values.report) {
   const run = runs[event.run];
   check(run);
   const target = join(out,'case-' + id + '.png');
-  await writeFile(target,strip(scenario(run),run,event,Number(values.angle ?? 0.6)));
+  await writeFile(target,strip(await scenario(run),run,event,Number(values.angle ?? 0.6)));
   console.log(target);
 } else {
   const runs = [], events = [];
@@ -78,13 +69,13 @@ if (values.report) {
       for (const weather of (values.weather ?? 'clear').split(',')) {
         const run = {seed,hz,weather,ticks:Math.round(seconds*hz)};
         check(run);
-        const step = scenario(run), inspector = new Inspector(hz);
+        const step = await scenario(run), inspector = new Inspector(hz);
         for (let tick=0; tick<=run.ticks; tick++) {
           const { bodies, transfers } = step(tick);
           inspector.step(bodies,transfers);
         }
         run.observations = inspector.observations;
-        if (values.pixels) measureVisibility(scenario(run),inspector.events);
+        if (values.pixels) measureVisibility(await scenario(run),inspector.events);
         for (const event of inspector.events) {
           event.run = runs.length;
           event.peak = Number(event.peak.toFixed(3));

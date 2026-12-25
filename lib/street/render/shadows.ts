@@ -5,12 +5,14 @@ import { MAP_SIZE, SHELTER_SCALE } from '@/lib/street/weather';
 import { streetColour } from '@/lib/shared/tv-art';
 import { flat, type Land } from '@/lib/street/land';
 import { GROUP } from './block';
-import type { Lens } from './lens';
-import type { Mesh, Vertex } from './mesh';
+import { WIDTH, type Lens } from './lens';
+import { ALIKE } from './lamps';
+import { cutAway, type Mesh, type Vertex } from './mesh';
 import { SHADE_END, SHADE_FULL, shading } from './needs';
 import { FINE, ORIGIN, type Pages } from './pages';
 import { HOLES, type Packed } from './plates/packed';
-import type { Raster } from './raster';
+import { ANY, type Raster } from './raster';
+import { Tops } from './tops';
 
 // What is lower over the land than this casts no shadow, and shelters nothing. The road is
 // what is over the motorway where it goes across.
@@ -31,6 +33,7 @@ export class HeightMap {
   private done = 0;
   // Let go once the map is made.
   private mesh?: Mesh;
+  private coarse?: Tops;
 
   constructor(mesh: Mesh, private readonly vertical = false) {
     this.mesh = mesh;
@@ -39,6 +42,11 @@ export class HeightMap {
   get whole() {
     this.grow(Infinity);
     return this.map!;
+  }
+
+  // The same for a whole neighbourhood at a time.
+  get tops() {
+    return (this.coarse ??= new Tops(this.whole, MAP));
   }
 
   // Says whether there was anything left to do.
@@ -60,8 +68,7 @@ export class HeightMap {
         q[4] = p[4];
       }
       const { pixels } = texture;
-      let cutout = cutouts.get(pixels);
-      if (cutout === undefined) cutouts.set(pixels, (cutout = pixels.includes(0)));
+      const cutout = cutAway(texture);
       for (let i = 2; i < points.length; i++)
         raise(map, MAP, projected[0], projected[i - 1], projected[i], cutout ? pixels : undefined);
     }
@@ -73,6 +80,8 @@ export class HeightMap {
 // How the ground slides under the rays of the sun: so far to the west and to the north for
 // every metre up.
 export const LEAN_X = 1.25, LEAN_Z = 0.43;
+// What casts a shadow has to be this much higher, or everything would lie in its own.
+export const SLACK = 0.48;
 
 // The same map for a square of the town, `size` cells to a side with (u, v) as the first of
 // them, and heights in so many steps to a metre. Says whether anything of the pack is on it.
@@ -116,7 +125,6 @@ export function raisePack(
 }
 // The corners of the face being raised, and which textures have holes in them.
 const projected: Vertex[] = Array.from({ length: 8 }, () => [0, 0, 0, 0, 0]);
-const cutouts = new WeakMap<Uint8Array, boolean>();
 
 // Night only changes the colours, so the maps of the day still hold.
 export function sameShape(a: Mesh | undefined, b: Mesh) {
@@ -184,34 +192,85 @@ function raise(map: Float32Array, size: number, a: Vertex, b: Vertex, c: Vertex,
 // number that makes a cell of the map of the square one of the pages.
 export const fades = 1 / (SHADE_END - SHADE_FULL), CORNER = ORIGIN - MAP / 2;
 
+// What the sun leaves of a colour in full shade, channel by channel: `shade[red]`, and the
+// same 32 and 64 further on for green and blue. A channel has only 32 steps, so looking it
+// up is the same as working it out.
+const shade = new Uint32Array(96);
+let shadeOf = -1;
+export function inShade(sun: number) {
+  if (shadeOf === sun) return shade;
+  shadeOf = sun;
+  for (let i = 0; i < 32; i++) {
+    const v = i << 3;
+    shade[i] = streetColour(v * (1 - 0.44 * sun) + 6 * sun, 0, 0) & 0xff;
+    shade[32 + i] = streetColour(0, v * (1 - 0.39 * sun) + 5 * sun, 0) & 0xff00;
+    shade[64 + i] = (streetColour(0, 0, v * (1 - 0.22 * sun) + 9 * sun) & 0xffffff | 0xff000000) >>> 0;
+  }
+  return shade;
+}
+
+// Of every two columns of two rows: how near the pixel was that asked, and whether it is in
+// the shade.
+const known = new Float32Array(WIDTH >> 1), shaded = new Uint8Array(WIDTH >> 1);
+
 // Darken what the block keeps the sun from. Given a raster, only the actors in
 // it. No row needs another, so they can be done some at a time. `afar` has the
-// shadows of the town, west of what the map of the square covers.
+// shadows of the town, west of what the map of the square covers. With `shared`, four pixels
+// that lie together and are of one piece have one answer, as they do on a plate.
 export function sunlight(
   lens: Lens, pixels: Uint32Array, depth: Float32Array, shadows: Float32Array, sun: number, only?: Raster,
-  from = 0, to = lens.height, afar?: Pages,
+  from = 0, to = lens.height, afar?: Pages, shared = false,
 ) {
-  const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
-  const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor, share = afar ? shading(camera) : 0;
+  const { width, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
+  const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor, fours = only?.fours, any = ANY, slack = SLACK;
+  const share = afar ? shading(camera) : 0, full = inShade(sun);
   for (let row = from; row < to; row++) {
     const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
       forward = cp - sp * vy,
       up = -sp - cp * vy;
-    const left = only ? only.lefts[row] : 0, right = only ? only.rights[row] : WIDTH;
-    for (let col = left, i = row * WIDTH + left; col < right; col++, i++) {
-      if ((materials && materials[i] !== actor) || depth[i] < 0.009) continue;
-      const d = 1 / depth[i],
+    const left = only ? only.lefts[row] : 0, right = only ? only.rights[row] : width;
+    if (!(row & 1)) known.fill(0);
+    for (let col = left, i = row * width + left; col < right; col++, i++) {
+      if (fours && !(i & 3)) {
+        while (col < right && !(fours[i >> 2] & any)) {
+          col += 4;
+          i += 4;
+        }
+        if (col >= right) break;
+      }
+      const near = depth[i];
+      if ((materials && materials[i] !== actor) || near < 0.009) continue;
+      if (shared) {
+        const at = col >> 1, before = known[at];
+        if (near <= before * (1 + ALIKE) && near >= before * (1 - ALIKE)) {
+          if (shaded[at]) {
+            const p = pixels[i];
+            pixels[i] = full[(p >> 3) & 31] | full[32 + ((p >> 11) & 31)] | full[64 + ((p >> 19) & 31)];
+          }
+          continue;
+        }
+        known[at] = near;
+        shaded[at] = 0;
+      }
+      const d = 1 / near,
         side = sideRay[col],
         y = height + d * up;
       const u = (x + d * (side * c - forward * s) + 1.25 * y) * SCALE + 512;
       const v = (z - d * (side * s + forward * c) + 0.43 * y) * SCALE + 512;
       let dark = sun;
       if (u < 0) {
-        if (!share || afar!.at((u + CORNER) | 0, (v + CORNER) | 0) < (y + 0.48) * FINE) continue;
+        if (!share || afar!.at((u + CORNER) | 0, (v + CORNER) | 0) < (y + slack) * FINE) continue;
         dark = sun * share * (d > SHADE_FULL ? (SHADE_END - d) * fades : 1);
         if (dark <= 0) continue;
-      } else if (u >= MAP || v < 0 || v >= MAP || shadows[(v | 0) * MAP + (u | 0)] < y + 0.48) continue;
+      } else if (u >= MAP || v < 0 || v >= MAP || shadows[(v | 0) * MAP + (u | 0)] < y + slack) continue;
       const p = pixels[i];
+      if (dark === sun) {
+        if (shared) shaded[col >> 1] = 1;
+        pixels[i] = full[(p >> 3) & 31] | full[32 + ((p >> 11) & 31)] | full[64 + ((p >> 19) & 31)];
+        continue;
+      }
+      // Every pixel of a shade that fades has its own.
+      known[col >> 1] = 0;
       pixels[i] = streetColour(
         (p & 255) * (1 - 0.44 * dark) + 6 * dark,
         ((p >> 8) & 255) * (1 - 0.39 * dark) + 5 * dark,

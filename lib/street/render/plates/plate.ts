@@ -71,7 +71,7 @@ const SETTLED = 700;
 // Plates to get warm with.
 const TRIES = 8;
 // What is done for later plates in each, in faces of the town built (see ../parts): about
-// five milliseconds on the stick, of the 66 that there are. And for a place that somebody
+// five milliseconds on the stick, of the hundred that there are. And for a place that somebody
 // will cut to, each time one is asked.
 const TENDED = 360, PREPARED = 400;
 // How far around the camera all of the town is ready, in case it turns, in metres.
@@ -143,7 +143,7 @@ export class PlateMaker {
     if (night) lampsOver(raster, lamps.pools, mesh.land ?? flat, step, town?.pools);
     else if (shining) sunOver(raster, shadows.whole, air.sun, step, town?.sun);
     readTiles(raster.depth, lens.width, lens.height, plate.farthest);
-    sky.paint(raster.pixels, raster.depth, air, light, origin, 0, lens.height, lens);
+    sky.paint(raster.pixels, raster.depth, air, light, origin, 0, lens.height, lens, plate.farthest);
     if (climate.wet || climate.cover) this.weather(raster, air, climate, night ? [...lamps.active, ...parts.flatMap(({ lights }) => lights)] : [], step);
     afar.tend(camera, needsOf(camera, air, climate, false, AROUND), order.id, TENDED);
     return plate;

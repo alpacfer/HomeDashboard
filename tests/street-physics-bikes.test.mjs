@@ -16,10 +16,14 @@ import { Road, abandoned, live, track } from './helpers/road.mjs';
 const every = Object.values(choices).flat();
 const named = (name) => every.find((c) => c.name === name).way();
 const calm = { nerve: 0.5, care: 1, side: 0, cruise: 5, gap: 0.7 };
-const crate = (x, z) => {
+// What stands on a track: a bicycle that somebody has left there, or somebody on foot.
+const standing = (kind, length, width) => (x, z) => {
   const home = { x, z, angle: 0 };
-  return { key: 'crate:' + x, kind: 'crate', length: 0.5, width: 0.5, home, ...home };
+  return { key: kind + ':' + x, kind, length, width, home, ...home };
 };
+const left = standing('bike', 1.8, 0.54), somebody = standing('walker', 0.44, 0.5);
+// How far into the lane beside them a rider can go, as on the tracks to the south and north.
+const LANE = 1.5;
 
 test('every track can be ridden from edge to edge, corners and all', () => {
   for (const line of entries) assert.ok(Math.abs(choices[line].reduce((sum, c) => sum + c.share, 0) - 1) < 1e-9);
@@ -84,14 +88,16 @@ test('the pedals go round while somebody pushes them, and rest level while it on
 
 test('a rider rides round what stands on the track, and back to where they like it', () => {
   for (const off of [0, 0.3, -0.2]) {
-    const road = new Road(), d = road.ride(track(), { speed: 4, seed: 3, mood: calm });
-    road.things.push(crate(45, 2000 + off));
+    const road = new Road(), way = track();
+    way.over.fill(LANE);
+    const d = road.ride(way, { speed: 4, seed: 3, mood: calm });
+    road.things.push(left(45, 2000 + off));
     let least = Infinity;
     road.run(16, () => {
       const o = d.state;
       if (Math.abs(o.x - 45) < 0.9) least = Math.min(least, Math.abs(o.z - 2000 - off));
     });
-    assert.ok(!road.physics.impact && least > 0.5 && least < 1.8, `${least.toFixed(2)} m from a crate at ${off}`);
+    assert.ok(!road.physics.impact && least > 0.5 && least < 1.8, `${least.toFixed(2)} m from a bicycle at ${off}`);
     assert.ok(d.at > 60 && Math.abs(d.off) < 0.75 && d.speed > 4, `and is at ${d.at.toFixed(0)}, ${d.off.toFixed(2)}`);
   }
 });
@@ -280,10 +286,10 @@ test('whoever stands before the same thing again waits longer each time before t
   assert.ok(went.at(-1) - went.at(-2) > 1.5 * (went[1] - went[0]), went.map((t) => t.toFixed(0)).join());
 });
 
-test('whoever is wedged in is let out by those beside and behind, and gets round what lies there', () => {
+test('whoever is wedged in is let out by those beside and behind, and gets round whoever stands there', () => {
   const road = new Road(), way = track();
-  way.over.fill(1.5);
-  road.things.push(crate(44.5, 2000));
+  way.over.fill(LANE);
+  road.things.push(somebody(44.5, 2000));
   const first = road.ride(way, { at: 42.4, off: -0.1, mood: calm }), beside = road.ride(way, { at: 41.2, off: 0.5, mood: calm }), last = road.ride(way, { at: 39, mood: calm });
   assert.ok(road.run(90, () => first.at > 48 && beside.at > 48 && last.at > 48), `at ${[first, beside, last].map((d) => d.at.toFixed(1))}`);
 });

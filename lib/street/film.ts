@@ -1,9 +1,11 @@
-// The live film of the street: what the director asks for, made by the view alone when
-// the camera stands still and out of the crew's plates when it moves.
+// The live film of the street: what the director asks for, out of the crew's plates. Those
+// of a camera that stands still too: the view alone needs twice as long for such a picture
+// as for the people in front of a plate, and half a second's work before the first.
 //
-//   still -> moving   the still shot stays on until the first plate is there
-//   moving -> moving  one plate after another, whatever shot each of them is of
-//   moving -> still   the camera goes on while the still shot is made, over half a second
+// The view makes still shots alone when there is no crew, or while it is not fit to work:
+//
+//   to a plate         what is on stays until the first plate is there
+//   plates -> still    the camera goes on while the still shot is made, over half a second
 //
 // Out in the town a picture also takes the houses around it, which are only there where a
 // camera has been, and those take a few seconds. The director says where a shot may go
@@ -31,8 +33,9 @@ const NEAR = 60;
 
 export class Film {
   private space?: Clearance;
-  // The still shot on screen, or the one it was before the plates.
+  // The still shot on screen, or the one it was before the camera moved.
   private still?: Framing;
+  // Whether what is on screen came out of a plate.
   private rolling = false;
   // The camera of the picture on screen.
   private seen?: Camera;
@@ -62,18 +65,23 @@ export class Film {
     view.follow(light, block, actors, forecast, t);
     const open = !!crew?.open(light, t), ahead = crew?.ahead ?? 0;
     const cue = director.frame(this.stage({ block, forecast, ...scene }, ahead), open);
-    if (cue.next && (!this.rolling && !this.still || view.ready(cue.next.camera, t))) {
+    if (cue.next && open) {
+      // To the crew it is a shot like any other, only that the camera stays where it is.
+      this.still = cue.next;
+      this.order(cue.next, t, true);
+      director.cut(t);
+    } else if (cue.next && (!this.rolling && !this.still || view.ready(cue.next.camera, t))) {
       this.still = cue.next;
       this.at = cue.next.camera;
       this.rolling = false;
       crew?.clear();
       director.cut(t);
-    } else if (cue.moving && crew) {
-      const { camera, hide, cast, overlay } = cue.moving;
-      // Nobody was told. The hands make all of it before the first plate, and are late.
-      if (cue.fresh && !this.near(camera.x, camera.z)) crew.excuse();
-      this.at = camera;
-      crew.order(view.order(camera, t + ahead), view.wanted, t + ahead, { hide: hide?.key, cast, overlay }, cue.fresh);
+    } else if (cue.moving) this.order(cue.moving, t, cue.fresh);
+    else if (this.still && open) this.order(this.still, t);
+    // The crew has given up in the middle of a still shot.
+    else if (this.still && this.rolling && !cue.next && view.ready(this.still.camera, t)) {
+      this.rolling = false;
+      crew?.clear();
     }
     if (cue.soon && !cue.next) this.approach(cue.soon, open);
     // Not in a frame that follows one with work on the town in it.
@@ -97,6 +105,11 @@ export class Film {
     return { picture: view.film(camera, actors), overlay };
   }
 
+  // Whether the picture for this moment would do without its plate, which is being made.
+  waits(t: number) {
+    return t >= this.last && t - this.last <= 1 && !!this.crew?.waits(t);
+  }
+
   // The same without a picture, for the tools that only need to have been there. Gives
   // the shot and its camera.
   skip(scene: Scene) {
@@ -113,6 +126,17 @@ export class Film {
     const { camera } = cue.next ?? cue.moving ?? this.still!;
     scene.watch?.(camera, camera);
     return { shot: cue.next ? 'still' : cue.shot, ...(cue.next ?? cue.moving ?? this.still!) };
+  }
+
+  // The plate for this, to be shown a little later. `fresh` is whether it is another shot.
+  private order({ camera, hide, cast, overlay }: Framing, t: number, fresh?: boolean) {
+    const { view, crew } = this;
+    if (!crew) return;
+    // Nobody was told. The hands make all of it before the first plate, and are late.
+    if (fresh && !this.near(camera.x, camera.z)) crew.excuse();
+    this.at = camera;
+    const time = t + crew.ahead;
+    crew.order(view.order(camera, time), view.wanted, time, { hide: hide?.key, cast, overlay }, fresh);
   }
 
   // Get a little further with a place that will be cut to.
