@@ -110,8 +110,8 @@ function cloud(art: Frame, width: number, height: number, k: number) {
 }
 
 // Two small ones on the way from the head up to the cloud.
-function puffs(frame: Frame, k: number, { width, height }: Kept, at: { x: number; y: number }, { tail: { x, y } }: Box) {
-  const toX = Math.max(at.x + 18, Math.min(at.x + width - 18, x + (at.x + width / 2 > x ? 9 : -9))), toY = at.y + height - 2;
+function puffs(frame: Frame, k: number, { width, height }: Kept, at: { x: number; y: number }, { tail: { x, y }, from }: Box) {
+  const toX = Math.max(at.x + 18, Math.min(at.x + width - 18, x + (at.x + width / 2 > x ? 9 : -9))), toY = from === 'below' ? at.y + 2 : at.y + height - 2;
   for (const [u, r] of [[0.12, 2.4], [0.6, 3.9]]) {
     const cx = (x + (toX - x) * u) * k, cy = (y + (toY - y) * u) * k;
     fillEllipse(frame, cx, cy, (r + 1) * k, (r * 0.8 + 1) * k, P.ink);

@@ -43,6 +43,33 @@ test('two who know each other stop on the pavement, face each other, take turns 
   assert.ok([...talks.values()].filter((poses) => poses.has(POSE.tell) && poses.has(POSE.listen)).length > 2);
 });
 
+test('two who are heard stay until all of it is said, and move their hands when it is their turn', () => {
+  const people = new People(0), { scene } = people;
+  let p, from, stayed = 0;
+  for (const t of play(people, 0, 200)) {
+    if (!p) {
+      p = people.list.find((o) => o.state === DO.chat && o.until - t > 3 && t - o.since > 2);
+      if (p) from = t;
+      continue;
+    }
+    if (t < from + 30) {
+      // A dialog of half a minute, by turns of three seconds.
+      const [speaker, listener] = Math.floor((t - from) / 3) & 1 ? [p.friend, p.index] : [p.index, p.friend];
+      if (scene.talk && t > from + 0.2 && (t - from) % 3 > 0.2) {
+        assert.equal(p.state, DO.chat, 'went away in the middle of it');
+        assert.equal(p.pose, speaker === p.index ? POSE.tell : POSE.listen);
+      }
+      scene.talk = { speaker, listener, until: t + 2, last: t > from + 28 };
+      stayed = t;
+    } else {
+      scene.talk = undefined;
+      if (t > from + 34) break;
+    }
+  }
+  assert.ok(stayed > from + 29);
+  assert.notEqual(p.state, DO.chat);
+});
+
 test('whoever a car knocks over gets off the road and waits there, for the medic if one comes', () => {
   const waited = [false, true].map((helped) => {
     const people = new People(2), road = [];

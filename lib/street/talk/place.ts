@@ -71,7 +71,10 @@ export function placed(width: number, height: number, head: Spot | undefined, th
   // A cloud is a little to one side, where there is more room, with the puffs beside the head.
   const right = head.x < W * 0.55, side = right ? 1 : -1, x = sideways(head.x + side * (half + 12) - width / 2);
   const y = clamp(head.y - TRAIL + 2 - height, top(x), BOTTOM - height), beside = { x: head.x + side * (half + 4), y: head.y + 6 };
-  if (y + height + 4 <= head.y || width > W / 2 + 20) return { x, y, tail: beside, from: 'above' };
-  // No room above them. Then all of it is beside them.
-  return { x: sideways(right ? head.x + half + 10 : head.x - half - 10 - width), y, tail: beside, from: 'above' };
+  if (y + height + 4 <= head.y) return { x, y, tail: beside, from: 'above' };
+  // No room above them. Then all of it is beside them, or below their face if there is none there.
+  const aside = right ? head.x + half + 10 : head.x - half - 10 - width;
+  if (aside === sideways(aside)) return { x: aside, y, tail: beside, from: 'above' };
+  const chin = head.y + 0.46 * head.size;
+  return { x, y: clamp(chin + TAIL, TOP, BOTTOM - height), tail: { x: beside.x, y: chin - 4 }, from: 'below' };
 }

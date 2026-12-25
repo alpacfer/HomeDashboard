@@ -6,6 +6,7 @@ import type { ConditionKind } from '@/lib/data/weather';
 import type { Actor } from '@/lib/street/model';
 import { DO, outdoors, type Person } from '@/lib/street/people/person';
 import type { Talk } from '@/lib/street/people/scene';
+import { remaining } from '@/lib/street/people/way';
 import { isChild } from '@/lib/street/who';
 import { Deck, dialogsOf, linesOf } from './decks';
 import { afterwards, children, strangers } from './lines/company';
@@ -117,12 +118,12 @@ export class Voices {
     const person = heard.people?.find((p) => p.body.key === about), { said } = this;
     if (said) {
       const hit = person?.state === DO.hurt && said.mood !== 'hurt';
-      if (!hit && t - said.began < said.lasts) return;
+      if (!hit && !(person && gone(person)) && t - said.began < said.lasts) return;
       this.said = undefined;
       this.rest(t);
       return;
     }
-    if (heard.far || t < this.next) return;
+    if (heard.far || t < this.next || (person && !stays(person))) return;
     if (this.wonders) this.due = t - THINKS;
     if (t < this.due) return;
     if (!this.wonders && person && this.meet(person, heard)) return;
@@ -148,7 +149,7 @@ export class Voices {
   private meet(p: Person, heard: Heard) {
     const { people, t } = heard, chat = p.state === DO.chat, key = chatOf(p);
     const other = people![chat ? p.friend : p.leader >= 0 ? p.leader : p.follower];
-    if (!other || !outdoors(other) || !outdoors(p) || p.state === DO.hurt || other.state === DO.hurt || away(p, other) > NEAR) return false;
+    if (!other || !stays(other) || p.state === DO.hurt || other.state === DO.hurt || away(p, other) > NEAR) return false;
     // Everything there was to say has been said, or they wave already.
     if (chat && (this.done === key || p.until - t < 0.5)) return false;
     if (!chat && (p.body.guided || other.body.guided)) return false;
@@ -163,7 +164,7 @@ export class Voices {
 
   private goOn(dialog: Dialog, { t, floor }: Heard) {
     const { a, b, turns, strange } = dialog, { said } = this;
-    const lost = away(a, b) > LOST || !outdoors(a) || !outdoors(b) || a.state === DO.hurt || b.state === DO.hurt;
+    const lost = away(a, b) > LOST || gone(a) || gone(b) || a.state === DO.hurt || b.state === DO.hurt;
     if (said && !lost && t - said.began < said.lasts + BREATH) return;
     if (lost || dialog.next === turns.length) {
       this.dialog = this.said = undefined;
@@ -192,6 +193,11 @@ export class Voices {
   }
 }
 
+// In at a door, or on their way through it: what they say would be left hanging in front of it.
+const gone = (p: Person) => !outdoors(p) || p.state === DO.enter;
+// Whether there is time to say something before that.
+const DOOR = 9;
+const stays = (p: Person) => !gone(p) && (p.state !== DO.walk || remaining(p) > DOOR);
 const chatOf = (p: Person) => p.index + ':' + p.since;
 const away = (a: Person, b: Person) => Math.hypot(a.x - b.x, a.z - b.z);
 

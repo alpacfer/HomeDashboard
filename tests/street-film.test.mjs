@@ -189,3 +189,15 @@ test('a far place is ready before the cut to it, and the street goes on in the m
   frame();
   assert.equal(near(), false);
 });
+
+test('whom the camera is with, and whether it has their eyes, is told with the picture they are in', () => {
+  const { cue, frame } = studio(), seen = [];
+  for (const [about, hide] of [['car:1'], ['car:1', actors[0]], [undefined]]) {
+    const { moving, shot } = pan(1);
+    cue.now = { moving: { ...moving, about, hide }, shot };
+    const { about: whom, own, camera } = frame();
+    seen.push([whom, own]);
+    assert.ok(camera);
+  }
+  assert.deepEqual(seen, [['car:1', false], ['car:1', true], [undefined, false]]);
+});
