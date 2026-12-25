@@ -5,6 +5,7 @@
 // The map has the smallest rectangle round everything that is built together. A house is no
 // deeper under its roof than the people of the time could span, some ten metres: what is
 // left of the rectangle is a lower wing beside it or a flat one behind.
+import { land } from '../land';
 import { guess, type Pick } from './guess';
 import { portraitOf, type Portrait } from './portraits';
 import type { House } from './tiles';
@@ -57,4 +58,11 @@ function lay(o: House): Plot {
     back: d - bd > 1.2 ? { x: x + (mirrored ? bw * 0.35 : 0), z: 0, w: bw * 0.65, d: d - bd } : undefined,
     door: has.shops || aside ? undefined : { bay: where, x: x - w / 2 + 0.4 + ((where + 0.5) * (bw - 0.8)) / bays },
   };
+}
+
+// How far the ground in front of a door lies below the floor of its house, which is level all
+// over at the height of the land in its middle. `x` is where the door is along the front.
+export function dropAt(o: House, x: number) {
+  const c = Math.cos(o.angle), s = Math.sin(o.angle), v = o.d / 2 + 1.1;
+  return land(o.x, o.z) - land(o.x + c * x - s * v, o.z + s * x + c * v);
 }

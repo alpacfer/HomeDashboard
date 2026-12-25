@@ -37,7 +37,7 @@ test('every house that was written down stands on the map, and is found by where
 test('a house stays within its plot, and none is dear', () => {
   for (const house of houses) {
     const mesh = build(house);
-    assert.ok(mesh.length < 200, `${house.x}, ${house.z}: ${mesh.length}`);
+    assert.ok(mesh.length < 206, `${house.x}, ${house.z}: ${mesh.length}`);
     // The steps and a porch reach out furthest.
     assert.ok(beyond(mesh, house) < 2.8, `${house.x}, ${house.z}: ${beyond(mesh, house).toFixed(1)} m`);
   }

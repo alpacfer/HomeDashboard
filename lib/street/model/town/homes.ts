@@ -4,7 +4,7 @@
 // chance in the same shares: always the same for the same house. One further off is four
 // walls and a roof. The parts are in the folder beside this file.
 import { Model, solid } from '@/lib/street/render';
-import { chances, plotOf } from '@/lib/street/town/plots';
+import { chances, dropAt, plotOf, type Plot } from '@/lib/street/town/plots';
 import type { House } from '@/lib/street/town/tiles';
 import { dark, metal, turn, white, windows } from '../materials';
 import { garageDoor, likeness, outbuilding } from './homes/likeness';
@@ -12,6 +12,13 @@ import { entrance, evenings, glimmer, pane, type Look, type Opening } from './ho
 import { CHALK, cover, pitched, shell, stuff } from './homes/shell';
 
 const trims = [white, white, white, white, white, 0x31463f, 0x2f3542, 0x7a3b30, 0xb9c3c4], doors = [0x305450, 0x824739, 0x2f3542, 0xb03a2e, 0x3d5f86, 0xd9c79c, 0x5b6b3a, 0xcfcac0];
+// What is painted, each by a chance of the house's own. `rng` goes on from there.
+function paintOf({ seed, like }: Plot) {
+  const { rng, pick } = chances(seed);
+  return { rng, pick, roof: pick(cover[like.roof]), trim: pick(trims), door: pick(doors) };
+}
+// The colour of its front door, for a leaf that opens: ./leaves.
+export const doorColour = (o: House) => paintOf(plotOf(o)).door;
 const RED = 0xa9563d, YELLOW = 0xc9a564, DEEP = 0x8a4635, CREAM = 0xdfd0ad, ASH = 0xa5a29a;
 
 function row(p: Model, o: House, look: Look) {
@@ -24,7 +31,7 @@ function row(p: Model, o: House, look: Look) {
   const front = base.at(0, 0, d), each = style === 'terrace' ? 6.2 : 7.5, n = Math.max(1, Math.floor(w / each)), step = w / n;
   for (let i = 0; i < n; i++) {
     const x = (i + 0.5) * step;
-    if (style !== 'offices') entrance(front, x - step * 0.26, 0.14, look);
+    if (style !== 'offices') entrance(front, x - step * 0.26, 0.14, look, dropAt(o, x - step * 0.26 - w / 2), false);
     for (let s = 0; s < storeys; s++) {
       pane(front, x + step * 0.02, s * 2.9 + 0.95, step * 0.34, 1.4, look);
       if (s && style === 'flats') front.box(x - step * 0.05, s * 2.9 + 0.1, 0, step * 0.45, 1, 1.2, pick([CHALK, ASH, 0x6f7f86]));
@@ -48,8 +55,8 @@ export function homes(m: Model, list: readonly House[], night: boolean) {
 }
 // `note` is filled with where its windows and its door are: see homes/openings.
 export function home(m: Model, o: House, night: boolean, note?: Opening[]) {
-  const { style, w, d } = o, plot = plotOf(o), { like, seen, seed } = plot, { rng, pick } = chances(seed), [wall, stone] = stuff[like.wall];
-  const look: Look = { wall, stone, roof: pick(cover[like.roof]), trim: pick(trims), door: pick(doors), rng, pick, evening: evenings(night, seed), note };
+  const { style, w, d } = o, plot = plotOf(o), { like, seen, seed } = plot, paint = paintOf(plot), [wall, stone] = stuff[like.wall];
+  const look: Look = { ...paint, wall, stone, evening: evenings(night, seed), note };
   const p = m.at(o.x, 0, o.z, o.angle).level();
   if (['garages', 'carport', 'hut', 'fuel'].includes(like.shape)) return outbuilding(p, o, look, plot);
   if (!seen) {
