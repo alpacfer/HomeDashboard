@@ -10,8 +10,9 @@ import { notice } from './notice';
 function behind(a: ObjectState, b: ObjectState) {
   return a.order > b.order ? a.edge - b.x + b.spanX >= 0 : b.edge - a.x + a.spanX < 0;
 }
-// Somebody `DRIVEN` has eyes of their own: see ./cars/sight.
-const FIXED = 0, PARKED = 1, ACTIVE = 2, WALL = 3, DRIVEN = 4;
+// `ACTIVE` is somebody on foot, who looks about here. Drivers and riders have eyes of
+// their own: see ./cars/sight and ./bikes/sight.
+const FIXED = 0, PARKED = 1, ACTIVE = 2, WALL = 3, MOVING = 4;
 // How far off anybody is looked at, and a wall: nobody is afraid of one until
 // it is close ahead, and there is always one beside the road.
 const SIGHT = 22, WALL_SIGHT = 9;
@@ -92,7 +93,7 @@ export class Sweep {
       zs[i] = o.z;
       spansX[i] = o.spanX;
       spansZ[i] = o.spanZ;
-      const w = (weight[i] = o.kind === 'wall' ? WALL : !o.massInv ? FIXED : o.kind === 'parked' ? PARKED : o.driver ? DRIVEN : ACTIVE);
+      const w = (weight[i] = o.kind === 'wall' ? WALL : !o.massInv ? FIXED : o.kind === 'parked' ? PARKED : o.kind === 'walker' ? ACTIVE : MOVING);
       openBefore[i] = opens;
       activeBefore[i] = actives;
       if (o.massInv) loose[last++] = i;

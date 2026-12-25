@@ -56,7 +56,7 @@ export const mounts = {
 } as const;
 
 type Location = Pick<Pose, 'x' | 'z'>;
-export function track(eye: Location, subject: Actor, h: number, centre: Location): Framing {
+export function track(eye: Location, subject: Location, h: number, centre: Location): Framing {
   return { camera: aim(eye.x, eye.z, h, subject.x * 0.9 + centre.x * 0.1, subject.z * 0.9 + centre.z * 0.1, 0.4) };
 }
 

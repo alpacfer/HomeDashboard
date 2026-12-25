@@ -5,12 +5,13 @@ import { block, entrances, fronts, opposite, shops, visits } from '@/lib/street/
 import { pizzaDoor, pizzaHome, pizzaTables } from '@/lib/street/pizza';
 import { localPose } from '@/lib/street/platform';
 import { originX, originZ } from '@/lib/street/events';
+import { bays, spots } from '@/lib/street/physics';
 import { land } from '@/lib/street/land';
 import { CROSS, STOPS, roadPose, type Direction } from '@/lib/street/traffic';
 import { POSE } from '@/lib/street/who';
 import { edges, nearest, nodes, nodeOf, type Name } from './paths';
 
-export type Kind = 'door' | 'seat' | 'view' | 'rest' | 'table' | 'stop' | 'spill' | 'edge';
+export type Kind = 'door' | 'seat' | 'view' | 'rest' | 'table' | 'stop' | 'spill' | 'bike' | 'car' | 'edge';
 // What a visit is good for. Everybody runs short of each of these as time passes.
 export const wants = ['food', 'goods', 'rest', 'fun', 'care', 'away'] as const;
 export type Want = (typeof wants)[number];
@@ -149,6 +150,14 @@ export const spills = [1, -1].map((side) => {
   put('spill', 'spill', { x, z: along, angle: side > 0 ? 0 : Math.PI }, {}, [1, 2], { room: 9 });
   return places.length - 1;
 });
+
+// Beside each place for a bicycle, for whoever has left one there.
+for (const { x, z, footX, footZ } of spots)
+  put('bike', 'bike', { x: footX, z: footZ, angle: Math.atan2(z - footZ, x - footX) }, {}, [0, 0]);
+
+// Beside the driver's door in each bay and at each pump.
+for (const { x, z, footX, footZ } of bays)
+  put('car', 'car', { x: footX, z: footZ, angle: Math.atan2(z - footZ, x - footX) }, {}, [0, 0]);
 
 // And out of the picture altogether.
 for (const node of edges) put('edge', 'edge', { ...nodes[node], angle: 0 }, { away: 0.55 }, [20, 60], { node, room: 99 });

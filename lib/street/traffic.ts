@@ -234,37 +234,6 @@ export function bridgeLane(distance: number, side: number, out?: Pose) {
   return roadPose(distance, side * lane, false, out);
 }
 
-// Stagger riders through both sets of green lights. All motion is derived
-// from the display clock, including braking, waiting and the crank phase.
-export function cyclist(t: number, side: number, across: boolean, rank: number) {
-  const speed = across ? 5.65 : side > 0 ? 5 : 4.05;
-  const release = (across ? 30 : side > 0 ? 3.5 : 7) + rank * 2.15;
-  // Each rider needs two signal cycles to leave the view, particularly
-  // northbound. Paired cohorts repeat the same route a minute apart.
-  const phase = t - release - 120 * Math.floor((t - release + 53) / 120);
-  const wait = rank === 0 ? 5 : rank === 1 ? 3 : 0;
-  const { deckStop, stop: line } = junctionAt(side);
-  const stop = (across ? deckStop - 3 : line - 1) - (rank === 1 ? 2.45 : 0);
-  const roll = (s: number) => (s < 1.6 ? (s * s) / 3.2 : s - 0.8);
-  const distance = stop + speed * (wait === 0 ? phase : roll(Math.max(0, phase)) - roll(Math.max(0, -phase - wait)));
-  const moving = wait === 0 || phase > 0 || phase < -wait;
-  const x = side === 1 ? 0 : EAST;
-  const z = x * SKEW + side * distance;
-  const pose = across
-    ? bridgeLane(x / Math.cos(CROSS) + side * distance, side)
-    : {
-        x: cycleLane(z, side),
-        z,
-        angle: Math.atan2(1, cycleLane(z + 0.5, side) - cycleLane(z - 0.5, side)),
-      };
-  return {
-    ...pose,
-    angle: pose.angle + (side < 0 ? Math.PI : 0),
-    moving,
-    step: Math.floor((distance + 200) * 1.8) & 7,
-  };
-}
-
 // The boards of the street, in the order they are read.
 const boardsHere = (['north', 'south', 'west'] as const).flatMap((direction) =>
   (direction === 'west' ? ['164'] : ['184', '150S']).map((line) => ({ line, direction, key: boardKey(line, direction) })));

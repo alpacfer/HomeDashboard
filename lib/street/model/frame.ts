@@ -6,33 +6,33 @@
 // an array, a closure or a name put together for every actor. What a function
 // fills in afresh on each call can stand beside it, once, for everybody.
 
-import { copyRide } from '@/lib/street/chassis';
 import { originX, originZ } from '@/lib/street/events';
-import { Cast, castOf, copyActor, show, type Body, type StreetPhysics } from '@/lib/street/physics';
+import { Cast, Riders, castOf, copyActor, type Body, type StreetPhysics } from '@/lib/street/physics';
 import { People, stranger } from '@/lib/street/people';
 import { platform } from '@/lib/street/platform';
 import { branch, stream, motorway } from '@/lib/street/agents';
-import { createStop, errand, visitors } from '@/lib/street/drives';
-import { windowPose, entrances, visits } from '@/lib/street/plan';
+import { windowPose, visits } from '@/lib/street/plan';
 import {
   CUT, EAST, SKEW, northSignal, visit, SIGNAL_OFFSET, junctions, signals, type Bus, type Pose,
 } from '@/lib/street/traffic';
+import type { Mesh } from '@/lib/street/render';
+import { POSE } from '@/lib/street/who';
 import type { Actor } from './actor';
 import { windowLeaves } from './building';
 import { crowd } from './crowd';
 import { hoses } from './fuel';
 import { deadSignal, lamps, lightMesh, stump, crate } from './furniture';
 import { asWalker, inStep } from './people';
-import { riders, asBicycle } from './bicycles';
+import { asBicycle, bikeBag, bikeOrder, carrier, left, seated } from './bicycles';
 import { asBus, lines } from './buses';
 import { motorwayCars, doorPanel, blinkers, asCar } from './vehicles';
-import { pizzaTraffic } from './pizzeria';
+import { pizzaDoors } from './pizzeria';
 
 type Events = StreetPhysics['events'];
 
 // The crates of the street's events. They lie in the lane beside the motorway and on the cycle track. The kerb
-// lane stays open, since it is the only way past.
-const spill = { id: NaN, keys: [''], across: [0.9, -0.5, 0.4, -5.95] };
+// lane stays open, since it is the only way past, and so does the edge of the track.
+const spill = { id: NaN, keys: [''], across: [0.9, -0.5, 0.4, -5.72] };
 function eventProps(cast: Cast, events: Events) {
   if (events.cargo) {
     const side = events.cargo;
@@ -54,74 +54,47 @@ function eventProps(cast: Cast, events: Events) {
   }
 }
 
-// Cars calling at the car park and the fuel stations, and their drivers. What comes
-// back is how far those have the door of the Shell shop open, and those of the flats.
-type Visitor = ReturnType<typeof visitors>[number];
-const visiting: Visitor[] = [];
-const stop = createStop();
-const held = { shell: 0, homes: entrances.parking.map(() => 0) };
-function visitorCars(cast: Cast, seconds: number, seed: number) {
-  const { homes } = held;
-  held.shell = 0;
-  homes.fill(0);
-  for (let i = 0; i < visiting.length; i++) {
-    const car = visiting[i], { paint, minute } = car, home = car.destination === 'parking';
-    errand(car, seconds, seed, stop);
-    const skill = (Math.imul(seed + minute, 1664525) + paint * 31) >>> 0;
-    const a = cast.place();
-    a.x = car.x;
-    a.z = car.z;
-    a.angle = car.angle;
-    a.ride = cast.ride();
-    copyRide(a.ride, car.ride);
-    a.paint = paint;
-    a.style = skill % 11 === 1 ? 'reckless' : skill % 3 === 0 ? 'cautious' : 'steady';
-    a.braking = stop.braking;
-    a.id = car.key;
-    if (car.driver) {
-      a.driver = car.driver;
-      show(car.driver, a);
-      if (stop.away) a.braking = false;
-    } else a.planned = true;
-    asCar(a, stop.door > 0, stop.away);
-    if (stop.door > 0) {
-      const panel = cast.place();
-      doorPanel(panel, car, paint, stop.door * (home ? 0.76 : 1.04));
-      panel.parentKey = car.key;
-    }
-    if (stop.driver) {
-      const d = stop.driver, owner = cast.place();
-      asWalker(owner, stranger(d.paint + minute * 5), d.step);
-      owner.x = d.x;
-      owner.z = d.z;
-      owner.y = 0.16 - d.crouch;
-      owner.angle = d.angle;
-      owner.id = owner.key = car.owner;
-      owner.ownerOf = car.key;
-    }
-    if (stop.fuel) {
-      const hose = cast.place();
-      hose.mesh = hoses[stop.fuel > 0 ? 1 : 0];
-      hose.x = car.x;
-      hose.z = car.z;
-      hose.y = 0.08;
-      hose.angle = car.angle;
-      hose.parentKey = car.key;
-    }
-    if (home) homes[minute & 1 ? 0 : 1] = Math.max(homes[minute & 1 ? 0 : 1], stop.opening);
-    else held.shell = Math.max(held.shell, stop.opening);
+// A car, with its door open if somebody gets out of it, and the hose of the pump in its
+// tank (lib/street/people/wheel.ts).
+function motorist(cast: Cast, a: Actor) {
+  const v = a.driver?.visit;
+  asCar(a, !!v?.door, !!v?.afoot);
+  if (!v || (!v.door && !v.fuels)) return;
+  const part = cast.place();
+  part.parentKey = a.key;
+  // Between two cars there is no room to open it all the way.
+  if (v.door) doorPanel(part, a, a.paint!, v.door * (v.bay?.pump ? 1.04 : 0.76));
+  else {
+    part.mesh = hoses[v.bay?.pump === 1 ? 1 : 0];
+    part.x = a.x;
+    part.z = a.z;
+    part.y = 0.08;
+    part.angle = a.angle;
   }
-  return held;
 }
+// Those on bicycles, and the bicycles that somebody has left. Nobody tells them where to
+// go: lib/street/physics/bikes.
+const bought = { [POSE.box]: [carrier, bikeOrder], [POSE.bag]: [bikeBag] } as Record<number, Mesh[] | undefined>;
+function cyclists(cast: Cast, t: number, seed: number, cold: boolean, planner?: StreetPhysics) {
+  const { list } = cast, riders = planner?.riders ?? new Riders();
+  let i = cast.size;
+  if (!planner || cold) riders.begin(t, seed);
+  if (planner) riders.update(t, seed, planner.fleet.crowd);
+  riders.place(cast);
+  for (; i < cast.size; i++) {
+    const a = list[i], rider = a.rider!, load = bought[a.cyclist!.load];
+    if (a.step === undefined) asBicycle(a, left(rider), undefined, load);
+    else asBicycle(a, seated(rider, a.step), rider, load);
+  }
+}
+
 // Everybody passing through: cars, bicycles and the motorway below.
 const obstacles: Pose[] = [];
 const filling = new Cast();
 function passing(cast: Cast, t: number, seed: number, trips: Bus[], cold: boolean, planner?: StreetPhysics) {
   const { list } = cast;
-  let count = 0;
-  for (let i = 0; i < visiting.length; i++) obstacles[count++] = visiting[i];
-  for (let i = 0; i < trips.length; i++) obstacles[count++] = trips[i];
-  obstacles.length = count;
+  obstacles.length = trips.length;
+  for (let i = 0; i < trips.length; i++) obstacles[i] = trips[i];
   // Where everybody drives for themselves, the timetable only says who is in the street
   // at the first moment.
   const fleet = planner?.fleet;
@@ -130,24 +103,19 @@ function passing(cast: Cast, t: number, seed: number, trips: Bus[], cold: boolea
     const cars = fleet ? filling : cast;
     if (fleet) filling.clear();
     for (let side = 1; side > -2; side -= 2) {
-      stream(t, seed, side, false, false, obstacles, false, undefined, cars);
-      stream(t, seed, side, true, false, obstacles, false, undefined, cars);
-      stream(t, seed, side, true, false, obstacles, true, undefined, cars);
+      stream(t, seed, side, false, obstacles, false, cars);
+      stream(t, seed, side, true, obstacles, false, cars);
+      stream(t, seed, side, true, obstacles, true, cars);
       branch(t, seed, side, trips, cars);
     }
     fleet?.adopt(filling.close());
   }
   fleet?.update(t, seed);
   fleet?.place(cast);
-  for (; i < cast.size; i++) asCar(list[i]);
+  for (const end = cast.size; i < end; i++) motorist(cast, list[i]);
+  cyclists(cast, t, seed, cold, planner);
+  i = cast.size;
   for (let side = 1; side > -2; side -= 2) {
-    stream(t, seed, side, false, true, obstacles, false, planner, cast);
-    stream(t, seed, side, true, true, obstacles, false, planner, cast);
-    for (; i < cast.size; i++) {
-      const a = list[i], rider = a.paint!;
-      asBicycle(a, riders[rider][a.step!], rider);
-      a.paint = undefined;
-    }
     motorway(t, seed, side, cast);
     for (; i < cast.size; i++) {
       const a = list[i];
@@ -262,15 +230,12 @@ export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, 
   planner?.fleet.schedule(trips, seconds, now);
   const people = peopleOf(planner, seed);
   people.step(seconds, trips, now, planner, night, wet);
-  pizzaTraffic(cast, seconds, seed, people.opening('pizza'));
-  if (planner) planner.fleet.visitors(seconds, seed, visiting);
-  else visitors(seconds, seed, trips, visiting);
-  const drivers = visitorCars(cast, seconds, seed);
+  pizzaDoors(cast, people.opening('pizza'));
   passing(cast, t, seed, trips, cold, planner);
   lights(cast, t, events);
   residents(cast, seconds, night);
   busActors(cast, trips, now, planner);
-  crowd(cast, people, drivers);
+  crowd(cast, people);
   return cast.close();
 }
 
@@ -323,7 +288,9 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
   for (let i = 0; i < actors.length; i++) {
     const part = actors[i];
     if (!part.parentKey) continue;
-    const car = bodyOf(bodies, part.parentKey)!;
+    const car = bodyOf(bodies, part.parentKey);
+    // Whoever it was on has just left. It stays where it is for this one frame.
+    if (!car) continue;
     const a = (attachments[attached++] ??= { part, car, x: 0, z: 0, angle: 0 });
     a.part = part;
     a.car = car;

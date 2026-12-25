@@ -4,6 +4,7 @@
 // junctions and dents are what comes of it when everybody does this at once.
 import type { StreetEvents } from '@/lib/street/events';
 import { now, type ObjectState } from '../body';
+import { ON } from '../bikes/rider';
 import { between, chance, nextGate, type Driver } from './driver';
 import { flees } from './duty';
 import { follow } from './gap';
@@ -168,10 +169,10 @@ function unstick(d: Driver) {
   else d.stuck += dt;
   // Whoever is boxed in asks for room, and those behind make it if they can.
   // So does a cyclist who is wedged in before the bumper.
-  const asked = (d.ahead.gap < 3 && !!(his ?? d.ahead.who)?.pleads) || (d.merging.gap < 3 && !!d.merging.who?.driver?.pleads);
+  const asked = (d.ahead.gap < 3 && !!(his ?? d.ahead.who?.cyclist)?.pleads) || (d.merging.gap < 3 && !!d.merging.who?.driver?.pleads);
   // Against something that they had not seen, or right in front of something that will
   // never move.
-  const pushes = d.vain > 1.3 || (lingers(d) && d.stuck > 3 && d.behind.gap > 2.5) || (d.stuck > 1 && d.ahead.gap < 2.6 && isFixed(d.ahead.who));
+  const pushes = d.vain > 1.3 || (lingers(d) && d.stuck > 3 && d.behind.gap > 2.5) || (d.stuck > 1 && d.ahead.gap < 2.6 && (isFixed(d.ahead.who) || d.ahead.who?.cyclist?.doing === ON.away));
   // On the wrong side of the road, and somebody comes: back in behind what they wanted
   // to pass.
   const wrong = blocked && d.lane < -way.left[here] - 0.6 && !!d.ahead.who && d.ahead.who.c * way.c[here] + d.ahead.who.s * way.s[here] < -0.5;
@@ -305,8 +306,7 @@ function decide(d: Driver, events: StreetEvents) {
   const { call } = d;
   if (call) {
     const left = call.at - d.at;
-    // Out of a bay, somewhere there is good enough.
-    if ((left < 0.4 || (d.way.gear < 0 && left < 4 && d.stood > 1)) && v < 0.05 && call.since === Infinity) {
+    if (left < 0.4 && v < 0.05 && call.since === Infinity) {
       call.since = now.time;
       call.until = Math.max(call.until, now.time + call.stay);
     }

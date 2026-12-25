@@ -1,169 +1,373 @@
-// Those who come to the car park or for petrol. The timetable in lib/street/drives.ts
-// says who comes in which minute and how long they stay. They come through the traffic
-// like everybody else, so they are there when they are there, and what the driver does
-// outside the car starts when it stands.
-import { chassis, visiting } from '@/lib/street/chassis';
-import { stayOf, type Visitor } from '@/lib/street/drives';
+// Cars that somebody leaves here for a while, in a bay or at a pump. Any car on the road
+// may become one. Whether its driver wants to stop, and where, they decide on the way
+// (lib/street/people/wheel.ts), from what they are short of and what is still free. The
+// way in is found when they come near, the way out when they are back at the wheel, and
+// in between the driver is somebody on foot.
+import { chassis } from '@/lib/street/chassis';
+import type { ObjectState } from '../body';
 import { chance, createDriver, type Driver } from './driver';
-import { giveUp, onto, pose } from './journeys';
-import type { Way } from './ways';
-import { free, reach, yardOf, type Destination } from './yards';
+import { giveUp, onto } from './journeys';
+import { Draft, choices } from './network';
+import { OVER, Planner, type Leg, type Plan } from './planner';
+import type { Crowd } from './sight';
+import { LANE, locate, pave, type Way } from './ways';
+import { free, links, mind, reach, type Bay, type Yard } from './yards';
 
-const destinations: readonly Destination[] = ['parking', 'circle', 'shell'];
-export type Visit = { driver: Driver; destination: Destination; minute: number; arrives: number; leaves: number };
+// On the road, on the way into a bay, there, and on the way out.
+export const CAR = { ride: 0, come: 1, there: 2, leave: 3 } as const;
+export type Visit = {
+  key: string; driver: Driver; doing: number; bay: Bay | undefined;
+  // Whether the car stands in its place, with nobody at the wheel.
+  stands: boolean;
+  // What the driver is short of, their own door if they live here, what they stop for,
+  // where on their way they look about again, and what they have bought. See Cyclist.
+  needs: Float32Array | undefined; home: number; errand: number; asked: number; load: number; afoot: boolean;
+  // How empty the tank is, from 0 to 1, and who they are when they get out.
+  dry: number; who: number;
+  // How far the door is open, and whether the hose hangs in the tank.
+  door: number; fuels: boolean;
+  // How often they have looked for a way in vain, and when they look again.
+  tries: number; again: number;
+  // The way that they found, until they are where it begins, and whether it leads nowhere
+  // after all.
+  plan: Plan | undefined; lost: boolean;
+  // How often somebody had set off in the yard when they looked at it, and whether they
+  // have run into something there.
+  seen: number; bumped: boolean;
+  readonly gone: boolean; readonly state: ObjectState | undefined;
+};
+export const createVisit = (d: Driver): Visit => ({
+  key: d.key, driver: d, doing: CAR.ride, bay: undefined, stands: false, needs: undefined, home: -1, errand: -1, asked: 0, load: 0, afoot: false,
+  dry: 0, who: -1, door: 0, fuels: false, tries: 0, again: 0, plan: undefined, lost: false,
+  seen: 0, bumped: false,
+  get gone() {
+    return d.gone;
+  },
+  get state() {
+    return d.state;
+  },
+});
 
-// How long somebody takes for a way, from one place on it to another, with the road to
-// themselves.
-function lasts(way: Way, from: number, to: number) {
-  let time = 0;
-  for (let i = Math.round(from / way.step); i < to / way.step; i++) time += way.step / (0.9 * way.pace[Math.min(i, way.count - 1)]);
-  return time;
+// Where along a way each of the links lies, or -1 if it does not pass there, and how far
+// to its right.
+const passes = new WeakMap<Way, Float32Array>();
+function passing(way: Way) {
+  let list = passes.get(way);
+  if (list) return list;
+  passes.set(way, (list = new Float32Array(links.length * 2).fill(-1)));
+  for (const { index, x, z, c, s } of links) {
+    // Several looks, for a way that turns.
+    for (let guess = 0; guess < way.count * way.step; guess += 60) {
+      const { at, off } = locate(way, x, z, guess), i = Math.round(at / way.step);
+      if (off < -0.6 || i >= way.count - 1 || off > way.right[i] + 0.6 || way.c[i] * c + way.s[i] * s < 0.95) continue;
+      if (Math.abs(Math.hypot(x - way.x[i], z - way.z[i]) - off) > 1) continue;
+      list[2 * index] = at;
+      list[2 * index + 1] = off > LANE / 2 ? LANE : 0;
+      break;
+    }
+  }
+  return list;
 }
-// Where they are after so many seconds on it, or before the end of so many.
-function after(way: Way, from: number, time: number) {
-  let i = Math.round(from / way.step);
-  while (i < way.count - 1 && time > 0) time -= way.step / (0.9 * way.pace[i++]);
-  return time > 0 ? Infinity : i * way.step;
+// How far it still is to a yard, for somebody who has time to get into the lane for it, or -1.
+const SOON = 34, LATE = 150;
+export function reachOf(d: Driver, yard: Yard) {
+  if (d.way.gear < 0 || d.legs) return -1;
+  const list = passing(d.way);
+  for (const { index } of yard.links) {
+    if (list[2 * index] < 0) continue;
+    const far = list[2 * index] - d.at;
+    if (far > SOON + (Math.abs(d.lane - list[2 * index + 1]) > 1 ? 45 : 0) && far < LATE) return far;
+  }
+  return -1;
 }
-function before(way: Way, to: number, time: number) {
-  let i = Math.round(to / way.step);
-  while (i > 0 && time > 0) time -= way.step / (0.9 * way.pace[i--]);
-  return time > 0 ? -Infinity : i * way.step;
+// Back at the wheel.
+export function takeCarBack(v: Visit) {
+  v.doing = CAR.leave;
+  v.tries = v.again = 0;
 }
 
-// Where the back axle is when the car stands at the end of its way in, and the end of
-// the way out of the bay.
-const stops = new Map<Way, number>();
-function stopOf(destination: Destination, minute: number, rear: number) {
-  const { ways, stand } = yardOf(destination, minute), [way] = ways;
-  let stop = stops.get(way);
-  if (stop === undefined) stops.set(way, (stop = reach(way, stand.x, stand.z)));
-  return stop - rear;
-}
-const endOf = (way: Way) => (way.count - 1) * way.step - 1.2;
+// --- The ways, out of what has been found.
 
-// On to the next of their ways, which begins about where the last one ended.
+const SLOW = 3.2, BACK = 1.4, FINE = 0.5;
+const put = (draft: Draft, { x, z }: Leg, limit: number) => {
+  for (let i = 0; i < x.length; i++) draft.add(x[i], z[i], limit);
+};
+// So much of a way as it is, seen from the lane `off` metres to its right.
+function copy(draft: Draft, way: Way, from: number, to: number, off: number) {
+  for (let i = Math.max(0, Math.round(from / way.step)); i < Math.min(way.count, to / way.step); i++)
+    draft.add(way.x[i] - off * way.s[i], way.z[i] + off * way.c[i], way.pace[i], way.left[i] + off, Math.max(0, way.right[i] - off), way.over[i] + off);
+}
+const lay = (name: string, leg: Leg) => {
+  const draft = new Draft();
+  put(draft, leg, leg.gear > 0 ? SLOW : BACK);
+  return pave(name, draft.row, FINE, leg.gear);
+};
+function waysIn(d: Driver, { link, legs }: Plan, bay: Bay): Way[] | undefined {
+  const [first, ...rest] = legs, off = passing(d.way)[2 * link.index + 1];
+  const joint = locate(d.way, first.x[0], first.z[0], passing(d.way)[2 * link.index]).at;
+  // Too late for this one.
+  if (joint < d.at + 6) return undefined;
+  const draft = new Draft();
+  copy(draft, d.way, d.at - 12, joint - 0.5, off);
+  put(draft, first, SLOW);
+  const way = pave('to ' + bay.yard.name + bay.index, draft.row, FINE);
+  mind(way, reach(way, first.x[0], first.z[0]) + OVER, link.turn, link.into);
+  return [way, ...rest.map((leg, i) => lay('to ' + bay.yard.name + bay.index + ':' + i, leg))];
+}
+function waysOut(d: Driver, { link, legs }: Plan, bay: Bay): Way[] {
+  const last = legs[legs.length - 1], n = last.x.length - 1, x = last.x[n], z = last.z[n];
+  // On from there by any way that this lane leads to.
+  const fits = choices[link.road].filter(({ way }, i) => {
+    const list = passing(way()), at = list[2 * link.index], turn = way().gates.find((g) => g.turn && g.line > at);
+    return at >= 0 && (!i || (list[2 * link.index + 1] === 0 && !!turn && turn.line > at + 40));
+  });
+  let left = chance(d) * fits.reduce((sum, one) => sum + one.share, 0);
+  const onward = (fits.find((one) => (left -= one.share) < 0) ?? choices[link.road][0]).way(), off = passing(onward)[2 * link.index + 1];
+  const draft = new Draft();
+  put(draft, last, SLOW);
+  copy(draft, onward, locate(onward, x, z, passing(onward)[2 * link.index]).at + 0.6, Infinity, off);
+  const home = pave('from ' + bay.yard.name + bay.index, draft.row, FINE);
+  mind(home, 2, link.out, link.away);
+  return [...legs.slice(0, -1).map((leg, i) => lay('from ' + bay.yard.name + bay.index + ':' + i, leg)), home];
+}
+const endOf = (way: Way) => (way.count - 1) * way.step - OVER;
+
+// On to the next of their ways, which begins where the last one ended.
 export function nextLeg(d: Driver) {
   const { state, legs } = d;
   if (!state || !legs) return;
   const { rear } = d.make, way = legs[++d.leg];
   onto(d, way, reach(way, state.x - rear * state.c, state.z - rear * state.s, 0, 40), 0);
-  if (way.gear < 0) d.call = { at: endOf(way), since: Infinity, until: 0, stay: 0.4 + 0.8 * chance(d) };
+  d.off = d.aim = 0;
+  locate(way, state.x - rear * state.c, state.z - rear * state.s, d.at);
+  stopAt(d, way);
+}
+// They stop at the end of every leg but the last one on the way out.
+function stopAt(d: Driver, way: Way) {
+  const v = d.visit!, last = d.leg === d.legs!.length - 1;
+  if (v.doing === CAR.leave && last) d.call = undefined;
+  else d.call = { at: endOf(way), since: Infinity, until: last ? Infinity : 0, stay: last ? 0 : 0.4 + 0.7 * chance(d) };
 }
 
 // Whoever stands before the turn while the driveway is taken holds up everybody behind
-// them. If one of those stands where the queue has to go that keeps the driveway taken,
-// nobody would ever move again. So after a minute or so they have had enough and drive on.
-const PATIENT = 45;
-// Before a car that stands right across the way in they stop well short of the line.
-const NEAR = 8;
+// them. After a minute or so they have had enough and drive on. So does whoever comes to
+// the turn and is still in the wrong lane, because nobody has let them over.
+const PATIENT = 45, NEAR = 8;
 export function fedUp(d: Driver) {
   const gate = d.way.gates[d.gate];
-  return !!d.legs && d.leg === 0 && !d.broken && gate?.way === free && gate.hold - d.at - d.nose < NEAR && !d.going &&
-    d.stood > PATIENT * (2 - d.nerve);
+  return d.visit?.doing === CAR.come && !!d.legs && d.leg === 0 && !d.broken && gate?.way === free && gate.hold - d.at - d.nose < NEAR + 4 && !d.going &&
+    (Math.abs(d.off - d.lane) > 1.6 || (d.stood > PATIENT * (2 - d.nerve) && gate.hold - d.at - d.nose < NEAR));
+}
+
+// Whether they get no further on the way that they found: another one then.
+function lost(d: Driver) {
+  const { way, call } = d, v = d.visit!, gate = way.gates[d.gate], i = Math.max(0, Math.min(way.count - 1, Math.round(d.at / way.step)));
+  if (d.broken || way.pace[i] >= 6) return false;
+  // Not on the road: before they have turned in, or after they have come out.
+  if (v.doing === CAR.come ? !!gate : d.gate > 0) return false;
+  // Whoever touches something there backs off it first, and then looks for a way round it.
+  if (d.back > 0) v.bumped = true;
+  else if (v.bumped) return true;
+  return d.stood >= 5 && d.ahead.gap >= 5 && !(gate && gate.hold - d.at - d.nose < 3) && !(call && call.since < Infinity);
+}
+
+// They stand still while they think.
+function ponder(d: Driver, v: Visit) {
+  v.lost = true;
+  v.bumped = false;
+  v.again = v.tries = 0;
+  d.call = { at: d.at, since: Infinity, until: Infinity, stay: 0 };
 }
 
 export class Visits {
+  private readonly planner = new Planner();
+  // How often somebody has set off in each of the yards. A way that was found before the
+  // last time is worth nothing.
+  private readonly stirs = new Map<Yard, number>();
+  // Those who are after a place, or in one.
   readonly live: Visit[] = [];
-  // The last minute whose visitor has set out, or stayed at home, for each destination.
-  private readonly last = new Map<Destination, number>();
 
   begin() {
     this.live.length = 0;
-    this.last.clear();
+    this.stirs.clear();
+    this.planner.busy = undefined;
   }
 
-  // Who sets out in this frame. `cold` when the street has just been filled: whoever
-  // should be under way is where they should be.
-  run(seconds: number, seed: number, cold: boolean, free: (way: Way, lane: number) => number, drivers: Driver[]) {
-    const { live, last } = this, now = Math.floor(seconds / 60);
+  isFree(bay: Bay, crowd: Crowd) {
+    const { live } = this;
+    for (let i = 0; i < live.length; i++) if (live[i].bay === bay) return false;
+    for (let i = 0; i < crowd.count; i++) if (crowd.who[i].kind !== 'walker' && Math.hypot(crowd.x[i] - bay.x, crowd.z[i] - bay.z) < 2.2) return false;
+    return true;
+  }
+  send(d: Driver, v: Visit, bay: Bay) {
+    v.bay = bay;
+    v.doing = CAR.come;
+    v.tries = v.again = 0;
+    d.visit = v;
+    this.live.push(v);
+  }
+  // A car that somebody has left there before anybody looked.
+  park(key: string, bay: Bay, paint: number, seed: number) {
+    const make = chassis(paint), c = Math.cos(bay.angle), s = Math.sin(bay.angle), draft = new Draft();
+    for (let u = -6; u <= OVER; u += FINE) draft.add(bay.x + (u - make.rear) * c, bay.z + (u - make.rear) * s, SLOW);
+    const way = pave('in ' + bay.yard.name + bay.index, draft.row, FINE), d = createDriver(key, make, way, seed, 0), v = (d.visit = createVisit(d));
+    d.bias = 0;
+    onto(d, way, endOf(way), 0);
+    d.off = d.aim = 0;
+    d.legs = [way];
+    d.call = { at: endOf(way), since: -Infinity, until: Infinity, stay: 0 };
+    v.bay = bay;
+    v.doing = CAR.there;
+    v.stands = true;
+    this.live.push(v);
+    return d;
+  }
+
+  // Whether the ground of a yard is somebody's to move about on: one at a time.
+  private clear(v: Visit) {
+    const { live } = this;
+    for (let i = 0; i < live.length; i++) {
+      const o = live[i];
+      if (o !== v && o.bay?.yard === v.bay!.yard && o.driver.legs && (o.doing === CAR.come || o.doing === CAR.leave) && !o.stands) return false;
+    }
+    return true;
+  }
+  private stirred(v: Visit) {
+    return (this.stirs.get(v.bay!.yard) ?? 0) !== v.seen;
+  }
+  // They have thought better of it, or it did not work out.
+  private cancel(v: Visit) {
+    if (this.planner.busy === v) this.planner.busy = undefined;
+    v.bay = v.plan = undefined;
+    v.errand = -1;
+    v.doing = CAR.ride;
+    v.stands = v.lost = v.bumped = false;
+    v.asked = v.driver.at + 60;
+  }
+
+  update(time: number, crowd: Crowd) {
+    const { live, planner } = this;
     let n = 0;
-    for (let i = 0; i < live.length; i++) if (drivers.includes(live[i].driver)) {
-      if (fedUp(live[i].driver)) giveUp(live[i].driver);
-      live[n++] = live[i];
+    for (let i = 0; i < live.length; i++) {
+      const v = live[i];
+      if (v.driver.gone) this.cancel(v);
+      else this.act(v, time, crowd);
+      if (v.bay) live[n++] = v;
     }
     live.length = n;
-    for (let k = 0; k < destinations.length; k++) {
-      const destination = destinations[k];
-      for (let minute = cold ? now - 2 : now; minute <= now + 1; minute++) {
-        if (minute <= (last.get(destination) ?? -Infinity)) continue;
-        const { arrives, leaves } = stayOf(destination, minute, seed), at = seconds - 60 * minute;
-        const { ways } = yardOf(destination, minute), paint = visiting[pick(minute, seed, k) % visiting.length];
-        const stop = stopOf(destination, minute, chassis(paint).rear);
-        if (at < arrives - lasts(ways[0], 1, stop) - 2) continue;
-        last.set(destination, minute);
-        // Nobody comes to a place that is still taken.
-        if (!cold && (this.taken(destination, minute) || free(ways[0], 0) < 14)) continue;
-        let leg = 0, place = at < arrives ? before(ways[0], stop, arrives - at) : stop;
-        if (cold && at > leaves) {
-          let left = at - leaves;
-          place = after(ways[0], stop, left);
-          while (place === Infinity && leg < ways.length - 1) {
-            left -= lasts(ways[leg], leg ? 0 : stop, ways[leg].count * ways[leg].step);
-            place = after(ways[++leg], 1, Math.max(0.1, left));
-          }
+    // So many thoughts a frame, for everybody together.
+    if (planner.busy && planner.step(THOUGHTS)) {
+      const v = planner.busy as Visit;
+      planner.busy = undefined;
+      this.answer(v, planner.found, time);
+    }
+  }
+
+  private act(v: Visit, time: number, crowd: Crowd) {
+    const { planner } = this, d = v.driver, bay = v.bay!, o = d.state;
+    if (v.doing === CAR.come) {
+      if (d.legs) {
+        const { call } = d;
+        if (fedUp(d)) giveUp(d);
+        else if (lost(d)) {
+          // It does not fit after all. Out again, from where they stand.
+          v.doing = CAR.leave;
+          ponder(d, v);
         }
-        if (!cold) place = 1;
-        if (!Number.isFinite(place)) continue;
-        const d = createDriver(destination + minute, chassis(paint), ways[leg], pick(minute, seed, k + 7), 0);
-        d.id = d.key;
-        d.apart = true;
-        // They know the place, and that it is narrow.
-        d.bias *= 0.35;
-        d.legs = ways;
-        d.leg = leg;
-        onto(d, ways[leg], place, 0);
-        d.off = d.aim = 0;
-        const stands = cold && at >= arrives && at <= leaves, way = ways[leg];
-        d.speed = stands ? 0 : way.gear * 0.9 * way.pace[Math.min(way.count - 1, Math.round(place / way.step))];
-        const since = stands ? 60 * minute + arrives : Infinity, stay = leaves - arrives;
-        if (leg === 0 && at <= leaves) d.call = { at: stop, since, until: stands ? since + stay : 0, stay };
-        else if (way.gear < 0) d.call = { at: endOf(way), since: Infinity, until: 0, stay: 0.6 };
-        drivers.push(d);
-        live.push({ driver: d, destination, minute, arrives, leaves });
+        else if (d.leg === d.legs.length - 1 && call && call.since < Infinity) {
+          v.doing = CAR.there;
+          v.stands = true;
+        }
+        return;
       }
+      // Something has taken them off their way: a blow, or somebody who would not let them in.
+      if (v.tries < 0 || d.chased > 0) return this.cancel(v);
+      const list = passing(d.way);
+      let far = -1;
+      for (const { index } of bay.yard.links) if (list[2 * index] >= 0) far = list[2 * index] - d.at;
+      const gate = d.way.gates[d.gate], lights = !!gate && gate.line < d.at + far;
+      if (v.plan && !d.broken) {
+        // Across the junction they go like everybody else, and only then their own way, once
+        // nobody else is on the move there.
+        if (far < 5) return this.cancel(v);
+        if (lights || !this.clear(v)) return;
+        const { plan } = v;
+        v.plan = undefined;
+        if (!this.stirred(v)) return this.answer(v, plan, time);
+      }
+      if (far < 22 || d.broken) return this.cancel(v);
+      // They think about it while they wait at the lights.
+      if (far > 95 || planner.busy || time < v.again || !this.clear(v)) return;
+      this.look(v, bay.x, bay.z, bay.angle, crowd, o);
+    } else if (v.doing === CAR.leave) {
+      if (d.legs && !v.stands && !v.lost) {
+        if (lost(d)) ponder(d, v);
+        // Out on the road again, and it is a journey like any other.
+        if (d.leg === d.legs.length - 1 && d.at > (d.way.gates[0]?.clear ?? 20) + 8) {
+          d.legs = undefined;
+          d.leg = 0;
+          this.cancel(v);
+        } else if (!d.legs.length) this.cancel(v);
+      } else if (!d.legs) this.cancel(v);
+      else if (!planner.busy && time >= v.again && o && !d.broken && this.clear(v)) this.look(v, o.x, o.z, o.angle, crowd, o);
     }
   }
-
-  private taken(destination: Destination, minute: number) {
-    const [way] = yardOf(destination, minute).ways;
-    return this.live.some(({ driver }) => driver.legs?.[0] === way && driver.leg === 0 && (driver.call || driver.legs.length > 1));
+  private look(v: Visit, x: number, z: number, angle: number, crowd: Crowd, o: ObjectState | undefined) {
+    const { make } = v.driver, c = Math.cos(angle), s = Math.sin(angle);
+    const { yard } = v.bay!, into = v.doing === CAR.come;
+    v.seen = this.stirs.get(yard) ?? 0;
+    // On the way in it is the road they are on. On the way out, whichever they like.
+    this.planner.first = into ? Math.max(0, yard.links.findIndex(({ index }) => passing(v.driver.way)[2 * index] >= 0)) : Math.floor(chance(v.driver) * yard.links.length);
+    this.planner.only = into;
+    this.planner.begin(v, yard, make, x - make.rear * c, z - make.rear * s, angle, into, crowd, o);
   }
-
-  // What there is to see of them, for whoever draws them and the drivers on foot.
-  // `late` is by how much each of them is behind the timetable.
-  report(seconds: number, out: Visitor[]) {
-    let n = 0;
-    for (let i = 0; i < this.live.length; i++) {
-      const { driver: d, destination, minute, arrives, leaves } = this.live[i], { state, call } = d;
-      if (d.gone) continue;
-      const v = (out[n++] ??= {
-        x: 0, z: 0, angle: 0, ride: { speed: 0, distance: 0, curvature: 0, pitch: 0, roll: 0 }, paint: 0, destination, minute, key: '', owner: '', late: 0,
-      });
-      if (state) {
-        v.x = state.x;
-        v.z = state.z;
-        v.angle = state.angle;
-      } else {
-        const p = pose(d);
-        v.x = p.x;
-        v.z = p.z;
-        v.angle = Math.atan2(p.s, p.c);
+  private answer(v: Visit, plan: Plan | undefined, time: number) {
+    const d = v.driver, bay = v.bay;
+    if (!bay || d.gone) return;
+    if (plan && v.doing === CAR.come) {
+      const gate = d.way.gates[d.gate];
+      if (gate && gate.line < d.at + 95 && gate.line < passing(d.way)[2 * plan.link.index]) {
+        v.plan = plan;
+        return;
       }
-      if (v.key !== d.key) v.owner = 'owner' + d.key;
-      v.key = d.key;
-      v.paint = d.paint;
-      v.destination = destination;
-      v.minute = minute;
-      v.driver = d;
-      const inside = !call || d.leg > 0, clock = inside ? leaves + 1 : call.since < Infinity ? arrives + seconds - call.since : arrives - 9;
-      v.late = seconds - 60 * minute - clock;
     }
-    out.length = n;
+    // Somebody else has set off meanwhile.
+    if (this.stirred(v) || !this.clear(v)) {
+      v.again = time + 1;
+      return;
+    }
+    const legs = plan && (v.doing === CAR.come ? waysIn(d, plan, bay) : v.doing === CAR.leave ? waysOut(d, plan, bay) : undefined);
+    if (!legs) {
+      // Later perhaps, when somebody has got out of the way.
+      v.tries++;
+      v.again = time + 1.5;
+      if (v.doing === CAR.come && v.tries > 2) this.cancel(v);
+      else if (v.lost && v.tries > 3) {
+        // There is none from here. They go on with the old one, for a little.
+        v.lost = false;
+        stopAt(d, d.way);
+      }
+      return;
+    }
+    d.legs = legs;
+    this.stirs.set(bay.yard, v.seen + 1);
+    // However long they have stood here, it was not because they could not get on.
+    d.stood = d.stuck = 0;
+    if (v.doing === CAR.leave) {
+      d.leg = -1;
+      v.stands = v.lost = false;
+      nextLeg(d);
+      return;
+    }
+    v.tries = -1;
+    d.leg = 0;
+    // Where they are on the new way, which runs along the lane that they need.
+    const off = passing(d.way)[2 * plan!.link.index + 1], lane = d.lane - off, aim = d.aim - off, place = d.off - off;
+    const i = Math.round(d.at / d.way.step), x = d.way.x[i] - off * d.way.s[i], z = d.way.z[i] + off * d.way.c[i];
+    onto(d, legs[0], reach(legs[0], x, z, 0, 40), lane);
+    d.off = place;
+    d.aim = aim;
+    stopAt(d, legs[0]);
   }
 }
-const pick = (minute: number, seed: number, salt: number) => {
-  let n = Math.imul((minute + 1) * 3 + salt + Math.imul(seed + 5, 977), 0x9e3779b1);
-  n = Math.imul(n ^ (n >>> 15), 0x85ebca6b);
-  return (n ^ (n >>> 13)) >>> 1;
-};
+const THOUGHTS = 45;

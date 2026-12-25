@@ -1,47 +1,41 @@
+// Where the pizzeria is, and what there is about it. Whoever comes for a pizza decides that
+// for themselves: street-people.test.mjs, street-physics-parking and -visits.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pizzaCustomers, pizzaBicycles, pizzaRack } from '../lib/street/pizza.ts';
-import { SIGNAL_OFFSET, signal } from '../lib/street/traffic.ts';
+import { populationOf } from '../lib/street/model.ts';
+import { places } from '../lib/street/people.ts';
+import { bays, spots } from '../lib/street/physics.ts';
+import { pizzaBay, pizzaDoor, pizzaFront, pizzaHome, pizzaLot, pizzaTables } from '../lib/street/pizza.ts';
+import { live } from './helpers/road.mjs';
 
-test('customers enter empty handed, order inside and leave through the open door with a pizza', () => {
-  for (const [destination, stop] of Object.entries({ car: 61, bike: 49 })) {
-    const customer = (t) => pizzaCustomers(stop + t).find((p) => p.destination === destination);
-    assert.ok(customer(-7).person);
-    assert.equal(customer(-7).carrying, false);
-    assert.equal(customer(-2).person, undefined);
-    assert.equal(customer(-2).door, 0);
-    const exit = -customer(0).t;
-    assert.equal(customer(exit + 0.44).door, 1);
-    assert.ok(customer(1).person.step >= 19);
-    assert.equal(customer(1).carrying, true);
-    if (destination === 'car') assert.ok(customer(18.2).carDoor > 0.65);
-  }
-});
-test('bicycle stops for collection, takes the box and rides beyond the court without resetting', () => {
-  const rider = (t) => pizzaBicycles(t).find((b) => b.cycle === 0);
-  assert.equal(rider(30).parked, false);
-  assert.equal(rider(46).z, pizzaRack.z);
-  assert.equal(rider(46).loaded, false);
-  assert.ok(rider(55).loaded);
-  assert.ok(rider(58).z > pizzaRack.z + 8);
-  for (let i = 0; i < 815; i++) {
-    const a = rider(i / 10),
-      b = rider((i + 1) / 10);
-    assert.ok(b.z >= a.z && Math.hypot(b.x - a.x, b.z - a.z) < 0.65);
-  }
+test('the doors are in the front of it, and the tables outside stand before that', () => {
+  const south = pizzaFront.z, north = pizzaFront.z - pizzaFront.length;
+  for (const door of [pizzaDoor, pizzaHome]) assert.ok(door.x === pizzaFront.x && door.z < south && door.z > north);
+  assert.ok(Math.abs(pizzaDoor.z - pizzaHome.z) > 2, 'one for the shop and one for the flat over it');
+  for (const { x, z } of pizzaTables) assert.ok(x > pizzaFront.x + 0.8 && x < -7.8 && Math.abs(z - pizzaDoor.z) > 1.5);
 });
 
-test('whoever comes for a pizza by bicycle crosses the junction on green, whatever the day', () => {
-  for (const seed of [0, 7, 82616]) {
-    const passed = new Set();
-    for (let t = 0; t < 1800; t += 0.1) {
-      for (const bike of pizzaBicycles(t, seed)) {
-        if (bike.z < -19.2 || bike.z > 0 || passed.has(bike.cycle)) continue;
-        passed.add(bike.cycle);
-        assert.equal(signal(t + SIGNAL_OFFSET, false).colour, 'green', `visit ${bike.cycle} at ${t.toFixed(0)}`);
-        assert.equal(signal(t + 5 + SIGNAL_OFFSET, false).colour, 'green');
-      }
-    }
-    assert.ok(passed.size > 25);
+test('there is somewhere to leave a car and a bicycle near the door', () => {
+  const near = (list, far) => list.filter(({ footX, footZ }) => Math.hypot(footX - pizzaDoor.x, footZ - pizzaDoor.z) < far);
+  assert.ok(near(bays, 45).length >= 4 && near(spots, 30).length >= 5);
+  const inside = ({ x, z }) => pizzaLot.every(([ax, az], i) => {
+    const [bx, bz] = pizzaLot[(i + 1) % 4];
+    return (bx - ax) * (z - az) - (bz - az) * (x - ax) > 0;
+  });
+  assert.ok(inside(pizzaBay) && bays.filter((bay) => bay.yard.name === 'pizza').every(inside));
+});
+
+test('people come for a pizza because they want one', () => {
+  const shop = places.findIndex((p) => p.name === 'pizza' && p.kind === 'door'), came = new Set();
+  assert.ok(shop >= 0);
+  // Everybody is after something else, so it may take more than one street.
+  for (const seed of [8, 177, 5, 42]) {
+    if (came.size >= 3) break;
+    live(seed, 100, (fleet, t, street, i) => {
+      if (i % 15) return false;
+      for (const p of populationOf(street.physics).list) if (p.goal === shop) came.add(seed + ':' + p.index);
+      return came.size >= 3;
+    });
   }
+  assert.ok(came.size >= 3, [...came].join());
 });

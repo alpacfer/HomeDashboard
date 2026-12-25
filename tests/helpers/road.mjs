@@ -4,7 +4,10 @@
 import { chassis, makes } from '../../lib/street/chassis.ts';
 import { StreetPhysics } from '../../lib/street/physics.ts';
 import { createDriver } from '../../lib/street/physics/cars/driver.ts';
+import { onto as sit, createCyclist } from '../../lib/street/physics/bikes/rider.ts';
+import { EDGE, STEP, lay } from '../../lib/street/physics/bikes/tracks.ts';
 import { onto } from '../../lib/street/physics/cars/journeys.ts';
+import { Draft } from '../../lib/street/physics/cars/network.ts';
 import { LANE, pave } from '../../lib/street/physics/cars/ways.ts';
 import { Street, streetDemo } from '../../lib/street/street.ts';
 import { demoTransitData } from '../../lib/data/transit-demo.ts';
@@ -25,6 +28,13 @@ export function straight({ length = 400, lanes = 2, over = false, limit = 14, z 
     row.over.push(over ? LANE : 0);
   }
   return pave('test', row, 1);
+}
+
+// A straight cycle track along x.
+export function track({ length = 200, z = 2000 } = {}) {
+  const draft = new Draft();
+  for (let x = 0; x <= length; x += STEP) draft.add(x, z, 9, EDGE, EDGE, 0);
+  return lay('test', draft);
 }
 
 export class Road {
@@ -49,6 +59,16 @@ export class Road {
     return d;
   }
 
+  // The same for somebody on a bicycle.
+  ride(way, { key = 'rider:' + this.physics.riders.list.length, at = 5, off = 0, speed = 0, seed = 7, mood = {} } = {}) {
+    const d = createCyclist(key, way, seed, speed);
+    sit(d, way, at, off);
+    d.aim = d.lane = d.side = off;
+    Object.assign(d, mood);
+    this.physics.riders.list.push(d);
+    return d;
+  }
+
   // `each` sees everybody after every frame, and stops it by returning true. Returns
   // whether it did.
   run(seconds, each = () => {}, grip = 1) {
@@ -56,8 +76,13 @@ export class Road {
     for (let i = 0; i < seconds * this.hz; i++) {
       const cast = physics.stage();
       physics.fleet.place(cast);
+      physics.riders.place(cast);
       const bodies = [...cast.close()];
       for (const a of bodies) {
+        if (a.cyclist) {
+          Object.assign(a, { kind: 'bike', length: 1.8, width: 0.54 });
+          continue;
+        }
         const make = chassis(a.paint);
         Object.assign(a, { kind: 'car', length: make.length, width: make.width });
       }

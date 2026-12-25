@@ -88,8 +88,9 @@ function steer(d: Driver, x: number, z: number, angle: number, dt: number) {
   const sharp = (0.55 + 0.75 * Math.max(0, 1 - speed / 5)) / reach;
   const curve = bend / (1 - clamp(bend * d.aim, 0.6)) - clamp(want / (reach * reach), sharp) - (towards(d) * 1.9 * askew) / reach;
   const wheel = clamp(Math.atan(base * curve), LOCK);
-  // Nobody grinds the tyres round while the car stands.
-  if (speed < 0.05 && !d.back) return;
+  // Nobody grinds the tyres round while the car stands, unless there is no room to do it
+  // on the way: between two parked cars.
+  if (speed < 0.05 && !d.back && !d.legs) return;
   d.wheel += clamp(wheel - d.wheel, HANDS * dt);
 }
 

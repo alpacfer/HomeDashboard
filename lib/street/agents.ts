@@ -1,13 +1,11 @@
-// The journeys of everybody passing through, sampled from the clock: where each
-// would be if nothing were in the way. This is the way in, and the parts are in
-// ./agents/:
+// What is still sampled from the clock and the seed: who is in the street in its very
+// first moment, and the motorway below. From then on everybody goes where they like
+// (./physics.ts). This is the way in, and the parts are in ./agents/:
 //
 //   temper.ts    the luck of a trip, and the four tempers of a driver
-//   stream.ts    cars and bicycles through the junctions, and the right turn
-//   walkers.ts   people at the crossings and at the shop doors
+//   stream.ts    where the cars of the first moment are, and which way they are going
+//   walkers.ts   how long those who turn leave a crossing to the people on it
 //   motorway.ts  the motorway below
-//
-// The physics then lets them get in each other's way: ./physics.ts.
 export { follow } from './agents/temper';
 export { branch, stream } from './agents/stream';
 export { motorway } from './agents/motorway';

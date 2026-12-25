@@ -1,12 +1,11 @@
 // The library of timed movements, which plays the same shot for the same second.
 // The diagnostic frame tool and the tests use it; the page does not.
 
-import { shopsAfterFuel } from '@/lib/street/drives';
-import { parkingBay } from '@/lib/street/plan/lot';
+import { bayZ, parkingBay } from '@/lib/street/plan/lot';
 import type { Actor } from '@/lib/street/model';
 import { orbit } from '@/lib/street/render';
 import { roadPose } from '@/lib/street/traffic';
-import { runs, hash, choose, aim, type Shot, type Framing } from './framing';
+import { hash, choose, aim, type Shot, type Framing } from './framing';
 import { mounted, mounts, track, panorama, travelling } from './moves';
 
 export function streetCamera(seconds: number, actors: Actor[], seed = 0): Framing & { shot: Shot } {
@@ -16,13 +15,11 @@ export function streetCamera(seconds: number, actors: Actor[], seed = 0): Framin
   const leaving = (n: number) => choose(3, n, seed) === 'pumpExit';
   const backing =
     current > 0 && seconds - current * 60 < 4 && !leaving(current - 1) && choose(4, current - 1, seed) === 'reverse';
-  // Give every mounted view its first turn before letting a longer
-  // shopping trip take over the following street shot.
   const atShell =
     current > 0 &&
     !leaving(current - 1) &&
     choose(4, current - 1, seed) === 'shell' &&
-    seconds - current * 60 < (current >= runs[1].length && shopsAfterFuel(current - 1, seed) ? 19 : 9.5);
+    seconds - current * 60 < 9.5;
   const minute = backing || atShell ? current - 1 : current;
   const t = seconds - minute * 60;
   const lastCut = leaving(minute) ? 53.5 : 48.5;
@@ -132,67 +129,30 @@ export function streetCamera(seconds: number, actors: Actor[], seed = 0): Framin
         return { camera: aim(-10, -22.4, 10.6, 3, 1, 0.1), overlay: 'cam2' };
       case 'carparkCam':
         return { camera: aim(-41.4, -63.4, 9, -24, -80, 0), overlay: 'cam1' };
-      case 'parking':
-      case 'reverse': {
-        const subject = at('parking' + minute);
-        if (!subject) break;
-        if (shot === 'reverse')
-          return track({ x: -39.6 + elapsed * 0.2, z: -63.5 }, subject, 9.5 + Math.max(0, 7 - elapsed) * 0.4, {
-            x: -28,
-            z: -77,
-          });
-        const u = Math.max(0, Math.min(1, (t - 26) / 10));
-        const blend = u * u * (3 - 2 * u);
-        const bay = parkingBay(minute & 1 ? 8 : 4);
-        return {
-          camera: aim(
-            -39.6 + (bay + 39.6 + (minute & 1 ? -7.4 : 7.4)) * blend,
-            -63.5 - 0.3 * blend,
-            9 - 3.8 * blend,
-            subject.x,
-            subject.z + blend * (1.4 + Math.max(0, t - 36) * 0.3),
-            0.84,
-          ),
-        };
+      // Whoever comes to a yard decides that for themselves, and so these look at the place.
+      case 'reverse':
+        return track({ x: -39.6 + elapsed * 0.2, z: -63.5 }, { x: parkingBay(4), z: bayZ - 4 }, 9.5 + Math.max(0, 7 - elapsed) * 0.4, { x: -28, z: -77 });
+      case 'parking': {
+        const u = Math.max(0, Math.min(1, (t - 26) / 10)), blend = u * u * (3 - 2 * u), odd = minute & 1;
+        const bay = parkingBay(odd ? 8 : 4);
+        return { camera: aim(-39.6 + (bay + 39.6 + (odd ? -7.4 : 7.4)) * blend, -63.5 - 0.3 * blend, 9 - 3.8 * blend, bay, bayZ + 1.4 * blend, 0.84) };
       }
-      case 'circle':
-      case 'pumpExit': {
-        const subject = at('circle' + minute);
+      case 'circle': {
         const zoom = Math.max(0, Math.min(1, (t - 27) / 5));
-        if (subject && shot === 'pumpExit') {
-          const u = Math.max(0, Math.min(1, (t - 40) / 9)),
-            f = u * u * (3 - 2 * u);
-          return track(
-            roadPose(81, -24 + 9 * f),
-            subject,
-            4.4 + 4.6 * f,
-            roadPose(68 - 6 * f, -30 + 20 * f),
-          );
-        }
-        if (subject) return track(roadPose(69 - 3.9 * zoom, -20.2 - 2.3 * zoom), subject, 2.85, roadPose(64.6, -23.9));
-        break;
+        return track(roadPose(69 - 3.9 * zoom, -20.2 - 2.3 * zoom), roadPose(55.6, -27.5), 2.85, roadPose(64.6, -23.9));
+      }
+      case 'pumpExit': {
+        const u = Math.max(0, Math.min(1, (t - 40) / 9)), f = u * u * (3 - 2 * u);
+        return track(roadPose(81, -24 + 9 * f), roadPose(66 - 9 * f, -27 + 14 * f), 4.4 + 4.6 * f, roadPose(68 - 6 * f, -30 + 20 * f));
       }
       case 'shell':
       case 'shellExit': {
-        const n = shot === 'shell' ? minute : minute - 1;
-        const subject = at('shell' + n);
-        if (!subject) break;
-        if (shot === 'shellExit') return track(roadPose(86.6, 16.6), subject, 3.55, roadPose(94.6, 21.2));
-        const u = Math.max(0, Math.min(1, (Math.min(t, 145 - t) - 61) / 10));
-        const shift = u * u * (3 - 2 * u);
-        const move = Math.max(0, Math.min(1, (t - 54) / 5));
+        const pump = roadPose(94.6, 21.2);
+        if (shot === 'shellExit') return track(roadPose(86.6, 16.6), pump, 3.55, pump);
+        const u = Math.max(0, Math.min(1, (Math.min(t, 145 - t) - 61) / 10)), shift = u * u * (3 - 2 * u);
+        const move = Math.max(0, Math.min(1, (t - 54) / 5)), door = roadPose(101, 30.3);
         const eye = roadPose(89.4 + 5.6 * shift ** 3, 14.6 + 5.25 * move + 10.4 * shift);
-        const target = roadPose(101, 30.3);
-        return {
-          camera: aim(
-            eye.x,
-            eye.z,
-            2.95,
-            subject.x + (target.x - subject.x) * shift,
-            subject.z + (target.z - subject.z) * shift,
-            0.93,
-          ),
-        };
+        return { camera: aim(eye.x, eye.z, 2.95, pump.x + (door.x - pump.x) * shift, pump.z + (door.z - pump.z) * shift, 0.93) };
       }
       default: {
         const [kind, onboard, prefix] = mounts[shot];

@@ -35,6 +35,8 @@ export class Scene {
   // how far its door is open.
   readonly taken = new Uint8Array(places.length);
   readonly busy = new Int16Array(places.length).fill(-1);
+  // Who is let through each door before anybody else.
+  readonly first = new Int16Array(places.length).fill(-1);
   readonly openings = new Float64Array(places.length);
   // Whether a bus is to be expected, and the one that is there.
   readonly service: Record<Direction, boolean> = { north: false, south: false, west: false };

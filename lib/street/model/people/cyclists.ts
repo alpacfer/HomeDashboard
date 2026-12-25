@@ -4,6 +4,7 @@
 
 import { pedal } from '@/lib/street/chassis';
 import type { Mesh, Model } from '@/lib/street/render';
+import { SEAT } from '@/lib/street/who';
 import { green, metal } from '../materials';
 import type { Figure } from './figure';
 import { hair, headwear, hoodDown, skull } from './head';
@@ -63,13 +64,15 @@ function body(m: Model, { top, gear, scarf }: Figure, wide: number) {
     tube(m, [p, q, 0.03, 0.11], [g, h, 0.03, 0.11], POCKET, { lids: 2 });
   } else if (gear) m.box(-0.38, 0.98, -0.2, 0.18, 0.24, 0.36, GEAR);
 }
-// Vegetables, or a child in the colour of the bag that nobody can wear in front of it.
-function behind(m: Model, kind: Cyclist['behind']) {
+// Vegetables, or a child in the colour of the bag that nobody can wear in front of it, or
+// only the seat that it has left.
+function behind(m: Model, kind: Cyclist['behind'] | 'seat') {
   if (kind === 'crate') {
     m.box(-0.82, 0.76, -0.19, 0.42, 0.24, 0.38, PANEL);
     return m.box(-0.78, 0.99, -0.15, 0.34, 0.07, 0.3, green);
   }
   m.box(-0.84, 0.78, -0.16, 0.1, 0.5, 0.32, metal);
+  if (kind === 'seat') return m.box(-0.74, 0.8, -0.15, 0.3, 0.06, 0.3, GEAR);
   block(m, [-0.62, 1.24, 0.1, 0.14], [-0.62, 0.86, 0.12, 0.16], GEAR);
   for (const s of [-1, 1]) tube(m, [-0.56, 0.9, 0.05, 0.05, s * 0.14], [-0.42, 0.62, 0.05, 0.05, s * 0.16], GEAR);
   m.box(-0.72, 1.23, -0.11, 0.22, 0.24, 0.22, SKIN);
@@ -77,10 +80,18 @@ function behind(m: Model, kind: Cyclist['behind']) {
 }
 // The knees follow the pedals, which are half a turn apart.
 const CALF = { slim: 0.055, pant: 0.066, wide: 0.08, shorts: 0.05, skirt: 0.05, gown: 0.08 };
-function pedalling(m: Model, step: number, bottom: Figure['bottom']) {
+// `down` is the side of which the foot is on the ground, if one is.
+function pedalling(m: Model, step: number, bottom: Figure['bottom'], down = 0) {
   for (const side of [-1, 1]) {
     const z = 0.131 * side, { x, y } = pedal(step, side), tone = side < 0 ? 0.86 : 0.96, calf = CALF[bottom];
     tube(m, [0, 0.32, 0.019, 0.019, z], [x, y, 0.019, 0.019, z], metal);
+    if (side === down) {
+      // Off the saddle a little on that side, and the leg out beside the pedal.
+      tube(m, [-0.15, 0.97, 0.08, 0.08, 0.115 * side], [-0.01, 0.54, 0.074, 0.074, 0.235 * side], BOTTOM, { tone, lids: 1 });
+      tube(m, [-0.01, 0.55, calf, calf, 0.235 * side], [-0.05, 0.12, calf * 0.92, calf * 0.92, 0.33 * side], bottom === 'gown' ? BOTTOM : SHIN, { tone, lids: 1 });
+      m.box(-0.12, 0.03, 0.335 * side - 0.05, 0.24, 0.09, 0.1, SHOE);
+      continue;
+    }
     const dx = x + 0.16, dy = y - 0.996;
     const bend = Math.sqrt(Math.max(0, 0.45 ** 2 / (dx * dx + dy * dy) - 0.25));
     const kneeX = -0.16 + dx / 2 - dy * bend, kneeY = 0.996 + dy / 2 + dx * bend;
@@ -89,18 +100,31 @@ function pedalling(m: Model, step: number, bottom: Figure['bottom']) {
     m.box(x - 0.081, y - 0.045, z - 0.05, 0.2, 0.09, 0.1, SHOE);
   }
 }
-function holding(m: Model, sleeve: Figure['sleeve'], wide: number) {
+// `out` is the side of the arm that is held out, if one is.
+function holding(m: Model, sleeve: Figure['sleeve'], wide: number, out = 0) {
   const r = sleeve === 'thick' ? 0.075 : 0.06, q = sleeve === 'short' ? 0.043 : r * 0.84;
   for (const side of [-1, 1]) {
     const tone = side < 0 ? 0.86 : 0.94, z = side * (wide + 0.01);
+    if (side === out) {
+      // Straight to the side: that is where they are going.
+      m.box(0.071 - r, 1.4 - r, Math.min(z, side * 0.46), 2 * r, 2 * r, 0.46 - Math.abs(z), SLEEVE);
+      m.box(0.071 - q, 1.41 - q, Math.min(side * 0.44, side * 0.7), 2 * q, 2 * q, 0.26, sleeve === 'short' ? SKIN : SLEEVE);
+      m.box(0.035, 1.375, Math.min(side * 0.7, side * 0.83), 0.075, 0.07, 0.13, HAND);
+      continue;
+    }
     tube(m, [0.071, 1.407, r, r, z], [0.149, 1.169, r, r, side * 0.2], SLEEVE, { tone, lids: 1 });
     tube(m, [0.143, 1.18, q, q, side * 0.2], [0.369, 1.067, q, q, side * 0.211], sleeve === 'short' ? SKIN : SLEEVE, { tone });
     m.box(0.314, 1.021, side * 0.211 - 0.045, 0.108, 0.093, 0.09, HAND);
   }
 }
 
-// Whoever rides, without the bicycle, at one of the 16 positions of the pedals.
-export function cyclist(one: Cyclist, step: number): Mesh {
+// Whoever rides, without the bicycle: at one of the 16 positions of the pedals, or in one
+// of the other poses of `SEAT` in lib/street/who.ts.
+export function cyclist(one: Cyclist, seat: number): Mesh {
+  const down = seat === SEAT.left ? -1 : seat === SEAT.right ? 1 : 0, out = seat >= SEAT.armRight ? 1 : seat >= SEAT.armLeft ? -1 : 0;
+  // The other foot waits on its pedal, up in front, to push off. Whoever holds out an arm
+  // has both feet level.
+  const step = down ? (down > 0 ? 6 : 14) : out ? 8 * (seat & 1) : seat;
   const { hat, features, top, bottom, sleeve } = one, covered = !!hat && hat !== 'headphones', own = one.behind === 'child' ? undefined : one.gear;
   const wide = { small: 0.165, slim: 0.165, medium: 0.18, tall: 0.18 }[one.build as string] ?? 0.21;
   const head = (name: string, draw: (m: Model) => void) =>
@@ -114,11 +138,16 @@ export function cyclist(one: Cyclist, step: number): Mesh {
     });
   return [
     ...piece('body ' + top + own + !!one.scarf + wide, (m) => body(m, { ...one, gear: own }, wide)),
-    ...piece('pedal ' + step + bottom, (m) => pedalling(m, step, bottom)),
-    ...piece('bars ' + sleeve + wide, (m) => holding(m, sleeve, wide)),
+    ...piece('pedal ' + step + bottom + down, (m) => pedalling(m, step, bottom, down)),
+    ...piece('bars ' + sleeve + wide + out, (m) => holding(m, sleeve, wide, out)),
     ...head('skull ' + features, (m) => skull(m, features)),
     ...(hat === 'hood' || hat === 'headscarf' ? [] : head('hair ' + one.hair + covered, (m) => hair(m, one.hair, covered))),
     ...(hat ? head('hat ' + hat, (m) => headwear(m, hat, 0.17)) : []),
     ...(one.behind ? piece('behind ' + one.behind, (m) => behind(m, one.behind)) : []),
   ];
 }
+// What stays on the bicycle when nobody sits on it.
+export const luggage = ({ behind: kind }: Cyclist): Mesh => {
+  const left = kind === 'child' ? 'seat' : kind;
+  return left ? piece('behind ' + left, (m) => behind(m, left)) : [];
+};

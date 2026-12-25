@@ -9,7 +9,7 @@ import {
 test('drivers match a slower leader and steer away from a nearby bus', () => {
   assert.equal(follow(12, 30, 6, 4), 12);
   assert.equal(follow(30, 23, 6, 4), 17);
-  const first = (traffic) => stream(7, 0, 1, false, false, traffic).find((a) => a.id === 'driver1');
+  const first = (traffic) => stream(7, 0, 1, false, traffic).find((a) => a.id === 'driver1');
   const p = first([]);
   assert.ok(first([{ x: -3.55, z: p.z + 6, angle: Math.PI / 2 }]).x > p.x);
   assert.deepEqual(first([{ x: -3.55, z: p.z + 70, angle: Math.PI / 2 }]), p);
@@ -17,50 +17,45 @@ test('drivers match a slower leader and steer away from a nearby bus', () => {
 
 test('both through directions cross the two sets of lights on green', () => {
   for (const side of [1, -1])
-    for (const bike of [false, true]) {
-      for (const [across, north] of [[false, false], [true, false], ...(bike ? [] : [[true, true]])]) {
-        const seen = new Set();
-        for (let i = 0; i < 3600; i++) {
-          const t = i / 10;
-          const group = stream(t, 0, side, across, bike, [], north);
-          const extra = !across && !bike && branch(t, 0, side);
-          if (extra) group.push(extra);
-          for (const p of group) {
-            if (p.turning) continue;
-            for (const end of [false, true]) {
-              const distance = across ? p.x - (end ? EAST : 0) : p.z - (end ? NORTH : side > 0 ? 0 : EAST * SKEW);
-              if (Math.abs(distance) > 0.48) continue;
-              const colour = (across ? north : end)
-                ? northSignal(t, across ? end : side < 0, across)
-                : signal(t, across).colour;
-              assert.equal(colour, 'green', JSON.stringify({ t, side, across, bike, north, p }));
-              seen.add(end);
-            }
+    for (const [across, north] of [[false, false], [true, false], [true, true]]) {
+      const seen = new Set();
+      for (let i = 0; i < 3600; i++) {
+        const t = i / 10;
+        const group = stream(t, 0, side, across, [], north);
+        const extra = !across && branch(t, 0, side);
+        if (extra) group.push(extra);
+        for (const p of group) {
+          if (p.turning) continue;
+          for (const end of [false, true]) {
+            const distance = across ? p.x - (end ? EAST : 0) : p.z - (end ? NORTH : side > 0 ? 0 : EAST * SKEW);
+            if (Math.abs(distance) > 0.48) continue;
+            const colour = (across ? north : end)
+              ? northSignal(t, across ? end : side < 0, across)
+              : signal(t, across).colour;
+            assert.equal(colour, 'green', JSON.stringify({ t, side, across, north, p }));
+            seen.add(end);
           }
         }
-        assert.equal(seen.size, 2);
       }
+      assert.equal(seen.size, 2);
     }
 });
 
 test('successive trips choose different destinations while a replay keeps the same choices', () => {
-  const choices = new Set(),
-    riders = new Set();
+  const choices = new Set();
   for (let n = 0; n < 24; n++) {
     const t = n * 60 + 21;
     const car = branch(t, 0, 1);
     if (car) choices.add(car.turning);
-    riders.add(stream(t, 0, 1, false, true, []).some((a) => a.turning && a.x < -12));
     assert.deepEqual(motorway(t, 0, 1), motorway(t, 0, 1));
   }
   assert.equal(choices.size, 2);
-  assert.equal(riders.size, 2);
 });
 
 test('driver temperament persists through braking and launch and changes actual acceleration', () => {
   const launches = new Map();
   for (let n = 0; n < 100; n++) {
-    const lead = (phase) => stream(n * 60 + phase, 0, 1, false, false, []).find((a) => a.id === 'driver1');
+    const lead = (phase) => stream(n * 60 + phase, 0, 1, false, []).find((a) => a.id === 'driver1');
     const before = lead(-11.6),
       stopped = lead(-1),
       moving = lead(2);
@@ -86,7 +81,7 @@ test('no journey over a bridge touches an island, not even with a corner of the 
   for (const seed of [0, 8, 58, 177]) for (let i = 0; i < 480 * 5; i++) {
     const t = i / 5, cars = [];
     for (const side of [1, -1]) {
-      cars.push(...stream(t, seed, side, true, false, []), ...stream(t, seed, side, true, false, [], true));
+      cars.push(...stream(t, seed, side, true, []), ...stream(t, seed, side, true, [], true));
       const extra = branch(t, seed, side);
       if (extra) cars.push(extra);
     }
@@ -98,37 +93,4 @@ test('no journey over a bridge touches an island, not even with a corner of the 
       assert.ok(along > 0 || beside > -0.02, `${a.key} at ${t}: ${beside}`);
     }
   }
-});
-
-test('the timetable of a rider waits for as long as they are held up', () => {
-  const at = (t, late) => stream(t, 0, 1, false, true, [], false, { late: () => late, chooseExit: (_, _key, turn) => turn });
-  const t = 130, before = at(t - 5, 0), later = at(t, 5);
-  assert.ok(before.length > 1);
-  for (const a of before) {
-    const b = later.find((o) => o.key === a.key);
-    assert.ok(b && Math.hypot(b.x - a.x, b.z - a.z) < 1e-9, a.key);
-  }
-});
-
-test('nobody waits for a leader they may have passed, or is pushed back by one who is ahead of time', () => {
-  // The first of each wave is `late` seconds late, everybody else is on time.
-  const leads = (key) => (Number(key.split(':')[1]) - 331) % 7919 === 0;
-  const goals = (t, late) => {
-    const planner = { late: (key) => leads(key) ? late : 0, chooseExit: (_, _key, turn) => turn };
-    return new Map(stream(t, 0, 1, false, false, [], false, planner).map((a) => [a.key, a.z]));
-  };
-  let followers = 0;
-  for (let t = 100; t < 160; t += 0.5) {
-    const plain = goals(t, 0);
-    for (const late of [6, -6]) {
-      const now = goals(t, late), next = goals(t + 0.5, late);
-      for (const [key, z] of now) {
-        if (leads(key) || !plain.has(key) || !next.has(key)) continue;
-        followers++;
-        assert.ok(next.get(key) >= z - 1e-6, `${key} goes back at ${t} with a leader ${late} s late`);
-        assert.ok(z > plain.get(key) - 1, `${key} waits at ${t} for a leader ${late} s late`);
-      }
-    }
-  }
-  assert.ok(followers > 100);
 });

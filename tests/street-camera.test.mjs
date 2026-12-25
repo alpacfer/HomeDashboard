@@ -1,23 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { streetCamera } from '../lib/street/camera.ts';
+import { mounts } from '../lib/street/camera/moves.ts';
 import { land } from '../lib/street/land.ts';
 import { traffic } from '../lib/street/model.ts';
 import { orbit } from '../lib/street/render.ts';
 import { Street } from '../lib/street/street.ts';
-
-test('exit shots hold the same car past the turn onto the road', () => {
-  for (const [seed, start, end, shot] of [
-    [15, 49, 63.95, 'reverse'],
-    [0, 278, 293.4, 'pumpExit'],
-  ]) {
-    for (let t = start; t < end; t += 0.1) {
-      const { camera, shot: name } = streetCamera(t, traffic(t, []), seed);
-      assert.equal(name, shot);
-      assert.notDeepEqual(camera, orbit(t));
-    }
-  }
-});
+import { stages } from './helpers/street-stage.mjs';
 
 test('a session shuffles the shot sequence and the demo is repeatable', () => {
   // Use real travelling subjects so a missing actor cannot pass the test
@@ -55,54 +44,45 @@ test('street sequences alternate distances, vary cut timing and never flash a pa
   assert.ok(durations.size > 20);
 });
 
-test('moving portraits, cyclist arcs and leading car views keep their subject through the cut', () => {
-  for (const [start, end, expected] of [
-    [311.3, 319.2, 'pace'],
-    [369.6, 378.4, 'lead'],
-    [429.5, 439.4, 'portrait'],
-  ]) {
-    let last;
-    for (let t = start; t < end; t += 1 / 15) {
-      const { shot, camera } = streetCamera(t, traffic(t, []));
-      assert.equal(shot, expected);
-      if (last) {
-        assert.ok(Math.hypot(camera.x - last.x, camera.z - last.z) < 1);
-        assert.ok(camera.s * last.s + camera.c * last.c > Math.cos(0.08));
-      }
-      last = camera;
-    }
-  }
-});
+// Cars, riders and walkers go where they like, so a shot follows whoever has the name now.
+const prefixes = { portrait: 'walker1:', pace: 'bike', lead: 'driver' };
+const followedBy = (shot, actors) => {
+  const [kind, , prefix = prefixes[shot]] = mounts[shot] ?? [];
+  return prefix && [1, -1].map((side) => actors.find((a) => a.id === prefix + (kind === 'person' || shot === 'portrait' ? Number(side > 0) : side)));
+};
+const between = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 test('each shot keeps its subject and moves continuously until the next cut', () => {
-  const previous = new Map();
-  const overlays = new Set();
-  for (let i = 0; i < 120 * 15; i++) {
-    const t = i / 15,
-      actors = traffic(t, []);
+  const previous = new Map(), overlays = new Set(), followed = new Set();
+  for (const { t, actors } of stages({ seconds: 120 })) {
     const fallback = orbit(t);
     for (let seed = 0; seed < 18; seed++) {
       const { shot, camera, hide, overlay } = streetCamera(t, actors, seed);
       const above = camera.height - land(camera.x, camera.z);
       assert.ok(Number.isFinite(above) && above > 1);
-      if (!['orbit', 'crane', 'flyover'].includes(shot))
+      const here = followedBy(shot, actors) ?? [];
+      const lost = here.some((a) => !a);
+      if (!['orbit', 'crane', 'flyover'].includes(shot) && !lost)
         assert.notDeepEqual(camera, fallback, shot + ' lost its subject at ' + t);
       if (overlay) overlays.add(overlay);
-      if (['foot', 'driver', 'rider', 'handlebars', 'windscreen'].includes(shot)) {
-        assert.ok(actors.includes(hide));
+      if (hide) {
+        assert.ok(['foot', 'driver', 'rider', 'handlebars', 'windscreen'].includes(shot) && actors.includes(hide));
         assert.ok(Math.hypot(camera.x - hide.x, camera.z - hide.z) < 0.5);
-      } else assert.equal(hide, undefined);
-      const last = previous.get(seed);
-      if (last?.shot === shot) {
-        const p = last.camera;
-        assert.ok(Math.hypot(camera.x - p.x, camera.z - p.z) < 1, shot + ' jump ' + t);
-        assert.ok(camera.s * p.s + camera.c * p.c > Math.cos(0.08), shot + ' whip ' + t);
+      }
+      if (shot in mounts && !lost) followed.add(shot);
+      const keys = here.map((a) => a?.key).join(), angles = here.map((a) => a?.angle ?? 0), last = previous.get(seed);
+      if (last?.shot === shot && last.keys === keys) {
+        // It turns with whoever it goes with, and no faster.
+        const p = last.camera, turned = Math.max(0, ...angles.map((angle, i) => between(angle, last.angles[i])));
+        assert.ok(Math.hypot(camera.x - p.x, camera.z - p.z) < 0.8 + 9 * turned, shot + ' jump ' + t);
+        assert.ok(between(camera.angle, p.angle) < 0.08 + 1.2 * turned, shot + ' whip ' + t);
         assert.ok(Math.abs(camera.pitch - p.pitch) < 0.08);
       }
-      previous.set(seed, { shot, camera });
+      previous.set(seed, { shot, camera, keys, angles });
     }
   }
   assert.deepEqual(overlays, new Set(['cam1', 'cam2', 'wheel', 'bars']));
+  assert.ok(followed.size >= 8, [...followed].join());
 });
 test('reduced motion holds the street across scene changes, retaining the small credit after startup', () => {
   const street = new Street(177);

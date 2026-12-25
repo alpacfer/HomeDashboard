@@ -1,11 +1,8 @@
-// What somebody on foot or on a bicycle sees of another one nearby, written on its own
-// record. Ask here "is that a danger, a leader, someone to give way to"; what is done
-// about it is in ./react and ./ride. What a driver sees is in ./cars/sight.
+// What somebody on foot sees of another one nearby, written on their own record. Ask
+// here "is that a danger, or somebody to step aside for"; what is done about it is in
+// ./walk. What a driver sees is in ./cars/sight, and a rider in ./bikes/sight.
 import { norm } from '@/lib/street/traffic';
-import { clamp, extent, type Kind, type ObjectState } from './body';
-import { probeWall, until, wallAway, wallBeside, wallSide } from './walls';
-
-const vulnerable = (kind: Kind) => kind === 'walker' || kind === 'bike';
+import { clamp, extent, type ObjectState } from './body';
 
 // Where the other one is, as seen by the one looking. One object for every
 // pair, because each number handed to a function would be allocated.
@@ -21,23 +18,28 @@ const seen = {
   // How near their centres can come before they touch, along and across.
   reach: 0,
   width: 0,
-  // How fast the one looking moves along the way it faces.
-  speed: 0,
 };
 
-// Half the length of wall that anybody looks at, in metres.
-const NEARBY = 4;
+// Half the length of wall that anybody looks at, in metres, and how many seconds ahead.
+const NEARBY = 4, OUTLOOK = 1.15;
 
-// Called for both sides of every pair in range, so the cheap ways out are first.
+// Whether a wall is too far off to matter. Most are, though the box round a long one
+// that stands askew takes in half the street.
+function away(a: ObjectState, b: ObjectState) {
+  const x = a.x - b.x, z = a.z - b.z;
+  return Math.abs(x * b.c + z * b.s) - b.length / 2 - a.radius > 9 ||
+    Math.abs(z * b.c - x * b.s) - b.width / 2 - a.radius > 9;
+}
+
+// What `a`, who is on foot, makes of `b`. Called for every pair in range, so the cheap
+// ways out are first.
 export function notice(a: ObjectState, b: ObjectState) {
-  const kind = a.kind, other = b.kind;
-  if (!vulnerable(kind)) return;
-  if (other === 'wall' && wallAway(a, b)) return;
-  const person = kind === 'walker';
+  const other = b.kind;
+  if (other === 'wall' && away(a, b)) return;
   const x = b.x - a.x,
     z = b.z - a.z;
   // Reject distant pedestrians and fixtures before projecting footprints.
-  const range = a.radius + b.radius + (person && other !== 'car' && other !== 'bike' ? 8 : 22);
+  const range = a.radius + b.radius + (other !== 'car' && other !== 'bike' ? 8 : 22);
   if (x * x + z * z > range * range) return;
   let forward = x * a.c + z * a.s,
     side = z * a.c - x * a.s;
@@ -69,105 +71,32 @@ export function notice(a: ObjectState, b: ObjectState) {
   seen.reach = reach;
   seen.width = width;
 
-  if (a.inspect) {
-    if (other === 'wall' && !person) probeWall(a, b, BYPASS, 3);
-    else probe(a, b);
-  }
-  if (b.urgent && forward < 0 && Math.abs(side) < 5 && a.c * b.c + a.s * b.s > 0.6 && !person) a.siren = 0.55;
-  if (a.passLane && a.thinkAt <= 0 && !a.lane) weighPassing(a, b);
-  if (other === 'wall' && !person) {
-    if (wallBeside(a, b)) {
-      if (until(a, b, a.s, -a.c) < 1.25) a.left = true;
-      if (until(a, b, -a.s, a.c) < 1.25) a.right = true;
-    }
-  } else if (Math.abs(forward) < reach + 1.7 && Math.abs(side) > width * 0.55 && Math.abs(side) < width + 1.25) {
+  if (Math.abs(forward) < reach + 1.7 && Math.abs(side) > width * 0.55 && Math.abs(side) < width + 1.25) {
     if (side > 0) a.right = true;
     else a.left = true;
   }
   if (((b.shock > 0.09 && x * x + z * z < 64) ||
       (b.lift > 1.6 && x * x + z * z < 144)) && a.shock < 0.02) startle(a);
-  if (person && other === 'walker') {
+  if (other === 'walker') {
     if (!a.minded) greet(a, b);
     return;
   }
   if (a.guided) return;
-  if (person && other !== 'car' && other !== 'bus' && other !== 'bike' && other !== 'crate') return;
+  if (other !== 'car' && other !== 'bus' && other !== 'bike' && other !== 'crate') return;
   // People step through the doors. A crew goes round.
-  if (person && other === 'bus' && !a.led) return;
-
-  if (!person && other === 'bike' && Math.cos(a.goal.angle - b.goal.angle) > 0.9) {
-    rideAlong(a, b);
-    return;
-  }
-  seen.speed = a.vx * a.c + a.vz * a.s;
+  if (other === 'bus' && !a.led) return;
   foresee(a, b);
 }
 
-// How far to the side a rider goes round something.
-const BYPASS = 1.65;
-// Probe escape corridors only at low speed. Account for a closing
-// vehicle behind and pedestrians about to enter the reverse path.
-function probe(a: ObjectState, b: ObjectState) {
-  const { forward, side, reach, width } = seen;
-  const nextSide = side + (b.vz * a.c - b.vx * a.s) * 0.9;
-  // Somebody standing close beside is not in the way of backing straight out.
-  const room = Math.abs(b.vx) + Math.abs(b.vz) > 0.3 ? 0.35 : 0.06;
-  const crossing = Math.min(side, nextSide) < width + room && Math.max(side, nextSide) > -width - room;
-  if (forward < 0 && crossing) {
-    const closing = Math.max(0, b.vx * a.c + b.vz * a.s);
-    a.rearGap = Math.min(a.rearGap, -forward - reach - closing * 1.1);
-  }
-  if (forward > 0 && Math.abs(side) < width + 0.1 &&
-      Math.abs(b.vx) + Math.abs(b.vz) < 1.1 && forward - reach < a.frontGap) {
-    a.frontGap = forward - reach;
-    a.bias = side > 0 ? -1 : 1;
-  }
-  const closing = b.vx * a.c + b.vz * a.s;
-  if (forward > -reach - 2 - Math.max(0, closing) &&
-      forward < reach + 3 - Math.min(0, closing)) {
-    if (Math.abs(side + BYPASS) < width + 0.2 || (side < -0.5 && side > -width - 0.3)) a.exitLeft = false;
-    if (Math.abs(side - BYPASS) < width + 0.2 || (side > 0.5 && side < width + 0.3)) a.exitRight = false;
-  }
-}
-
-// Share the collision sweep with the tactical planner. Check both the
-// current gap and where a faster neighbour will be during a merge.
-function weighPassing(a: ObjectState, b: ObjectState) {
-  const { nearX: x, nearZ: z, reach, width } = seen;
-  const other = b.kind, lane = a.passLane;
-  const along = x * a.goalC + z * a.goalS;
-  const across = z * a.goalC - x * a.goalS;
-  const relative = (b.vx - a.vx) * a.c + (b.vz - a.vz) * a.s;
-  if (Math.abs(across - lane) < width + 0.3 &&
-      Math.min(along, along + relative * 1.6) < reach + 2 &&
-      Math.max(along, along + relative * 1.6) > -reach - 1) a.blocked = true;
-  const obstacle = b.disabled || other === 'crate' || other === 'pole';
-  if (along > reach && along < a.ahead && Math.abs(across) < width &&
-      (relative < -0.5 || a.delay > 0.5) &&
-      (obstacle || other === 'bike' || other === 'bus' || other === 'parked')) {
-    a.obstacle = obstacle;
-    a.ahead = along;
-    a.leader = b.key;
-  }
-}
-
-// Something has just crashed, or is in the air. Walkers look, riders brake.
+// Something has just crashed, or is in the air.
 function startle(a: ObjectState) {
-  const { x, z, forward, side, width } = seen;
-  if (a.kind === 'walker') {
-    // One good look, and then on with the day. A crew has work to do.
-    if (a.led && (!a.minded || a.guided)) return;
-    if (!a.retry) {
-      a.watch = 0.4 + a.nerve * 2;
-      a.retry = a.watch + 6;
-    }
-    if (a.watch) a.gaze = Math.atan2(z, x);
+  // One good look, and then on with the day. A crew has work to do.
+  if (a.led && (!a.minded || a.guided)) return;
+  if (!a.retry) {
+    a.watch = 0.4 + a.nerve * 2;
+    a.retry = a.watch + 6;
   }
-  else if (forward > 0 && Math.abs(side) < width + 2.6 && a.risk < 0.23) {
-    a.risk = 0.23;
-    a.avoidX = 0;
-    a.avoidZ = 0;
-  }
+  if (a.watch) a.gaze = Math.atan2(seen.z, seen.x);
 }
 
 // Two people on foot.
@@ -190,45 +119,15 @@ function greet(a: ObjectState, b: ObjectState) {
   }
 }
 
-// Parallel riders either follow in single file or hold their side of
-// the lane. A faster neighbour passing the shoulder is not a head-on threat.
-function rideAlong(a: ObjectState, b: ObjectState) {
-  const { x, z, reach } = seen;
-  const { goalC: c, goalS: s } = a;
-  const along = x * c + z * s,
-    across = z * c - x * s;
-  const spacing = (a.width + b.width) / 2;
-  if (Math.abs(across) < spacing * 0.8) {
-    if (along > 0) {
-      const leader = Math.max(0, b.vx * a.c + b.vz * a.s);
-      const gap = Math.max(0, along - reach - 0.45);
-      a.maxSpeed = Math.min(a.maxSpeed, leader + 1.6 * gap);
-      if (gap < 1.5) a.front = b;
-    }
-  } else if (Math.abs(along) < reach + 3 && Math.abs(across) < spacing + 0.4) {
-    a.clearance -=
-      Math.sign(across) * (spacing + 0.4 - Math.abs(across)) * Math.min(1, (reach + 3 - Math.abs(along)) / 3);
-  }
-}
-
 // Predict the interval of overlap in the observer's frame. A vehicle
 // moving away or crossing well before arrival should not trigger a stop.
 function foresee(a: ObjectState, b: ObjectState) {
-  const { x, z, forward, side, width, speed } = seen;
-  const other = b.kind, person = a.kind === 'walker';
-  // On foot it is the way they want to go that has to be free. The way they do
-  // go is free as soon as they wait, and they would set off again at once.
-  const vx = (person ? a.wishX : a.vx) - b.vx,
-    vz = (person ? a.wishZ : a.vz) - b.vz;
-  // Two that crawl past each other are nearer than any margin allows. What stands
-  // still, and is not in the way, is no danger to somebody that slow. Otherwise
-  // both wait for ever, each for the other.
-  if (!person && Math.abs(speed) < 1.5 && Math.abs(b.vx) + Math.abs(b.vz) < 0.3 &&
-      (forward < 0 || Math.abs(side) > width)) return;
-  // A tangent is only a short-range prediction on a winding driveway.
-  const horizon = other === 'wall' ? Math.min(0.42, a.outlook) : a.outlook;
+  const { x, z } = seen;
+  // It is the way they want to go that has to be free. The way they do go is free as
+  // soon as they wait, and they would set off again at once.
+  const vx = a.wishX - b.vx, vz = a.wishZ - b.vz;
   let start = 0,
-    end = horizon;
+    end = OUTLOOK;
   for (let axis = 0; axis < 4; axis++) {
     const o = axis < 2 ? a : b;
     const u = axis % 2 ? -o.s : o.c,
@@ -247,20 +146,7 @@ function foresee(a: ObjectState, b: ObjectState) {
     if (start > end) return;
   }
   if (x * vx + z * vz <= 0.01) return;
-  if (other === 'wall' && Math.abs(speed) < 0.2) return;
-  const risk = 1 - start / horizon;
-  if (person) {
-    stepAside(a, b, risk);
-    return;
-  }
-  if (risk <= a.risk) return;
-  a.risk = risk;
-  a.motorThreat = (other === 'car' || other === 'bus') && Math.abs(b.vx) + Math.abs(b.vz) > 1;
-  a.canPass = other === 'crate' || other === 'pole' || (other === 'parked' && Math.abs(side) > width * 0.65);
-  const across = other === 'wall' ? wallSide(a, b) : z * a.goalC - x * a.goalS;
-  const away = across > 0 ? -1 : 1;
-  a.avoidX = -a.s * away;
-  a.avoidZ = a.c * away;
+  stepAside(a, b, 1 - start / OUTLOOK);
 }
 
 // Somebody on foot, and something that is going to be where they want to walk.
@@ -276,7 +162,6 @@ function stepAside(a: ObjectState, b: ObjectState, risk: number) {
   if (!a.detour && risk <= a.risk) return;
   a.risk = risk;
   a.detour = false;
-  a.motorThreat = b.kind === 'car' && Math.abs(b.vx) + Math.abs(b.vz) > 1;
   a.gaze = Math.atan2(z, x);
   // Beside its path it is enough to wait. In it, leave by the nearer edge, and
   // go through with that.

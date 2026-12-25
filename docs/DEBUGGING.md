@@ -58,6 +58,9 @@ near, far and turned, at the size the page draws it, and writes one PNG. `views 
 numbers. Take one by day and one with `--light night`: a post that is right near
 by can be under a pixel wide where the camera usually is.
 
+`bicycles` are the riders and what they ride. `riding` shows them pushing, coasting,
+leaning into a bend and with a foot down, and a bicycle that leans on its stand.
+
 `cars`, `trucks`, `buses` and `rescue` show every vehicle there is, and take names of
 makes or of views behind them: `npm run street:models -- cars taxi front back night`
 is the taxi from both ends. The views are `front`, `back`, `side`, `ahead`, `behind`,
@@ -195,28 +198,28 @@ frame command. This switch only applies to offline rendering.
 | Seconds | Demo view |
 | --- | --- |
 | 0.6, 2.4, 8.8 | Passengers leaving, boarding and the bus pulling away |
-| 317.6 | Side view of bicycle tyres and pedals |
-| 16, 45 | Cyclist on Lyngbyvej and on the bridge |
-| 22, 27, 33 | Parking arrival, turn and stop |
-| 35.25, 39, 41 | Getting out, walking home and opening the apartment door |
-| 61.9, 68.7 | Leaving the pizzeria and returning to the car |
-| 246.5, 248.3 | Loading a pizza onto the bike and riding away |
-| 427, 608 | Walking home with pizza and eating on the terrace |
-| 274, 180.8 | Refuelling at Circle K and Shell |
-| 1091, 1094 | Entering Shell and returning with shopping |
+| 12, 195 | Riding along on Lyngbyvej |
+| 45, 460 | Following a rider over the bridge |
+| 22, 33, 330 | The car park from its corner and from the aisle |
+| 115, 475 | The row of bays along the hedge |
+| 145, 385 | The fixed camera of the car park |
+| 65, 243, 425 | The front of Izzi Pizza |
+| 175, 445 | The pumps and the shop of Shell |
+| 265, 565 | The pumps of Circle K |
+| 280, 520 | The way out of Circle K |
 | 75, 255 | Following a pedestrian and walking at eye level |
 | 54, 83, 97 | Bridge reveal, motorway and overhead crossing |
 | 105, 127 | Boarding island and shopfront |
 | 315, 375, 435 | Moving alongside a bicycle, leading a car and facing a walker |
-| 708, 716, 1796 | Pizzeria terrace, motorway tracking and neighbourhood panorama |
-| 443, 447, 451 | Shell departure |
-| 404, 134 | Driver's view on the bridge and Lyngbyvej |
-| 111, 115, 119, 123 | Reversing out and rejoining the street |
-| 147, 655 | Fixed parking and junction cameras |
-| 165, 675 | Following a car across the bridge and on Lyngbyvej |
-| 171, 175, 179 | Shell arrival |
-| 196, 585 | Handlebars on Lyngbyvej and the bridge |
-| 265, 273, 286, 292 | Circle K arrival, stop and departure |
+| 708, 716, 545 | Pizzeria terrace, motorway tracking and neighbourhood panorama |
+| 135, 400 | Driver's view on Lyngbyvej and the bridge |
+| 655 | Fixed junction camera |
+| 160, 675 | Following a car across the bridge and on Lyngbyvej |
+| 583, 943 | Handlebars on Lyngbyvej |
+
+The seconds fix the camera and nothing else. Who is at a pump, in a bay or on the
+terrace then is up to them, so look with a few seeds, or let the page find them:
+its own camera goes where somebody has just parked or got off.
 
 ## URL flags
 

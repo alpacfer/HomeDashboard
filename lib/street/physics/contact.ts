@@ -5,9 +5,12 @@ import { clamp, extent, now, type Impact, type Kind, type ObjectState } from './
 
 const solid = (kind: Kind) => kind === 'crate' || kind === 'bike' || kind === 'car' || kind === 'parked';
 // People and buses pass through each other and fixtures, and people through
-// parked cars. Their own paths already lead around those. Two people nudge.
+// parked cars. Their own paths already lead around those. Two people nudge. But a wall
+// holds people back: whoever jumps aside for a bicycle would be in the shop behind it, and
+// never find the way out.
 export function collides(a: Kind, b: Kind) {
-  if (a === 'walker' && b === 'walker') return true;
+  if (a === 'walker' && (b === 'walker' || b === 'wall')) return true;
+  if (a === 'wall' && b === 'walker') return true;
   if (!solid(a) && !solid(b)) return false;
   return !((a === 'walker' && b === 'parked') || (b === 'walker' && a === 'parked'));
 }
@@ -110,7 +113,9 @@ function blow(a: ObjectState, b: ObjectState) {
   return speed;
 }
 
-const stands = ({ vx, vz }: ObjectState) => Math.abs(vx) + Math.abs(vz) < 0.5;
+// A bicycle that its rider pushes back with both feet is no more of a blow than one that
+// stands there.
+const stands = ({ kind, vx, vz }: ObjectState) => Math.abs(vx) + Math.abs(vz) < (kind === 'bike' ? 1 : 0.5);
 // Push apart every pair that overlaps, and share out the blow. Whatever stood
 // still until now joins the movers. Returns the hardest impact of late.
 export function collide(

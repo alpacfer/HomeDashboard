@@ -43,12 +43,14 @@ export function lead(p: Pick<Person, 'x' | 'z' | 'facing' | 'speed'>, x: number,
 }
 
 // A door slides or swings open for whoever comes near it, and closes behind them.
-export function doors(people: readonly Person[], { busy, openings, dt }: Scene) {
+export function doors(people: readonly Person[], { busy, first, openings, dt }: Scene) {
+  first.fill(-1);
   for (let i = 0; i < openings.length; i++) openings[i] = Math.max(0, openings[i] - dt * 1.9);
   for (let i = 0; i < people.length; i++) {
     const p = people[i];
     if (p.state !== DO.enter && p.state !== DO.leave && p.state !== DO.queue) continue;
     const place = places[p.goal];
+    if (p.state === DO.queue && p.leader >= 0 && people[p.leader].state === DO.inside) first[p.goal] = p.index;
     if (p.state === DO.queue && busy[p.goal] !== p.index) continue;
     const reach = Math.hypot(place.x - place.inX, place.z - place.inZ);
     if (Math.hypot(p.x - place.inX, p.z - place.inZ) < reach + 0.7)
@@ -60,14 +62,30 @@ export function doors(people: readonly Person[], { busy, openings, dt }: Scene) 
     if (p && (p.goal !== i || (p.state !== DO.enter && p.state !== DO.leave && p.state !== DO.queue))) busy[i] = -1;
   }
 }
-// Takes a door, or says that somebody else is in it.
-export function claim(p: Person, { busy }: Scene) {
+// Takes a door, or says that somebody else is in it. A child whose mother or father is
+// inside already is let through before anybody else.
+export function claim(p: Person, { busy, first }: Scene) {
   if (busy[p.goal] >= 0 && busy[p.goal] !== p.index) return false;
+  if (busy[p.goal] < 0 && first[p.goal] >= 0 && first[p.goal] !== p.index) return false;
   busy[p.goal] = p.index;
   return true;
 }
 export function letGo(p: Person, { busy }: Scene) {
   if (busy[p.goal] === p.index) busy[p.goal] = -1;
+}
+
+// Whether somebody else who waits at this door has the spot beside it already, or is
+// nearer to it. Then they stop where they are, unless that is before the door.
+const BESIDE = 0.85, CLOSE = 0.8;
+export function taken(p: Person, x: number, z: number, people: readonly Person[]) {
+  const own = Math.hypot(p.x - x, p.z - z);
+  if (own > BESIDE) return false;
+  for (let i = 0; i < people.length; i++) {
+    const b = people[i];
+    if (b === p || b.state !== DO.queue || b.goal !== p.goal) continue;
+    if (Math.hypot(b.x - x, b.z - z) < own && Math.hypot(b.x - p.x, b.z - p.z) < CLOSE) return true;
+  }
+  return false;
 }
 
 // Seconds between two on the same step.
@@ -96,7 +114,7 @@ export function buses(people: readonly Person[], trips: readonly Bus[], now: num
       let who: Person | undefined;
       for (let k = 0; k < people.length; k++) {
         const p = people[k];
-        if (p.state === DO.away && p.leader < 0 && p.follower < 0 && (!who || p.since < who.since)) who = p;
+        if (p.state === DO.away && !p.rides && p.leader < 0 && p.follower < 0 && (!who || p.since < who.since)) who = p;
       }
       call.out--;
       call.exit = time + PER_STEP * 1.25;

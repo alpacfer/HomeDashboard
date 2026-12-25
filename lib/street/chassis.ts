@@ -29,10 +29,9 @@ export function drivePose(
   distance: number,
   speed: number,
   acceleration: number,
-  bicycle = false,
   out: { x: number; z: number; angle: number; ride?: Ride } = { x: 0, z: 0, angle: 0 },
 ) {
-  const rear = bicycle ? 0.54 : chassis(paint).rear;
+  const { rear, soft } = chassis(paint);
   const s = distance - rear;
   const behind = path(s - 0.55), ax = behind.x, az = behind.z;
   const here = path(s), x = here.x, z = here.z;
@@ -43,17 +42,14 @@ export function drivePose(
   const length = norm(dx, dz);
   const curvature = limit(
     (4 * (dx * (az + bz - 2 * z) - dz * (ax + bx - 2 * x))) / Math.max(0.001, length ** 3),
-    bicycle ? 0.58 : 0.32,
+    0.32,
   );
-  const { soft } = chassis(paint);
   const ride = (out.ride ??= { speed: 0, distance: 0, curvature: 0, pitch: 0, roll: 0 });
   ride.speed = speed;
   ride.distance = distance;
   ride.curvature = curvature;
   ride.pitch = limit(acceleration * 0.009 * soft, 0.055);
-  ride.roll = bicycle
-    ? -limit(Math.atan((speed * speed * curvature) / 9.81), 0.32)
-    : limit(speed * speed * curvature * 0.015 * soft, 0.085);
+  ride.roll = limit(speed * speed * curvature * 0.015 * soft, 0.085);
   out.x = x + rear * Math.cos(angle);
   out.z = z + rear * Math.sin(angle);
   out.angle = angle;
@@ -74,10 +70,7 @@ export function spring(height: number, travel: number, at: (offset: number) => n
 }
 
 // +x is forward, +y is up. At the top of the stroke the foot travels
-// towards the handlebars. One crank revolution advances about 4.8 m.
-export function pedalStep(metres: number) {
-  return Math.floor((metres * 16) / 4.8) & 15;
-}
+// towards the handlebars.
 export function pedal(step: number, side: number) {
   const phase = (-step * Math.PI) / 8;
   return { x: 0.175 * side * Math.cos(phase), y: 0.32 + 0.175 * side * Math.sin(phase) };

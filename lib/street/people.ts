@@ -12,6 +12,9 @@
 //   ground.ts    what stands on the ground, filed by where it is
 //   crossing.ts  when one can cross
 //   doors.ts     through a door, onto a bench, on and off a bus
+//   saddle.ts    those who come by bicycle, get off, and go back to it
+//   wheel.ts     and those who come by car
+//   wishes.ts    what makes either of them stop
 //   company.ts   walking together, chatting, and looking on
 //   fetch.ts     getting out of the road what has fallen off a lorry
 //   scene.ts     what all of these share
@@ -23,15 +26,17 @@ import type { StreetPhysics } from './physics';
 import type { Bus } from './traffic';
 import { SIGNAL_OFFSET } from './traffic';
 import { converse, gape, meet, recover, struck, together, waitsFor } from './people/company';
-import { buses, carryOn, claim, departed, doors, face, lead, letGo } from './people/doors';
+import { buses, carryOn, claim, departed, doors, face, lead, letGo, taken } from './people/doors';
 import { beside, census, choose, enjoy, tire } from './people/errands';
 import { LADEN, askAround, begin, fetch, laden, letBe, shelf, spillAt } from './people/fetch';
 import { edges, nodes } from './people/paths';
 import { DO, createPerson, guided, outdoors, type Person } from './people/person';
 import { homes, levelOf, places } from './people/places';
+import { Saddle } from './people/saddle';
 import { Scene } from './people/scene';
 import { survey } from './people/steer';
 import { getUnstuck, goOn, headFor, legOf, mayCross, setOut } from './people/way';
+import { Wheel } from './people/wheel';
 import { POSE, childOf } from './who';
 
 export { homes, places } from './people/places';
@@ -61,6 +66,9 @@ const swing = (t: number) => Math.max(0, Math.min(1, t)) ** 2 * (3 - 2 * Math.ma
 export class People {
   readonly list: Person[] = [];
   readonly scene: Scene;
+  // Those of the list who come by bicycle and by car.
+  private readonly saddle: Saddle;
+  private readonly wheel: Wheel;
   private last = -Infinity;
   private slow = 0;
 
@@ -78,6 +86,11 @@ export class People {
     const { list } = this, first = ADULTS + SENIORS;
     for (let i = 0; i < CHILDREN; i++) this.pair(list[i * 3 + 1], list[first + i]);
     for (let i = 0; i < 3; i++) this.pair(list[i * 5 + 14], list[i * 5 + 16]);
+    this.saddle = new Saddle(list, this.scene);
+    this.wheel = new Wheel(list, this.scene);
+  }
+  private comes(p: Person) {
+    return p.car ? this.wheel : this.saddle;
   }
 
   private pair(a: Person, b: Person) {
@@ -97,6 +110,7 @@ export class People {
     const { list, scene } = this, { random } = scene;
     this.quota = night ? NIGHT : wet ? RAIN : OUT;
     for (const p of list) {
+      if (p.rides) continue;
       const home = places[p.home];
       p.state = home.kind === 'edge' ? DO.away : DO.inside;
       p.goal = p.home;
@@ -108,7 +122,7 @@ export class People {
     let out = 0;
     for (let i = 0; i < list.length && out < this.quota; i++) {
       const p = list[(i * 17) % list.length];
-      if (p.leader >= 0) continue;
+      if (p.leader >= 0 || p.rides) continue;
       census(list, scene);
       const place = places[choose(p, scene, p.follower < 0 ? 1 : 2)], from = places[Math.floor(random() * places.length)];
       if (place.kind === 'edge' || !setOut(p, place.index, scene, from.node)) continue;
@@ -185,6 +199,12 @@ export class People {
       letBe(p, scene);
     }
     p.pose = POSE.stand;
+    if (p.bike || p.car) {
+      census(this.list, scene);
+      const own = this.comes(p);
+      if (!setOut(p, own.next(p), scene, at)) setOut(p, own.next(p), scene, at);
+      return;
+    }
     const other = this.list[p.follower];
     // First of all to whoever they have lost on the way.
     if (other && this.join(p, other, at)) return;
@@ -215,7 +235,13 @@ export class People {
   private arrive(p: Person, place = places[p.goal]) {
     const { time, random } = this.scene;
     p.since = time;
-    p.speed = p.stuck = 0;
+    p.stuck = 0;
+    // Up to what they came on without a stop.
+    if (place.kind === 'bike' || place.kind === 'car') {
+      p.state = DO.mount;
+      return;
+    }
+    p.speed = 0;
     p.facing = place.angle;
     if (place.kind === 'door') {
       p.state = DO.queue;
@@ -259,7 +285,16 @@ export class People {
     scene.wet = wet;
     scene.darkWest = !!physics?.events.dark(1);
     scene.darkEast = !!physics?.events.dark(-1);
-    if (first) this.begin(night, wet);
+    if (first) {
+      this.begin(night, wet);
+      if (physics) {
+        this.saddle.furnish(physics);
+        this.wheel.furnish(physics);
+      }
+    } else if (physics) {
+      this.saddle.step(physics);
+      this.wheel.step(physics);
+    }
     const road = physics?.road ?? [];
     let count = 0;
     for (let i = 0; i < road.length; i++) {
@@ -310,12 +345,12 @@ export class People {
     const { list, scene } = this;
     this.quota = scene.night ? NIGHT : scene.wet ? RAIN : OUT;
     let out = 0;
-    for (let i = 0; i < list.length; i++) if (outdoors(list[i])) out++;
+    for (let i = 0; i < list.length; i++) if (outdoors(list[i]) && !list[i].rides) out++;
     if (out >= this.quota) return;
     let next: Person | undefined;
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
-      if (outdoors(p) || p.leader >= 0 || (p.until > scene.time && out > this.quota - 4)) continue;
+      if (outdoors(p) || p.rides || p.leader >= 0 || (p.until > scene.time && out > this.quota - 4)) continue;
       if (p.follower >= 0 && outdoors(list[p.follower])) continue;
       // One door that is taken keeps nobody else in.
       if (p.state === DO.inside && scene.busy[p.goal] >= 0) continue;
@@ -416,10 +451,13 @@ export class People {
         }
         if (time - p.since > 0.25 && claim(p, scene)) {
           // Up to it first, if they waited beside it.
-          if (Math.hypot(place.x - p.x, place.z - p.z) > 0.45 && p.stuck < 1.4) {
+          const far = Math.hypot(place.x - p.x, place.z - p.z);
+          if (far > 0.45 && p.stuck < 1.4) {
             headFor(p, place.x, place.z, 0.9, scene);
             return;
           }
+          // Somebody stands before it, and it does not open from here. Once more, then.
+          if (far > 0.65) p.stuck = 0;
           // They stop and turn to it, and go in when it is open.
           p.speed = Math.max(0, p.speed - 6 * dt);
           if (p.speed) return;
@@ -428,8 +466,10 @@ export class People {
           return;
         }
         // Out of the way of whoever comes out, beside the door.
-        const beside = p.hand * 1.05, off = headFor(p, place.x - Math.sin(place.angle) * beside - Math.cos(place.angle) * 0.35, place.z + Math.cos(place.angle) * beside - Math.sin(place.angle) * 0.35, 0.9, scene);
-        if (off < 0.25) p.speed = p.stuck = 0;
+        const beside = p.hand * 1.05;
+        const x = place.x - Math.sin(place.angle) * beside - Math.cos(place.angle) * 0.35;
+        const z = place.z + Math.cos(place.angle) * beside - Math.sin(place.angle) * 0.35;
+        if (taken(p, x, z, list) || headFor(p, x, z, 0.9, scene) < 0.25) p.speed = p.stuck = 0;
         return;
       }
       case DO.enter:
@@ -437,7 +477,7 @@ export class People {
         letGo(p, scene);
         p.state = DO.inside;
         p.since = time;
-        p.until = time + place.least + scene.random() * (place.most - place.least);
+        p.until = time + (p.rides ? this.comes(p).stay(place) : place.least + scene.random() * (place.most - place.least));
         if (p.leader >= 0) p.until = Math.max(time + 1, list[p.leader].until + 0.5);
         if (p.task) letBe(p, scene, true);
         enjoy(p, place);
@@ -494,8 +534,17 @@ export class People {
         p.goal = -1;
         this.decide(p);
         return;
+      case DO.dismount:
+        if (this.comes(p).dismount(p)) this.decide(p);
+        return;
+      case DO.mount:
+        this.comes(p).mount(p);
+        return;
+      case DO.fuel:
+        if (this.wheel.fuel(p)) this.decide(p);
+        return;
       case DO.away:
-        this.comeBack(p);
+        if (!p.rides) this.comeBack(p);
     }
   }
 
@@ -524,7 +573,7 @@ export class People {
     // Whoever came with somebody is fetched, when they go on from there.
     if (leader ? !outdoors(leader) || leader.goal === p.goal || Math.hypot(leader.x - place.x, leader.z - place.z) > 6 : p.until > time && !p.task) return;
     const atHome = p.goal === p.home;
-    if (!leader && atHome && p.index !== this.called && !p.task) return;
+    if (!leader && atHome && !p.rides && p.index !== this.called && !p.task) return;
     if (!claim(p, scene)) return;
     p.x = place.inX;
     p.z = place.inZ;
@@ -585,7 +634,7 @@ export class People {
     const hop = p.state === DO.over ? 0.75 * Math.sin(Math.PI * Math.max(0, Math.min(1, (time - p.since) / (p.until - p.since)))) : 0;
     const floor = p.state === DO.over ? 0.15 : place && (led || p.state === DO.visit) ? place.y + levelOf(place) : legOf(p)?.way === 'road' ? 0.1 : 0.15;
     p.level += Math.max(-0.6 * dt, Math.min(0.6 * dt, floor - p.level));
-    body.y = p.level + hop;
+    body.y = p.level + hop - 0.6 * this.wheel.low(p);
   }
 }
 // Whoever was led somewhere goes on from there the way they look.

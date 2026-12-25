@@ -54,17 +54,23 @@ const places = {
 
   // Behind the corner block: the path along the wall.
   p0: [-19.2, -64.2], p1: [-34.8, -64.2],
+  // Through the gaps in the wall to the car park, along the tails of the cars, and between
+  // two of them to the lane.
+  q0: [-19.3, -67.95], q1: [-33.7, -67.98], q2: [-21.2, -68.02], q3: [-31.4, -67.95], q4: [-41.6, -67.78],
+  q5: [-33.7, -74], q6: [-41.2, -78.3], q8: [-18.67, -74], q9: [-16.2, -75.5],
 
   // The two bus stops in Lyngbyvej, on their islands.
   s0: [-5.9, 58.6], s1: [-5.45, 66.4], s2: [-5.9, 74.6], t0: [46.3, -12],
 
   // The pizzeria, and Baldrianvej.
-  z0: [-8.35, 93.9], z1: [-9.75, 93.9], d0: [-24, 42.6], d1: [-41.6, 41.2], d2: [-110, 19.6], d3: [-196, -8],
+  z0: [-8.35, 93.9], z1: [-9.75, 93.9], z2: [-10.4, 84.6], z3: [-15.4, 83.1], z4: [-20.6, 83], z5: [-22, 79.7], z6: [-25.9, 72.5], z7: [-26.4, 65.4], d0: [-24, 42.6], d1: [-41.6, 41.2], d2: [-110, 19.6], d3: [-196, -8],
 
   // Kildegårdsvej: its two sides, and the forecourts of the two stations.
   h0: [52.7, 20.2], h4: [54.2, 22.4], h5: south(66, -10.35), h1: south(104, -10.35), h2: south(150, -10.35), h3: south(196, -10.35),
-  j0: [52.7, 43.4], j4: [54, 45.4], j5: south(66, 10.35), j1: south(84, 10.35), j2: south(150, 10.35), j3: south(196, 10.35),
+  j0: [52.7, 43.4], j4: [54, 45.4], j5: south(66, 10.35), j1: south(84, 10.35), j2: south(150, 10.35), j6: south(117, 10.35), j3: south(196, 10.35),
   f0: [53.6, -4.8], f1: [63, -4.8], f2: [53.6, 10], f3: [60.2, 57], f4: [61.4, 71.4],
+  // Past the noses of the cars at Circle K, and behind the tails of those at Shell.
+  f5: [57.25, -4.84], f6: [61.53, -2.26], f7: [70.45, 3.09], f8: [74.57, 5.56], f9: [69.58, 59.36], g6: [67.06, 63.56], g7: [64.53, 67.76],
 } satisfies Record<string, Place>;
 export type Name = keyof typeof places;
 export const names = Object.keys(places) as Name[];
@@ -105,7 +111,7 @@ lay('walk', 0.1, 'e9 e10');
 lay('walk', ROOM, 'e10 e11 e12 h0');
 // Round the posts of the traffic lights.
 lay('walk', 0.25, 'h0 h4 h5 h1 h2 h3');
-lay('walk', 0.25, 'j3 j2 j1 j5 j4 j0');
+lay('walk', 0.25, 'j3 j2 j6 j1 j5 j4 j0');
 lay('walk', ROOM, 'j0 e13 e14 e15 e16');
 lay('walk', 0.05, 'k0 k1 kh k2');
 // Past the gym, whose corner stands on the pavement.
@@ -131,16 +137,27 @@ lay('walk', 0.7, 'b0 r0 r1 r2 r3 r4');
 lay('walk', 0.45, 'r4 r5 r6 b1');
 lay('walk', 0.7, 'r2 w18');
 lay('walk', 0.9, 'w7 p0 p1');
+lay('walk', 0.1, 'p0 q0 q2');
+lay('walk', 0.1, 'p1 q1 q3');
+lay('walk', 0.05, 'q1 q4');
+lay('walk', 0.02, 'q1 q5');
+lay('walk', 0.4, 'q5 q6');
+lay('walk', 0.3, 'q5 q8 q9');
 lay('track', 0.6, 'w21 s0');
 lay('track', 0.6, 'w22 s2');
 lay('walk', 0.2, 's0 s1 s2');
 lay('track', 0.35, 'e9 t0');
 lay('walk', 0.4, 'z0 z1');
+lay('walk', 0.3, 'w23 z2 z3 z4 z5');
+lay('walk', 0.6, 'z5 z6 z7');
 lay('walk', ROOM, 'w19 d0 d1 d2 d3');
 lay('walk', 0.8, 'e10 f0 f1');
 lay('walk', 0.8, 'f0 f2 h0');
 lay('walk', 0.8, 'j0 f3 f4');
 lay('walk', 0.4, 'f3 j1');
+lay('walk', 0.3, 'f0 f5 f6 f1');
+lay('walk', 0.3, 'f6 f7 f8');
+lay('walk', 0.4, 'f3 f9 g6 g7 f4');
 // The zebras. Those of the square, and then those of the north.
 lay('zebra', 0.8, 'w14 c0', { side: 1, north: false, arm: -1 });
 lay('zebra', 0.8, 'w16 c4', { side: 1, north: false, arm: 1 });

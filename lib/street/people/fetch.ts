@@ -48,7 +48,8 @@ function askOn(side: number, people: readonly Person[], { loose, time, router }:
     let best: Person | undefined, least = NEAR + WIDER * late;
     for (let i = 0; i < people.length; i++) {
       const p = people[i], indoors = p.state === DO.inside && p.goal >= 0;
-      if (p.task || p.leader >= 0 || p.follower >= 0 || isChild(p.who) || p.shy > time) continue;
+      // Nor whoever has a bicycle or a car waiting: they would ride off with it.
+      if (p.task || p.rides || p.leader >= 0 || p.follower >= 0 || isChild(p.who) || p.shy > time) continue;
       if (p.load && !(late > 0 && p.load === POSE.bag)) continue;
       const idles = late > 0 && p.state === DO.visit && p.goal >= 0 && p.pose !== POSE.sit && p.pose !== POSE.eat;
       if (!indoors && !idles && (p.state !== DO.walk || legOf(p)?.way !== 'walk')) continue;

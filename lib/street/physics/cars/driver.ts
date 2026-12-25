@@ -4,6 +4,7 @@
 import { garage, type Make } from '@/lib/street/chassis';
 import type { ObjectState } from '../body';
 import type { Duty, Service } from './duty';
+import type { Visit } from './visits';
 import type { Gate, Way } from './ways';
 
 export type Temper = 'cautious' | 'steady' | 'impatient' | 'reckless';
@@ -113,6 +114,7 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
     // The record that the physics keeps of it.
     state: undefined as ObjectState | undefined,
     // --- An errand on the way, if there is one, and the ways of which this is one. ---
+    visit: undefined as Visit | undefined,
     call: undefined as Call | undefined, legs: undefined as readonly Way[] | undefined, leg: 0,
   };
   character(d);

@@ -26,14 +26,14 @@ export function createActor(): Actor {
     mesh: nothing, x: 0, y: 0, z: 0, angle: 0,
     assemble: undefined, pitch: undefined, roll: undefined, spin: undefined, pivot: undefined,
     id: undefined, key: undefined, kind: undefined, length: 0, width: 0,
-    paint: undefined, style: undefined, ride: undefined, passLane: undefined,
+    paint: undefined, style: undefined, ride: undefined,
     ownerOf: undefined, parentKey: undefined,
     step: undefined, braking: undefined, turning: undefined, action: undefined,
     open: undefined, rider: undefined, cargo: undefined, parts: undefined,
     reaction: undefined, intent: undefined, shock: undefined, impactSpeed: undefined,
     lift: undefined, incline: undefined, broken: undefined, bulb: undefined, circuit: undefined,
     service: undefined, urgent: undefined, pursuit: undefined, disabled: undefined, queued: undefined,
-    driver: undefined, signal: undefined, led: undefined, minded: undefined, guided: undefined, planned: undefined, walked: undefined, look: undefined, kept: undefined,
+    driver: undefined, cyclist: undefined, signal: undefined, led: undefined, minded: undefined, guided: undefined, planned: undefined, walked: undefined, look: undefined, kept: undefined,
   } satisfies Record<keyof Actor, unknown>;
 }
 
@@ -43,14 +43,14 @@ export function blank(a: Partial<Actor>) {
   a.assemble = a.pitch = a.roll = a.spin = a.pivot = undefined;
   a.id = a.key = a.kind = undefined;
   a.length = a.width = 0;
-  a.paint = a.style = a.ride = a.passLane = undefined;
+  a.paint = a.style = a.ride = undefined;
   a.ownerOf = a.parentKey = undefined;
   a.step = a.braking = a.turning = a.action = undefined;
   a.open = a.rider = a.cargo = undefined;
   a.reaction = a.intent = a.shock = a.impactSpeed = undefined;
   a.lift = a.incline = a.broken = a.bulb = a.circuit = undefined;
   a.service = a.urgent = a.pursuit = a.disabled = a.queued = undefined;
-  a.driver = a.signal = undefined;
+  a.driver = a.cyclist = a.signal = undefined;
   a.led = a.minded = a.guided = a.planned = a.walked = a.look = a.kept = undefined;
 }
 

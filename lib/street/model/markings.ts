@@ -51,32 +51,30 @@ export function markings(m: Model, j: Junction) {
     m.floor(track + side * 0.86 - 0.06, 0.24, centre + u, 0.12, 0.43, white);
 }
 
+// The bicycle of the road signs, which is on the road as well: two wheels, the two
+// triangles between them, a saddle and a bar. In metres, 1.9 across and 1.56 up, from the
+// middle, and drawn thickly, because it is mostly seen from a long way off.
+const REAR: Point = [0.5, -0.27, 0], FRONT: Point = [-0.5, -0.27, 0], WHEEL = 0.36;
+const CRANK: Point = [0.07, -0.27, 0], SEAT: Point = [0.2, 0.25, 0], HEAD: Point = [-0.32, 0.25, 0];
+const tubes: [Point, Point, number][] = [
+  [REAR, CRANK, 0.042], [REAR, SEAT, 0.042], [CRANK, SEAT, 0.042], [SEAT, HEAD, 0.042], [CRANK, HEAD, 0.042],
+  [FRONT, [-0.265, 0.45, 0], 0.045], [SEAT, [0.235, 0.39, 0], 0.042],
+  // The saddle, and the bar with its grip.
+  [[0.1, 0.42, 0], [0.36, 0.42, 0], 0.056], [[-0.265, 0.47, 0], [-0.46, 0.5, 0], 0.048], [[-0.46, 0.5, 0], [-0.52, 0.42, 0], 0.044],
+];
 export const cycleStencil = texture(1, (x, y) => {
-  const u = (x - 64) / 55,
-    v = (y - 64) / 55;
-  const ring = (x: number, y: number, r: number) => Math.abs(Math.hypot(u - x, v - y) - r) < 0.062;
-  return ring(-0.64, 0, 0.26) ||
-    ring(0.64, 0, 0.26) ||
-    ring(0, -0.55, 0.123) ||
-    (Math.abs(u) < 0.38 && Math.abs(v + 0.22 - u * 0.74) < 0.076) ||
-    (Math.abs(u) < 0.53 && Math.abs(v - 0.21 + u * 0.36) < 0.072) ||
-    (Math.abs(u - 0.48) < 0.065 && Math.abs(v + 0.18) < 0.34)
-    ? 16
-    : 0;
+  const u = ((x - 63.5) / 128) * 1.9, v = ((63.5 - y) / 128) * 1.56;
+  for (const [wx, wy] of [REAR, FRONT]) if (Math.abs(Math.hypot(u - wx, v - wy) - WHEEL) < 0.046) return 16;
+  for (const [[ax, ay], [bx, by], wide] of tubes) {
+    const dx = bx - ax, dy = by - ay, along = Math.max(0, Math.min(1, ((u - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy)));
+    if (Math.hypot(u - ax - along * dx, v - ay - along * dy) < wide) return 16;
+  }
+  return 0;
 });
+// It stands upright to those who come riding along +x, and is drawn out that way, because
+// they see it from low down.
 function cycleMark(p: Model, h = 0.221) {
-  p.face(
-    [
-      [-0.95, h, -0.67],
-      [0.95, h, -0.67],
-      [0.95, h, 0.67],
-      [-0.95, h, 0.67],
-    ],
-    white,
-    cycleStencil,
-    1,
-    true,
-  );
+  p.face([[0.98, h, -0.76], [0.98, h, 0.76], [-0.98, h, 0.76], [-0.98, h, -0.76]], white, cycleStencil, 1, true);
 }
 export function cycleTracks(m: Model) {
   for (const side of [1, -1]) {

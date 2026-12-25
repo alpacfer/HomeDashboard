@@ -72,7 +72,7 @@ function bendOf(angle: number, turning: number) {
 export class Draft {
   readonly row: Row = { x: [], z: [], limit: [], left: [], right: [], over: [] };
 
-  private add(x: number, z: number, limit: number, left = 0, right = 0, over = 0) {
+  add(x: number, z: number, limit: number, left = 0, right = 0, over = 0) {
     const { row } = this;
     row.x.push(x);
     row.z.push(z);
@@ -98,26 +98,6 @@ export class Draft {
     const { row } = this, { x, z } = bendOf(turn, turning), c = Math.cos(angle), s = Math.sin(angle);
     const ax = row.x[row.x.length - 1], az = row.z[row.z.length - 1];
     for (let i = 1; i < POINTS; i++) this.add(ax + size * (x[i] * c - z[i] * s), az + size * (x[i] * s + z[i] * c), limit);
-    return this;
-  }
-
-  // On from the last point to each of these in turn, the corners cut by `bend` metres on
-  // either side. The last of them is where it ends.
-  yard(places: readonly (readonly [x: number, z: number, bend?: number])[], limit: number) {
-    const { row } = this;
-    if (!row.x.length) this.add(places[0][0], places[0][1], limit);
-    for (let i = 0; i < places.length; i++) {
-      const [x, z, bend = 0] = places[i], next = places[i + 1];
-      const from = row.x.length - 1, dx = x - row.x[from], dz = z - row.z[from], far = norm(dx, dz);
-      if (far < 0.01) continue;
-      const ax = row.x[from], az = row.z[from], to = next ? far - bend : far;
-      for (let d = 0.5; d < to; d += 0.5) this.add(ax + (dx * d) / far, az + (dz * d) / far, limit);
-      this.add(ax + (dx * to) / far, az + (dz * to) / far, limit);
-      if (next) {
-        const angle = Math.atan2(dz, dx);
-        this.bend(angle, wrap(Math.atan2(next[1] - z, next[0] - x) - angle), bend, limit, 0.16);
-      }
-    }
     return this;
   }
 }

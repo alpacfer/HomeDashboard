@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chassis, drivePose, pedal, pedalStep, steer, spring } from '../lib/street/chassis.ts';
+import { chassis, drivePose, pedal, steer, spring } from '../lib/street/chassis.ts';
 import { neighbourhood, traffic } from '../lib/street/model.ts';
 import { roadSurface } from '../lib/street/render.ts';
-import { visitors } from '../lib/street/drives.ts';
 import { CUT } from '../lib/street/traffic.ts';
+import { live } from './helpers/road.mjs';
+import { stages } from './helpers/street-stage.mjs';
 
 test('rear tyres follow a circular track and front tyres share its turn centre', () => {
   const path = (s) => ({ x: 6 * Math.sin(s / 6), z: 6 * (1 - Math.cos(s / 6)) });
@@ -24,28 +25,40 @@ test('road contact follows the road mesh with a damped rebound', () => {
   const response = [0, 1, 2, 3, 4, 5].map((i) => spring(1, 1, (d) => Number(d <= i * 0.07)));
   assert.ok(response[0] > 0 && response[0] < response[1] && response[3] > 1);
   assert.ok(Math.abs(response[5] - 1) < 1e-6);
-  const car = traffic(22.4, []).find((a) => a.id === 'parking0');
+  // One that turns a corner, somewhere in the street.
+  let car;
+  for (const { actors } of stages({ seed: 3, seconds: 60 })) {
+    car = actors.find((a) => a.driver && Math.abs(a.driver.wheel) > 0.25 && a.length < 5 && Math.abs(a.x) < 90 && Math.abs(a.z) < 90);
+    if (car) break;
+  }
+  assert.ok(car, 'nobody has turned a corner in a minute');
   const parts = car.assemble(ground, true);
   for (const wheel of [0, 2, 4, 6]) {
     const p = parts[wheel];
-    assert.ok(Math.abs(p.y - ground(p.x, p.z) - chassis(6).radius) < 1e-6);
+    assert.ok(Math.abs(p.y - ground(p.x, p.z) - car.driver.make.radius) < 1e-6);
   }
   assert.ok(Math.abs(parts[4].angle - parts[0].angle) > 0.1);
 });
-test('wheel travel stops with the owner away and changes sign in reverse', () => {
-  const car = (t) => visitors(t).find((a) => a.destination === 'parking' && a.minute === 0);
-  assert.deepEqual(car(39), car(46));
-  assert.ok(car(50).ride.distance > car(51).ride.distance);
-  assert.ok(car(56).ride.distance < car(57).ride.distance);
+test('the wheels of a parked car stand still, and turn back when it backs out', () => {
+  let stood = 0, back = 0;
+  const last = new Map();
+  live(177, 60, (fleet) => {
+    for (const { driver: d, stands } of fleet.visits.live) {
+      const was = last.get(d);
+      if (was !== undefined && stands) {
+        assert.equal(d.rolled, was);
+        stood++;
+      } else if (d.speed < -0.2 && d.rolled < was) back++;
+      last.set(d, d.rolled);
+    }
+    return stood > 300 && back > 30;
+  });
+  assert.ok(stood > 300 && back > 30, `${stood} frames parked, ${back} backwards`);
 });
 
-test('bike leans inward and crank travels forward at the top and down at the front', () => {
-  const path = (s) => ({ x: 6 * Math.sin(s / 6), z: 6 * (1 - Math.cos(s / 6)) });
-  const { ride } = drivePose(0, path, 5, 4, 0, true);
-  assert.ok(ride.roll < 0 && steer(ride, 1.1, 0) > 0);
+test('the crank travels forward at the top and down at the front', () => {
   assert.ok(pedal(13, 1).x > pedal(12, 1).x);
   assert.ok(pedal(1, 1).y < pedal(0, 1).y);
-  assert.equal(pedalStep(4.8), 0);
   for (let i = 0; i < 16; i++) assert.equal(pedal(i, 1).x, -pedal(i, -1).x);
 });
 test('sunken traffic uses one rigid mesh without suspension or road sampling', () => {

@@ -14,7 +14,6 @@ import {
   signal,
   queue,
   crossing,
-  cyclist,
   cycleLane,
   junctions,
   zebra,
@@ -40,51 +39,6 @@ test('each bridge landing has two service-road crossings and one outer zebra bes
   }
 });
 
-test('bicycles wait on the approach and cross both junctions on green in each direction', () => {
-  for (const side of [-1, 1])
-    for (const across of [false, true])
-      for (const rank of [0, 1, 2]) {
-        let waited = false;
-        const seen = new Set();
-        for (let n = 0; n < 1200; n++) {
-          const t = n / 10,
-            p = cyclist(t, side, across, rank);
-          if (!p.moving) {
-            const next = cyclist(t + 0.01, side, across, rank);
-            if (next.moving) continue;
-            assert.equal(p.x, next.x);
-            assert.equal(p.z, next.z);
-            assert.equal(p.step, next.step);
-            waited = true;
-          }
-          if (across) {
-            for (const x of [0, EAST])
-              if (Math.abs(p.x - x) < 0.4) {
-                assert.equal(signal(t, true).colour, 'green');
-                seen.add(x);
-              }
-          } else {
-            assert.equal(p.x, cycleLane(p.z, side));
-            if (Math.abs(p.z - NORTH) < 0.4) {
-              assert.equal(northSignal(t, side < 0, false), 'green');
-              seen.add(NORTH);
-            }
-            if (Math.abs(p.z - (side > 0 ? 0 : EAST * SKEW)) < 0.4) {
-              assert.equal(signal(t, false).colour, 'green');
-              seen.add(0);
-            }
-          }
-        }
-        assert.equal(waited, rank < 2);
-        assert.equal(seen.size, 2);
-      }
-  for (const [side, stop] of [
-    [1, STOPS.south],
-    [-1, STOPS.north],
-  ]) {
-    assert.ok(Math.abs(stop.x - cycleLane(stop.z, side)) > 4.16 + trackWidth / 2);
-  }
-});
 
 test('cars and buses follow the bends without jumping between lane offsets', () => {
   for (const north of [true, false])
