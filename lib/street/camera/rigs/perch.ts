@@ -28,6 +28,8 @@ const families: Record<Post['name'], Rig['family']> = {
 };
 // How long there may be nothing to see of them.
 const HIDDEN = 1.8;
+// How far ahead it looks before it begins, in seconds.
+const SOON = 1.2;
 
 // Whether a wall or another car is between the two.
 const screened = ({ space, actors }: Stage, a: Place, b: Place, but: Actor) =>
@@ -57,6 +59,12 @@ export function perch(post: Post, focus: Focus, salt: number): Rig {
         else {
           seen.hold(stage, dt, them, here, focus.subject.actor, 3);
           hidden = seen.hidden;
+        }
+        // Nobody sits down where there is nothing to see of them, unless they come out into the
+        // open in a moment.
+        if (!aim && (inside ? hidden : seen.blind() && focus.speed > 0.5)) {
+          const soon = focus.place(SOON * focus.speed, 0);
+          if (inside || stage.space.reach(soon.x, soon.z, them.y, here.x, here.z, here.y) < 1) return;
         }
         if (hidden > HIDDEN || far > most) return;
         const k = aim ? toward(6, dt) : 1, at = { x: focus.x, z: focus.z, y: focus.up(high) };

@@ -1,7 +1,7 @@
 // Ways through the air for a camera that is on its own: along the roads of the town and the
 // one that leads there from the square, from any place on them to any other, and how it gets
 // along such a way without being late for a bend.
-import { land } from '@/lib/street/land';
+import { EDGE, land } from '@/lib/street/land';
 import { along, nearest, roads, type RoadName } from '@/lib/street/town';
 import { JOIN, roadPose } from '@/lib/street/traffic';
 import { clamp, mix, type Place } from './stage';
@@ -13,8 +13,9 @@ export type Mark = { road: RoadName; d: number };
 
 // Up to there the avenue is Ellegårdsvej, as lib/street/traffic.ts has it.
 export const SQUARE = JOIN;
-export function markOf({ x, z }: Spot): Mark & { away: number } {
-  let best: Mark & { away: number } = { road: 'avenue', d: 0, away: Infinity };
+export type Near = Mark & { away: number };
+export function markOf({ x, z }: Spot): Near {
+  let best: Near = { road: 'avenue', d: 0, away: Infinity };
   for (const road of Object.keys(roads) as RoadName[]) {
     const { d, away } = nearest(roads[road], x, z);
     if (away < best.away) best = { road, d, away };
@@ -96,4 +97,19 @@ export class Airway {
     const first = Math.atan2(b.z - a.z, b.x - a.x), then = Math.atan2(c.z - b.z, c.x - b.x), by = Math.abs(Math.atan2(Math.sin(then - first), Math.cos(then - first)));
     return gone + ahead > this.length ? 0 : (2 * by) / ahead;
   }
+}
+
+// Where the town and the square end for whoever drives there: they are gone in a moment. A
+// camera that is with them stays behind.
+const dead: readonly Spot[] = (['north', 'allé', 'south'] as const).map((name) => at({ road: name, d: roads[name].length }));
+export const ends = ({ x, z }: Spot, room = 24) => (x > EDGE ? x > 128 || Math.abs(z) > 140 : dead.some((end) => Math.hypot(end.x - x, end.z - z) < room));
+// Whether they are still there after so many seconds, going on along the road they are on.
+export function staysOn(who: Spot & { vx: number; vz: number }, seconds: number, mark = who.x > EDGE ? undefined : markOf(who)) {
+  const { x, z, vx, vz } = who, speed = Math.hypot(vx, vz);
+  if (ends(who)) return false;
+  if (speed < 0.3) return true;
+  if (!mark) return x + vx * seconds < EDGE || !ends({ x: x + vx * seconds, z: z + vz * seconds });
+  const { angle } = at(mark), on = Math.sign(vx * Math.cos(angle) + vz * Math.sin(angle));
+  // The avenue and the bridge lead on to other roads.
+  return on < 0 || mark.road === 'avenue' || mark.road === 'bridge' || mark.away > 14 || mark.d + speed * seconds < roads[mark.road].length;
 }

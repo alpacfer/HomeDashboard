@@ -1,29 +1,41 @@
-// What goes on out in the town, between the square and the Lidl: who goes shopping, the 164
-// they take, and the trains at the station. Nobody out there does anything for the camera. So
-// this keeps an eye on all of them, picks one shopper to stay with, their star, from the stop
-// on the square to the door of the shop, and says where it pays to be when a train comes.
+// What goes on out in the town, between the square and the Lidl: who goes there from their
+// front door and comes home again, by bus, by car, by bicycle or on foot, and the trains at
+// the station. Nobody out there does anything for the camera. So this keeps an eye on all of
+// them, picks one to stay with, their star, from the door to the shop and back, and says where
+// it pays to be when a train comes.
 //
-// The shots for a shopper are listed in ./outing and those for a train in ./rigs/rail.
+// The shots for a star are listed in ./trips, some more for those in a bus in ./outing, and
+// those for a train in ./rigs/rail.
 import type { Actor } from '@/lib/street/model';
-import type { Outing as Errand } from '@/lib/street/people/town/outing';
+import type { Leg as Part, Means } from '@/lib/street/people/town/outing';
 import { EDGE } from '@/lib/street/land';
 import { edgeAt, PLATFORM, spotAt } from '@/lib/street/town/rail';
 import type { Train, Way } from '@/lib/street/trains';
-import { aim } from './framing';
+import { aim, hash } from './framing';
 import { outingOffers, type Leg, type Pace } from './outing';
 import * as rigs from './rigs';
+import { Shown } from './shown';
 import { Subject, type Offer, type Stage } from './stage';
+import { MUST, tripOffers, worths } from './trips';
 import { outskirts } from './viewpoints';
 
-// What each part of an errand is to ./outing, and how much it is worth to be there.
-const parts: Record<Errand['leg'], readonly [leg: Leg, worth: number]> = {
-  'to the stop': ['waiting', 1], waiting: ['waiting', 2], riding: ['riding', 5], 'walking there': ['arriving', 6], inside: ['shopping', 2],
-  'walking back': ['leaving', 3], 'waiting there': ['waiting', 1], 'riding home': ['returning', 3], 'walking home': ['home', 0],
-  'getting in': ['waiting', 2], parking: ['riding', 5], 'parking at home': ['returning', 3],
+// What each part of a trip in a bus is to ./outing.
+const parts: Partial<Record<Part, Leg>> = {
+  waiting: 'waiting', riding: 'riding', 'walking there': 'arriving', inside: 'shopping', 'walking back': 'leaving', 'waiting there': 'waiting', 'riding home': 'returning',
 };
-// One does not leave somebody for the next one who is a little more interesting. And from
-// this on nothing else out there is worth leaving them for.
-const LOYAL = 2.5, TOLD = 5;
+// How good each part is to begin with somebody: the earlier the better, for the whole of it is
+// to be told. Nobody is chosen who is as good as home.
+const begins: Record<Part, number> = {
+  'getting in': 9, riding: 7, parking: 6, 'walking there': 5, 'riding home': 4.5, 'walking back': 4, 'to the stop': 3.5, waiting: 3, 'parking at home': 3, inside: 2, 'waiting there': 2,
+  'walking home': 0,
+};
+// While they only wait or are inside, somebody else may take over who is this much better to
+// begin with. Else one stays with them until they are home.
+const dull: ReadonlySet<Part> = new Set(['to the stop', 'waiting', 'waiting there', 'inside']), LOYAL = 2.5;
+// What somebody loses who was the star not long ago, and who goes by what the last one went by.
+const KNOWN = 4, ALIKE = 2.5;
+// What the shots of a bus are worth next to the long takes.
+const LESS = 9;
 
 // How many seconds before a train stands at the platform it is worth getting ready to be
 // there, and how much there is to see in its coming, for whoever is.
@@ -42,36 +54,56 @@ export type Star = { x: number; z: number; vx: number; vz: number };
 
 export class Abroad {
   private star?: string;
+  // Who were it before, and what they went by.
+  private readonly told: { key: string; by: Means }[] = [];
+
+  constructor(private readonly shown = new Shown()) {}
 
   forget() {
     this.star = undefined;
+    this.told.length = 0;
   }
 
-  // The errand that is told, if there is any.
+  // The trip that is told, if there is any.
   private errand({ outings }: Stage) {
-    let best: Errand | undefined, most = 0;
+    const { told } = this, now = outings?.find(({ key }) => key === this.star);
+    if (now && !dull.has(now.leg)) return now;
+    let best = now, most = now ? begins[now.leg] + LOYAL : 0;
     if (outings) for (const one of outings) {
-      const worth = parts[one.leg][1] + (one.key === this.star ? LOYAL : 0);
-      if (parts[one.leg][1] && worth > most) [best, most] = [one, worth];
+      const before = told.findIndex(({ key }) => key === one.key), last = told[told.length - 1];
+      const worth = begins[one.leg] && begins[one.leg] - (one !== now && before >= 0 ? KNOWN : 0) - (one !== now && last?.by === one.by ? ALIKE : 0) + (hash(one.who) % 100) / 400;
+      if (one !== now && worth > most) [best, most] = [one, worth];
+    }
+    if (best && best.key !== this.star) {
+      told.push({ key: best.key, by: best.by });
+      if (told.length > 5) told.shift();
     }
     this.star = best?.key;
     return best;
   }
 
   offers(stage: Stage, offers: Offer[], paceOf: PaceOf) {
-    const one = this.errand(stage);
-    if (one) offers.push(...outingOffers(stage, { leg: parts[one.leg][0], person: one.key, bus: one.ride }, paceOf));
-    // A 164 with nobody on it whom one knows is worth a look too, but no more than one.
-    else for (const { town, x } of stage.trips) if (town && x < EDGE) {
-      for (const offer of outingOffers(stage, { leg: 'returning', person: '', bus: town.key }, paceOf)) offers.push({ ...offer, story: false });
+    const one = this.errand(stage), leg = one && parts[one.leg];
+    if (one) {
+      offers.push(...tripOffers(stage, one, paceOf, this.shown));
+      if (leg && (one.by === 'bus' || leg === 'shopping')) for (const offer of outingOffers(stage, { leg, person: one.key, bus: one.ride }, paceOf)) {
+        const { about, heat } = offer, them = about === one.key || about === one.ride;
+        offers.push({ ...offer, about: them ? one.key : about, heat: them ? heat - LESS : heat, where: one.x < EDGE ? one : undefined });
+      }
     }
-    if (!one || parts[one.leg][1] < TOLD) this.trains(stage, offers, TRAIN);
+    // A 164 with nobody on it whom one knows is worth a look too, but no more than one.
+    else for (const { town, x, z } of stage.trips) if (town && x < EDGE) {
+      for (const offer of outingOffers(stage, { leg: 'returning', person: '', bus: town.key }, paceOf)) offers.push({ ...offer, story: false, where: { x, z } });
+    }
+    if (!one || worths[one.leg] < MUST) this.trains(stage, offers, TRAIN);
   }
 
   // What cannot wait: a train comes in, and everything there is ready for a camera.
-  urgent(stage: Stage, offers: Offer[]) {
+  // Or the star is where one must not miss them, while the camera is somewhere else.
+  urgent(stage: Stage, offers: Offer[], paceOf?: PaceOf) {
     const one = this.errand(stage);
-    if (!one || parts[one.leg][1] < TOLD) this.trains(stage, offers, COMES, true);
+    if (!one || worths[one.leg] < MUST) this.trains(stage, offers, COMES, true);
+    else if (paceOf && (!stage.near || stage.near(one.x, one.z))) for (const offer of tripOffers(stage, one, paceOf, this.shown)) offers.push({ ...offer, hot: true });
   }
 
   private trains(stage: Stage, offers: Offer[], heat: number, only = false) {
@@ -83,7 +115,7 @@ export class Abroad {
       if (!actor) continue;
       rigs.shotsOf(train).forEach((shot, i) => {
         const make = (salt: number) => shot(new Subject(actor, ...speedOf(actor, train)), salt), { name, family } = make(0);
-        offers.push({ rig: name, family, about: 'train:' + train.id, heat: heat - 4 * i, hot: only, story: !only, make });
+        offers.push({ rig: name, family, about: 'train:' + train.id, heat: heat - 4 * i, hot: only, story: !only, where: platform, make });
       });
     }
   }
@@ -94,17 +126,17 @@ export class Abroad {
     const { rail, near } = stage;
     if (!rail || near?.(platform.x, platform.z)) return;
     const one = this.errand(stage);
-    if (one && parts[one.leg][1] >= TOLD) return;
+    if (one && worths[one.leg] >= MUST) return;
     for (const way of ways) {
       const due = rail.due(way);
       if (due > SOON[0] && due < SOON[1]) return platform;
     }
   }
 
-  // The star, if they are out in the town and one of the two who are told to the end.
+  // The star, if they are out in the town and on their way there.
   out(stage: Stage, paceOf: PaceOf): Star | undefined {
     const one = this.errand(stage);
-    if (!one || one.x > EDGE || parts[one.leg][1] < TOLD) return;
+    if (!one || one.x > EDGE || !worths[one.leg] || dull.has(one.leg)) return;
     const { vx, vz } = paceOf(one.ride ?? one.key) ?? { vx: 0, vz: 0 };
     return { x: one.x, z: one.z, vx, vz };
   }

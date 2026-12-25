@@ -157,12 +157,13 @@ export const crown = (who: Pick<Focus, 'length' | 'width' | 'high' | 'tall'>, u:
 };
 
 // What lies between two of them. A crane goes up before it goes out over the gardens, and
-// comes in over the road before it goes down.
+// comes in over the road before it goes down. `swing` is how far it goes round on the way, for
+// one that has set out already: both ends may move, and it does not turn back for that.
 const later = (u: number) => soft((u - 0.22) / 0.78), sooner = (u: number) => soft(u / 0.78);
-export function between(a: Wish, b: Wish, u: number): Wish {
+export function between(a: Wish, b: Wish, u: number, swing = turn(b.round - a.round)): Wish {
   const rises = b.up > a.up, k = soft(u), near = rises ? later(u) : sooner(u), high = rises ? sooner(u) : later(u);
   return {
-    round: a.round + turn(b.round - a.round) * k, far: mix(a.far, b.far, near), up: mix(a.up, b.up, high), ahead: mix(a.ahead, b.ahead, k),
+    round: a.round + swing * k, far: mix(a.far, b.far, near), up: mix(a.up, b.up, high), ahead: mix(a.ahead, b.ahead, k),
     over: mix(a.over, b.over, k), off: mix(a.off, b.off, k), tele: mix(a.tele, b.tele, k),
   };
 }

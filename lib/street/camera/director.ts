@@ -3,6 +3,11 @@
 // never the same kind twice in a row, nor the same person. Something that cannot wait,
 // a crash or a siren, may cut in.
 //
+// Most takes are long ones that stay with somebody (./rigs/voyage), and there may be several
+// of those in a row about the same one, on a trip across the town (./trips). What was on
+// lately counts against whatever is like it (./shown). Whatever comes next out in the town is
+// got ready for while the take before it goes on.
+//
 // A camera that moves is asked for where it will be a moment from now, because its
 // pictures are painted ahead: see `Stage`. One that stands still is only named, and
 // comes on once its picture is ready and somebody says so with `cut`. Until then the
@@ -33,26 +38,26 @@ export type Cue = {
 
 // How long a still shot is on among moving ones, and how long if there are only still
 // ones, as on a device that cannot do better: at least, and how much more at most.
-const REST = [9, 6], STAY = [36, 26];
+const REST = [7, 4], STAY = [36, 26];
 // How soon something that cannot wait may cut in, and how soon after the one before. A
 // crash is worth more haste than a siren, but the same shot is not called for again
-// within a minute.
-const PATIENCE = 5, QUIET = 30, HASTE = 2.5, SPECTACLE = 85, ENOUGH = 60;
-// What a shot loses for being of the same family as the last, or about the same one,
-// and gains for not having been seen for a while.
-const ALIKE = 45, AGAIN = 40, MISSED = 30;
-const beside = ({ x, z }: Actor) => aim(x + 8, z + 8, 3, x, z, 1.5);
+// within a minute. A long take has time to get somewhere first.
+const PATIENCE = 14, LONGER = 22, QUIET = 75, HASTE = 2.5, SPECTACLE = 85, ENOUGH = 60;
+// How long before the end of a take one looks for what comes next, how often, and what a place
+// gains that has been got ready.
+const FORESEES = 11, AGAIN = 1.2, READY = 14;
+const beside = ({ x, z }: { x: number; z: number }) => aim(x + 8, z + 8, 3, x, z, 1.5);
 // How many seconds a place in the town is kept ready for a cut to it, and how far whoever is
 // there may go before it is another place.
 const WISHED = 25, STRAYED = 25;
 // How many shots are tried before the camera stands still.
-const TRIES = 12;
+const TRIES = 14;
 // The still shots, those in the town after those on the square.
 const stills = [...viewpoints, ...outskirts];
 // How far apart two shots may be for the camera to go over from one to the other.
 const NEAR = 42, GLIDE = 2.1;
 
-type Take = { rig: Rig; began: number; from?: { rig: Rig; began: number; last: Framing; swing?: number } };
+type Take = { rig: Rig; began: number; about?: string; from?: { rig: Rig; began: number; last: Framing; swing?: number } };
 
 export class StreetDirector {
   private last = -Infinity;
@@ -71,9 +76,7 @@ export class StreetDirector {
   // Still shots to come before the next one: a rest for the eyes.
   private rest = 3;
   private stood: number[] = [];
-  private family?: Rig['family'];
-  private readonly told: string[] = [];
-  private readonly seen = new Map<string, number>();
+  private foresaw = -Infinity;
   private readonly scout = new Scout();
   private shot = '';
   // Who was worth a shot but too far off to cut to at once, a camera beside them, and until
@@ -92,6 +95,9 @@ export class StreetDirector {
     const moves = stage.space.ready() && rolling, { take, still } = this;
     const picture = take && this.film(take, stage, jumped ? 0 : dt);
     if (picture) this.held = picture;
+    const seen = (take ? this.held : still)?.camera;
+    if (seen && !jumped) this.shown.tick(t, dt, seen.x);
+    if (take) this.shown.now(take.rig.family);
     // The camera of the last take goes on until the next picture is there.
     this.hope(stage);
     if (moves) this.plan(stage);
@@ -116,11 +122,12 @@ export class StreetDirector {
   cut(t = this.last) {
     if (!this.next) return;
     this.still = this.next;
-    this.next = this.take = this.held = this.family = undefined;
+    this.next = this.take = this.held = undefined;
+    this.shown.rest();
     this.began = t;
     this.brief = t + (this.only ? 1 : REST[0] + (this.salt() % (REST[1] * 10)) / 10);
     this.end = t + STAY[0] + (this.salt() % (STAY[1] * 10)) / 10;
-    this.rest = 3 + (this.salt(1) % 3);
+    this.rest = 4 + (this.salt(1) % 3);
     this.shot = 'still';
   }
 
@@ -128,12 +135,16 @@ export class StreetDirector {
     return hash(this.seed + this.count * 157 + n * 7919);
   }
 
+  private get shown() {
+    return this.scout.shown;
+  }
+
   private forget() {
-    this.take = this.held = this.still = this.next = this.family = this.wish = undefined;
-    this.stood.length = this.told.length = 0;
+    this.take = this.held = this.still = this.next = this.wish = undefined;
+    this.stood.length = 0;
     this.scout.abroad.forget();
-    this.seen.clear();
-    this.alarm = -Infinity;
+    this.shown.forget();
+    this.alarm = this.foresaw = -Infinity;
     this.count = this.idle = 0;
     this.rest = 3;
   }
@@ -158,18 +169,18 @@ export class StreetDirector {
   // Whoever is followed waits at a light. Nobody needs to see that for long.
   private stuck(dt: number) {
     const { take, last, began } = this, subject = take?.rig.subject;
-    const waits = subject && subject.speed < 0.4 && take!.rig.name !== 'portrait' && take!.rig.name !== 'soar';
+    const waits = subject && !take!.rig.patient && subject.speed < 0.4 && take!.rig.name !== 'portrait' && take!.rig.name !== 'soar';
     this.idle = waits ? this.idle + dt : 0;
     return this.idle > 3.2 && last - began > 5;
   }
 
   // What cannot wait for the end of the shot that is on, unless that is over anyway.
   private interrupt(stage: Stage, over: boolean) {
-    const { t } = stage, age = t - this.began, since = t - this.alarm;
+    const { t } = stage, age = t - this.began, since = t - this.alarm, { shown } = this, now = this.take?.about;
     if (this.only || (age < HASTE && !over)) return;
-    const patient = age >= PATIENCE && since >= QUIET;
-    const hot = this.scout.urgent(stage).filter(({ hot, about, heat, rig }) =>
-      hot && (heat >= SPECTACLE ? t - (this.seen.get(rig) ?? -Infinity) > ENOUGH : patient && !this.told.includes(about)));
+    const patient = (over || age >= (this.take?.rig.patient ? LONGER : PATIENCE)) && since >= QUIET;
+    const hot = this.scout.urgent(stage).filter(({ hot, about, heat, rig, story }) =>
+      hot && (heat >= SPECTACLE ? shown.since(rig) > ENOUGH : patient && (story ? about !== now : !shown.told(about))));
     return hot.length ? hot : undefined;
   }
 
@@ -178,19 +189,14 @@ export class StreetDirector {
   private start(stage: Stage, hot?: Offer[], alive = false) {
     const { t } = stage;
     this.count++;
-    const all = (hot ?? this.scout.offers(stage)).filter(({ rig }) => !this.only || rig === this.only);
-    const worth = all.map((offer, i) => {
-      const missed = Math.min(MISSED, (t - (this.seen.get(offer.rig) ?? -Infinity)) / 9);
-      const again = this.told.indexOf(offer.about);
-      return {
-        offer,
-        score: offer.heat + missed + (this.salt(i + 2) % 160) / 10 - (offer.family === this.family ? ALIKE : 0) -
-          (again >= 0 && !offer.story ? AGAIN + 5 * again : 0),
-      };
-    }).sort((a, b) => b.score - a.score);
+    const worth = this.ranked(stage, hot ?? this.scout.offers(stage));
     let tries = 0;
     for (const { offer } of worth) {
-      const rig = offer.make(this.salt(1)), take: Take = { rig, began: t }, { take: before } = this, about = rig.subject?.actor;
+      if (offer.where && !this.ready(stage, offer.where)) {
+        this.wish ??= this.wished(stage, offer);
+        continue;
+      }
+      const rig = offer.make(this.salt(1)), take: Take = { rig, began: t, about: offer.about }, { take: before } = this, about = rig.subject?.actor;
       if (about && stage.near && !stage.near(about.x, about.z)) {
         // Get ready for it, and see next time whether it is still worth it.
         if (!this.wish?.key) this.wish = { key: about.key, camera: beside(about), until: t + WISHED };
@@ -209,10 +215,8 @@ export class StreetDirector {
       this.began = t;
       this.end = t + rig.length;
       this.idle = 0;
-      this.family = rig.family;
-      this.seen.set(rig.name, t);
-      this.told.push(offer.about);
-      if (this.told.length > 4) this.told.shift();
+      this.wish = undefined;
+      this.shown.begin(offer);
       if (offer.hot) this.alarm = t;
       this.rest--;
       this.shot = rig.name;
@@ -220,11 +224,25 @@ export class StreetDirector {
     }
   }
 
+  // What is on offer, the best first.
+  private ranked(stage: Stage, offers: readonly Offer[]) {
+    const { shown, only } = this;
+    return offers.filter(({ rig }) => !only || rig === only).map((offer, i) => ({
+      offer, score: offer.heat + shown.bias(offer) + (this.salt(i + 2) % 160) / 10 + (offer.where && this.wish && this.ready(stage, offer.where) ? READY : 0),
+    })).sort((a, b) => b.score - a.score);
+  }
+  private ready({ near }: Stage, { x, z }: { x: number; z: number }) {
+    return !near || near(x, z);
+  }
+
+  private wished(stage: Stage, { about, where }: Offer) {
+    return { key: whereabouts(stage, about) && about, camera: beside(where!), until: stage.t + WISHED };
+  }
   // They do not wait for the camera. What it takes for the next place is mostly there by then.
-  private hope({ t, actors }: Stage) {
-    const { wish } = this;
+  private hope(stage: Stage) {
+    const { wish } = this, { t } = stage;
     if (!wish) return;
-    const who = wish.key ? actors.find(({ key }) => key === wish.key) : undefined;
+    const who = wish.key ? whereabouts(stage, wish.key) : undefined;
     if ((wish.key && !who) || t > wish.until) this.wish = undefined;
     else if (who && Math.hypot(who.x - wish.camera.x, who.z - wish.camera.z) > STRAYED) wish.camera = beside(who);
   }
@@ -251,6 +269,15 @@ export class StreetDirector {
       camera = aim(x, z, h, tx, tz, ty);
     }
     if (camera && !near?.(camera.x, camera.z)) this.wish = { camera, until: t + WISHED };
+    else if (near && !this.only && this.take && this.rest > 0) this.foresee(stage);
+  }
+  // Or the place of whatever one would go to if the take were over now.
+  private foresee(stage: Stage) {
+    const { t } = stage;
+    if (this.end - t > FORESEES || t - this.foresaw < AGAIN) return;
+    this.foresaw = t;
+    const best = this.ranked(stage, this.scout.offers(stage))[0]?.offer;
+    if (best?.where && !this.ready(stage, best.where)) this.wish = this.wished(stage, best);
   }
   // The still shots for a rest from whoever is followed through the town, by their number, or
   // nothing if nobody is.
@@ -279,6 +306,10 @@ export class StreetDirector {
     return { camera: aim(x, z, h, tx, tz, ty), overlay };
   }
 }
+
+// Where somebody is by name, also while they are in a car.
+const whereabouts = ({ outings, actors }: Stage, key: string): { x: number; z: number } | undefined =>
+  outings?.find((one) => one.key === key) ?? actors.find((actor) => actor.key === key);
 
 function busy(actors: readonly Actor[], x: number, z: number) {
   let score = 0;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { land } from '../lib/street/land.ts';
 import { homes } from '../lib/street/town.ts';
-import { flights, flightTo, garden, meeting, route, routeNames, sight, sightNames, sightOffers } from '../lib/street/camera/flights.ts';
+import { flights, flightFrom, garden, meeting, route, routeNames, sight, sightNames, sightOffers, startFor } from '../lib/street/camera/flights.ts';
 import { at } from '../lib/street/camera/ways.ts';
 import { pace, space } from './helpers/street-stage.mjs';
 
@@ -71,19 +71,25 @@ test('it flies over to a cyclist and stays with them', () => {
   const start = at({ road: 'avenue', d: 620 }, 4), bike = { key: 'rider:1', kind: 'bike', mesh: [], y: 0, length: 1.8, width: 0.6, ...start };
   const move = (age) => (Object.assign(bike, at({ road: 'avenue', d: 620 - 5 * age }, 4)), (bike.angle += Math.PI), [bike]);
   const next = move(0.1)[0], to = { x: start.x, z: start.z, vx: (next.x - start.x) * 10, vz: (next.z - start.z) * 10 };
-  assert.ok(flightTo(to, 3));
-  const { seconds, top, last } = play(meeting(bike, to, 3, {}), 'meeting', move, 12);
+  const from = startFor(to, 3);
+  const { seconds, top, last } = play(meeting(bike, to, from, 3, {}), 'meeting', move, 12);
   assert.ok(seconds > 25, String(seconds));
   assert.ok(top < 26, String(top));
-  assert.ok(Math.hypot(last.x - bike.x, last.z - bike.z) < 25);
+  // It may have seen them off in the end.
+  assert.ok(Math.hypot(last.x - bike.x, last.z - bike.z) < 38);
 });
 
 test('nobody flies after a car that is off the road or drives away', () => {
-  assert.equal(flightTo({ x: -470, z: -100, vx: 0, vz: 0 }, 1), undefined);
+  assert.equal(startFor({ x: -470, z: -100, vx: 0, vz: 0 }, 1), undefined);
   // It comes from the front, whatever the chance says.
   const { x, z, angle } = at({ road: 'avenue', d: 400 }), to = { x, z, vx: 12 * Math.cos(angle), vz: 12 * Math.sin(angle) };
   for (let salt = 0; salt < 6; salt++) {
-    const start = flightTo(to, salt).at(0);
+    const start = flightFrom(startFor(to, salt), salt).at(0);
     assert.ok((start.x - x) * to.vx + (start.z - z) * to.vz > 0);
   }
+  // And it begins where a picture can be had, or not at all.
+  const spot = at({ road: 'avenue', d: 560 }), near = (px, pz) => Math.hypot(px - spot.x, pz - spot.z) < 60;
+  const start = at(startFor(to, 2, near));
+  assert.ok(near(start.x, start.z));
+  assert.equal(startFor(to, 2, () => false), undefined);
 });

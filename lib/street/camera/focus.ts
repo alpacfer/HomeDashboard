@@ -3,7 +3,7 @@
 // other, and whoever asks where they are is told a place in between.
 import type { Actor } from '@/lib/street/model';
 import { land } from '@/lib/street/land';
-import { ease, mix, Subject, tallness, turn, type Stage } from './stage';
+import { clamp, ease, mix, Subject, tallness, turn, type Stage } from './stage';
 
 // Who it is just now, for somebody who changes over: themselves, or what they are in or on.
 export type Who = (stage: Stage) => Actor | undefined;
@@ -60,7 +60,8 @@ export class Focus {
       if (now.key !== this.subject.actor.key) {
         const to = new Subject(now);
         if (first) this.subject = to;
-        else this.change(to, t);
+        // Out of a coat and into a bus: that is another size of picture, and takes longer.
+        else this.change(to, t, clamp(INTO + 0.12 * Math.abs(to.length - this.length) + 0.05 * Math.hypot(to.x - this.x, to.z - this.z), INTO, 3));
       }
     }
     const { subject: s } = this;

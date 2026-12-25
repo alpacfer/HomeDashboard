@@ -105,7 +105,7 @@ test('those who talk, eat or help are worth a look, and those in a door are left
   for (const step of [POSE.listen, POSE.tell, POSE.wave, POSE.eat, POSE.sit]) assert.deepEqual(Object.keys(about({ step })), ['portrait'], String(step));
   assert.ok(about({ key: 'officer:9', step: 9, look: undefined }).portrait > about({ step: POSE.tell }).portrait);
   const walks = about({ vx: 1.3, step: 2 });
-  assert.deepEqual(Object.keys(walks).sort(), ['eyes', 'portrait', 'stroll']);
+  assert.deepEqual(Object.keys(walks).sort(), ['aloft', 'along', 'close', 'eyes', 'portrait', 'stroll']);
   for (const load of [POSE.box, POSE.crate]) assert.ok(about({ vx: 1.3, step: load + 2 }).stroll > walks.stroll);
   assert.deepEqual(about({ vx: 1.3, step: 2, guided: true }), {});
 });

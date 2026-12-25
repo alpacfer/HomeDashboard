@@ -4,7 +4,9 @@ import type { Actor } from '@/lib/street/model';
 import { CUT } from '@/lib/street/traffic';
 import { POSE, loadOf } from '@/lib/street/who';
 import { Abroad } from './abroad';
+import { lifeOffers } from './life';
 import * as rigs from './rigs';
+import { Shown } from './shown';
 import { clamp, Subject, type Offer, type Rig, type Stage } from './stage';
 
 type Trace = { x: number; z: number; t: number; vx: number; vz: number; since: number; actor: Actor };
@@ -23,8 +25,9 @@ const inside = (x: number, z: number, vx: number, vz: number, seconds: number) =
 
 export class Scout {
   private readonly traces = new Map<string, Trace>();
-  // What goes on out in the town.
-  readonly abroad = new Abroad();
+  // What has been on lately, and what goes on out in the town.
+  readonly shown = new Shown();
+  readonly abroad = new Abroad(this.shown);
   private at = -Infinity;
 
   // Keep up with who is there and how fast they go. A few times a second will do, and
@@ -70,7 +73,7 @@ export class Scout {
     this.meet(stage);
     this.accidents(stage, offers);
     for (const trace of this.traces.values()) if (trace.actor.service && trace.actor.urgent) this.rescue(trace, offers);
-    this.abroad.urgent(stage, offers);
+    this.abroad.urgent(stage, offers, this.paceOf);
     return offers;
   }
 
@@ -79,6 +82,7 @@ export class Scout {
     const offers = this.urgent(stage);
     this.places(stage, offers);
     for (const trace of this.traces.values()) this.people(trace, offers);
+    lifeOffers(stage, this.traces.values(), offers, this.paceOf, this.shown);
     this.motorway(stage, offers);
     this.air(stage, offers);
     this.abroad.offers(stage, offers, this.paceOf);

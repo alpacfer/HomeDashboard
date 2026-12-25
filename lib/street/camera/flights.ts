@@ -28,31 +28,28 @@ const LONG = [90, 230] as const, OFF = 16;
 // How far it goes past the place where they are now, in case they go on.
 const PAST = 60;
 
-// The way to somebody, along the road that they are on: from behind them if they are slow,
-// else to meet them. Nothing if they are too fast for that, or too far off the road.
-export function flightTo(to: Mover, salt: number): Airway | undefined {
-  const mark = markOf(to);
+// From where to fly to somebody, along the road that they are on: from behind them or to meet
+// them if they are slow, else to meet them. It begins where a picture can be had at once,
+// if `near` knows of any such place. Nothing if they are too far off the road.
+export type From = Mark & { to: number };
+export function startFor(to: Mover, salt: number, near?: (x: number, z: number) => boolean, mark = markOf(to)): From | undefined {
   if (mark.away > OFF) return;
-  const here = at(mark), forward = to.vx * Math.cos(here.angle) + to.vz * Math.sin(here.angle), far = mix(...LONG, part(salt, 21));
-  // From which end of the road: against whoever comes along it.
-  const side = Math.abs(forward) > 2.5 ? Math.sign(forward) : either(salt, 22), long = roads[mark.road].length;
-  for (const from of Math.abs(forward) > 7 ? [side] : [side, -side]) {
-    const start = clampTo(mark.road, mark.d + from * far, long), end = clampTo(mark.road, mark.d - from * PAST, long);
-    if (Math.abs(start - mark.d) < LONG[0] * 0.8) continue;
-    return new Airway(way({ road: mark.road, d: start }, { road: mark.road, d: end }), heights(salt));
+  const { road, d } = mark, { angle } = at(mark), forward = to.vx * Math.cos(angle) + to.vz * Math.sin(angle), long = roads[road].length, first = part(salt, 21);
+  const side = Math.abs(forward) > 2.5 ? Math.sign(forward) : either(salt, 22);
+  for (const from of Math.abs(forward) > 7 ? [side] : [side, -side]) for (let i = 0; i < 4; i++) {
+    const start = clampTo(road, d + from * mix(...LONG, (first + i / 4) % 1), long), spot = at({ road, d: start });
+    if (Math.abs(start - d) > LONG[0] * 0.8 && (!near || near(spot.x, spot.z))) return { road, d: start, to: clampTo(road, d - from * PAST, long) };
   }
 }
 const clampTo = (road: RoadName, d: number, long: number) => Math.max(road === 'avenue' ? SQUARE + 40 : 6, Math.min(long - 6, d));
+export const flightFrom = ({ road, d, to }: From, salt: number) => new Airway(way({ road, d }, { road, d: to }), heights(salt));
 
 export type Seen = { unseen?(name: AngleName): number; seen?(name: AngleName): void };
 // Over the roofs to somebody, and then along with them.
-export function meeting(actor: Subject['actor'], to: Mover, salt: number, seen: Seen): Rig {
-  const route = flightTo(to, salt);
-  if (!route) return nothing;
-  const focus = new Focus(new Subject(actor, to.vx, to.vz)), flight = glide({ name: 'meet', way: route, to: focus, near: 34, seconds: 24 });
+export function meeting(actor: Subject['actor'], to: Mover, from: From, salt: number, seen: Seen): Rig {
+  const route = flightFrom(from, salt), focus = new Focus(new Subject(actor, to.vx, to.vz)), flight = glide({ name: 'meet', way: route, to: focus, near: 34, seconds: 24 });
   return chain('meet', flight, voyage(focus, salt, { opening: 'aloft', length: 20 + 8 * part(salt, 23), ...seen }), 5.5);
 }
-const nothing: Rig = { name: 'none', family: 'flight', length: 0, at: () => undefined };
 
 // Long ways along the roads, by where they begin and end, and where one looks in the end.
 type Route = { name: string; from: Mark; to: Mark; aim?: Place };
@@ -80,7 +77,7 @@ export function route(name: string, salt: number): Rig {
 const HEAT = 17;
 export const flights: readonly Offer[] = routes.map(({ name, from }) => {
   const { x, z } = at(from);
-  return { rig: name, family: 'flight', about: 'flight:' + name, heat: HEAT, where: { x, z }, make: (salt) => route(name, salt) };
+  return { rig: 'flight', family: 'flight', about: 'flight:' + name, heat: HEAT, where: { x, z }, make: (salt) => route(name, salt) };
 });
 
 // Up out of the front garden of a house, over its roof, until the whole road is there to see.
@@ -120,7 +117,7 @@ export function sight(name: string, salt: number): Rig {
   return course({ name, eyes: turned ? a.reverse() : a, aims: turned ? b.reverse() : b, seconds: seconds + 3 * part(salt, 10) });
 }
 export const sightOffers: readonly Offer[] = sights.map(({ name, eyes }) => ({
-  rig: name, family: 'flight', about: 'sight:' + name, heat: HEAT - 1, where: { x: eyes[1][0], z: eyes[1][1] }, make: (salt) => sight(name, salt),
+  rig: 'sight', family: 'flight', about: 'sight:' + name, heat: HEAT - 1, where: { x: eyes[1][0], z: eyes[1][1] }, make: (salt) => sight(name, salt),
 }));
 
 export const homeAt = ({ x, z }: Spot, within = 14) => homes.find(({ door: d }) => Math.hypot(d.x - x, d.z - z) < within);

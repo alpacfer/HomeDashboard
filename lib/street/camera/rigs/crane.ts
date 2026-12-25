@@ -13,7 +13,7 @@ const DOWN = 5.5, UP = 9;
 // How far ahead it looks for a roof, in seconds of its way.
 const SOON = [0, 0.7, 1.4] as const;
 // How fast it turns at the most, in radians a second, and how fast it gets to that.
-const TURNS = 1.6, STARTS = 7;
+const TURNS = 1.6, STARTS = 7, TILTS = 1.2;
 // How fast the arm is drawn in and let out again, in metres a second.
 const DRAWN = 10;
 // How far it goes up to look over what is in the way, and how fast, in metres a second.
@@ -73,7 +73,7 @@ export class Crane {
     let blocked: boolean;
     if (close > 0.6) blocked = space.stands(at.x, at.z, at.y + 0.1) || vehicle(actors, at.x, at.z, 0.1, actor) + land(at.x, at.z) > at.y;
     else if (free > 0.5) blocked = space.reach(pivot.x, pivot.z, pivot.y, at.x, at.z, at.y) < 1;
-    else blocked = this.boom.blind();
+    else blocked = this.boom.blind() || space.stands(at.x, at.z, at.y);
     // Whatever scrapes along a car is over sooner than a tree that goes by.
     this.hidden = blocked ? this.hidden + dt * (close > 0.6 ? 3 : 1) : Math.max(0, this.hidden - 2 * dt);
     this.more = clamp(this.more + (blocked && free > 0.5 && close < 0.5 ? CLIMBS : -SINKS) * dt, 0, HIGHER * free);
@@ -94,15 +94,19 @@ export class Head {
   private angle?: number;
   private aim = 0;
   private spin = 0;
+  private pitch = 0;
   constructor(private readonly most = TURNS) {}
   follow(eye: Eye, dt: number): Eye {
-    if (this.angle === undefined || !dt) this.angle = eye.angle;
-    else {
+    if (this.angle === undefined || !dt) {
+      this.angle = eye.angle;
+      this.pitch = eye.pitch;
+    } else {
       const quick = STARTS * dt, wants = clamp(turn(eye.angle - this.aim) / dt + 5 * turn(eye.angle - this.angle), -this.most, this.most);
       this.spin += clamp(wants - this.spin, -quick, quick);
       this.angle += this.spin * dt;
+      this.pitch += clamp(eye.pitch - this.pitch, -TILTS * dt, TILTS * dt);
     }
     this.aim = eye.angle;
-    return { ...eye, angle: this.angle };
+    return { ...eye, angle: this.angle, pitch: this.pitch };
   }
 }

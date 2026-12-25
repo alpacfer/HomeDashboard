@@ -72,3 +72,12 @@ test('down between the hedges it stays over the road, and higher up it may go fu
   assert.ok(kept({ ...wish, up: 9 }).far > 14);
   assert.equal(kept({ ...wish, round: 0 }).far, 20);
 });
+
+test('on the way from one to the other it does not turn back when both of them move', () => {
+  const a = { round: 1, far: 8, up: 7, ahead: 0, over: 0, off: 0, tele: 1 }, b = { ...a, round: 1 + Math.PI - 0.02 };
+  assert.ok(between(a, b, 0.5).round > 1);
+  // A little further apart, and the short way is the other one. It has set out already.
+  const on = { ...b, round: 1 + Math.PI + 0.02 };
+  assert.ok(between(a, on, 0.5).round < 1);
+  assert.ok(Math.abs(between(a, on, 0.5, Math.PI + 0.02).round - between(a, b, 0.5).round) < 0.03);
+});
