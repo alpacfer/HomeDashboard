@@ -6,6 +6,7 @@ import { frontOf, fenceSize } from '@/lib/street/town/fronts';
 import type { Hedge, House, Tree } from '@/lib/street/town/tiles';
 import { plotOf } from '@/lib/street/town/plots';
 import { leaves, PI, white } from '../materials';
+import { crownOf } from '../town/gardens';
 import { home } from '../town/homes';
 import type { Opening } from '../town/homes/openings';
 import { dress, mast } from './doors';
@@ -46,8 +47,8 @@ export function tree(m: Model, o: Tree) {
     const w = o.kind === 'column' ? h * 0.32 : h * 0.52;
     return cards(p, 3, w, o.kind === 'column' ? 0 : h * 0.05, h * (o.kind === 'column' ? 1.02 : 0.98), 0x466a44, o.kind === 'column' ? leaves : needles, r.rng());
   }
-  const wide = h * { fruit: 1, round: 0.85, birch: 0.55, pine: 0.62, bush: 1.3 }[o.kind], low = h * { fruit: 0.3, round: 0.2, birch: 0.22, pine: 0.42, bush: 0 }[o.kind], colour = r.pick([0x6e8a3f, 0x7d9447, 0x66813f]);
-  crown(p, r, h, wide, low, o.kind === 'bush' ? 0 : 4, 0.16, o.kind === 'birch' ? 0xc9c6bb : 0x574032, colour);
+  const { wide, low, colour } = crownOf(o);
+  crown(p, r, h, wide, h * low, o.kind === 'bush' ? 0 : 4, 0.16, o.kind === 'birch' ? 0xc9c6bb : 0x574032, colour);
 }
 // The boughs of a spruce, layer upon layer.
 const needles: Texture = { ...texture(1, (x, y) => {

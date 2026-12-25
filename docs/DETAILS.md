@@ -125,7 +125,9 @@ is the list, with the room each needs; how they look is in `lib/street/model/det
 | `pavement.ts` | cable cabinet, manhole, gully, bollard, sign against parking, litter bin, the pair of deep bins, a board for a house for sale, the name of a street |
 | `shops.ts` | trolleys, picnic table, board, bollard with a white band, white bin, bowl with box, poster, guard rail |
 | `doors.ts` | on a house: sills, bars in the windows, curtains and plants behind them, gutter and downpipe, mat, pots, lamp, number, rail at the steps, meter, something that climbs, an aerial |
-| `closer.ts` | a second skin of leaves on a hedge and a ragged top, pickets, iron bars, the tips of the paling, boughs and clusters of leaves on a tree |
+| `closer.ts`, `leaves.ts` | a second skin of leaves on a hedge and a ragged top, pickets, iron bars, the tips of the paling, boughs and clusters of leaves in a tree |
+| `planted.ts` | the hedges, beds and trees of the square from close by |
+| `villas.ts`, `flats.ts` | on the houses of the square: sills, bars, curtains, gutters, balconies in use, tables laid at the pizzeria |
 
 - **Two forms.** The rich one has at most 200 faces and the plain one at most 70, most of
   them far fewer. Both ask the same chances first, so they are the same size and colour, and
@@ -157,53 +159,83 @@ What does not fit after a few tries is left out.
 
 ## How near one has to be
 
-A thing is worth its faces from where it is some three pixels large, at 640 x 360 and with the
-street's lens: 128 m for each metre of it. So each kind belongs to one of three rings:
+A thing is worth its faces from where it is two or three pixels large, at 640 x 360 and with
+the street's lens: some 110 to 160 m for each metre of it. On top of that each kind belongs to
+a ring that says how far off it is looked for at all. `seenFrom` in `sizes.ts` takes the nearer
+of the two.
 
 | Ring | What | Seen from |
 | --- | --- | --- |
-| 1 | a metre or more: bins, shrubs, trampolines, cabinets | 92 m |
-| 2 | smaller: letter boxes, roses, box balls, bicycles | 44 m |
-| 3 | what one has to stand in front of: pots, covers, tufts, leaves, and the rich form of everything | 16 m |
+| 1, large | caravans, party tents, greenhouses, trampolines, containers, swings | up to 140 m |
+| 1 | a metre or more: bins, shrubs, benches, cabinets | up to 100 m |
+| 2 | smaller: letter boxes, roses, box balls, bicycles | up to 48 m |
+| 3 | what one has to stand in front of: pots, covers, tufts, leaves | up to 20 m |
+| | the rich form of everything, in place of the plain one | 7 to 20 m, by its size |
+| | a closer form of hedges, fences, trees and house fronts, over the one of the tile | 20 m |
 
-A **cell** is a square of 32 m. By how far the camera is from the nearest point of it
-(`levelAt`), it is there as level 1 (ring 1, plain), level 2 (rings 1 and 2, plain), level 3
-(everything, rich, with the houses, hedges and trees in it dressed) or not at all. The first
-ring ends before a hundred metres on purpose: from there a garden costs what it did before.
+## The engine
 
-What that comes to, with the camera in the middle of the road, every five metres of the way:
+**A fade on every face.** A small thing has a place, and between how many metres from it it is
+shown (`fade` on a `Face`, `lib/street/render/fades.ts`). At either end it does not come or go at
+once: over 16 % of that distance a pattern of 4 x 4 dots has more or less of it. A rich form has
+the dots that its plain form has left, so that together they always cover all of it. The pattern
+goes by the place of the camera and by nothing else, not by time: a picture is the same whoever
+paints it, and a camera that stands still sees nothing flicker.
+
+What comes in may not change the outline of what is there by more than a few pixels. A ball of
+leaves that stands out of a crown would hang in the sky half there for as long as a still shot
+lasts; so the clusters of a tree stay in the round of its plain crown.
+
+**Layers of cells.** `mesh.close` is a list of layers. Each cuts the world into squares, says from
+how far its cells matter, and builds one in small steps when it is asked to (`Layer` in
+`lib/street/render/mesh.ts`). What is small throws no shadow, lights nothing and keeps no rain
+off.
+
+| Layer | Cells of | Looked for within |
+| --- | --- | --- |
+| Large things, plain | 64 m | 140 m |
+| Things of a metre, plain | 32 m | 100 m |
+| Smaller things, plain | 32 m | 48 m |
+| Everything rich, and what is only seen close by, with hedges and beds | 16 m | 20 m |
+| House fronts and trees in their closer form | 32 m | 20 m |
+| Small parts of the square: rails, handles, brackets, posts | 32 m | 60 m |
+| What the square only has close by: balconies in use, curtains, sills | 16 m | 20 m |
+
+**The same loader as the tiles** (`lib/street/render/parts.ts`, `afar.ts`). It builds what the
+camera is about to see, the most urgent first, for so many faces a frame, and keeps what it has
+until the room is needed. It holds 74,000 faces at most, tiles and cells together; what nobody
+has looked at for longest goes first. A cell that comes back is the same as it was.
+
+**The square** hands over its small parts where it draws them: `aside(p, width, height, build)` in
+`lib/street/model/details/aside.ts` keeps something out of the big mesh and shows it up to 160 m
+for each metre of it, 60 m at most, and `closeBy(p, build)` adds something that is only there
+from 20 m. What people walk round, and anything flat below 0.31 m that kerbs and ground go by,
+has to stay in the big mesh. The gardens of its villas are filled by
+`lib/street/town/details/square.ts`. That took 3,700 faces out of a mesh that every frame has to
+look through.
+
+## What it costs
+
+With the camera on the way, looking all round it:
 
 | | Median | Most |
 | --- | --- | --- |
-| Cells there at once | 39 | 41 |
-| of them in level 3 | 4 | 4 |
-| Faces of level 1 | 1,481 | 2,298 |
-| Faces of level 2 | 705 | 1,539 |
-| Faces of level 3 | 2,564 | 5,050 |
-| All of them | 5,059 | 7,564 |
+| Faces of small things on the way to the Lidl | 3,146 | 4,266 |
+| the same on the square | 2,044 | 3,269 |
+| Cells with something to show | 69 and 36 | 77 and 68 |
 
-A cell is built in steps, as a tile is: the longest takes 0.4 ms on a laptop once the code is
-warm, 99 in 100 less than 0.15.
+A frame of the still view puts in at most 120 faces, one of a moving plate 360, and either goes
+over that by one step of a tile, 960 at most. Three tests drive there and back and watch all of it
+(`tests/street-render-drive.test.mjs`, `-rain` and `-square`; `DRIVE=1` prints the numbers):
 
-## The engine: what is still to be built
+| | To the Lidl by day | In heavy rain by night | By bicycle round the square |
+| --- | --- | --- | --- |
+| Most faces built in one frame | 966 | 999 | 533 |
+| Faces that came after they were due, in all | 61 | 77 | 6 |
+| Faces held at most | 70,392 | 70,987 | 47,291 |
+| Memory of the parts | 10.3 MB | 10.3 MB | 8.2 MB |
 
-The gardens above are drawn by the sheet and its tests, and not yet on the page. This is the
-plan for it, on top of the loader of the tiles:
-
-1. **A keeper of cells** beside the keeper of tiles. Each frame it asks `levelAt` for the cells
-   within 92 m, with three metres of slack so that a camera at the edge does not make it change
-   its mind, and builds the nearest one that is missing for a fixed time a frame. It never holds
-   more than 60 meshes; the one furthest away goes first. A cut to a new place builds before
-   the cut where the next shot is known, and otherwise shows the plain town until it has caught up.
-2. **No popping.** A cell that comes, goes or changes its level does so through a 4 x 4 pattern of
-   dots over eight frames, the old level going out in the dots where the new one comes in. A cell in
-   the middle of that is the only one drawn twice.
-3. **The square** gets cells in the same way: what is a metre or less in `furniture.ts`,
-   `greenery.ts`, `signs.ts`, `bicycles.ts` and the shops moves out of the one big mesh into
-   lists by cell, with a plain form. What the crowd walks round stays where it is.
-4. **The tiles lose what the cells have**: the bins, flags and trampolines of
-   `lib/street/model/town/gardens.ts`, and the trolleys of the Lidl. Until then the sheet shows
-   both, and the old bins look like slabs beside the new ones.
+The picture on the way back is the one of the way there.
 
 ## How it compares
 
@@ -231,6 +263,7 @@ right at the pavement are the largest thing still missing.
 | `npm run street:details -- --count` | how many faces each has |
 | `npm run street:details -- --at "[-516,-330,1.8,-525,-335,1.1]"` | the town from a place, with what a camera there would have of the small things; several of them make one picture |
 | ... `--bare` | the same without them |
+| ... `--plate` | as a camera sees it that moves |
 | ... `--light night` | in another light |
 
 `tests/street-town-details.test.mjs` sets every single thing of the town against every house,

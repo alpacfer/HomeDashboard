@@ -10,7 +10,7 @@ The S-train and its station are in [RAILWAY.md](RAILWAY.md).
 
 | | Where | How large |
 | --- | --- | --- |
-| The square, as before, up to `EDGE` (x = -160) | `lib/street/model/`, one mesh | 23,000 faces, always there |
+| The square, as before, up to `EDGE` (x = -160) | `lib/street/model/`, one mesh | 20,000 faces, always there; its smallest parts come in close by, see [DETAILS.md](DETAILS.md) |
 | What stands where in the town | `lib/street/town/map.ts`, as text | 33 kB, 13 of them over the wire |
 | The town, in tiles of 128 m | `lib/street/model/town.ts` builds them | 40 to 3,800 faces each |
 | The roads, crossings, stops, the Lidl's door | `lib/street/town/`, by hand | read by the model and by whoever moves |
@@ -56,5 +56,5 @@ back by the stop at the station and Ellemosevej.
 
 `npm run town:view -- "[x, z, height, look x, look z, look height]"` draws it from any place,
 several at once, with `--light night` or `--weather snow`; `--count` lists the tiles with their
-faces. It lays the tiles round the camera into one block, so it shows the models and not how
-they are loaded.
+faces. The small things are in it as the page has them; `npm run street:details` is the tool
+for those.

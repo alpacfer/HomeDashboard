@@ -4,9 +4,11 @@ import { Model } from '../lib/street/render.ts';
 import { land } from '../lib/street/land.ts';
 import { draw } from '../lib/street/model/details.ts';
 import { details } from '../lib/street/model/details/cell.ts';
-import { house } from '../lib/street/model/details/closer.ts';
+import { house, tree as closer } from '../lib/street/model/details/closer.ts';
+import { leaves } from '../lib/street/model/materials.ts';
+import { crownOf } from '../lib/street/model/town/gardens.ts';
 import { kinds, sizes } from '../lib/street/town/details.ts';
-import { tileOf } from '../lib/street/town/tiles.ts';
+import { keys, tileOf } from '../lib/street/town/tiles.ts';
 
 const make = (kind, seed, rich, night = false) => {
   const mesh = [];
@@ -101,5 +103,21 @@ test('a house is the same by night, with some of its windows lit', () => {
     // By night a lit window has no curtains drawn, so there may be fewer faces, never others.
     const there = new Set(shape(day.mesh));
     for (const face of shape(night.mesh)) assert.ok(there.has(face), `${o.x}, ${o.z}: ${face}`);
+  }
+});
+
+test('the closer leaves of a tree stay in the round of its crown, in one of its own colours', () => {
+  const list = keys.flatMap((key) => tileOf(key).trees).filter(({ kind }) => kind !== 'spruce' && kind !== 'column');
+  for (const o of list) {
+    const { wide, low, colour } = crownOf(o), middle = (o.height * (1 + low)) / 2, up = (o.height * (1 - low)) / 2, mesh = [];
+    closer(new Model(mesh), o);
+    const clusters = mesh.filter(({ texture }) => texture === leaves);
+    assert.equal(clusters.length, wide > 9 ? 11 : 6);
+    for (const face of clusters) {
+      const c = [0, 1, 2].map((k) => (face.points[0][k] + face.points[2][k]) / 2), r = Math.hypot(face.points[1][0] - face.points[0][0], face.points[1][2] - face.points[0][2]) / 2;
+      const out = Math.hypot(Math.hypot(c[0] - o.x, c[2] - o.z) / (wide / 2 + 0.13), (c[1] - middle) / (up + 0.13)) + Math.max(r / (wide / 2 + 0.13), (r * 0.9) / (up + 0.13));
+      assert.ok(out <= 1.0001, `${o.kind} of ${o.height} m at ${o.x}, ${o.z}: ${out.toFixed(3)}`);
+      assert.equal(face.colour, colour);
+    }
   }
 });
