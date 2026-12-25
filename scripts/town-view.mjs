@@ -27,23 +27,15 @@ const { values, positionals } = parseArgs({ allowPositionals: true, options: {
 } });
 if (values.help || (!positionals.length && !values.count)) { await printHelp(import.meta.url); process.exit(0); }
 const { light } = values, columns = Number(values.columns), home = neighbourhood(light === 'night'), { beyond } = home;
-const built = new Map();
-function part(i, j) {
-  const key = i + ',' + j;
-  if (!built.has(key)) {
-    const steps = beyond.build(i, j);
-    let step = steps.next();
-    while (!step.done) step = steps.next();
-    built.set(key, step.value);
-  }
-  return built.get(key);
-}
 if (values.count) {
   const all = [];
   for (let j = -8; j < 3; j++) for (let i = -9; i < -1; i++) if (beyond.holds(i, j)) {
-    const start = performance.now(), { length } = part(i, j);
+    const start = performance.now(), steps = beyond.build(i, j);
+    let step = steps.next(), n = 1;
+    for (; !step.done; n++) step = steps.next();
+    const { length } = step.value;
     all.push(length);
-    if (length > 200) console.log(i + ',' + j, length, 'faces,', (performance.now() - start).toFixed(1), 'ms');
+    if (length > 200) console.log(i + ',' + j, length, 'faces,', n, 'steps,', (performance.now() - start).toFixed(1), 'ms');
   }
   console.log(all.reduce((a, b) => a + b), 'faces in', all.length, 'tiles, and', home.length, 'round the square');
   process.exit(0);
