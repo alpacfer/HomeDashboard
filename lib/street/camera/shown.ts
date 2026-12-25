@@ -104,7 +104,7 @@ export class Shown {
   };
 
   // What an offer gains or loses for all this.
-  bias({ rig, family, about, story, where }: Offer) {
+  bias({ rig, family, about, story, where, hot }: Offer) {
     const { takes, t } = this, last = takes[takes.length - 1], before = takes[takes.length - 2];
     let sum = Math.min(MISSED, this.since(rig) / EVERY);
     if (last?.family === family) sum -= ALIKE;
@@ -122,8 +122,10 @@ export class Shown {
       for (const one of this.flown) if (Math.hypot(one.x - where.x, one.z - where.z) < ROOFS) stale = Math.max(stale, 1 - (t - one.t) / STALE);
       sum -= OLD * stale;
     }
-    const tilt = clamp((SQUARE - this.share) * 90, -TILT, TILT);
-    if (where) sum += clamp((THERE - this.there) * 100, 0, DRAW) * (atVangede(where.x, where.z) ? 1 : -0.5);
+    const tilt = clamp((SQUARE - this.share) * 90, -TILT, TILT), pull = clamp((THERE - this.there) * 100, 0, DRAW);
+    // What cannot wait, like two who talk, is worth as much wherever it is.
+    if (hot && !story) return sum + pull;
+    if (where) sum += pull * (atVangede(where.x, where.z) ? 1 : -0.5);
     return sum + (where ? -tilt * (story ? 0.4 : 1) : tilt);
   }
 }

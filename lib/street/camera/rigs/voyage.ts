@@ -10,6 +10,7 @@ import { angleOf, between, crown, goes, into, names, outOf, soft, timeFor, wishO
 import { gaitOf, kindOf, type Focus } from '../focus';
 import { ends, roofed } from '../ways';
 import { clamp, frame, look, mix, part, toward, turn, type Eye, type Rig, type Stage, type Subject } from '../stage';
+import { POSE } from '@/lib/street/who';
 import { Crane } from './crane';
 
 // How a take begins, which is also what it is like next to the others.
@@ -44,7 +45,7 @@ const TURN = 1.2, SWEEP = 6.5;
 // How long there may be nothing to see of them before it goes elsewhere, and before it is over.
 const HIDDEN = 0.9, LOST = 3;
 // Nobody wants to see a car at a red light for longer than this.
-const WAITS = 14;
+const WAITS = 14, CHATS = 9;
 // At how many metres a second they go when a change of angle takes twice as long.
 const HURRY = 26;
 // How long it takes to sit down behind their eyes, how long to see somebody off, and how long
@@ -168,7 +169,9 @@ export function voyage(focus: Focus, salt: number, { opening, length, unseen = (
       const quick = own ? 1 : clamp(focus.speed / (kind === 'foot' ? 0.9 : 2), 0.12, 1), most = Math.min(TURN, SWEEP / Math.max(1, Math.abs(wish.far))) * dt;
       heading += clamp(turn(focus.angle - heading) * toward(rate * quick, dt), -most, most);
 
-      waited = gait === 'still' ? waited + dt : 0;
+      // Whoever stands and talks is not waiting for anything.
+      const { step = 0 } = focus.subject.actor, talks = kind === 'foot' && step >= POSE.listen && step <= POSE.wave;
+      waited = gait === 'still' ? Math.min(waited + dt, talks ? CHATS : Infinity) : 0;
       const t = age - now!.began, arrived = t > now!.takes, left = length - age;
       if (arrived && left > LAST) {
         // One look at one angle in each frame, so that none of them is late.

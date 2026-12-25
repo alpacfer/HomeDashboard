@@ -45,6 +45,7 @@ Where to read before changing something:
 | Departures, stop names, headsigns, disruptions | [docs/TRANSPORT.md](docs/TRANSPORT.md) |
 | The daily facts (kept, not on screen) | [docs/DAILY_FACTS.md](docs/DAILY_FACTS.md) |
 | The level at `/level`: what it shows, how it is generated | [docs/LEVEL.md](docs/LEVEL.md) |
+| What people in the street think and say, and their bubbles | [docs/TALK.md](docs/TALK.md) |
 | The way to the Lidl: map data, tiles, heights | [docs/TOWN.md](docs/TOWN.md) |
 | The S-train and Vangede station | [docs/RAILWAY.md](docs/RAILWAY.md) |
 | How to see, measure or diagnose any of it | [docs/DEBUGGING.md](docs/DEBUGGING.md) |
@@ -75,7 +76,7 @@ and split the rest. Reading is not writing: `Explore` agents need no area.
 | --- | --- | --- |
 | Street: movement | `street-movement` | `lib/street/physics.ts`, `lib/street/agents.ts`, `lib/street/traffic.ts`, `lib/street/services.ts`, `lib/street/events.ts`, `lib/street/chassis.ts`, `lib/street/plan.ts`, `lib/street/platform.ts`, `lib/street/pizza.ts`, `lib/street/people.ts`, `lib/street/who.ts`, `lib/street/trains.ts` |
 | Street: picture | `street-picture` | `lib/street/render.ts`, `lib/street/weather.ts`, `lib/street/camera.ts` |
-| Street: page, instruments, pacing | `street-page` | `lib/street/street.ts`, `lib/street/film.ts`, `lib/street/pace.ts`, `lib/street/reel.ts`, `lib/street/perf.ts`, `components/street-dashboard.tsx`, `components/street-crew.ts`, `components/street-plates.worker.ts`, `components/street-screen.ts`, `components/street-screen.worker.ts`, `components/street-show.ts`, `components/street-perf.ts`, `app/page.tsx` |
+| Street: page, instruments, pacing | `street-page` | `lib/street/street.ts`, `lib/street/talk.ts`, `lib/street/film.ts`, `lib/street/pace.ts`, `lib/street/reel.ts`, `lib/street/perf.ts`, `components/street-dashboard.tsx`, `components/street-crew.ts`, `components/street-plates.worker.ts`, `components/street-screen.ts`, `components/street-screen.worker.ts`, `components/street-show.ts`, `components/street-perf.ts`, `app/page.tsx` |
 | The level | `level` | `lib/level/`, `components/level-game.tsx`, `app/level/`, `docs/LEVEL.md` |
 | Home TV | `home-tv` | `lib/tv/`, `components/home-tv.tsx`, `app/tv/`, `docs/HOME_TV.md` |
 | Data | `data` | `lib/data/`, `app/api/`, `components/use-departures.ts`, `components/use-forecast.ts`, `components/use-week.ts`, `components/use-provider-chain.ts`, `components/open-meteo-lockout.ts`, `components/refresh-triggers.ts`, `components/device-storage.ts`, `tests/compact-transit.test.mjs`, `docs/TRANSPORT.md`, `docs/DAILY_FACTS.md` |

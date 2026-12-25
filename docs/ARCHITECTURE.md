@@ -320,6 +320,12 @@ or crosses the road, and a flight over the roofs (`flights.ts`) to one of them. 
 whoever is there are in `sights.ts`, most of them at the station and the Lidl. `posts.ts` finds
 the lamps, ridges, doorsteps and parked cars that somebody is about to come past.
 
+About every two minutes somebody says or thinks something, in a bubble
+(`lib/street/talk.ts`, and [TALK.md](TALK.md) for the lines). `lib/street/camera/chats.ts`
+offers the camera two who have stopped to talk, but only when something is due to be heard; the
+director then stays for the end of it, and they do. The bubble is drawn on the finished picture,
+with the camera of the plate behind it, so it is where their head is.
+
 A rest on the way is a still view that they are about to come past, from
 `outskirts` in `lib/street/camera/viewpoints.ts`. A train does not wait for the camera, so
 the platform is got ready half a minute before it comes, and its arrival cuts in. In every

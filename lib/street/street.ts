@@ -8,6 +8,7 @@ import { LINES, BOARD_EXPIRED_MS, BOARD_STALE_MS, boardKey, type TransitData } f
 import { Film, type Note } from './film';
 import { Services } from './services';
 import { neighbourhood, populationOf, railwayOf, traffic, responders, interact, watched, type Actor } from './model';
+import { Talks } from './talk';
 import { StreetPhysics } from './physics';
 import { alone, HEIGHT, PlateMaker, StreetView, WIDTH, type Camera, type Crew, type Mesh } from './render';
 import { streetBuses, type Bus } from './traffic';
@@ -205,6 +206,7 @@ export class Street {
   ) {
     this.view = new StreetView(full ? 1 : 2);
     if (!diagnostic) this.live = new Film(this.view, new StreetDirector(seed, shot), crew ?? undefined);
+    this.talks = new Talks(seed);
     this.small = {
       width: WIDTH / 2,
       height: HEIGHT / 2,
@@ -218,6 +220,7 @@ export class Street {
   private read?: Pick<StreetState, 'now' | 'light' | 'weather' | 'transit'> & { overlay: Overlay; sway: number };
   private physics = new StreetPhysics();
   private services = new Services();
+  readonly talks: Talks;
   private assets: Actor[] = [];
   private night = false;
   private block?: Mesh;
@@ -240,7 +243,9 @@ export class Street {
     const world = simulate(prepared, this.seed, this.physics, this.assets, this.services);
     // Offline probes must copy any poses they keep. The next step can
     // mutate service vehicles, workers and other persistent bodies.
-    return { ...world, framing: this.live?.skip(this.scene(prepared, world.actors, world.seconds)) };
+    const framing = this.live?.skip(this.scene(prepared, world.actors, world.seconds));
+    if (framing) this.hear(prepared, world.actors, world.seconds, framing.about, framing.camera);
+    return { ...world, framing };
   }
   // Draw the world at 640 x 360, or at 320 x 180. The smaller size is on screen
   // about half a second later, the larger one from the next cut.
@@ -251,8 +256,13 @@ export class Street {
     const { physics } = this, { impact } = physics;
     return {
       t, actors, impact, trips, now, light, block: this.block!, forecast: weather, outings: populationOf(physics)?.outings, rail: railwayOf(physics),
+      chats: this.talks.chats(populationOf(physics)?.list), company: this.talks.company(populationOf(physics)?.list), talking: this.talks.talking,
       watch: (on: Camera, next: Camera) => watched(physics, actors, light === 'night', on, next),
     };
+  }
+  // Whoever the camera is with says or thinks something.
+  private hear({ light, weather }: StreetState, actors: Actor[], t: number, about?: string, camera?: Camera) {
+    this.talks.step({ t, actors, about, night: light === 'night', weather: weather?.kind }, camera, populationOf(this.physics));
   }
   // Simulate, choose the camera and draw what it sees, with nothing over it.
   private film(state: StreetState, reduced: boolean, simulated?: () => void) {
@@ -262,7 +272,9 @@ export class Street {
     simulated?.();
     const block = this.block!;
     if (this.live && !reduced) {
-      const { picture, overlay } = this.live.frame(this.scene(state, actors, seconds));
+      const { picture, overlay, about, own = false, camera } = this.live.frame(this.scene(state, actors, seconds));
+      this.hear(state, actors, seconds, about, camera);
+      if (picture && camera) this.talks.draw(this.sized(picture), camera, actors, own);
       return { picture, overlay, seconds, night };
     }
     const diagnostic = streetCamera(seconds, actors, seed);
@@ -291,8 +303,11 @@ export class Street {
     const prepared = this.prepare(off ? { ...state, seconds: moment, now: state.now + off * 1000 } : state, reduced);
     this.view.doubled = false;
     const { picture, overlay, seconds, night } = this.film(prepared, reduced, simulated);
-    const world = picture === this.view.frame && this.view.lens.zoom === 2 ? this.small : picture;
+    const world = picture && this.sized(picture);
     return { world, instruments: this.legend(prepared, overlay, seconds, night) };
+  }
+  private sized(picture: Frame) {
+    return picture === this.view.frame && !this.view.doubled && this.view.lens.zoom === 2 ? this.small : picture;
   }
   // Whether the picture for this moment had better be made a little later, because what is
   // behind the actors in it is still being painted.

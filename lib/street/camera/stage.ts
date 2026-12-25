@@ -11,6 +11,7 @@ import { isChild, isSenior } from '@/lib/street/who';
 import type { Clearance } from './clearance';
 import { hash, type Framing } from './framing';
 
+export type Chat = { a: string; b: string; since: number; until: number };
 export type Stage = {
   // Seconds on the clock, by which a camera moves. Then the moment at which the actors are where
   // they are, if that is another one because a picture was late, and how many seconds after it
@@ -29,6 +30,11 @@ export type Stage = {
   // Who is on the way to the Lidl or back, and the trains.
   outings?: readonly Outing[];
   rail?: Pick<Railway, 'due'> & { readonly trains: readonly Train[] };
+  // Who stands and talks to whom, by name, and until when as far as they know; who is out with
+  // somebody; and whether what is heard just now has an end that is worth waiting for.
+  chats?: readonly Chat[];
+  company?: ReadonlySet<string>;
+  talking?: boolean;
   // Whether a picture from a place can be had at once. In the town that takes a few seconds
   // of getting ready: name the place in `Cue.soon` until this says yes. Nobody to ask, and
   // it can.

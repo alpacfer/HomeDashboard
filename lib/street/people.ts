@@ -30,7 +30,7 @@ import type { StreetPhysics } from './physics';
 import type { Bus } from './traffic';
 import { SIGNAL_OFFSET } from './traffic';
 import { accompany, join, nearestTo } from './people/along';
-import { converse, gape, goesAlong, meet, recover, struck, together, waitsFor } from './people/company';
+import { converse, gape, goesAlong, has, meet, recover, struck, together, waitsFor } from './people/company';
 import { buses, departed } from './people/boarding';
 import { claim, doors, face, lead, letGo, taken } from './people/doors';
 import { census, choose, enjoy, tire } from './people/errands';
@@ -332,7 +332,7 @@ export class People {
         const other = list[p.leader >= 0 ? p.leader : p.follower];
         if (other && other.state === DO.kerb && !p.speed && Math.hypot(other.x - p.x, other.z - p.z) < 1.9) {
           // Two who wait together have something to say.
-          p.pose = (Math.floor(time / 3.1 + p.circle) & 1) === (p.leader < 0 ? 0 : 1) ? POSE.tell : POSE.listen;
+          p.pose = (has(p, scene.talk) ? scene.talk!.speaker === p.index : (Math.floor(time / 3.1 + p.circle) & 1) === (p.leader < 0 ? 0 : 1)) ? POSE.tell : POSE.listen;
           p.facing = Math.atan2(other.z - p.z, other.x - p.x);
         } else p.pose = waited < 1.4 && gap < 0.4 && legOf(p)?.lights && p.nerve > 0.35 ? POSE.reach : p.nerve > 0.62 && waited > 3 ? POSE.phone : POSE.stand;
         if (mayCross(p, scene) || goesAlong(p, list)) {
@@ -443,8 +443,7 @@ export class People {
         } else this.next(p, place);
         return;
       case DO.chat:
-        if (p.speed && converse(p, list, time)) p.state = DO.walk;
-        else if (!p.speed && converse(p, list, time)) p.state = DO.walk;
+        if (converse(p, list, scene)) p.state = DO.walk;
         if (p.state === DO.walk) {
           p.since = time;
           p.friend = -1;

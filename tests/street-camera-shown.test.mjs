@@ -84,3 +84,14 @@ test('two flights over the same roofs are alike, whoever they lead to', () => {
   run(shown, 90, 620);
   assert.ok(Math.abs(shown.bias(meet('car:2', -340)) - shown.bias(meet('car:3', -700))) < 1);
 });
+
+test('the station and the Lidl draw the camera, but not away from what cannot wait', () => {
+  const shown = new Shown(), at = (x, z, more) => offer('along', 'behind', 'car:' + x, { where: { x, z }, ...more });
+  run(shown, 0, 200, 0);
+  const there = shown.bias(at(-772, -646)), between = shown.bias(at(-400, -200));
+  assert.ok(there > between + 20);
+  // Two who talk on the square are heard as well as two at the station.
+  const square = shown.bias(offer('gossip', 'tripod', 'chat:1', { hot: true })), station = shown.bias(offer('gossip', 'tripod', 'chat:2', { hot: true, where: { x: -772, z: -646 } }));
+  assert.equal(square, station);
+  assert.ok(square > 20);
+});

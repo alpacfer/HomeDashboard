@@ -4,6 +4,7 @@
 //   director.ts    the live camera: which shot is on, and what comes after it
 //   stories.ts     what goes on in the street, and which shots would suit it
 //   life.ts        ordinary life, on the square and in the town: who drives by, parks, comes home
+//   chats.ts      two who stand and talk
 //   abroad.ts      whose trip through the town is told from door to door, and the trains
 //   trips.ts       the shots there are for each part of such a trip; outing.ts has those for a bus
 //   shown.ts       what has been on lately, and counts against whatever is like it
@@ -25,4 +26,4 @@ export { Clearance } from './camera/clearance';
 export { streetCamera } from './camera/timed';
 export { cameraDetails, overlayMoves } from './camera/cockpit';
 export { hash, impactCamera, platformCamera, type Framing } from './camera/framing';
-export type { Stage } from './camera/stage';
+export type { Chat, Stage } from './camera/stage';

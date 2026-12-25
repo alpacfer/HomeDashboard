@@ -54,6 +54,8 @@ const WISHED = 25, STRAYED = 25;
 const TRIES = 14;
 // The still shots, those in the town after those on the square.
 const stills = [...viewpoints, ...outskirts];
+// How much longer a take may be for the end of what somebody says.
+const HEARS = 12;
 // How far apart two shots may be for the camera to go over from one to the other.
 const NEAR = 42, GLIDE = 2.1;
 
@@ -107,7 +109,7 @@ export class StreetDirector {
     const cue = (more: Partial<Cue> = {}): Cue => ({ moving: take && (picture ?? this.held), next: this.next, shot: this.shot, soon: this.wish?.camera, ...more });
     if (this.next) return cue();
 
-    const goesOn = (take ? picture && moves : still) && t < (still && moves ? this.brief : this.end) && !this.stuck(dt);
+    const goesOn = (take ? picture && moves : still) && t < (still && moves ? this.brief : this.end + (stage.talking ? HEARS : 0)) && (stage.talking || !this.stuck(dt));
     const hot = moves && (news || !goesOn) && this.interrupt(stage, !goesOn);
     if (goesOn && !hot) return cue();
     // Whoever is followed through the town would be gone by the end of a rest, unless there is
@@ -162,6 +164,11 @@ export class StreetDirector {
 
   // One picture of a take, on its way over from the one before if it began with that.
   private film(take: Take, stage: Stage, dt: number): Framing | undefined {
+    const picture = this.shoot(take, stage, dt);
+    if (picture) picture.about = take.rig.subject?.actor.key;
+    return picture;
+  }
+  private shoot(take: Take, stage: Stage, dt: number): Framing | undefined {
     const { rig, began, from } = take, age = stage.t - began, picture = rig.at(stage, age, dt);
     if (!picture || !from) return picture;
     if (age >= GLIDE) {
