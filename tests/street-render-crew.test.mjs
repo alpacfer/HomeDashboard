@@ -78,6 +78,36 @@ test('hands that cannot keep up make smaller plates, and larger ones again when 
   assert.equal(crew.report.zoom, 1);
 });
 
+test('small plates are given up as soon as large ones would fit, and not before', () => {
+  // Of 66 ms that two hands have for a plate they may be at work for 53, and a large one
+  // takes two and a half times as long as a small one, or a little less.
+  for (const [small, fits] of [[0.021, true], [0.023, false]]) {
+    const { crew, frame, run } = play({ slow: (zoom) => (zoom === 1 ? 0.12 : small), warm: 120 });
+    run(5);
+    frame(false);
+    crew.order(what, 1, 1e3, 0, true);
+    assert.equal(crew.report.zoom, fits ? 1 : 2, small * 1000 + ' ms');
+  }
+});
+
+test('whoever has pictures in hand is told that the plate for the next one is still being made', () => {
+  const made = [], crew = new Crew([{ warm() {}, make: (order, buffer) => made.push([order, buffer]) }], 1);
+  crew.open('day', 0);
+  crew.ready(0);
+  assert.equal(crew.waits(1), false, 'nothing was ordered');
+  crew.order(what, 2, 1, 'one');
+  crew.order(what, 2, 1 + FRAME, 'two');
+  assert.equal(crew.waits(1 - FRAME), false, 'that is for later');
+  assert.equal(crew.waits(1), true);
+  crew.delivered(0, made[0][0].id, made[0][1], 9);
+  assert.equal(crew.waits(1), false);
+  assert.equal(crew.waits(1 + FRAME), true);
+  assert.equal(crew.due(1).note, 'one');
+  // The one who makes it is no more, and nobody waits for that.
+  crew.lost(0);
+  assert.equal(crew.waits(1 + FRAME), false);
+});
+
 test('a device that knows it is slow begins with small plates', () => {
   const { run, log } = play({ slow: (zoom) => (zoom === 1 ? 0.12 : 0.03), warm: 120 });
   run(5);

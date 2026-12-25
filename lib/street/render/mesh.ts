@@ -22,7 +22,11 @@ export type Texture = {
 };
 export type Lettering = { rows: number; columns: number; pixels: Uint8Array };
 // `fade`: it is only there for a camera at some distance, see ./fades.
-export type Face = { fade?: Fade; outward?: boolean; points: Vertex[]; texture: Texture; colour: number; shade: number; surface: number };
+export type Face = { fade?: Fade; outward?: boolean; skin?: Skin; points: Vertex[]; texture: Texture; colour: number; shade: number; surface: number };
+// What the faces of a body have that is closed all round but for its underside: which way
+// round their corners go when one looks at them from outside, 1 or -1, and how high one has
+// to be never to see any of them from behind. Only for actors: see ./shut.
+export type Skin = { out: 1 | -1; floor: number };
 // `beams`, on a vehicle with its headlights on, is how far ahead of its middle
 // they are. A mesh with `land` is built on it: a height is then one above the
 // ground there. On an actor with `dyes`, a face whose colour is less than how many
@@ -30,8 +34,10 @@ export type Face = { fade?: Fade; outward?: boolean; points: Vertex[]; texture: 
 // each in colours of their own. `worn` says which colour that is.
 // `beyond` is the rest of the world that this is the middle of, and `close` what is only
 // there for a camera that is near it, both here and beyond.
+// `distant` is the same thing in a simpler form, drawn from `until` metres on, and may have
+// one that is simpler still: see `levels` in lib/street/model/shapes.ts.
 export type Mesh = Face[] & {
-  lights?: Point[]; distant?: Mesh; beams?: number; land?: Land; dyes?: readonly number[]; beyond?: Beyond; close?: readonly Layer[];
+  lights?: Point[]; distant?: Mesh; until?: number; beams?: number; land?: Land; dyes?: readonly number[]; beyond?: Beyond; close?: readonly Layer[];
 };
 // Something in square parts of `side` metres that are built when a camera comes near and
 // forgotten when it has gone: see ./parts. Part (i, j) starts at i * side, j * side. What
@@ -57,6 +63,14 @@ export type Beyond = Layer & {
 };
 export const worn = ({ dyes }: Mesh, colour: number) => (dyes && colour < dyes.length ? dyes[colour] : colour);
 export const solid: Texture = { pixels: new Uint8Array(128 * 128).fill(16), size: 1 };
+
+// Whether parts of a texture are cut away, so that one sees through it.
+const holes = new WeakMap<Uint8Array, boolean>();
+export function cutAway({ pixels }: Texture) {
+  let cut = holes.get(pixels);
+  if (cut === undefined) holes.set(pixels, (cut = pixels.includes(0)));
+  return cut;
+}
 
 export function texture(size: number, sample: (x: number, y: number) => number, surface = 0): Texture {
   const pixels = new Uint8Array(128 * 128);
@@ -250,5 +264,6 @@ export type Instance = {
   pivot?: number;
   bulb?: number;
   broken?: boolean;
-  assemble?: (ground: Ground, near: boolean) => Instance[];
+  // `near` is near enough to see how it moves, and `far` so far that one mesh will do.
+  assemble?: (ground: Ground, near: boolean, far: boolean) => Instance[];
 };

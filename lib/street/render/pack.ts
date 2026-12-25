@@ -3,6 +3,7 @@
 // view, and its faces the first time it is not behind something.
 import { solid, worn, type Mesh, type Vertex } from './mesh';
 import { inkOf, OWN } from './raster';
+import { shut } from './shut';
 
 // Corners this close are one. `box()` turns its sides round in place, which
 // leaves them an atom apart where they meet.
@@ -39,6 +40,10 @@ export type Faces = {
   plain: Uint8Array;
   // Whether it is flat, so that it can be filled whole and not by triangles.
   flat: Uint8Array;
+  // Which way round it goes when it looks outward, and for its group how high a camera has
+  // to be for the faces that look away to be hidden by the rest: see ./shut.
+  outs: Int8Array;
+  floors: Float64Array;
 };
 
 const packs = new WeakMap<Mesh, Pack>();
@@ -137,7 +142,7 @@ export function facesOf(mesh: Mesh): Faces {
   }
   firstCorner[groups] = n;
   firstFace[groups] = count;
-  const middles = new Float64Array(groups * 3), radii = new Float64Array(groups);
+  const middles = new Float64Array(groups * 3), radii = new Float64Array(groups), outs = new Int8Array(count), floors = new Float64Array(groups);
   for (let group = 0; group < groups; group++) {
     const from = firstCorner[group] * 3, to = firstCorner[group + 1] * 3;
     for (let axis = 0; axis < 3; axis++) {
@@ -152,9 +157,10 @@ export function facesOf(mesh: Mesh): Faces {
     for (let i = from; i < to; i += 3)
       far = Math.max(far, Math.hypot(places[i] - middles[group * 3], places[i + 1] - middles[group * 3 + 1], places[i + 2] - middles[group * 3 + 2]));
     radii[group] = mesh[firstFace[group]].points.length === 2 ? Infinity : far + 1e-6;
+    floors[group] = shut(mesh, firstFace[group], firstFace[group + 1], places, corners, starts, from / 3, to / 3, OWN, outs);
   }
   return {
     groups, middles, radii, firstCorner: firstCorner.slice(0, groups + 1), firstFace: firstFace.slice(0, groups + 1),
-    places: places.slice(0, n * 3), corners, starts, inks, levels, plain, flat,
+    places: places.slice(0, n * 3), corners, starts, inks, levels, plain, flat, outs, floors,
   };
 }

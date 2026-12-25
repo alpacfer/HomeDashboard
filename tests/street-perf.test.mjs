@@ -4,12 +4,14 @@ import { StreetMeter, browserName, perfText } from '../lib/street/perf.ts';
 
 const SILK = 'Mozilla/5.0 (Linux; Android 9; AFTSSS Build/PS7633) AppleWebKit/537.36 (KHTML, like Gecko) Silk/112.5.1 like Chrome/112.0.5615.213 Safari/537.36';
 
-test('the meter reports the last five seconds, split into its three stages', () => {
+test('the meter reports the last five seconds: what a picture took, stage by stage, and how evenly they came on', () => {
   const meter = new StreetMeter();
   assert.equal(meter.read().fps, 0);
   for (let i = 0; i < 300; i++) {
     const stamp = i * 50, slow = i === 10 || i === 290 ? 40 : 0;
-    meter.add(stamp, stamp, stamp + 4, stamp + 14 + slow, stamp + 16 + slow);
+    meter.add(stamp, stamp + 4, stamp + 14 + slow, stamp + 16 + slow);
+    // Made ahead, and shown evenly.
+    meter.on(stamp + 300);
   }
   const reading = meter.read();
   assert.ok(Math.abs(reading.fps - 20) < 1e-9);
@@ -27,7 +29,10 @@ test('the panel names the browser and the stick, also when neither says much', (
 
 test('the panel has every figure and stays narrow enough to read from the sofa', () => {
   const meter = new StreetMeter();
-  for (let i = 0; i < 60; i++) meter.add(i * 50, 0, 104.44, 212.26, 219.31);
+  for (let i = 0; i < 60; i++) {
+    meter.add(0, 104.44, 212.26, 219.31);
+    meter.on(i * 50);
+  }
   const text = perfText(meter.read(), { rate: 20, hertz: 59.94 }, {
     agent: SILK, width: 1280, height: 720, ratio: 1, cores: 4, webgl: true, webgl2: false, offscreen: true, gpu: 'PowerVR Rogue GE8300',
   }, { width: 640, height: 360 });

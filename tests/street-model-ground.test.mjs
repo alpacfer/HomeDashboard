@@ -32,15 +32,17 @@ test('somebody at a kerb is between the two, and not in one step up', () => {
   assert.equal(footing(step, -0.1, 0, Math.PI / 2), 0);
 });
 
-test('what lies or stands in the street is as high as the ground under it', () => {
-  const physics = new StreetPhysics();
-  let crates = [];
-  // They come off a lorry once nobody is in the way of them.
-  for (let i = 0; i <= 60 * 10 && crates.length < 4; i++) {
-    const actors = traffic(i / 10, [], false, 47129, 0, physics);
+test('what stands or drives in the street is as high as the ground under it', () => {
+  const physics = new StreetPhysics(), raised = { car: 0, bike: 0 };
+  for (let i = 0; i <= 200; i++) {
+    const actors = traffic(i / 10, [], false, 0, 0, physics);
     interact(physics, i / 10, actors, assets);
-    crates = actors.filter((a) => a.kind === 'crate');
+    for (const { kind, x, y, z, angle } of actors) {
+      if (!(kind in raised)) continue;
+      assert.ok(near(y, footing(physics.surface, x, z, angle), 0.03), `${kind} at ${y.toFixed(3)} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      if (y > 0.1) raised[kind]++;
+    }
   }
-  assert.equal(crates.length, 4);
-  for (const { x, y, z, angle } of crates) assert.ok(near(y, footing(physics.surface, x, z, angle), 0.03), `${y.toFixed(3)} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+  // Some of them on the pavement or the bridge, and not all on the road.
+  assert.ok(raised.car > 50 && raised.bike > 50, JSON.stringify(raised));
 });

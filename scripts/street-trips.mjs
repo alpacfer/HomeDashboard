@@ -14,12 +14,9 @@
 import { fork } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
-import { forecastView } from '../lib/data/forecast-view.ts';
-import { demoTransitData } from '../lib/data/transit-demo.ts';
-import { demoWeatherHours } from '../lib/data/weather-demo.ts';
 import { populationOf } from '../lib/street/model.ts';
-import { Street, streetDemo } from '../lib/street/street.ts';
 import { printHelp } from './lib/browser.mjs';
+import { FPS as HZ, openStreet } from './lib/street-play.mjs';
 import { diary, tally, variety } from './lib/trips.mjs';
 
 const { values } = parseArgs({ options: {
@@ -27,23 +24,20 @@ const { values } = parseArgs({ options: {
   weather: { type: 'string', default: 'clear' }, list: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
 } });
 if (values.help) { await printHelp(import.meta.url); process.exit(0); }
-const HZ = 30, FOR_EVER = 900, seconds = Number(values.seconds), seeds = values.seeds.split(',').map(Number);
+const FOR_EVER = 900, seconds = Number(values.seconds), seeds = values.seeds.split(',').map(Number);
 if (!seeds.every(Number.isSafeInteger) || !(seconds > 0) || !/^\d\d:\d\d$/.test(values.time)) throw Error('Invalid seeds, seconds or time. See --help.');
 
-function play(seed) {
-  const start = Date.parse(`2026-12-19T${values.time}:25+01:00`), street = new Street(seed), weather = forecastView(demoWeatherHours(new Date(start), values.weather), new Date(start)), book = diary();
-  let transit;
+async function play(seed) {
+  const { street, advance } = await openStreet({ seed, weather: values.weather, start: Date.parse(`2026-12-19T${values.time}:25+01:00`) }), book = diary();
   for (let i = 0; i < seconds * HZ; i++) {
-    const t = i / HZ, now = start + t * 1000;
-    if (!transit || now - transit.generatedAt > 110_000) transit = streetDemo(demoTransitData(now));
-    const { actors } = street.advance({ seconds: t, now, time: now, weather, transit, light: 'day' });
-    if (i % HZ === 0) book.look(t, populationOf(street.physics).outings, new Map(actors.filter((a) => a.key).map((a) => [a.key, a])));
+    const { actors } = advance(i / HZ);
+    if (i % HZ === 0) book.look(i / HZ, populationOf(street.physics).outings, new Map(actors.filter((a) => a.key).map((a) => [a.key, a])));
   }
   return book.done();
 }
 
 if (process.send) {
-  process.send(play(seeds[0]), () => process.exit(0));
+  process.send(await play(seeds[0]), () => process.exit(0));
   await new Promise(() => {});
 }
 const one = (seed) => new Promise((resolve, reject) => {

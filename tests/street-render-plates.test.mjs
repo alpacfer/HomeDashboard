@@ -6,8 +6,9 @@ import { atmosphere } from '../lib/street/weather.ts';
 import { Raster, Shades } from '../lib/street/render/raster.ts';
 import { Lens } from '../lib/street/render/lens.ts';
 import { HeightMap } from '../lib/street/render/shadows.ts';
+import { Sky } from '../lib/street/render/sky.ts';
 import { packed, HOLES, OUTWARD, PLAIN, WHOLE } from '../lib/street/render/plates/packed.ts';
-import { across, ahead, brush, down, project } from '../lib/street/render/plates/spans.ts';
+import { across, ahead, brush, down, fill, lay, project } from '../lib/street/render/plates/spans.ts';
 import { Groups, readTiles } from '../lib/street/render/plates/groups.ts';
 import { DARK, DEPENDS, DarkShades, lampsOn, OPEN, sunOn } from '../lib/street/render/plates/light.ts';
 import { Foreground } from '../lib/street/render/plates/over.ts';
@@ -130,6 +131,45 @@ test('the farthest thing in every square of eight pixels is known', () => {
   depth[3] = 0;
   readTiles(depth, 16, 16, farthest);
   assert.deepEqual([...farthest], [0, 0.5, 0.5, Math.fround(0.1)]);
+});
+
+test('a face behind all that is there is left out, and never one of which a pixel would show', () => {
+  const { plate } = plated({ camera: orbit(70) }), { width, height } = plate.frame, tiles = new Float32Array(80 * 45);
+  readTiles(plate.depth, width, height, tiles);
+  const canvas = (farthest) => ({ pixels: new Uint32Array(plate.pixels.length), depth: plate.depth.slice(), marks: new Uint8Array(plate.pixels.length), farthest });
+  const [all, some] = [canvas(undefined), canvas(tiles)], ramp = new Uint32Array(1024).fill(9);
+  let seed = 7, shown = 0, hidden = 0;
+  const any = (low, high) => low + (high - low) * ((seed = Math.imul(seed, 48271) & 0x7fffffff) / 0x7fffffff);
+  for (let n = 0; n < 3000; n++) {
+    // Large and small, near and far, some of them half out of the picture or behind the camera.
+    const far = any(1, 120), x = any(-1, 1) * far, y = any(-0.6, 0.6) * far, size = any(0.02, 0.5) * far, corners = [0, 1, 2].map(() => [x + any(-size, size), y + any(-size, size), far + any(-size, size) * 2.2]);
+    const drawn = [all, some].map((on) => {
+      Object.assign(brush, on, { width, height, focal: 386, texels: undefined, level: 16, ramp, mark: (n % 200) + 1, hazeStart: 1000, hazeRate: 0.1 });
+      corners.forEach((corner, i) => ([across[i], down[i], ahead[i]] = corner));
+      if (project(3) && lay(0, 1, 2)) fill();
+      return on.marks.includes(brush.mark);
+    });
+    assert.equal(drawn[0], drawn[1], 'face ' + n);
+    if (drawn[0]) shown++; else hidden++;
+  }
+  assert.ok(shown > 300 && hidden > 300, shown + ' shown and ' + hidden + ' hidden');
+  assert.deepEqual(all.depth, some.depth);
+  assert.deepEqual(all.marks, some.marks);
+  brush.farthest = undefined;
+});
+
+test('the sky is the same whether or not it is known where there is none', () => {
+  for (const light of ['day', 'dusk', 'night']) {
+    const { plate, view } = plated({ light, camera: orbit(20) }), lens = new Lens(1), sky = new Sky(), air = atmosphere('partly', light);
+    lens.aim(orbit(20));
+    const [all, some] = [undefined, plate.farthest].map((farthest) => {
+      const pixels = plate.pixels.slice().fill(5);
+      sky.paint(pixels, plate.depth, air, light, 40, 0, view.lens.height, lens, farthest);
+      return pixels;
+    });
+    assert.ok(all.includes(5) && all.some((p) => p !== 5));
+    assert.deepEqual(all, some);
+  }
 });
 
 test('what the sun and the lamps can reach is known of every face, and what is not is asked pixel by pixel', () => {

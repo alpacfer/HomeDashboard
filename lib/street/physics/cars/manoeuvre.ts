@@ -46,7 +46,7 @@ const PLACE = 0.4, ANGLES = 36, BITS = 13, TABLE = 1 << BITS;
 // a manoeuvre may well.
 const STUCK = 12;
 export const stays = (o: ObjectState) => Math.abs(o.vx) + Math.abs(o.vz) < 0.3 &&
-  (o.kind === 'parked' || o.kind === 'crate' || o.disabled || !!o.driver?.visit?.stands || (!!o.driver?.trip && !!o.driver.legs && o.driver.stood > STUCK) || !!o.cyclist?.afoot);
+  (o.kind === 'parked' || o.disabled || !!o.driver?.visit?.stands || (!!o.driver?.trip && !!o.driver.legs && o.driver.stood > STUCK) || !!o.cyclist?.afoot);
 
 const blank = (length = 0): Arc => ({ x: 0, z: 0, a: 0, gear: 1, bend: 0, length });
 const rolls = blank(ROLL), bows = [blank(), blank()], ends = { at: 0 };

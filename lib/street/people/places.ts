@@ -4,7 +4,6 @@
 import { block, entrances, fronts, opposite, shops, visits } from '@/lib/street/plan';
 import { pizzaDoor, pizzaHome, pizzaTables } from '@/lib/street/pizza';
 import { localPose } from '@/lib/street/platform';
-import { originX, originZ } from '@/lib/street/events';
 import { bays, spots } from '@/lib/street/physics';
 import { land } from '@/lib/street/land';
 import { CROSS, STOPS, roadPose, type Direction, type Halt } from '@/lib/street/traffic';
@@ -14,7 +13,7 @@ import { edges, names as joints, nearest, nodes, nodeOf, townNodeOf, type Name }
 import { stationDoor } from '@/lib/street/town/rail';
 import { aisles, paths, townNodes, waitingAt } from './town/net';
 
-export type Kind = 'door' | 'seat' | 'view' | 'rest' | 'table' | 'stop' | 'spill' | 'bike' | 'car' | 'edge';
+export type Kind = 'door' | 'seat' | 'view' | 'rest' | 'table' | 'stop' | 'bike' | 'car' | 'edge';
 // What a visit is good for. Everybody runs short of each of these as time passes.
 export const wants = ['food', 'goods', 'rest', 'fun', 'care', 'away'] as const;
 export type Want = (typeof wants)[number];
@@ -153,13 +152,6 @@ for (const direction of ['south', 'north', 'west', 'east'] as const) {
     put('shelter', 'stop', front, { away: 1.02, rest: 0.3 }, [40, 60], { stop: direction, inX: seat.x, inZ: seat.z, pose: POSE.sit, ...via(node) });
   }
 }
-
-// The kerbs beside the two places where a lorry loses its crates (lib/street/events.ts).
-export const spills = [1, -1].map((side) => {
-  const along = originZ(side) + (side > 0 ? 35.4 : -56.4), x = originX(side) - side * 8.3;
-  put('spill', 'spill', { x, z: along, angle: side > 0 ? 0 : Math.PI }, {}, [1, 2], { room: 9 });
-  return places.length - 1;
-});
 
 // Beside each place for a bicycle, for whoever has left one there.
 for (const { x, z, footX, footZ } of spots)

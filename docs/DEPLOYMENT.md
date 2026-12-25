@@ -36,13 +36,16 @@ loop, or anything that runs on the server.
    drawn by the processor, not the graphics chip: 30 frames a second leaves
    33 ms for the simulation, the drawing and the hand-over together. A device
    that needs more first loses the larger picture, 640 x 360 for 320 x 180, and
-   then the rate (`StreetCadence` in `lib/street/pace.ts`). While the camera moves,
-   two background workers paint the block behind the actors ahead of time, on the
-   cores the page does not use (`components/street-crew.ts`). Workers are for that
-   work only: a third one would take the core the browser draws with. In dry weather the
-   two sizes cost nearly the same, because only what moves is drawn again; in
-   heavy rain at night the larger is 1.7 times the work. Measure
-   with `npm run bench -- --against HEAD`, and `npm run bench:page` for the whole
+   then the rate (`StreetCadence` in `lib/street/pace.ts`). Up to
+   three background workers paint the block behind the actors ahead of time, on the
+   cores the page does not use (`components/street-crew.ts`), each for about half of
+   its time, so that the browser's own drawing gets its turn. A fourth worker only shows
+   the pictures, up to ten of which are made ahead, 0.9 MB each
+   (`components/street-screen.worker.ts`). That is all of them: the stick has four
+   cores. The larger picture is about 1.45 times the work of the smaller for the page,
+   and a larger plate 2.0 to 2.4 times that of a smaller one. Measure
+   with `npm run bench -- --against HEAD`, `npm run street:device` for what a slower
+   device would make of it, and `npm run bench:page` for the whole
    page in a slowed-down Chrome. Garbage counts as work: what a frame throws
    away is collected later, in the middle of another frame. So does anything
    done only now and then: planning, baking and parsing all land inside one

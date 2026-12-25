@@ -4,7 +4,6 @@
 import { createBody, type Cyclist, type Visit } from '@/lib/street/physics';
 import { POSE, isChild, isSenior } from '@/lib/street/who';
 import type { Fare } from './boarding';
-import type { Loose } from './fetch';
 import { wants } from './places';
 import { APART, type Stepper } from './steer';
 import type { Outing } from './town/outing';
@@ -23,19 +22,17 @@ export const DO = {
   // A step back, to let a car go that they are in the way of.
   aside: 14,
   // Off a bicycle or out of a car, and back again: ./saddle and ./wheel.
-  dismount: 18, mount: 19,
+  dismount: 17, mount: 18,
   // Filling up at a pump.
-  fuel: 20,
+  fuel: 19,
   // On a bus from one stop to another, with a `fare`.
-  ride: 21,
+  ride: 20,
   // Over the railing, back to the pavement: the way out for whoever landed behind it.
   over: 15,
-  // Out in the road for something that lies there.
-  fetch: 16,
   // Knocked over by a car, and waiting at the kerb for somebody to see to them.
-  hurt: 17,
+  hurt: 16,
   // Off the net, across a garden or the car park, to a car or a bicycle of their own.
-  roam: 22,
+  roam: 21,
 } as const;
 
 export type Person = Stepper & {
@@ -96,11 +93,8 @@ export type Person = Stepper & {
   // Not before then do they stop for a chat, or to look at something.
   sociable: number;
   level: number;
-  // What they fetch from the road, how far they are with it, and not before when they
-  // can be asked again.
-  task?: Loose;
+  // How far they are with getting on or off, in or out, or with filling up.
   phase: number;
-  shy: number;
   // Whether they are one of those who come by bicycle or by car, and what is theirs now.
   rides: boolean;
   bike?: Cyclist;
@@ -134,7 +128,7 @@ export function createPerson(index: number, who: number, random: () => number): 
     pace: isSenior(who) ? 0.92 + random() * 0.16 : isChild(who) ? 1.32 : 1.18 + random() * 0.42,
     lane: 0.2 + random() * 0.75, nerve: random(), taste: random() * 9, need, rate, load: POSE.walk, pose: POSE.stand,
     aimX: 1, aimZ: 0, speed: 0, facing: 0, thinkAt: 0, stuck: 0, tries: 0, slim: 0, turnAt: 0, near: Infinity, nearAt: 0, waited: 0, held: false, sociable: random() * 40, level: 0.15,
-    task: undefined, phase: 0, shy: 0, rides: false, bike: undefined, car: undefined,
+    phase: 0, rides: false, bike: undefined, car: undefined,
     town: false, house: undefined, fare: undefined, outing: undefined,
   };
 }

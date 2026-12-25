@@ -1,7 +1,7 @@
 // What a rider sees on a look at the track, a few times a second, and which line they
 // choose because of it. A bicycle is narrow, so there are always several lines to take:
-// behind the slow one in front or past them, round a crate, beside somebody at a light.
-// Each is judged by how fast it lets them go, and by what it costs.
+// behind the slow one in front or past them, round a car in the way, beside somebody at
+// a light. Each is judged by how fast it lets them go, and by what it costs.
 //
 // Everybody near is placed on the way ahead first, so that whoever comes round the next
 // corner is ahead, and somebody in the street beside is not. What they do about it is in
@@ -23,7 +23,7 @@ let count = 0;
 
 // Half of the handlebar, and how much room somebody wants beside them.
 const HALF = 0.27;
-const SPACE = { walker: 0.3, bike: 0.12, car: 0.34, bus: 0.42, parked: 0.3, crate: 0.1, wall: 0.12, pole: 0.12 };
+const SPACE = { walker: 0.3, bike: 0.12, car: 0.34, bus: 0.42, parked: 0.3, wall: 0.12, pole: 0.12 };
 // How sharply they cut over to another line, in metres to the side for each one ahead:
 // little in full flight, and almost on the spot when they crawl.
 const slant = (v: number) => 0.3 + 0.55 * Math.max(0, 1 - v / 2.5);

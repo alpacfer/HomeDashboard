@@ -32,6 +32,15 @@ function flanks(m: Model, shape: Shape, { open }: Detail) {
 // What lies below the crease reaches a little above it, or the ground would show
 // between two edges that are not quite the same line.
 const LAP = 0.012;
+// So where the crease bends by more than that, the metal below it bends as well.
+function along(shape: Shape, a: number, b: number) {
+  const { waist } = shape, line = [a];
+  for (const x of bends(shape, []).filter((x) => x > a + 0.01 && x < b - 0.01)) {
+    const from = line[line.length - 1], t = (x - from) / (b - from);
+    if (Math.abs(waist(x) - waist(from) * (1 - t) - waist(b) * t) > LAP / 2) line.push(x);
+  }
+  return [...line, b];
+}
 // Below it, between the wheels and behind and before them.
 function skirts(m: Model, shape: Shape, { near, open }: Detail) {
   const { widthAt, waist, colour, floor, tail, nose, arch, wheels: [rear, front], from, to, door, look, body, edge } = shape;
@@ -41,7 +50,7 @@ function skirts(m: Model, shape: Shape, { near, open }: Detail) {
   for (const hand of [-1, 1]) {
     for (const [a, b] of spans) {
       const cuts = open && hand < 0 && a < door[0] && b > door[1] ? [[a, door[0]], [door[1], b]] : [[a, b]];
-      for (const [x, u] of cuts) {
+      for (const [x, u] of cuts.flatMap(([a, b]) => along(shape, a, b).slice(1).map((to, i, all): [number, number] => [i ? all[i - 1] : a, to]))) {
         const p = hand * widthAt(x), q = hand * widthAt(u), y = waist(x) + LAP, v = waist(u) + LAP;
         panel(m, [[edge(x, y), y, p], [edge(u, v), v, q], [edge(u, floor), floor, q], [edge(x, floor), floor, p]], colour, 0.95);
       }
@@ -82,8 +91,9 @@ function lids(m: Model, shape: Shape) {
     }
 }
 
-// The front and the back, which bend at the crease as the sides do.
-function ends(m: Model, shape: Shape) {
+// The front and the back, which bend at the crease as the sides do. Through the arches of
+// the wheels one sees them from inside, so they are no part of the closed body.
+export function ends(m: Model, shape: Shape) {
   const { face, side, widthAt, waist, deck, floor, colour } = shape;
   for (const [forward, [x, y]] of [[false, deck[0]], [true, deck[deck.length - 1]]] as const) {
     const u = face(forward, floor), v = face(forward, waist(x)), p = side(x, y), q = widthAt(x);
@@ -133,7 +143,6 @@ export function shell(m: Model, shape: Shape, detail: Detail) {
   flanks(m, shape, detail);
   skirts(m, shape, detail);
   lids(m, shape);
-  ends(m, shape);
   if (!detail.near) return;
   arches(m, shape);
   seams(m, shape, detail.open);

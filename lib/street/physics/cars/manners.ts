@@ -112,7 +112,7 @@ export function isFree(d: Driver, until: number, crowd: { count: number; who: re
   others.length = 0;
   for (let i = 0; i < crowd.count && others.length < MOST; i++) {
     const o = crowd.who[i];
-    if (o === state || Math.abs(crowd.x[i] - x) > FAR || Math.abs(crowd.z[i] - z) > FAR || o.kind === 'parked' || o.kind === 'crate' || rests(o, d.trip?.doing === 'leaves') || follows(d, o)) continue;
+    if (o === state || Math.abs(crowd.x[i] - x) > FAR || Math.abs(crowd.z[i] - z) > FAR || o.kind === 'parked' || rests(o, d.trip?.doing === 'leaves') || follows(d, o)) continue;
     if (o.kind === 'walker' && Math.hypot(crowd.x[i] - x, crowd.z[i] - z) > 22) continue;
     others.push(o);
   }

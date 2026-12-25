@@ -82,7 +82,7 @@ export function notice(a: ObjectState, b: ObjectState) {
     return;
   }
   if (a.guided) return;
-  if (other !== 'car' && other !== 'bus' && other !== 'bike' && other !== 'crate') return;
+  if (other !== 'car' && other !== 'bus' && other !== 'bike') return;
   // People step through the doors. A crew goes round.
   if (other === 'bus' && !a.led) return;
   foresee(a, b);
@@ -184,7 +184,7 @@ function goRound(a: ObjectState, b: ObjectState, risk: number) {
   const pace = Math.max(0.01, norm(a.wishX, a.wishZ)), c = a.wishX / pace, s = a.wishZ / pace;
   // A crew that heads straight for it has work to do there.
   if (a.led && x * c + z * s > 0.998 * norm(x, z)) {
-    if (b.kind !== 'crate' && risk > 0.75) a.yielding = 0.3;
+    if (risk > 0.75) a.yielding = 0.3;
     return;
   }
   // From where it stands, how far ahead of it and how far to its right they are.

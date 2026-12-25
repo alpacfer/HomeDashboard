@@ -9,7 +9,7 @@ import { clamp, extent, now, type Body, type ObjectState } from './body';
 // How easily each gives way when pushed: 1 is a car of this many kilograms, and nothing
 // moves a 0. One that is parked has its wheels locked.
 const ORDINARY = 1400, LOCKED = 0.4;
-const weights = { car: 1, parked: 0.23, bike: 3, walker: 4, bus: 0, pole: 0, wall: 0, crate: 5 };
+const weights = { car: 1, parked: 0.23, bike: 3, walker: 4, bus: 0, pole: 0, wall: 0 };
 
 export function createState(body: Body): ObjectState {
   const { x, z, angle, key, kind } = body;

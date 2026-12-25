@@ -3,7 +3,6 @@
 // happened to.
 import type { ObjectState } from '@/lib/street/physics';
 import { POSE, isChild } from '@/lib/street/who';
-import { letBe } from './fetch';
 import { DO, outdoors, type Person } from './person';
 import type { Scene } from './scene';
 import { headFor, legOf, pavement, remaining } from './way';
@@ -36,10 +35,21 @@ function shareOf(p: Person, other: Person) {
 // who goes first, and they for the child.
 export function waitsFor(p: Person, people: readonly Person[], time: number) {
   const other = people[p.leader >= 0 ? p.leader : p.follower];
-  if (!other || !outdoors(other) || other.goal !== p.goal) return false;
+  if (!other) return false;
+  // A child that is still in the doorway behind them, after they have thought better of it.
+  if (p.leader < 0 && isChild(other.who) && (other.state === DO.inside || other.state === DO.leave || other.state === DO.visit) && Math.hypot(other.x - p.x, other.z - p.z) < 12)
+    return p.state !== DO.kerb || time - p.since < 40;
+  if (!outdoors(other) || other.goal !== p.goal) return false;
   const behind = remaining(other) - remaining(p);
   if (p.leader >= 0) return other.state !== DO.walk ? behind > -4 : behind > 1;
   return behind > 3.5 && behind < 30 && (p.state !== DO.kerb || time - p.since < 40);
+}
+
+// Whether whoever a child is with has just stepped off the same kerb: then it goes along, by
+// the hand, and does not look for itself. It would be left at a light that has turned red.
+export function goesAlong(p: Person, people: readonly Person[]) {
+  const other = people[p.leader];
+  return !!other && isChild(p.who) && other.state === DO.walk && legOf(other) === legOf(p) && Math.hypot(other.x - p.x, other.z - p.z) < 5;
 }
 
 // Room to stand and talk: on a pavement, not in the road, and not in a crossing.
@@ -121,7 +131,6 @@ const HARD = 0.45, WAITS = 26, COMES = 110, CARE = 3.2;
 export function struck(p: Person, scene: Scene) {
   const { reaction, shock = 0 } = p.body;
   if (reaction !== 'impact' || shock < HARD || p.state === DO.hurt || p.state === DO.over) return;
-  if (p.task) letBe(p, scene);
   p.state = DO.hurt;
   p.since = scene.time;
   p.until = scene.time + WAITS;
