@@ -1,37 +1,11 @@
-// What grows and stands round the houses: the hedges and fences along the gardens, the
-// trees, and now and then a flag, a trampoline or the bins by the drive.
+// What grows and stands round the houses: the hedges and fences along the gardens, in the
+// folder beside this file, the trees, and now and then a flag, a trampoline or the bins by
+// the drive.
 import { Model, type Point } from '@/lib/street/render';
-import type { Hedge, Tile, Tree } from '@/lib/street/town/tiles';
-import { lawn, leaves, paving, ribbed, white } from '../materials';
-import { PI } from '../materials';
+import type { Tile, Tree } from '@/lib/street/town/tiles';
+import { lawn, leaves, PI, white } from '../materials';
 
-const GREENS = [0x5a7436, 0x6a8040, 0x4c6833, 0x748548, 0x55703f];
-// How high each kind is, how thick, and what of.
-const kinds = {
-  low: [1.1, 0.6], hedge: [1.7, 0.8], tall: [2.3, 0.9], pickets: [1, 0.07], boards: [1.8, 0.08], stones: [0.8, 0.35], iron: [1.1, 0.06],
-} as const;
-export function hedges(m: Model, list: readonly Hedge[]) {
-  for (const o of list) {
-    const p = m.at(o.x, 0, o.z, o.angle), [h, thick] = kinds[o.kind], luck = Math.abs(Math.round(o.x * 7 + o.z * 3)), tall = h + (luck % 5) * 0.08;
-    if (o.kind === 'low' || o.kind === 'hedge' || o.kind === 'tall') {
-      // Beech keeps its brown leaves.
-      p.box(0, 0, -thick / 2, o.length, tall, thick, luck % 9 === 0 ? 0x7a6238 : GREENS[luck % GREENS.length], lawn);
-      continue;
-    }
-    const colour = o.kind === 'pickets' ? white : o.kind === 'stones' ? 0xa9a093 : o.kind === 'iron' ? 0x3d4048 : [0x6d5a48, 0x4a4540, 0x8a7a66, 0x9c9484][luck % 4];
-    const both = (y: number, high: number, texture: typeof lawn) => {
-      p.wall(0, y, thick / 2, o.length, high, colour, texture);
-      p.at(o.length, 0, -thick / 2, PI).wall(0, y, 0, o.length, high, colour, texture);
-    };
-    if (o.kind === 'stones') p.box(0, -0.2, -thick / 2, o.length, h + 0.2, thick, colour, paving);
-    else if (o.kind === 'boards') both(0, h, ribbed);
-    else {
-      both(h * 0.72, 0.14, lawn);
-      both(h * 0.2, 0.14, lawn);
-      for (let u = 0.1; u < o.length; u += 1.5) p.box(u, 0, -0.05, 0.1, h, 0.1, colour);
-    }
-  }
-}
+export { hedges } from './gardens/fences';
 
 // A crown of two or three leaves across each other, and the trunk.
 const crowns = {
