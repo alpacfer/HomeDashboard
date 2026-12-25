@@ -16,7 +16,7 @@ import { outingOffers, type Leg, type Pace } from './outing';
 import * as rigs from './rigs';
 import { Shown } from './shown';
 import { Subject, type Offer, type Stage } from './stage';
-import { MUST, tripOffers, worths } from './trips';
+import { isHome, MUST, tripOffers, worthOf, worths } from './trips';
 import { outskirts } from './viewpoints';
 
 // What each part of a trip in a bus is to ./outing.
@@ -25,13 +25,15 @@ const parts: Partial<Record<Part, Leg>> = {
 };
 // How good each part is to begin with somebody: at the door, for the whole of it is to be told,
 // or on the way home, which ends in front of a house with somebody getting out and going in.
-// Nobody is chosen who is as good as home.
+// Nobody is chosen who walks home, unless one has told how they went and they are nearly there.
 const begins: Record<Part, number> = {
   'getting in': 9, 'riding home': 8, 'walking back': 7.5, riding: 7, parking: 6, 'parking at home': 5.5, 'walking there': 5, 'to the stop': 3.5, waiting: 3, inside: 2, 'waiting there': 2,
   'walking home': 0,
 };
-// The last parts of it. Whoever was the star until then has been told to the end.
-const ending: ReadonlySet<Part> = new Set(['parking at home', 'walking home']);
+const LAST = 7.5;
+// For how many seconds one goes along with somebody who only walks, or rides. After that
+// anybody who is better to begin with may take over, and one looks in on them again later.
+const ENOUGH: Partial<Record<Part, number>> = { 'walking there': 55, 'walking back': 55, 'walking home': 55, riding: 150, 'riding home': 150 };
 // While they only wait or are inside, somebody else may take over who is this much better to
 // begin with. Else one stays with them until they are home.
 const dull: ReadonlySet<Part> = new Set(['to the stop', 'waiting', 'waiting there', 'inside']), LOYAL = 2.5;
@@ -65,13 +67,15 @@ export class Abroad {
   private trip?: Outing;
   // Since when they have been where they are.
   private stands?: { x: number; z: number; t: number };
+  // Since when one has been with them in this part of it.
+  private goes?: { leg: Part; t: number };
   // Who were it before, what they went by, and whether there is no more to tell of them.
   private readonly told: { trip: Outing; key: string; by: Means; done: boolean }[] = [];
 
   constructor(private readonly shown = new Shown()) {}
 
   forget() {
-    this.star = this.trip = this.stands = undefined;
+    this.star = this.trip = this.stands = this.goes = undefined;
     this.told.length = 0;
   }
 
@@ -86,15 +90,18 @@ export class Abroad {
       this.trip = star;
       if (latest) {
         latest.key = star.key;
-        latest.done ||= !now || ending.has(star.leg);
+        latest.done ||= !now || isHome(star);
       }
+      if (this.goes?.leg !== star.leg || t < this.goes.t) this.goes = { leg: star.leg, t };
     }
-    if (now && !dull.has(now.leg)) return now;
-    let best = now, most = now ? begins[now.leg] + LOYAL : 0;
+    const enough = !!now && worthOf(now) < MUST && t - this.goes!.t > (ENOUGH[now.leg] ?? Infinity);
+    if (now && !dull.has(now.leg) && !enough) return now;
+    let best = now, most = now ? begins[now.leg] + (enough ? 0 : LOYAL) : 0;
     if (outings) for (const one of outings) {
       if (one === star && !now) continue;
       const before = told.find(({ trip, key }) => trip === one || key === one.key), open = !!before && !before.done;
-      const worth = begins[one.leg] && begins[one.leg] + (one === now || !before ? 0 : open ? OPEN : -KNOWN) - (one !== now && !open && latest?.by === one.by ? ALIKE : 0) + (hash(one.who) % 100) / 400;
+      const least = open && one.leg === 'walking home' && isHome(one) ? LAST : begins[one.leg];
+      const worth = least && least + (one === now || !before ? 0 : open ? OPEN : -KNOWN) - (one !== now && !open && latest?.by === one.by ? ALIKE : 0) + (hash(one.who) % 100) / 400;
       if (one !== now && worth > most) [best, most] = [one, worth];
     }
     if (best && best !== star) {
@@ -103,7 +110,7 @@ export class Abroad {
       told.push({ trip: best, key: best.key, by: best.by, done: false });
       if (told.length > 5) told.shift();
     }
-    if (best !== star) this.stands = undefined;
+    if (best !== star) this.stands = this.goes = undefined;
     this.star = best?.key;
     this.trip = best;
     return best;
@@ -122,14 +129,14 @@ export class Abroad {
     else for (const { town, x, z } of stage.trips) if (town && x < EDGE) {
       for (const offer of outingOffers(stage, { leg: 'returning', person: '', bus: town.key }, paceOf)) offers.push({ ...offer, story: false, where: { x, z } });
     }
-    if (!one || worths[one.leg] < MUST) this.trains(stage, offers, TRAIN);
+    if (!one || worthOf(one) < MUST) this.trains(stage, offers, TRAIN);
   }
 
   // What cannot wait: a train comes in, and everything there is ready for a camera.
   // Or the star is where one must not miss them, while the camera is somewhere else.
   urgent(stage: Stage, offers: Offer[], paceOf?: PaceOf) {
     const one = this.errand(stage);
-    if (!one || worths[one.leg] < MUST) this.trains(stage, offers, COMES, true);
+    if (!one || worthOf(one) < MUST) this.trains(stage, offers, COMES, true);
     else if (paceOf && (!stage.near || stage.near(one.x, one.z))) for (const offer of tripOffers(stage, one, paceOf, this.shown)) offers.push({ ...offer, hot: true });
   }
 
@@ -153,7 +160,7 @@ export class Abroad {
     const { rail, near } = stage;
     if (!rail || near?.(platform.x, platform.z)) return;
     const one = this.errand(stage);
-    if (one && worths[one.leg] >= MUST) return;
+    if (one && worthOf(one) >= MUST) return;
     for (const way of ways) {
       const due = rail.due(way);
       if (due > SOON[0] && due < SOON[1]) return platform;

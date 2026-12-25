@@ -26,21 +26,31 @@ export const worths: Record<Leg, number> = {
 };
 // From this on somebody is worth coming back for, whatever else is on.
 export const MUST = 60;
+// But whoever goes the whole way on foot only walks, for minutes, until they come to a door.
+const WALKS = 46, BY_A_DOOR = 70;
+type Way = Pick<Errand, 'leg' | 'x' | 'z' | 'home'>;
+const isBy = (one: Way, door: { x: number; z: number } | undefined, reach = BY_A_DOOR) => !!door && Math.hypot(one.x - door.x, one.z - door.z) < reach;
+export const isHome = (one: Way) => one.leg === 'parking at home' || (one.leg === 'walking home' && (!one.home || isBy(one, one.home)));
+export const worthOf = (one: Way) => {
+  const walks = one.leg === 'walking there' ? !isBy(one, lidl.door) && !isBy(one, one.home, 25) : one.leg === 'walking home' && !isHome(one);
+  return walks ? Math.min(WALKS, worths[one.leg]) : worths[one.leg];
+};
 // How close to a door somebody is as good as inside, in metres.
 const AT_THE_DOOR = 2.5;
 // How long a take is, by how it begins: at least and at most.
 const LASTS: Record<Opening, readonly [number, number]> = { along: [26, 44], aloft: [24, 42], close: [22, 38] };
 const families: Record<Opening, Rig['family']> = { along: 'behind', aloft: 'above', close: 'low' };
 
-// Who somebody is, by the name of their trip: themselves, or what they are in or on.
-export const whoIs = (key: string): Who => ({ outings, actors }) => {
-  const one = outings?.find((outing) => outing.key === key);
+// Who somebody is, by their trip or the name that it goes by now: themselves, or what they are
+// in or on. The name is another one after a ride between the square and the town.
+export const whoIs = (trip: Errand | string): Who => ({ outings, actors }) => {
+  const key = typeof trip === 'string' ? trip : trip.key, one = outings?.find((outing) => outing === trip) ?? outings?.find((outing) => outing.key === key);
   return one && actors.find((actor) => actor.key === (one.ride ?? one.key));
 };
 const none: Rig = { name: 'none', family: 'tripod', length: 0, at: () => undefined };
 
 export function tripOffers(stage: Stage, one: Errand, paceOf: (key: string) => Pace | undefined, shown: Shown): Offer[] {
-  const who = whoIs(one.key), actor = who(stage), offers: Offer[] = [], heat = worths[one.leg];
+  const who = whoIs(one), actor = who(stage), offers: Offer[] = [], heat = worthOf(one);
   if (!actor || !heat) return offers;
   const { vx, vz } = paceOf(actor.key!) ?? { vx: 0, vz: 0 }, mover: Mover = { x: actor.x, z: actor.z, vx, vz }, speed = Math.hypot(vx, vz), where = actor.x < EDGE ? { x: actor.x, z: actor.z } : undefined;
   const focus = () => new Focus(new Subject(actor, vx, vz), who);

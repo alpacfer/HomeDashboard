@@ -5,7 +5,7 @@ import type { Actor } from '@/lib/street/model';
 import { land } from '@/lib/street/land';
 import type { Focus } from '../focus';
 import type { Framing } from '../framing';
-import { Boom, clamp, frame, look, mix, part, toward, vehicle, type Place, type Rig, type Stage } from '../stage';
+import { clamp, frame, look, mix, part, toward, vehicle, type Place, type Rig, type Stage } from '../stage';
 import { Head } from './crane';
 
 export type Post = {
@@ -38,8 +38,22 @@ const screened = ({ space, actors }: Stage, a: Place, b: Place, but: Actor) =>
     return vehicle(actors, x, z, 0, but) + land(x, z) > mix(a.y, b.y, u);
   });
 
+// Whether somebody can be seen from a place for most of the next seconds, if they go on as they
+// do. When a shot is over it takes a while until there is a picture of the next one. Not for
+// whoever is at their own door: they turn round every corner there is.
+const LATER = [1.2, 3.5, 6, 8.5];
+export function staysInSight(space: Sees, from: Place, { x, z, vx, vz }: { x: number; z: number; vx: number; vz: number }) {
+  let seen = 0;
+  for (const s of LATER) {
+    const px = x + s * vx, pz = z + s * vz;
+    if (space.reach(px, pz, land(px, pz) + 1.3, from.x, from.z, from.y) === 1) seen++;
+  }
+  return seen >= LATER.length - 1;
+}
+type Sees = { reach: (x: number, z: number, y: number, tx: number, tz: number, ty: number) => number };
+
 export function perch(post: Post, focus: Focus, salt: number): Rig {
-  const { name, spot, to = spot, tele: [wide, long], length, far: most, inside, overlay } = post, seen = new Boom(), head = new Head(1.15), first = 6 * part(salt, 3);
+  const { name, spot, to = spot, tele: [wide, long], length, far: most, inside, overlay } = post, head = new Head(1.15), first = 6 * part(salt, 3);
   let zoom = 0, gone = 0, hidden = 0, aim: Place | undefined;
   return {
     name, family: families[name], length, blind: () => hidden > 0, view: () => name, patient: name === 'boot' || name === 'windscreen',
@@ -54,18 +68,16 @@ export function perch(post: Post, focus: Focus, salt: number): Rig {
       if (there) {
         // On a wall in between it would look at nothing.
         const them = { x: focus.x, z: focus.z, y: focus.up(0.85 * focus.high) };
-        // The car it is in is all around it, and not in the way.
-        if (inside) hidden = screened(stage, them, here, inside) ? hidden + (dt || 1) : 0;
-        else {
-          seen.hold(stage, dt, them, here, focus.subject.actor, 3);
-          hidden = seen.hidden;
-        }
+        // It cannot come nearer, so whatever stands anywhere between the two is in the way. But
+        // the car it is in is all around it.
+        hidden = screened(stage, them, here, inside ?? focus.subject.actor) ? hidden + (dt || 0.01) : inside ? 0 : Math.max(0, hidden - 2 * dt);
         // Nobody sits down where there is nothing to see of them, unless they come out into the
         // open in a moment.
-        if (!aim && (inside ? hidden : seen.blind() && focus.speed > 0.5)) {
+        if (!aim && hidden && (inside || focus.speed > 0.5)) {
           const soon = focus.place(SOON * focus.speed, 0);
           if (inside || stage.space.reach(soon.x, soon.z, them.y, here.x, here.z, here.y) < 1) return;
         }
+        if (!aim && !inside && name !== 'doorstep' && focus.speed > 0.5 && !staysInSight(stage.space, here, { x: focus.x, z: focus.z, vx: focus.speed * Math.cos(focus.angle), vz: focus.speed * Math.sin(focus.angle) })) return;
         if (hidden > HIDDEN || far > most) return;
         const k = aim ? toward(6, dt) : 1, at = { x: focus.x, z: focus.z, y: focus.up(high) };
         aim = aim ? { x: mix(aim.x, at.x, k), z: mix(aim.z, at.z, k), y: mix(aim.y, at.y, k) } : at;

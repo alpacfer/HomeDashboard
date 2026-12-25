@@ -16,6 +16,8 @@ const MISSED = 21, EVERY = 13;
 const STALE = 420, OLD = 34, SORT = 150, MORE = 14;
 // How near two places are the same one, and what that costs.
 const NEAR = 60, HERE = 9;
+// From how near a flight goes over the same roofs as another, whoever it is to.
+const ROOFS = 150;
 // How much of the time the square has by right, over how many seconds that is counted, and how
 // much a shot may gain or lose for it.
 const SQUARE = 0.45, OVER = 210, TILT = 24;
@@ -30,6 +32,8 @@ export class Shown {
   private readonly abouts = new Map<string, number>();
   private readonly sorts = new Map<string, number>();
   private readonly angles = new Map<AngleName, number>();
+  // Where the last flights began.
+  private readonly flown: { x: number; z: number; t: number }[] = [];
   private share = SQUARE;
   private t = 0;
 
@@ -39,6 +43,7 @@ export class Shown {
     this.abouts.clear();
     this.sorts.clear();
     this.angles.clear();
+    this.flown.length = 0;
     this.share = SQUARE;
   }
 
@@ -60,6 +65,10 @@ export class Shown {
     this.abouts.delete(about);
     this.abouts.set(about, t);
     this.sorts.set(sortOf(about), t);
+    if (family === 'flight' && where) {
+      this.flown.push({ ...where, t });
+      if (this.flown.length > 6) this.flown.shift();
+    }
     // Those who drive by are a different one each time.
     if (this.abouts.size > 60) this.abouts.delete(this.abouts.keys().next().value!);
   }
@@ -96,6 +105,11 @@ export class Shown {
       if (again >= 0) sum -= AGAIN + 5 * again;
       else sum -= OLD * clamp(1 - (t - (this.abouts.get(about) ?? -Infinity)) / STALE);
       if (where) sum -= HERE * takes.slice(-4).filter((take) => take.where && Math.hypot(take.where.x - where.x, take.where.z - where.z) < NEAR).length;
+    }
+    if (family === 'flight' && where) {
+      let stale = 0;
+      for (const one of this.flown) if (Math.hypot(one.x - where.x, one.z - where.z) < ROOFS) stale = Math.max(stale, 1 - (t - one.t) / STALE);
+      sum -= OLD * stale;
     }
     const tilt = clamp((SQUARE - this.share) * 90, -TILT, TILT);
     return sum + (where ? -tilt * (story ? 0.4 : 1) : tilt);

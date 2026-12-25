@@ -70,3 +70,17 @@ test('it knows when an angle was on last, in whichever take', () => {
   run(shown, 10, 40);
   assert.ok(Math.abs(shown.unseen('plan') - 30) < 0.3);
 });
+
+test('two flights over the same roofs are alike, whoever they lead to', () => {
+  const shown = new Shown(), meet = (about, x) => offer('meet', 'flight', about, { where: { x, z: -100 } });
+  const first = meet('car:1', -300);
+  shown.begin(first);
+  run(shown, 0, 60);
+  shown.begin(offer('along', 'behind', 'car:9'));
+  shown.begin(offer('close', 'low', 'car:8'));
+  run(shown, 60, 90);
+  assert.ok(shown.bias(meet('car:2', -340)) < shown.bias(meet('car:3', -700)) - 15);
+  for (const about of ['car:7', 'car:6', 'car:5', 'car:4']) shown.begin(offer('along', 'behind', about));
+  run(shown, 90, 620);
+  assert.ok(Math.abs(shown.bias(meet('car:2', -340)) - shown.bias(meet('car:3', -700))) < 1);
+});

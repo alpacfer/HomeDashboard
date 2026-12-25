@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { land } from '../lib/street/land.ts';
 import { homes, kerbOf } from '../lib/street/town.ts';
 import { lidlBays } from '../lib/street/town/carpark.ts';
 import { Focus } from '../lib/street/camera/focus.ts';
@@ -87,6 +88,22 @@ test('their own car looks out for them, with the boot open or through the windsc
   assert.deepEqual([...names].sort(), ['boot', 'windscreen']);
   // Nobody can be seen from there who stands beside it.
   assert.equal(fromTheirCar({ x: x - 9 * Math.sin(angle), z: z + 9 * Math.cos(angle), vx: 0, vz: 0 }, car, 2), undefined);
+});
+
+test('nobody climbs on a roof that has another one in front of it, or waits at a door for somebody who is off', () => {
+  let some = 0;
+  for (let d = 40; d < 820; d += 30) for (const way of [1, -1]) {
+    const { x, z, angle } = at({ road: 'avenue', d }, way * 2.4), v = 11 * way, who = { x, z, vx: v * Math.cos(angle), vz: v * Math.sin(angle) }, post = ridge(who, d, space);
+    if (!post) continue;
+    some++;
+    const seen = [1.2, 3.5, 6, 8.5].filter((s) => space.reach(x + s * who.vx, z + s * who.vz, land(x + s * who.vx, z + s * who.vz) + 1.3, post.spot.x, post.spot.z, post.spot.y) === 1);
+    assert.ok(seen.length >= 3, 'at ' + d);
+  }
+  assert.ok(some > 4, some + ' roofs');
+  const { door } = homes[0], c = Math.cos(door.angle), s = Math.sin(door.angle), who = (far, v) => ({ x: door.x + far * c, z: door.z + far * s, vx: v * c, vz: v * s });
+  assert.ok(doorstep(who(8, 1.4), door, 3), 'on the way to the gate');
+  assert.equal(doorstep(who(20, 1.4), door, 3), undefined);
+  assert.ok(doorstep(who(20, -1.4), door, 3), 'on the way home');
 });
 
 test('nobody is filmed from a place that they have passed', () => {

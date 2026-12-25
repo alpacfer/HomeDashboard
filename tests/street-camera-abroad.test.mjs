@@ -78,6 +78,28 @@ test('whoever sets off home from the shop is told to the end, before anybody who
   assert.deepEqual(about(), ['person:2']);
 });
 
+test('whoever has a long way to walk is left for a while when there is more to see, and seen again at the door', () => {
+  const abroad = new Abroad(), door = { x: -500, z: -200, angle: 0 }, a = { ...outing('person:1', 'walking there'), by: 'foot', home: door }, b = { ...outing('person:2', 'waiting', 5, 2), by: 'car' };
+  const actors = [walker('person:1', -400, -180), walker('person:2', 5, 2)];
+  // They get on, all the time.
+  const about = (t) => [...new Set(listed(abroad, stage({ t, actors, outings: [a, b] }), () => ({ vx: 1, vz: 0 })).map((o) => o.about))], walk = () => (a.x += a.x > -400 ? -4 : 4);
+  for (let t = 0; t < 100; t += 5, walk()) assert.deepEqual(about(t), ['person:1'], 'nobody has more to tell at ' + t);
+  b.leg = 'getting in';
+  assert.deepEqual(about(100), ['person:2']);
+  // Not back to them for walking on, but when they are nearly home.
+  for (const leg of ['riding', 'parking']) {
+    b.leg = leg;
+    assert.deepEqual(about(105), ['person:2'], leg);
+  }
+  Object.assign(a, { leg: 'walking home' });
+  b.leg = 'inside';
+  assert.ok(!about(110).includes('person:1'));
+  a.x = -480;
+  assert.deepEqual(about(115), ['person:1']);
+  // Nobody is left at their own door.
+  for (let t = 120; t < 185; t += 5) assert.deepEqual(about(t), ['person:1']);
+});
+
 test('somebody who has another name after the ride into the town is still the star', () => {
   const abroad = new Abroad(), a = { ...outing('person:1', 'riding', -200, -150, 'own:1'), by: 'car' }, b = { ...outing('person:2', 'getting in'), by: 'bike' };
   const actors = [{ ...bus(300, 'own:1'), kind: 'car' }, walker('person:2', -400, -180)];
