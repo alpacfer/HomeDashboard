@@ -10,6 +10,8 @@
 //   rigs/tripod.ts   incident, stop, sweep, drift: one place, whoever is there
 //   rigs/route.ts    escort, drone, mast, setting: on the way to the Lidl
 //   rigs/voyage.ts   along, aloft, close: a long take that goes from angle to angle
+//   rigs/glide.ts    glide, chain, course: long ways through the air, planned by ./flights
+//   rigs/perch.ts    perch: from the places that somebody comes past, found by ./posts
 //   rigs/rail.ts     cab, arrival, portal, cutting, boarding: the S-train
 export { chase, lead, portrait, stroll } from './rigs/behind';
 export { bars, dash, eyes, seat } from './rigs/inside';
@@ -20,3 +22,5 @@ export { drift, incident, stop, sweep } from './rigs/tripod';
 export { drone, escort, hasMast, mast, setting, settings, type Setting } from './rigs/route';
 export { arrival, boarding, cab, cutting, frontCar, portal, shotsOf } from './rigs/rail';
 export { voyage, type Opening, type Plan } from './rigs/voyage';
+export { chain, course, glide } from './rigs/glide';
+export { perch, type Post } from './rigs/perch';

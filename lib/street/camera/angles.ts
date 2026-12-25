@@ -41,6 +41,8 @@ export type Angle = {
   gaits: readonly Gait[];
   // How much there is to see, next to the others.
   worth: number;
+  // It is fixed to what they are on, and goes wherever that goes.
+  fixed?: boolean;
   // Through their own eyes: they are not in the picture themselves.
   own?: boolean;
 };
@@ -73,12 +75,17 @@ export const angles = {
   // Low by a wheel, with the ground rushing past underneath.
   wheel: {
     family: 'low', round: [0, 0], far: [[1.5, 1.9, 2.75, 5.2], [1.4, 1.7, 2.4, 4.2]], up: [[0.4, 0.42, 0.62, 0.9], [0.4, 0.42, 0.55, 0.8]],
-    ahead: [3, 3.5, 4.6, 10], over: [0.1, 0.05, 0.05, 0.1], tele: [0.84, 0.84], flank: 0.75, rate: 7, holds: [4, 4], who: wheels, gaits: moving, worth: 6,
+    ahead: [3, 3.5, 4.6, 10], over: [0.1, 0.05, 0.05, 0.1], tele: [0.84, 0.84], flank: 0.75, rate: 7, holds: [4, 4], who: wheels, gaits: moving, worth: 6, fixed: true,
   },
-  // The same from ahead of it, looking back along the flank.
+  // Out of the basket on the handlebars, up at whoever rides, with the road going away behind.
+  basket: {
+    family: 'low', round: [2.98, 3.1], far: same(1.3, 1.32, 3, 7), up: same(1, 0.98, 1, 1.4), ahead: [-0.4, -0.4, 0, 0], over: [1.5, 1.42, 1, 1.6],
+    tele: [0.72, 0.76], rate: 9, holds: [4, 4], who: ['bike'], gaits: going, worth: 7, fixed: true,
+  },
+  // Low by the front wheel, looking back along the flank.
   hub: {
     family: 'low', round: [Math.PI, Math.PI], far: [[1.6, 2.2, 3.3, 7.2], [1.4, 1.9, 2.9, 6.6]], up: [[0.4, 0.4, 0.5, 0.8], [0.42, 0.5, 0.62, 0.9]],
-    ahead: [-1.5, -1.5, -3, -8], over: [0.1, 0.15, 0, 0.1], tele: [0.86, 0.9], flank: 0.7, rate: 7, holds: [4, 3], who: wheels, gaits: moving, worth: 5,
+    ahead: [-1.5, -1.5, -3, -8], over: [0.1, 0.15, 0, 0.1], tele: [0.86, 0.9], flank: 0.7, rate: 7, holds: [4, 3], who: wheels, gaits: moving, worth: 5, fixed: true,
   },
   // At the height of their shoes, or of a dog.
   shoes: {
@@ -123,7 +130,7 @@ export const angles = {
   // What they see themselves.
   eyes: {
     family: 'inside', round: [0, 0], far: same(-0.12, -0.1, -0.25, -0.25), up: same(1.62, 1.66, 1.24, 1.7), ahead: [14, 14, 14, 14], over: [0.75, 0.2, 0, 0.3],
-    rate: 8, holds: [6, 5], who: ['foot', 'bike', 'car'], gaits: moving, worth: 7, own: true,
+    rate: 8, holds: [6, 5], who: ['foot', 'bike', 'car'], gaits: moving, worth: 7, fixed: true, own: true,
   },
 } satisfies Record<string, Angle>;
 export type AngleName = keyof typeof angles;

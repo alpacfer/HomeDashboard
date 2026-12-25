@@ -90,15 +90,16 @@ export class Crane {
 }
 
 // The head it is on. It is heavy: it starts and stops turning softly.
-class Head {
+export class Head {
   private angle?: number;
   private aim = 0;
   private spin = 0;
+  constructor(private readonly most = TURNS) {}
   follow(eye: Eye, dt: number): Eye {
     if (this.angle === undefined || !dt) this.angle = eye.angle;
     else {
-      const most = STARTS * dt, wants = clamp(turn(eye.angle - this.aim) / dt + 5 * turn(eye.angle - this.angle), -TURNS, TURNS);
-      this.spin += clamp(wants - this.spin, -most, most);
+      const quick = STARTS * dt, wants = clamp(turn(eye.angle - this.aim) / dt + 5 * turn(eye.angle - this.angle), -this.most, this.most);
+      this.spin += clamp(wants - this.spin, -quick, quick);
       this.angle += this.spin * dt;
     }
     this.aim = eye.angle;

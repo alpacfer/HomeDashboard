@@ -71,7 +71,7 @@ export type Framing = {
   hide?: Actor;
   // Who is only there for this picture, and nobody the street knows of.
   cast?: Actor[];
-  overlay?: 'wheel' | 'bars' | 'cam1' | 'cam2' | 'seatLeft' | 'seatRight' | 'sky';
+  overlay?: 'wheel' | 'bars' | 'cam1' | 'cam2' | 'seatLeft' | 'seatRight' | 'sky' | 'boot';
 };
 // Hold a single view of a substantial impact and the following traffic.
 export function impactCamera(event: Impact | undefined, seconds: number): Framing | undefined {

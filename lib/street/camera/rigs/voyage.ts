@@ -16,7 +16,7 @@ export type Opening = 'along' | 'aloft' | 'close';
 const openings: Record<Opening, { family: Rig['family']; angles: readonly AngleName[] }> = {
   along: { family: 'behind', angles: ['behind', 'beside', 'face', 'window', 'shoes'] },
   aloft: { family: 'above', angles: ['over', 'ahead', 'plan', 'drone', 'gardens', 'round'] },
-  close: { family: 'low', angles: ['wheel', 'hub', 'bumper', 'eyes', 'shoes', 'window'] },
+  close: { family: 'low', angles: ['wheel', 'hub', 'basket', 'bumper', 'eyes', 'shoes', 'window'] },
 };
 export type Plan = {
   opening: Opening;
@@ -92,7 +92,7 @@ export function voyage(focus: Focus, salt: number, { opening, length, unseen = (
   // What is asked of the crane just now, how close to them it is fixed, and whether it has
   // their eyes.
   const ask = (age: number): { wish: Wish; close: number; own: boolean; seated: boolean; rate: number } => {
-    const { angle, side, began, takes } = now!, wish = wishOf(angle, focus, along(now!, age), side), close = (a: Angle) => Number(a.flank !== undefined || !!a.own), t = age - began;
+    const { angle, side, began, takes } = now!, wish = wishOf(angle, focus, along(now!, age), side), close = (a: Angle) => Number(!!a.fixed), t = age - began;
     if (!before || t >= takes) {
       before = undefined;
       return { wish, close: close(angle), own: !!angle.own, seated: !!angle.own, rate: angle.rate };

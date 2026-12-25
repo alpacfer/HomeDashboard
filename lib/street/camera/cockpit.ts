@@ -16,6 +16,7 @@ export const overlayMoves = (overlay: Framing['overlay'], seconds: number) => (o
 export function cameraDetails(f: Frame, overlay: Framing['overlay'], seconds: number, night: boolean) {
   if (!overlay) return;
   if (overlay === 'seatLeft' || overlay === 'seatRight') return drawCabin(f, night, overlay === 'seatLeft');
+  if (overlay === 'boot') return drawBoot(f, night);
   if (overlay === 'cam1' || overlay === 'cam2' || overlay === 'sky') {
     fillRect(f, 14, 13, overlay === 'sky' ? 70 : 64, 28, P.ink);
     fillRect(f, 19, 18, 24, 23, P.red);
@@ -145,4 +146,25 @@ export function cameraDetails(f: Frame, overlay: Framing['overlay'], seconds: nu
   fillRect(f, 307 + sway, 242, 333 + sway, 278, P.ink);
   fillRect(f, 311 + sway, 245, 329 + sway, 258, P.slate);
   fillEllipse(f, 320 + sway, 251, 4, 4, steel);
+}
+
+// The open boot of a car, seen from inside: the lid up above, the lining to both sides, and the
+// sill that the shopping has to go over.
+function drawBoot(f: Frame, night: boolean) {
+  const lining = night ? P.ink : P.night, edge = night ? P.night : P.slate;
+  for (const side of [-1, 1]) {
+    const x = (u: number) => (side < 0 ? u : 640 - u);
+    fillPolygon(f, [[x(0), 0], [x(74), 0], [x(46), 60], [x(30), 170], [x(44), 262], [x(0), 300]], lining);
+    fillPolygon(f, [[x(74), 0], [x(80), 0], [x(52), 60], [x(36), 170], [x(50), 262], [x(44), 262], [x(30), 170], [x(46), 60]], edge);
+    // A lamp in the side of it.
+    fillRect(f, Math.min(x(12), x(26)), 96, Math.max(x(12), x(26)), 104, night ? P.yellow : P.silver);
+  }
+  // The lid is wide open: only its lower edge is in the picture.
+  fillPolygon(f, [[60, 0], [580, 0], [566, 15], [320, 19], [74, 15]], lining);
+  fillPolygon(f, [[74, 15], [320, 19], [566, 15], [566, 18], [320, 22], [74, 18]], edge);
+  fillPolygon(f, [[0, 270], [44, 252], [320, 247], [596, 252], [640, 270], [640, 327], [0, 327]], lining);
+  fillPolygon(f, [[44, 252], [320, 247], [596, 252], [596, 255], [320, 250], [44, 255]], edge);
+  // The lock in the middle of the sill.
+  fillRect(f, 306, 250, 334, 257, P.ink);
+  fillRect(f, 313, 252, 327, 254, night ? P.grey : P.silver);
 }
