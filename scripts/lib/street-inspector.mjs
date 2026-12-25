@@ -3,14 +3,21 @@ import { places } from '../../lib/street/people.ts';
 import { visits } from '../../lib/street/plan.ts';
 import { pizzaDoor } from '../../lib/street/pizza.ts';
 import { ENTRY, EXIT } from '../../lib/street/platform.ts';
-import { CROSS, CUT, NORTH } from '../../lib/street/traffic.ts';
+import { along, centres, roads } from '../../lib/street/town.ts';
+import { CROSS, CUT, JOIN, NORTH } from '../../lib/street/traffic.ts';
 
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+function fromCrossing(p) { return Math.min(...Object.values(centres).map(c => distance(p, c))); }
 // Where somebody may come from or go to: the inside of a door, and the far end of a road.
 const doors = [...visits.filter(v => !v.bay), pizzaDoor,
   ...places.filter(p => p.kind === 'door').map(p => ({ x: p.inX, z: p.inZ }))];
 const ends = places.filter(p => p.kind === 'edge');
+// Where the roads out in the town leave the map: at the end that is no crossing.
+const exits = [roads.north, roads.south, roads['allé']].map(road => [along(road, 0, 0), along(road, road.length, 0)]
+  .sort((a, b) => fromCrossing(b) - fromCrossing(a))[0]);
+// And where the road over the other bridge does.
+exits.push({ x: -221, z: -169 });
 const seats = places.filter(p => p.inX !== p.x || p.inZ !== p.z).filter(p => p.kind !== 'door');
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const fixed = a => a.kind === 'wall' || a.kind === 'pole';
 const height = { wall: 8, pole: 8, crate: 0.85, car: 1.65, parked: 1.65, walker: 1.75, bus: 3.3, bike: 1.8 };
 const speedLimit = { walker: 6, bike: 14, car: 36, parked: 14, bus: 26, pole: 0, wall: 0, crate: 34 };
@@ -69,7 +76,10 @@ function atBusDoor(person, bus) {
 
 function transition(a, frame, transfers) {
   if (transfers.has(a.key)) return 'handoff';
-  if (Math.abs(a.x-CUT.middle) > 195 || Math.abs(a.z) > 185 || Math.hypot(a.x-CUT.middle,a.z) > 210) return 'boundary';
+  // Ellegårdsvej goes on into the town, and only its other roads end at the edge of the map.
+  if (a.x < JOIN) {
+    if (a.kind !== 'walker' && exits.some(e => distance(a,e) < 26)) return 'boundary';
+  } else if (Math.abs(a.x-CUT.middle) > 195 || Math.abs(a.z) > 185 || Math.hypot(a.x-CUT.middle,a.z) > 210) return 'boundary';
   if (a.kind === 'walker') {
     for (const bus of frame.values()) if (atBusDoor(a, bus)) return 'bus door';
     if (ends.some(e => distance(a,e) < 3)) return 'end of the road';

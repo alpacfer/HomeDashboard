@@ -75,3 +75,13 @@ down on the platform they are negative. Tests: `tests/street-town-rail.test.mjs`
 for the line, `tests/street-trains.test.mjs` for an hour of trains, `tests/street-trains-station.test.mjs`
 for an hour on the platform, and `tests/street-model-trains.test.mjs` for how it all looks, and that
 nothing stands where a train goes.
+
+## The station and the town
+
+`changeOver` in `lib/street/model/frame.ts` joins the two at the door of the station,
+`stationDoor` in `lib/street/town/rail.ts`, which both sides use. Whoever comes up from a
+train is handed on by number (`Railway.leaveStation`) and walks out as one of the townsfolk
+(`Townsfolk.bring`). While as many of those are out as there may be, the next ones wait in
+the hall, where nobody sees them. Whoever goes in at that door (`Townsfolk.gone`) comes down
+the stairs a moment later (`Railway.enterStation`), if a camera is near enough for anybody to
+be at the station at all.
