@@ -4,7 +4,7 @@
 // place, and never where something else is. Part of `npm run town:build`.
 import { fences, leaves, styles } from '../../lib/street/town/tiles.ts';
 import { EDGE } from '../../lib/street/land.ts';
-import { rail } from '../../lib/street/town/rail.ts';
+import { brinkAt, locate, rail, spotAt } from '../../lib/street/town/rail.ts';
 import { roads, TRACK, WALK } from '../../lib/street/town/roads.ts';
 import { byRail, chance, inTown, road, special, taken, toLine } from './town-place.mjs';
 
@@ -39,6 +39,16 @@ function slice(line, { c, s }, from, to) {
   return line;
 }
 
+const cornersOf = (r) => {
+  const c = Math.cos(r.angle), s = Math.sin(r.angle);
+  return [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([u, v]) => [r.x + (u * r.w * c) / 2 - (v * r.d * s) / 2, r.z + (u * r.w * s) / 2 + (v * r.d * c) / 2]);
+};
+// How far into the slopes of the railway a place is, with a little room.
+const into = (x, z) => {
+  const { d, off } = locate(x, z);
+  return brinkAt(d, off > 0 ? 1 : -1) + 0.4 - Math.abs(off);
+};
+
 const residential = (e) => e.type === 'way' && ['residential', 'living_street', 'unclassified'].includes(e.tags.highway) && !/^Vangedevej|^Ellegårdsvej|^Kildebakke|^Kongelysvej/.test(e.tags.name ?? '');
 
 export function buildings(elements) {
@@ -71,13 +81,21 @@ export function buildings(elements) {
     else if (luck < 0.2 && size > 90) style = 'bungalow';
     else style = luck < 0.68 ? 'cottage' : 'villa';
     const add = (r) => {
+      // The railway has its slopes, which are wider here than there. What would stand on them
+      // moves back or, if it is small, is left out, as is what stands between the tracks.
+      const steep = Math.max(...cornersOf(r).map(([u, v]) => (byRail(u, v, 0.4) ? into(u, v) : 0)));
+      if (steep > 0) {
+        if (size < 48 || steep > 4) return;
+        const { d, off } = locate(r.x, r.z), side = Math.sign(off), p = spotAt(d, off + side * steep);
+        r.x = p.x;
+        r.z = p.z;
+      }
       // Of its four sides the one that looks at the street is the front.
       const aim = Math.atan2(pz - r.z, px - r.x) - Math.PI / 2, turns = Math.round((aim - r.angle) / (Math.PI / 2));
       const odd = Math.abs(turns) % 2 === 1;
       // The roads here are a little wider than they are there: what would stand on the
       // pavement moves back, and a shed is left out.
-      const c = Math.cos(r.angle), s = Math.sin(r.angle), corners = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([u, v]) => [r.x + (u * r.w * c) / 2 - (v * r.d * s) / 2, r.z + (u * r.w * s) / 2 + (v * r.d * c) / 2]);
-      const over = 0.5 - Math.min(...corners.map(([u, v]) => road(u, v).edge));
+      const over = 0.5 - Math.min(...cornersOf(r).map(([u, v]) => road(u, v).edge));
       if (over > 0) {
         const near = road(r.x, r.z), at = Math.round((near.d / near.road.length) * (near.road.count - 1)), side = Math.sign(near.off);
         if (size < 48 || over > 7) return;

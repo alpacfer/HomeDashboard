@@ -2,7 +2,7 @@
 // Part of `npm run town:build`: see scripts/build-town.mjs.
 import { EDGE } from '../../lib/street/land.ts';
 import { halfAt, nearest, roads, TRACK, WALK } from '../../lib/street/town/roads.ts';
-import { BRINK, rail } from '../../lib/street/town/rail.ts';
+import { byRailway, underpass } from '../../lib/street/town/rail.ts';
 
 export const AREA = '55.7343,12.5165,55.7425,12.5445';
 // Found by laying the 279 houses that were in the street already over the same ones on
@@ -43,7 +43,9 @@ export function toLine(line, x, z) {
   }
   return { away: least, at };
 }
-export const byRail = (x, z, margin = 1) => toLine(rail, x, z).away < BRINK + margin;
+// Whether it is on the railway or on its slopes, or on the path that goes under it.
+const { west, steps, path } = underpass;
+export const byRail = (x, z, margin = 1) => byRailway(x, z, margin) || [west, steps, path].some((line) => toLine(line, x, z).away < underpass.half + 1.2 + margin);
 
 export function inside(line, x, z) {
   let odd = false;
