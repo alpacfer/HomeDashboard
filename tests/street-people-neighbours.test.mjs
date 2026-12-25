@@ -9,7 +9,7 @@ import { places, wants } from '../lib/street/people/places.ts';
 import { bother, choose } from '../lib/street/people/town/means.ts';
 import { NEIGHBOURS } from '../lib/street/people/town/neighbours.ts';
 import { legs } from '../lib/street/people/town/outing.ts';
-import { goOver } from '../lib/street/people/town/ownbike.ts';
+import { goOver, waits } from '../lib/street/people/town/ownbike.ts';
 import { byKerb, cross, endOf, stroll } from '../lib/street/people/town/owncar.ts';
 import { between } from '../lib/street/physics/cars/parking.ts';
 import { crossable } from '../lib/street/physics/cars/ground.ts';
@@ -100,7 +100,9 @@ test('they drive to the Lidl and home again, get out there, walk, shop, and nobo
       if (trip.legs.at(-1) !== o.leg) trip.legs.push(o.leg);
       if (o.by !== 'car') continue;
       assert.equal(o.own, 'own:' + p.house.index);
-      if (o.ride && (o.ride !== o.own || !own || Math.hypot(own.x - o.x, own.z - o.z) > 1)) say(p, 'is not in the car they are said to be in');
+      // It may have left the map in this very frame, and they learn of that in the next one.
+      trip.lost = o.ride && !own ? (trip.lost ?? 0) + 1 : 0;
+      if (o.ride && (o.ride !== o.own || trip.lost > 1 || (own && Math.hypot(own.x - o.x, own.z - o.z) > 1))) say(p, 'is not in the car they are said to be in');
       if (['riding', 'riding home'].includes(o.leg) && !o.ride && own) say(p, 'drives in nothing');
     }
     for (const [o, { p, to, by, legs: seen }] of trips) {
@@ -162,6 +164,11 @@ test('one goes round the end of the row to a bicycle that stands in it', () => {
   assert.ok(goOver(p, { at: 'lidl', rider: { spot: { kind: 'rack', footX: 3, footZ: 4 } } }, way, true, 0, 5));
   assert.equal(way.count, 2);
   assert.deepEqual([way.by[1].x, way.by[1].z, p.state, p.since], [3, 4, DO.roam, 5]);
-  // And from the ground beside the way one walks straight on.
-  assert.ok(!goOver(p, { at: 'lidl', rider: { spot: { kind: 'wall', footX: 3, footZ: 4 } } }, way, false, 0, 5));
+  // From the ground beyond it back round the other end, and from a drive one walks straight on.
+  assert.ok(goOver(p, { at: 'lidl', rider: { spot: { kind: 'wall', footX: 3, footZ: 4 } } }, way, false, 0, 5));
+  assert.ok(way.count === 2 && way.by[0].z < way.by[1].z);
+  // Somebody else is there already: they wait, though not for ever.
+  const other = { x: -829, z: -650, state: DO.roam, goal: -1 };
+  assert.ok(waits(p, { at: 'lidl' }, [p, other], 20) && !waits(p, { at: 'home' }, [p, other], 20) && !waits(p, { at: 'lidl' }, [p, other], 90));
+  assert.ok(!waits(p, { at: 'lidl' }, [p, { ...other, state: DO.walk }], 20));
 });

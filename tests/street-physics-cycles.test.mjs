@@ -52,6 +52,20 @@ test('the places by the shop are those that are not always taken, and all of the
   }
 });
 
+// Whoever leaves one on the ground turns it round by hand before riding off, and there it once hung
+// on the next one for good, with everybody else waiting behind it.
+test('a bicycle on the ground can be turned round without touching the others', () => {
+  const box = (x, z, angle) => ({ x, z, angle, length: 1.8, width: 0.55 });
+  for (const spot of floor) {
+    const others = [...floor, ...stand].filter((one) => one !== spot);
+    for (let u = 0; u <= 1; u += 0.05) {
+      const turned = box(spot.stopX, spot.stopZ, spot.angle + u * Math.atan2(Math.sin(spot.turns - spot.angle), Math.cos(spot.turns - spot.angle)));
+      const pushed = box(spot.x + u * (spot.stopX - spot.x), spot.z + u * (spot.stopZ - spot.z), spot.angle);
+      for (const one of others) for (const mine of [turned, pushed]) assert.ok(between(mine, box(one.x, one.z, one.angle)) > 0.1, `${spot.x.toFixed(1)} by ${one.x.toFixed(1)}`);
+    }
+  }
+});
+
 // Three of them at once, alone in the town: there and back.
 function away(watched) {
   const road = new Road(), { physics } = road, { riders } = physics, stood = [];

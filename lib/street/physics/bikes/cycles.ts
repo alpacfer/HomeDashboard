@@ -8,15 +8,19 @@ import { racks } from '@/lib/street/town/carpark';
 import { DRIVE, type Home } from '@/lib/street/town/homes';
 import { now, wrap, type ObjectState } from '../body';
 import { groundOf, type Box } from '../cars/ground';
-import { leaveAt, sendTo, takeBack } from './errand';
-import { passing, type Spot } from './parking';
+import { change, leaveAt, sendTo, takeBack } from './errand';
+import { passing, spots, type Spot } from './parking';
 import { ON, chance, createCyclist, type Cyclist } from './rider';
-import { ENTER, rideHome, rideOut } from './rides';
-import { STEP } from './tracks';
+import { GROUND, rideHome, rideOut, squareBack, squareOut } from './rides';
+import { STEP, choices, type Track } from './tracks';
 
 export type Goal = 'lidl' | 'home';
 export type Cycle = {
-  readonly key: string; readonly rider: Cyclist; readonly home: Home;
+  readonly key: string; readonly rider: Cyclist;
+  // Whose drive it stands in, for those who live out here. The others come from the square.
+  readonly home: Home | undefined;
+  // The way there, and the way back, which depends on where it stands.
+  readonly out: Track; back: Track;
   // Where it stands, or where it was last, and where they ride.
   at: Goal; to: Goal;
 };
@@ -34,14 +38,45 @@ const LIFTS = 1.9;
 export const stand: readonly Spot[] = racks.filter((rack) => !rack.stays).map(({ x, z, angle }) =>
   place('rack', x, z, angle, beside(x, z, 9), { stopX: x - LIFTS * Math.cos(angle), stopZ: z - LIFTS * Math.sin(angle) }));
 
-// When it is full, there is room on the ground beside the way there.
+// When it is full, there is room on the ground beside the way there. They push it in from there,
+// and out again to where they turn it round, which has to be clear of the others.
+const APART = 1.5, OFF = 2.2, ASLANT = -2;
 export const floor: readonly Spot[] = [0, 1, 2].map((i) => {
-  const x = ENTER.x - 3 - 1.1 * i, z = ENTER.z - 2.9;
-  return place('wall', x, z, -2.1, beside(x, z, 9), {});
+  const stopX = GROUND.x - APART * i, stopZ = GROUND.z - 0.4, x = stopX + OFF * Math.cos(ASLANT), z = stopZ + OFF * Math.sin(ASLANT);
+  return place('wall', x, z, ASLANT, beside(x, z, 9), { stopX, stopZ, turns: 0 });
 });
 // How far before the end of the way they look for one, how far before it they wait if they do not
 // get there, since from there they still get round into it, and after how many seconds they have had enough of that.
 const SEEN = 60, WAITS = 7, NEAR = 2.9, LONG = 40;
+// For whoever goes back to the square: so many metres of Ellegårdsvej are left then.
+const LEFT = 700;
+// On along another way that runs where they ride. Returns whether it does.
+function goesOn(d: Cyclist, o: ObjectState, way: Track) {
+  let best = 0, least = 4;
+  for (let i = 0; i < way.count; i++) {
+    const far = (way.x[i] - o.x) ** 2 + (way.z[i] - o.z) ** 2;
+    if (far >= least || way.c[i] * o.c + way.s[i] * o.s < 0.7) continue;
+    least = far;
+    best = i;
+  }
+  if (!best) return false;
+  change(d, o, way, best * STEP);
+  return true;
+}
+// The ways out of the square that lead there.
+const west = () => [choices.west[0].way(), choices.south[1].way()];
+export const westwards = (spot: Spot) => west().find((way) => passing(way, spot) > 20);
+// And of those in from there the one that comes by a place near (x, z), where they live.
+function homewards({ x, z }: { x: number; z: number }) {
+  let best = choices.east[0].way(), least = Infinity;
+  for (const { way } of choices.east) for (const spot of spots) {
+    const far = Math.hypot(spot.footX - x, spot.footZ - z);
+    if (far >= least || passing(way(), spot) < 0) continue;
+    least = far;
+    best = way();
+  }
+  return best;
+}
 
 // Somewhere in their drive, a little to one side and not quite straight. They stop in the middle
 // of it and push it over. When they go they turn it round by hand.
@@ -59,12 +94,31 @@ export class Cycles {
 
   // Somebody's own, in front of their house. `key` is its name.
   own(key: string, look: number, seed: number, home: Home) {
-    const rider = createCyclist(key, rideOut(home), seed, 0), cycle: Cycle = { key, rider, home, at: 'home', to: 'home' };
+    const out = rideOut(home), rider = createCyclist(key, out, seed, 0), cycle: Cycle = { key, rider, home, out, back: rideHome(home), at: 'home', to: 'home' };
     rider.look = look;
     rider.cycle = cycle;
-    leaveAt(rider, atHome(rider, home), rideOut(home));
+    leaveAt(rider, atHome(rider, home), out);
     this.list.push(cycle);
     return cycle;
+  }
+  // Somebody who has come out of the square and rides along Ellegårdsvej wants to go to the Lidl.
+  // Returns nothing as long as they are not there yet.
+  adopt(d: Cyclist): Cycle | undefined {
+    const o = d.state, out = squareOut();
+    if (!o || d.cycle || d.doing !== ON.ride || d.at < d.way.ends + 6 || !goesOn(d, o, out)) return undefined;
+    const cycle: Cycle = { key: d.key, rider: d, home: undefined, out, back: squareBack(), at: 'home', to: 'lidl' };
+    d.cycle = cycle;
+    this.list.push(cycle);
+    return cycle;
+  }
+  // And when they are on their way back along it they are riders like the others again, on the way
+  // to `door` if that is where they live.
+  drop(cycle: Cycle, door?: { x: number; z: number }) {
+    const { rider: d } = cycle, o = d.state, on = d.doing === ON.ride && d.way === cycle.back && d.at > (d.way.count - 1) * STEP - LEFT;
+    if (!d.gone && !(on && o && goesOn(d, o, door ? homewards(door) : choices.east[0].way()))) return false;
+    this.list.splice(this.list.indexOf(cycle), 1);
+    d.cycle = undefined;
+    return true;
   }
   // At the stand there is room for one at a time to get in or out. The next one waits, with a hand
   // on their own or a little way off.
@@ -77,9 +131,13 @@ export class Cycles {
   }
   // Somebody has a hand on it, and wants to go there.
   go(cycle: Cycle, to: Goal) {
-    const { rider, home } = cycle;
+    const { rider } = cycle;
     cycle.to = to;
-    rider.plan = to === 'lidl' ? rideOut(home) : rideHome(home);
+    if (to === 'home') {
+      const ground = floor.includes(rider.spot!);
+      cycle.back = cycle.home ? rideHome(cycle.home, ground) : squareBack(ground);
+    }
+    rider.plan = to === 'lidl' ? cycle.out : cycle.back;
     takeBack(rider);
   }
   // Once they are on their way they look out for a place. If there is none where the way ends,
@@ -95,7 +153,7 @@ export class Cycles {
       const end = (d.way.count - 1) * STEP;
       // Up to where they can still turn off to it, and there they wait until nobody is in the way.
       d.until = d.spot ? Math.max(d.at, passing(d.way, d.spot) - (to === 'lidl' ? WAITS : NEAR)) : end - 1;
-      if (!d.state || end - d.at > SEEN || d.way !== (to === 'lidl' ? rideOut(home) : rideHome(home))) continue;
+      if (!d.state || end - d.at > SEEN || d.way !== (to === 'lidl' ? cycle.out : cycle.back) || (to === 'home' && !home)) continue;
       const waited = d.at > d.until - 1.5 ? d.stood : 0;
       if (to === 'lidl' && d.spot && this.isBusy(cycle)) d.ponder = 0.4;
       if (waited > LONG) {
@@ -104,7 +162,7 @@ export class Cycles {
         d.wake = 0.7;
       } else if (!d.spot || (waited > 5 && (d.looks -= now.dt) < 0)) {
         d.looks = 5;
-        const spot = to === 'home' ? atHome(d, home) : any(stand, isFree, chance(d)) ?? any(floor, isFree, chance(d));
+        const spot = to === 'home' ? atHome(d, home!) : any(stand, isFree, chance(d)) ?? any(floor, isFree, chance(d));
         if (spot && passing(d.way, spot) > d.at + 2) sendTo(d, spot);
       }
     }

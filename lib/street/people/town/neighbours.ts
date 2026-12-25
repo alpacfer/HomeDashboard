@@ -20,12 +20,12 @@ import { ordinary } from '@/lib/street/town/places';
 import { LOOKS as WALKERS, isSenior } from '@/lib/street/who';
 import { fareTo } from '../boarding';
 import { isFree } from '../errands';
-import { DO, createPerson, type Person } from '../person';
+import { DO, createPerson, type Host, type Person } from '../person';
 import { byStand, dwellings, places, townPlace, wants, type Place } from '../places';
 import type { Scene } from '../scene';
 import { choose, type Choice, type Liking } from './means';
 import type { Leg, Means, Outing } from './outing';
-import { alight, goOver, leave, ride } from './ownbike';
+import { alight, goOver, leave, ride, waits } from './ownbike';
 import { aisleBy, cross, endOf, getIn, getOut, isNear, roam, sit, stroll, type Stroll } from './owncar';
 import { watch as follow } from './shopping';
 
@@ -77,14 +77,14 @@ export type Neighbour = {
   end: number;
 };
 
-export class Neighbours {
+export class Neighbours implements Host {
   readonly list: Neighbour[] = [];
   private readonly of = new Map<Person, Neighbour>();
   private readonly choice: Choice = { far: 0, load: true, wet: false, night: false, car: false, bike: false, bus: 0, walk: 0, ride: 0 };
   private physics?: StreetPhysics;
 
   // They are the last in the list of everybody.
-  constructor(people: Person[], private readonly scene: Scene, private readonly outings: Outing[]) {
+  constructor(private readonly people: Person[], private readonly scene: Scene, private readonly outings: Outing[]) {
     const { random } = scene, looks = shuffled(LOOKS, random), riders = shuffled(RIDERS, random), all = shuffled(dwellings, random);
     // One of them lives where no car gets into the drive: they have neither the one nor the other.
     const narrow = all.find(({ house }) => !crossable(homes[house])), some = all.filter((one) => one === narrow || crossable(homes[one.house])).slice(0, NEIGHBOURS);
@@ -94,6 +94,7 @@ export class Neighbours {
       const pedals = !drives && rideable(home) && random() < PEDALS, p = createPerson(people.length, pedals ? WALKERS + riders[i] : looks[i], random);
       p.rides = true;
       p.house = home;
+      p.host = this;
       p.home = p.goal = door;
       p.until = Infinity;
       p.x = places[door].inX;
@@ -343,6 +344,7 @@ export class Neighbours {
     const { p, way } = n;
     // Over to it first.
     if (p.goal >= 0) {
+      if (waits(p, cycle, this.people, this.scene.time)) return false;
       p.goal = -1;
       if (cycle.rider.spot) return !goOver(p, cycle, way, true, n.drive, this.scene.time);
     }

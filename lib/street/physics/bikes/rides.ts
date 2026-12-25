@@ -118,10 +118,14 @@ function toStand(ride: Ride) {
   return ride.to(aside(wayIn, BESIDE), OVER, 2.4).to(ENTER, SLOW + 1, 3)
     .to(beyond(row(0, FAR), row(last, FAR), 3), SLOW, 2.4).to(beyond(row(last, FAR), row(0, FAR), 3), SLOW);
 }
-function fromStand(past: Spot) {
-  const gate = aside(wayOut, BESIDE);
-  return new Ride().to(beyond(row(last, BACK), row(0, BACK), 2.6), SLOW).to(beyond(row(0, BACK), row(last, BACK), 1.8), SLOW, 1.8)
-    .to(LEAVE, SLOW, 3).to(gate, SLOW + 1, 1.6).stop(aside(wayOut, BESIDE, -0.6), past);
+// Beside the way in there is room on the ground for some more. Whoever leaves from there turns it
+// round and rides out before the others.
+export const GROUND = { x: ENTER.x - 2.4, z: ENTER.z - 1.86 };
+function fromStand(past: Spot, ground: boolean) {
+  const gate = aside(wayOut, BESIDE), ride = new Ride();
+  if (ground) ride.to({ x: GROUND.x - 6, z: GROUND.z }, SLOW).to({ x: GROUND.x + 2.2, z: GROUND.z }, SLOW, 2);
+  else ride.to(beyond(row(last, BACK), row(0, BACK), 2.6), SLOW).to(beyond(row(0, BACK), row(last, BACK), 1.8), SLOW, 1.8);
+  return ride.to(LEAVE, SLOW, 3).to(gate, SLOW + 1, 1.6).stop(aside(wayOut, BESIDE, -0.6), past);
 }
 
 // Between the drive of a house and the track. From `u` metres inside it to the pavement.
@@ -170,21 +174,31 @@ const once = (name: string, make: (name: string) => Track) => {
   if (!way) laid.set(name, (way = make(name)));
   return way;
 };
-// From a house to the Lidl, and from there home.
+// From the square to the Lidl and back, for whoever is out in the town already.
+export const squareOut = () => once('ride out square', (name) => {
+  const { avenue } = station, ride = new Ride().beside(avenue.road, 1, starts(avenue.road) + 1, ends(avenue.road));
+  return toStand(toBridge(ride, 'avenue').stop(comes(lidl.bridge, LINE), aside(wayIn, BESIDE, 1), approachOf('lidl', 'bridge'))).lay(name);
+});
+export const squareBack = (ground = false) => once('ride home square' + (ground ? ' ground' : ''), (name) => {
+  const { road } = station.avenue;
+  return overBridge('avenue', ground).beside(road, -1, ends(road) - 1, starts(road) + 1).lay(name);
+});
+// Out of the car park and over the bridge.
+function overBridge(to: 'avenue' | 'north', ground: boolean) {
+  const arm = station[to], { road } = lidl.bridge;
+  return fromStand(goes(lidl.bridge, 1), ground).to(goes(lidl.bridge, 0), OVER, 2).beside(road, -1, ends(road) - 1, starts(road))
+    .stop(comes(station.bridge, LINE), goes(arm, 1), approachOf('station', 'bridge'), to === 'north').to(goes(arm, 0), OVER, 2.4);
+}
+// From a house to the Lidl, and from there home: `ground` is for whoever has found no place in the
+// row.
 export const rideOut = (home: Home) => once('ride out ' + home.index, (name) => {
   const ride = leaves(home), { bridge, allé } = lidl, from = home.road.name;
   if (from === 'allé') return toStand(ride.stop(comes(allé, LINE), comes(allé, INSIDE), approachOf('lidl', 'allé'), false).to(comes(allé, INSIDE), OVER, 1.6)).lay(name);
   toBridge(ride, from === 'avenue' ? 'avenue' : 'north').stop(comes(bridge, LINE), aside(wayIn, BESIDE, 1), approachOf('lidl', 'bridge'));
   return toStand(ride).lay(name);
 });
-export const rideHome = (home: Home) => once('ride home ' + home.index, (name) => {
-  const { bridge, allé } = lidl, from = home.road.name;
-  if (from === 'allé') return arrives(fromStand(goes(allé, 1)).to(goes(allé, 0), OVER, 2), home).lay(name);
-  const ride = overBridge(from === 'avenue' ? 'avenue' : 'north');
-  return arrives(ride, home).lay(name);
-  function overBridge(to: 'avenue' | 'north') {
-    const arm = station[to];
-    return fromStand(goes(bridge, 1)).to(goes(bridge, 0), OVER, 2).beside(bridge.road, -1, ends(bridge.road) - 1, starts(bridge.road))
-      .stop(comes(station.bridge, LINE), goes(arm, 1), approachOf('station', 'bridge'), to === 'north').to(goes(arm, 0), OVER, 2.4);
-  }
+export const rideHome = (home: Home, ground = false) => once('ride home ' + home.index + (ground ? ' ground' : ''), (name) => {
+  const { allé } = lidl, from = home.road.name;
+  if (from === 'allé') return arrives(fromStand(goes(allé, 1), ground).to(goes(allé, 0), OVER, 2), home).lay(name);
+  return arrives(overBridge(from === 'avenue' ? 'avenue' : 'north', ground), home).lay(name);
 });

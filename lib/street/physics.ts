@@ -58,3 +58,4 @@ export { ON, type Cyclist } from './physics/bikes/rider';
 export { Riders } from './physics/bikes/riders';
 export { spots, type Spot } from './physics/bikes/parking';
 export { ahead, sendTo, takeBack } from './physics/bikes/errand';
+export { westwards } from './physics/bikes/cycles';

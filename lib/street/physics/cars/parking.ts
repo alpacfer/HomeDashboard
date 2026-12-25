@@ -55,14 +55,24 @@ export function between(a: Box, b: Box) {
   }
   return most;
 }
-const frame: Box = { x: 0, z: 0, angle: 0, length: 0, width: 0 }, wing: Box = { x: 0, z: 0, angle: 0, length: 1.3, width: 0.55 };
-// How much room is left round a car that stands like that, and whether its driver gets out.
-// Less than nothing if it cannot. `claimed` is where others are on their way to.
-export const room = { gap: 0, door: true };
+const frame: Box = { x: 0, z: 0, angle: 0, length: 0, width: 0 }, wing: Box = { x: 0, z: 0, angle: 0, length: 1.3, width: 0.55 }, strip: Box = { x: 0, z: 0, angle: 0, length: 0, width: 0.66 };
+// Beside a car, where its driver walks from the door to either end of it. They sit on the left.
+function walk(o: Box) {
+  const c = Math.cos(o.angle), s = Math.sin(o.angle), v = -(o.width + strip.width) / 2;
+  strip.x = o.x - v * s;
+  strip.z = o.z + v * c;
+  strip.angle = o.angle;
+  strip.length = o.length + 1.5;
+  return strip;
+}
+// How much room is left round a car that stands like that, less than nothing if it cannot; whether
+// its driver gets out; and whether they and those of the cars beside it can walk to and from their
+// doors. `claimed` is where others are on their way to.
+export const room = { gap: 0, door: true, walk: true };
 export function roomAt(ground: Ground, make: Make, { x, z, angle }: { x: number; z: number; angle: number }, crowd: Crowd, self: ObjectState | undefined, claimed: readonly Box[]) {
   const c = Math.cos(angle), s = Math.sin(angle);
   room.gap = 2;
-  room.door = true;
+  room.door = room.walk = true;
   for (let end = -1; end < 2; end += 2) for (let side = -1; side < 2; side += 2) {
     const u = (end * make.length) / 2, v = (side * make.width) / 2;
     if (ground.open(x + u * c - v * s, z + u * s + v * c)) continue;
@@ -82,10 +92,15 @@ export function roomAt(ground: Ground, make: Make, { x, z, angle }: { x: number;
     if (Math.hypot(o.x - x, o.z - z) > (make.length + Math.max(o.length, o.width)) / 2 + 2.5) return;
     room.gap = Math.min(room.gap, between(frame, o));
     if (room.door && between(wing, o) < 0) room.door = false;
+    if (room.walk && between(walk(frame), o) < 0) room.walk = false;
+  };
+  const beside = (o: Box) => {
+    look(o);
+    if (room.walk && Math.hypot(o.x - x, o.z - z) < 7 && between(walk(o), frame) < 0) room.walk = false;
   };
   for (const o of ground.things) look(o);
-  for (const o of claimed) look(o);
-  for (let i = 0; i < crowd.count && room.gap > 0; i++) if (crowd.who[i] !== self && stays(crowd.who[i])) look(crowd.who[i]);
+  for (const o of claimed) beside(o);
+  for (let i = 0; i < crowd.count && room.gap > 0; i++) if (crowd.who[i] !== self && stays(crowd.who[i])) (crowd.who[i].driver ? beside : look)(crowd.who[i]);
   return room;
 }
 
@@ -151,6 +166,11 @@ const facing = (way: Way, road: Home['road'], place: number) => {
 // How much they leave to whoever stands beside.
 const judge = (place: Place, { make, state }: Driver, ground: Ground, crowd: Crowd, claimed: readonly Box[]) => roomAt(ground, make, place, crowd, state, claimed).gap > 0.18;
 
+// Whether one can still stand there, now that they have made up their minds: somebody else may
+// have thought of the same place meanwhile.
+export const fits = (place: Place, d: Driver, home: Home | undefined, crowd: Crowd, claimed: readonly Box[]) =>
+  judge(place, d, home ? groundOf(home) : lot, crowd, claimed) && (!!home || room.walk);
+
 function byShop(n: number, d: Driver, way: Way, crowd: Crowd, claimed: readonly Box[], out: Place) {
   const { make } = d, own = habitsOf(d), lap = lapOf(way);
   if (!lap) return undefined;
@@ -173,7 +193,7 @@ function byShop(n: number, d: Driver, way: Way, crowd: Crowd, claimed: readonly 
     worse = 2.2 + 3.5 * (1 - d.nerve);
     for (const o of lidlBays) if (Math.abs(o.x - out.x) < 2.6 && Math.abs(o.z - out.z) < 2.2) worse += 0.4;
   }
-  if (!judge(out, d, lot, crowd, claimed)) return undefined;
+  if (!judge(out, d, lot, crowd, claimed) || !room.walk) return undefined;
   const { gap, door } = room;
   // Nobody can get by where the round of it is.
   const c = Math.cos(out.angle), s = Math.sin(out.angle), long = make.length / 2 + SIDE, wide = make.width / 2 + SIDE;

@@ -4,6 +4,7 @@
 // it gets there is lib/street/physics/bikes/cycles.ts.
 import type { Cycle } from '@/lib/street/physics/bikes/cycles';
 import { ON, type StreetPhysics } from '@/lib/street/physics';
+import { POSE } from '@/lib/street/who';
 import { lead } from '../doors';
 import { DO, type Person } from '../person';
 import { places } from '../places';
@@ -15,6 +16,8 @@ const ARM = 0.42, BEHIND = 1.12;
 const STANDS = 0.03, PATIENT = 9;
 // Round the end of the row, for whoever comes from the door of the shop.
 const CLEAR = { x: -831.4, z: -648.3 };
+// And past its front wheels, for whoever has found no room in it and has left theirs beyond it.
+const PAST = [{ x: -825.4, z: -647.2 }, { x: -823.9, z: -651.2 }] as const;
 
 // With a hand on it, wherever it is by now.
 function hold(p: Person, { rider: d }: Cycle, dt: number) {
@@ -38,6 +41,7 @@ export function goOver(p: Person, { at, rider: { spot } }: Cycle, way: Stroll, i
     next.z = z;
   };
   if (spot?.kind === 'rack') put(CLEAR.x, CLEAR.z);
+  else if (at === 'lidl') for (let i = 0; i < 2; i++) put(PAST[into ? i : 1 - i].x, PAST[into ? i : 1 - i].z);
   if (into) put(spot!.footX, spot!.footZ);
   else if (at === 'home') put(places[drive].x, places[drive].z);
   if (!way.count) return false;
@@ -45,6 +49,22 @@ export function goOver(p: Person, { at, rider: { spot } }: Cycle, way: Stroll, i
   p.since = time;
   p.stuck = p.hug = 0;
   return true;
+}
+
+// Whether somebody else is about behind the row: there is room for one at a time. `list` is
+// everybody, and after a while nobody waits any longer.
+const ROW = { x: -829.2, z: -650.2 }, ABOUT = 4.2, WAITS = 45;
+export function waits(p: Person, { at }: Cycle, list: readonly Person[], time: number) {
+  if (at !== 'lidl' || time - p.since > WAITS) return false;
+  for (let i = 0; i < list.length; i++) {
+    const o = list[i];
+    if (o === p || Math.hypot(o.x - ROW.x, o.z - ROW.z) > ABOUT) continue;
+    if (o.state !== DO.dismount && o.state !== DO.roam && !(o.state === DO.mount && o.goal < 0)) continue;
+    p.speed = 0;
+    p.pose = POSE.stand;
+    return true;
+  }
+  return false;
 }
 
 // They have stopped, and stand beside it from now on.

@@ -7,7 +7,7 @@ import { levelOf, places } from './places';
 import type { Scene } from './scene';
 
 // How far ahead of them they set a foot down.
-const REACH = 0.22;
+const REACH = 0.22, FRAME = 0.034;
 const swing = (t: number) => Math.max(0, Math.min(1, t)) ** 2 * (3 - 2 * Math.max(0, Math.min(1, t)));
 
 // `low` is how far down in the seat of a car they are yet, and `lifted` whether they have
@@ -15,10 +15,11 @@ const swing = (t: number) => Math.max(0, Math.min(1, t)) ** 2 * (3 - 2 * Math.ma
 export function show(p: Person, scene: Scene, low: number, lifted: boolean) {
   const { body } = p, { dt, wet, time, surface } = scene;
   const led = guided(p), place = places[p.goal];
-  // From here on it is up to them which way they look, from the way they do now.
+  // From here on it is up to them which way they look, from the way they do now. They have a turn in
+  // every frame from now on, however long ago the last one was, so this is a step of one frame.
   if (led && !body.guided && dt && p.state !== DO.leave && p.state !== DO.alight) {
     p.facing = body.angle;
-    carryOn(p, dt);
+    carryOn(p, Math.min(dt, FRAME));
   }
   body.pitch = body.roll = body.pivot = undefined;
   body.guided = led;

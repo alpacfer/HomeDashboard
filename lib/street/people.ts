@@ -19,7 +19,7 @@
 //   wheel.ts     and those who come by car
 //   wishes.ts    what makes either of them stop
 //   company.ts   walking together, chatting, and looking on
-//   town/        those out in the town, those who live there, and whoever goes to the Lidl by bus
+//   town/        those out in the town, those who live there, and whoever goes to the Lidl by any means
 //   show.ts      what there is to see of them
 //   scene.ts     what all of these share
 //   person.ts    what is kept of somebody
@@ -43,6 +43,7 @@ import { Scene } from './people/scene';
 import { show } from './people/show';
 import { survey } from './people/steer';
 import { Townsfolk } from './people/town/folk';
+import { Guests } from './people/town/guests';
 import { Neighbours } from './people/town/neighbours';
 import { begin as setOff, end, isOpen, next, patience, tempted, watch } from './people/town/shopping';
 import type { Outing } from './people/town/outing';
@@ -84,6 +85,8 @@ export class People {
   readonly outings: Outing[] = [];
   // Those who live out there, in houses of their own.
   private readonly neighbours: Neighbours;
+  // And those who come to the Lidl on wheels from anywhere else.
+  private readonly guests: Guests;
   private last = -Infinity;
   // Whether they have stood on this ground before.
   private lifted = false;
@@ -98,9 +101,11 @@ export class People {
     this.wheel = new Wheel(list, this.scene);
     this.folk = new Townsfolk(list, this.scene);
     this.neighbours = new Neighbours(list, this.scene, this.outings);
+    this.guests = new Guests(list, this.scene, this.outings);
+    this.saddle.guests = this.wheel.guests = this.guests;
   }
   private comes(p: Person) {
-    return p.house ? this.neighbours : p.car ? this.wheel : this.saddle;
+    return p.host ?? (p.car ? this.wheel : this.saddle);
   }
   private settles(p: Person) {
     return p.town ? this.folk : this.comes(p);
@@ -116,7 +121,7 @@ export class People {
     let at = from?.node ?? -1;
     if (at < 0 || !from || Math.hypot(from.x - p.x, from.z - p.z) > 6) at = nearestTo(p);
     p.pose = POSE.stand;
-    if (p.bike || p.car || p.town || p.house) {
+    if (p.bike || p.car || p.town || p.host) {
       census(this.list, scene);
       const own = this.settles(p);
       if (!setOut(p, own.next(p), scene, at)) setOut(p, own.next(p), scene, at);
@@ -126,7 +131,8 @@ export class People {
     // First of all to whoever they have lost on the way.
     if (other && join(p, other, at, scene)) return;
     census(this.list, scene);
-    if (!p.outing && tempted(p, scene, this.outings)) setOff(p, scene, this.outings);
+    const by = p.outing ? undefined : tempted(p, scene, this.outings);
+    if (by) setOff(p, by, scene, this.outings);
     if (p.outing && this.shop(p, at)) return;
     for (let i = 0; i < 4; i++) if (setOut(p, choose(p, scene, p.follower < 0 ? 1 : 2), scene, at)) break;
     if (!other) return;
@@ -162,7 +168,7 @@ export class People {
       p.until = time + place.least + random() * (place.most - place.least);
       return;
     }
-    p.until = time + (p.outing ? p.house ? this.neighbours.patience() : patience(p) : place.least + random() * (place.most - place.least));
+    p.until = time + (p.outing ? p.host?.patience() ?? patience(p) : place.least + random() * (place.most - place.least));
     // With their hands full they stand beside the bench.
     const sits = place.pose === POSE.sit && !p.load;
     p.pose = sits || !p.load ? place.pose : p.load;
@@ -217,6 +223,7 @@ export class People {
     }
     if (scene.dt || first) this.folk.step(trips, first);
     this.neighbours.step(physics, first);
+    if (physics) this.guests.step(physics);
     const road = physics?.traffic ?? [];
     let count = 0;
     for (let i = 0; i < road.length; i++) {
@@ -248,7 +255,7 @@ export class People {
         const p = list[i];
         if (!(scene.dt = this.spans[i] = physics && outdoors(p) ? physics.turn(p.body.key, dt) : dt)) continue;
         this.act(p, trips);
-        if (p.outing && !(p.house ? this.neighbours.watch(p) : watch(p, scene))) end(p, this.outings);
+        if (p.outing && !(p.host ? p.host.watch(p) : watch(p, scene))) end(p, this.outings);
       }
       scene.dt = dt;
       doors(list, scene);
@@ -471,7 +478,7 @@ export class People {
         this.comes(p).mount(p);
         return;
       case DO.roam:
-        if (this.neighbours.roam(p)) this.decide(p);
+        if (p.host!.roam(p)) this.decide(p);
         return;
       case DO.fuel:
         if (this.wheel.fuel(p)) this.decide(p);

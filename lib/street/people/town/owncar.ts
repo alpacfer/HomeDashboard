@@ -37,12 +37,12 @@ const tip = (trip: Trip, end: number) => at(trip.driver!.state!, end * (trip.dri
 
 // Which end of it one passes: the one that is nearer to where one goes from there, or comes from.
 // At the far end of a drive there is a wall.
-export function endOf(trip: Trip, home: Home, x: number, z: number) {
+export function endOf(trip: Trip, home: Home | undefined, x: number, z: number) {
   let best = 1, least = Infinity;
   for (let end = -1; end < 2; end += 2) {
-    const { x: u, z: w } = tip(trip, end), { drive } = home;
-    const deep = trip.at === 'home' ? (u - drive.x) * Math.cos(drive.angle) + (w - drive.z) * Math.sin(drive.angle) : 0;
-    const far = Math.hypot(u - x, w - z) + (deep > drive.length - 0.2 ? 20 : 0);
+    const { x: u, z: w } = tip(trip, end), drive = home?.drive;
+    const deep = drive && trip.at === 'home' ? (u - drive.x) * Math.cos(drive.angle) + (w - drive.z) * Math.sin(drive.angle) : 0;
+    const far = Math.hypot(u - x, w - z) + (drive && deep > drive.length - 0.2 ? 20 : 0);
     if (far >= least) continue;
     least = far;
     best = end;
@@ -61,20 +61,22 @@ export function aisleBy({ x, z }: Spot) {
   return best;
 }
 // Whether it stands at the kerb and not on the drive.
-export function byKerb({ at: where, driver }: Trip, { road, side }: Home) {
+export function byKerb({ at: where, driver }: Trip, home: Home | undefined) {
   const o = driver?.state;
-  return where === 'home' && !!o && nearest(road, o.x, o.z).off * side < halfAt(road, 0) + TRACK / 2;
+  if (!home || where !== 'home' || !o) return false;
+  const { road, side } = home;
+  return nearest(road, o.x, o.z).off * side < halfAt(road, 0) + TRACK / 2;
 }
 
 // Whether somebody on their way to it is so near that they leave the net.
-export function isNear(p: Person, trip: Trip, home: Home) {
+export function isNear(p: Person, trip: Trip, home?: Home) {
   const o = trip.driver?.state;
   if (!o || Math.abs(o.x - p.x) > 8 || Math.abs(o.z - p.z) > 8) return false;
   const { x, z } = tip(trip, endOf(trip, home, p.x, p.z));
   return Math.hypot(x - p.x, z - p.z) < NEAR;
 }
 // Across to it, or from it back to where one walks. Returns whether there is anything to cross.
-export function cross(p: Person, trip: Trip, home: Home, way: Stroll, into: boolean, time: number) {
+export function cross(p: Person, trip: Trip, home: Home | undefined, way: Stroll, into: boolean, time: number) {
   const o = trip.driver!.state!, kerb = byKerb(trip, home);
   way.count = way.next = 0;
   way.into = into;
@@ -83,7 +85,7 @@ export function cross(p: Person, trip: Trip, home: Home, way: Stroll, into: bool
     next.x = x;
     next.z = z;
   };
-  if (kerb) {
+  if (home && kerb) {
     const { road, side } = home, { d } = nearest(road, o.x, o.z);
     if (into) put(along(road, home.at, side * (halfAt(road, home.at) + PAVEMENT)));
     put(along(road, d, side * (halfAt(road, d) + PAVEMENT)));

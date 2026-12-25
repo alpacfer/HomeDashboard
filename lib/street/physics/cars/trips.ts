@@ -7,6 +7,10 @@
 // which way leads there, where to leave the car (./parking), how to get in and out again
 // (./manoeuvre), and what to do if that does not work out. On the road they drive like
 // everybody else.
+//
+// Whoever lives elsewhere and only wants to go shopping is one of them for as long as that takes:
+// `adopt` makes one out of somebody who drives by, `comes` lets one come in from off the map, and
+// `drop` leaves them to themselves again.
 import { chassis } from '@/lib/street/chassis';
 import { kerbOf, type Home } from '@/lib/street/town/homes';
 import { byGear, lay, lengthOf, longOf, turnedBack, type Arc } from './arcs';
@@ -14,10 +18,10 @@ import { advance, halt, lost, shut } from './chain';
 import { chance, createDriver, nextGate, type Driver } from './driver';
 import { groundOf, lot, type Box } from './ground';
 import { onto, rejoin } from './journeys';
-import { lapOf, lotExit } from './lot';
+import { lapOf, lotExit, lotWay, type Gateway } from './lot';
 import { courtesies, isFree, upTo, wait } from './manners';
 import { Search, type Plan } from './manoeuvre';
-import { comesBy, think, thoughts, type Place } from './parking';
+import { comesBy, fits, think, thoughts, type Place } from './parking';
 import { gatewayOf, wayBack, wayFrom, wayHome, wayOn, type Goal } from './routes';
 import type { Crowd } from './sight';
 import { createVisit } from './visits';
@@ -30,6 +34,8 @@ export type Doing = 'stands' | 'starts' | 'leaves' | 'rides' | 'looks' | 'parks'
 export type Trip = {
   // The name of the car, and which one it is.
   readonly key: string; readonly paint: number; readonly seed: number; readonly home: Home | undefined;
+  // By which road whoever does not live here comes to the Lidl, and leaves it again.
+  gateway: Gateway;
   driver: Driver | undefined;
   doing: Doing; to: Goal;
   // Where it stands, while it does, and on which ground it was moved about last. And the last time
@@ -83,11 +89,41 @@ export class Trips {
   // Somebody's own car. It is nowhere yet.
   own(key: string, paint: number, seed: number, home?: Home): Trip {
     const trip: Trip = {
-      key, paint, seed, home, driver: undefined, doing: 'away', to: 'away', at: undefined, yard: 'home', refused: -Infinity, due: Infinity,
+      key, paint, seed, home, gateway: gatewayOf(home), driver: undefined, doing: 'away', to: 'away', at: undefined, yard: 'home', refused: -Infinity, due: Infinity,
       place: undefined, ideas: Array.from({ length: BEST }, blank), thought: 0, tries: 0, again: 0, road: undefined, joint: 0, passes: undefined, far: Infinity, bias: 0,
     };
     this.list.push(trip);
     return trip;
+  }
+  // Somebody who is on the road by which they come to the Lidl, and not past the crossing on it.
+  // Returns nothing if there is no way there from where they are.
+  adopt(d: Driver, gateway: Gateway) {
+    if (d.trip || d.legs || d.duty || !rejoin(d, lotWay(gateway), 0.3, d.at)) return undefined;
+    const trip = this.own(d.key, d.paint, d.luck);
+    trip.gateway = gateway;
+    trip.driver = d;
+    trip.doing = 'rides';
+    trip.to = trip.yard = 'lidl';
+    trip.bias = d.bias;
+    d.trip = trip;
+    d.fails = Infinity;
+    d.visit ??= createVisit(d);
+    return trip;
+  }
+  // Somebody who comes in at the edge of the map, from `due` on, as soon as there is room.
+  comes(key: string, paint: number, seed: number, gateway: Gateway, due: number) {
+    const trip = this.own(key, paint, seed);
+    trip.gateway = gateway;
+    trip.to = trip.yard = 'lidl';
+    trip.due = due;
+    return trip;
+  }
+  // On by themselves from here, or gone.
+  drop(trip: Trip) {
+    const at = this.list.indexOf(trip);
+    if (at >= 0) this.list.splice(at, 1);
+    if (this.search.busy === trip) this.search.busy = undefined;
+    if (trip.driver) trip.driver.trip = undefined;
   }
   // The clock has jumped, and everybody is gone. Whoever stood somewhere still does, and those
   // who were on the road come home later.
@@ -176,7 +212,7 @@ export class Trips {
     for (let i = 0; i < list.length; i++) {
       const trip = list[i], d = trip.driver;
       if (!d) {
-        if (time >= trip.due && trip.to === 'home' && trip.home) this.arrive(trip, time, drivers, count, most, free);
+        if (time >= trip.due && (trip.home ? trip.to === 'home' : trip.to === 'lidl')) this.arrive(trip, time, drivers, count, most, free);
         continue;
       }
       if (d.gone) {
@@ -210,11 +246,11 @@ export class Trips {
     trip.driver = trip.at = trip.place = undefined;
     trip.doing = 'away';
     // Whoever has missed their own house turns round somewhere out there.
-    trip.due = trip.to === 'home' ? time + 45 : Infinity;
+    trip.due = trip.to === 'home' && trip.home ? time + 45 : Infinity;
   }
   private arrive(trip: Trip, time: number, drivers: Driver[], count: number, most: number, free: (way: Way, lane: number) => number) {
     trip.due = time + 1.5;
-    const d = this.driverOf(trip, wayHome(trip.home!, (trip.tries++ * 0.37 + (trip.seed % 97) / 97 + time / 600) % 1)), { way } = d, space = free(way, 0);
+    const d = this.driverOf(trip, trip.home ? wayHome(trip.home, (trip.tries++ * 0.37 + (trip.seed % 97) / 97 + time / 600) % 1) : lotWay(trip.gateway)), { way } = d, space = free(way, 0);
     if (space < 15 || (way.town && count >= most)) {
       trip.driver = undefined;
       return;
@@ -247,7 +283,7 @@ export class Trips {
   private setOff(trip: Trip, d: Driver, time: number, crowd: Crowd) {
     const { search } = this, o = d.state!;
     if (search.busy || time < trip.again) return;
-    const home = trip.yard === 'home' ? trip.home : undefined, luck = chance(d), road = home ? wayFrom(home, trip.to, luck) : wayBack(trip.home, trip.to, luck);
+    const home = trip.yard === 'home' ? trip.home : undefined, luck = chance(d), road = home ? wayFrom(home, trip.to, luck) : trip.home ? wayBack(trip.home, trip.to, luck) : lotExit(trip.gateway);
     const { rear } = d.make, x = o.x - rear * o.c, z = o.z - rear * o.s, near = comesBy(road, x, z, 0, 30);
     if (near === Infinity) return this.refuse(trip, time);
     trip.road = road;
@@ -429,6 +465,7 @@ export class Trips {
     }
     // One that is further round the car park they look at when they get there.
     if (!home && ahead > 45) return;
+    if (!fits(best, d, home, crowd, this.claimed)) return this.other(trip, time);
     const { make } = d;
     trip.place = { ...best, length: make.length, width: make.width };
     this.think(trip, d, way, home ? trip.far : best.at, home, best.x, best.z, best.angle, true, crowd);
@@ -441,7 +478,7 @@ export class Trips {
   }
   // Nowhere to be had. Home again, then, and that begins on the same line.
   private goHome(trip: Trip, d: Driver) {
-    const road = lotExit(gatewayOf(trip.home)), o = d.state!, { rear } = d.make;
+    const road = lotExit(trip.gateway), o = d.state!, { rear } = d.make;
     this.miss(trip);
     trip.to = 'home';
     trip.passes = undefined;

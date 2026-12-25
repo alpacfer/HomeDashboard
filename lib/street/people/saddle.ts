@@ -3,12 +3,13 @@
 // bicycle that is not far from the door, get off, and are on foot from then on like
 // everybody else. With what they came for they go back to where they left it, or on to
 // something else first. Nobody has told them any of it beforehand.
-import { ON, ahead, sendTo, spots, takeBack, type Cyclist, type Spot, type StreetPhysics } from '@/lib/street/physics';
+import { ON, ahead, sendTo, spots, takeBack, westwards, type Cyclist, type Spot, type StreetPhysics } from '@/lib/street/physics';
 import { CYCLISTS, LOOKS, POSE, WITH_CHILD } from '@/lib/street/who';
 import { lead } from './doors';
 import { DO, createPerson, type Person } from './person';
 import { places, type Place } from './places';
 import type { Scene } from './scene';
+import type { Guests } from './town/guests';
 import { become, doors, goOnTo, somewhere, stayAt, wonder, worth, type Reach } from './wishes';
 
 // How many of them can be on foot at once.
@@ -28,6 +29,8 @@ export class Saddle {
   private asked = 0;
   private wait = 0;
   readonly list: Person[] = [];
+  // Who looks after those that go on to the Lidl with it.
+  guests?: Guests;
 
   // They are the last in the list of everybody.
   constructor(people: Person[], private readonly scene: Scene) {
@@ -146,6 +149,7 @@ export class Saddle {
     p.since = scene.time;
     p.goal = stands.get(spot.index)!;
     p.body.ownerOf = d.key;
+    this.guests?.handsBack(p, d.key);
   }
 
   // Off the bicycle and a step away from it. Returns whether they stand beside it.
@@ -167,11 +171,13 @@ export class Saddle {
     // It does not stir before they have a hand on it.
     if (d.doing === ON.away && (p.phase || !o)) {
       d.load = p.load;
+      d.plan = p.outing?.leg === 'getting in' ? westwards(d.spot!) : undefined;
       takeBack(d);
     }
     if (d.afoot && !d.gone) return false;
     if (d.needs) d.needs.set(p.need);
     d.asked = d.at + 60;
+    if (p.outing) this.guests!.setsOff(p, undefined, d);
     p.bike = undefined;
     p.body.ownerOf = undefined;
     p.goal = -1;
@@ -184,7 +190,10 @@ export class Saddle {
   next(p: Person) {
     const d = p.bike!, spot = d.spot!;
     p.phase = 0;
-    return goOnTo(p, d, spot.footX, spot.footZ, stands.get(spot.index)!, this.scene, REACH);
+    const back = stands.get(spot.index)!;
+    // With an empty fridge it is over to the Lidl from here.
+    if (p.outing?.leg === 'getting in' || (westwards(spot) && this.guests?.goes(p, 'bike', d.key))) return back;
+    return goOnTo(p, d, spot.footX, spot.footZ, back, this.scene, REACH);
   }
   stay(place: Place) {
     return stayAt(place, this.scene.random);

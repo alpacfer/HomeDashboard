@@ -6,15 +6,16 @@ import type { Actor } from '@/lib/street/model';
 import type { Bus } from '@/lib/street/traffic';
 import type { Cast } from '../cast';
 import type { ObjectState } from '../body';
-import { chance, type Driver } from './driver';
+import { chance, createDriver, type Driver } from './driver';
 import { Buses } from './buses';
 import { Commuters, TOWN_CARS } from './commuters';
-import { Journeys, pose, rejoin, settle } from './journeys';
+import { Journeys, onto, pose, rejoin, settle } from './journeys';
+import { choices, type Entry } from './network';
 import { send, type Service } from './duty';
 import { curvature } from './motion';
 import { Crowd } from './sight';
 import { Trips } from './trips';
-import { Visits } from './visits';
+import { createVisit, Visits } from './visits';
 import type { Way } from './ways';
 import type { Bay } from './yards';
 
@@ -64,6 +65,19 @@ export class Fleet {
     this.commuters.fill(this.drivers);
   }
 
+  // Somebody comes back to the square, straight on from there or in here. Not while others stand
+  // at the edge of the map.
+  enter(key: string, paint: number, seed: number, entry: Entry) {
+    const way = choices[entry][0].way(), space = this.free(way, 0);
+    if (space < 15) return undefined;
+    const d = createDriver(key, chassis(paint), way, seed, 0);
+    onto(d, way, 0.5, 0);
+    d.off = d.aim = d.bias;
+    d.speed = Math.min(way.pace[0] * d.eager, Math.sqrt(2.4 * (space - 8)) + 2);
+    d.visit = createVisit(d);
+    this.drivers.push(d);
+    return d.visit;
+  }
   // A car that stands in a bay already, no longer than that.
   leave(bay: Bay, random: () => number, longest: number) {
     const paint = visiting[Math.floor(random() * visiting.length)];
@@ -86,7 +100,7 @@ export class Fleet {
     }
     drivers.length = n;
     this.visits.update(t, this.crowd);
-    this.trips.update(t, this.crowd, drivers, away, TOWN_CARS + 4, this.free);
+    this.trips.update(t, this.crowd, drivers, away, TOWN_CARS + 7, this.free);
     const comes = commuters.arrive(t, seed, away, this.free);
     if (comes) drivers.push(comes);
     const d = this.journeys.arrive(t, seed, n - away, this.free);
