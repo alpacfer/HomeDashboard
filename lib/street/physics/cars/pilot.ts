@@ -8,6 +8,7 @@ import { ON } from '../bikes/rider';
 import { between, chance, nextGate, strays, type Driver } from './driver';
 import { flees } from './duty';
 import { follow } from './gap';
+import { glide } from './glide';
 import { giveUp } from './journeys';
 import { ASTRIDE, kerbAhead, MOUNTS } from './kerbs';
 import { choose, indicate, room } from './lanes';
@@ -237,6 +238,8 @@ function backing(d: Driver) {
   return Math.min(0.9, (Math.min(1.5, Math.sqrt(1.4 * left)) - v) * 1.6);
 }
 
+// How much longer it is from one look to the next for those whom nobody sees (../watch).
+const SELDOM = 1.7;
 // Everything a driver does in one frame.
 export function drive(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEvents) {
   const { time, dt } = now;
@@ -268,7 +271,7 @@ export function drive(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEve
     look(o, d, crowd, events);
     // Closer looks where it is tight.
     const tight = d.ahead.gap < 6 + Math.abs(v) || d.halt < 25;
-    d.next = time + d.slow * (tight ? 0.35 : 0.7) * (0.7 + 0.6 * chance(d));
+    d.next = time + d.slow * (tight ? 0.35 : 0.7) * (0.7 + 0.6 * chance(d)) * (o.watched ? 1 : SELDOM);
     // Nobody comes to look at a dent out in the town, so there they only dream on a free road.
     if ((!d.way.town || d.ahead.gap > 40) && chance(d) < (1 - d.care) * (d.stood > 3 ? 0.03 : 0.012)) d.dreams = d.stood > 3 ? between(d, 1, 6) : between(d, 0.5, 2.4);
   }
@@ -278,7 +281,8 @@ export function drive(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEve
   const wish = decide(d, events);
   d.wish = wish > 0 && v * towards(d) < -0.1 ? -4 : wish;
   o.waits = d.waits;
-  move(o, d);
+  if (o.watched) move(o, d);
+  else glide(o, d);
 }
 
 // A car that does not go. It rolls out, and then it is held by the brake, or it hangs

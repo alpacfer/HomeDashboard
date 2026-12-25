@@ -19,7 +19,7 @@ export const ASTRIDE = 0.5;
 
 // Whether a wheel may be off the lanes: too far to the side of them, or across.
 // Out in the town nobody drives over one.
-function astray({ way, at, off, askew, nudge, make }: Driver) {
+export function astray({ way, at, off, askew, nudge, make }: Driver) {
   if (way.town) return false;
   const i = Math.max(0, Math.min(way.count - 1, Math.round(at / way.step))), room = LANE / 2 - make.width / 2 + 0.1;
   return off > way.right[i] + room || off < -way.left[i] - room || Math.abs(askew) > 0.5 || Math.abs(nudge) > ASTRIDE;

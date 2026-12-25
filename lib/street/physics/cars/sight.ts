@@ -17,8 +17,11 @@ import { LANE, locate, type Foe, type Gate } from './ways';
 import { free } from './yards';
 import { givesWay, line } from './zebras';
 
-// Everybody on the road in this frame, and where, in flat arrays: each driver goes
-// through all of them, and most are too far away to matter.
+// Half of the longest there is on the road, and a little.
+const LONGEST = 12;
+// Everybody on the road in this frame, and where, in flat arrays, in the order in which
+// ../sweep has them: so whoever looks goes only through those from one side of what they
+// can see to the other (`from`, `edge`), and not through the whole street and the town.
 export class Crowd {
   count = 0;
   readonly who: ObjectState[] = [];
@@ -28,12 +31,28 @@ export class Crowd {
   solid: readonly ObjectState[] = [];
   x = new Float64Array(256);
   z = new Float64Array(256);
+  // Where each of them begins, along z or along x.
+  edge = new Float64Array(256);
+  north = false;
 
-  gather(movers: ObjectState[], solid: readonly ObjectState[]) {
+  // The first of those who may be further on than this.
+  from(start: number) {
+    let a = 0, b = this.count;
+    while (a < b) {
+      const middle = (a + b) >> 1;
+      if (this.edge[middle] < start - LONGEST) a = middle + 1;
+      else b = middle;
+    }
+    return a;
+  }
+
+  gather(movers: ObjectState[], solid: readonly ObjectState[], north: boolean) {
     this.solid = solid;
+    this.north = north;
     if (this.x.length < movers.length) {
       this.x = new Float64Array(movers.length * 2);
       this.z = new Float64Array(movers.length * 2);
+      this.edge = new Float64Array(movers.length * 2);
     }
     let n = 0, loud = 0;
     for (let i = 0; i < movers.length; i++) {
@@ -42,6 +61,7 @@ export class Crowd {
       if (o.kind === 'wall' || o.kind === 'pole' || o.lift > 1.8) continue;
       this.x[n] = o.x;
       this.z[n] = o.z;
+      this.edge[n] = o.edge;
       this.who[n++] = o;
     }
     this.count = n;
@@ -116,7 +136,8 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
   const yard = !!d.legs && way.pace[Math.max(0, Math.min(way.count - 1, Math.round(d.at / way.step)))] < 6;
   const guess = 1 + (chance(d) - 0.5) * 0.24 * (1.15 - d.care);
   let still = false;
-  for (let i = 0; i < crowd.count; i++) {
+  const end = (crowd.north ? z : x) + range + 0.01;
+  for (let i = crowd.from(end - 2 * range); i < crowd.count && crowd.edge[i] < end; i++) {
     const dx = crowd.x[i] - x, dz = crowd.z[i] - z;
     if (Math.abs(dx) > range || Math.abs(dz) > range) continue;
     const b = crowd.who[i], ahead = (dx * c + dz * s) * way.gear;
