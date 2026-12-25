@@ -5,57 +5,25 @@ import { Scout } from '../lib/street/camera/stories.ts';
 import { viewpoints } from '../lib/street/camera/viewpoints.ts';
 import { POSE } from '../lib/street/who.ts';
 import { space, stages } from './helpers/street-stage.mjs';
+import { watch, watchAll } from './helpers/street-takes.mjs';
 
 const FRAME = 1 / 30;
 const stage = (actors, t, more) => ({ t, ahead: 0, actors, space, trips: [], now: 0, light: 'day', ...more });
 
-// Every take of a director on the real street: what, for how long, and of whom.
-function watch(options, director = new StreetDirector(options.seed), rolling = true, meddle) {
-  const takes = [];
-  let was;
-  for (const each of stages(options)) {
-    const at = meddle ? meddle(each) : each, cue = director.frame(at, rolling);
-    // The view takes a moment to make a still shot.
-    const due = cue.next && (was ? (was.waits = (was.waits ?? 0) + 1) > 14 : true);
-    if (cue.fresh || due) {
-      if (due) director.cut(at.t);
-      if (was) was.end = at.t;
-      takes.push((was = { shot: due ? 'still' : cue.shot, began: at.t, end: at.t }));
-    }
-    was.end = at.t;
-    // The camera as it was last, since it may have come from another shot.
-    was.camera = (cue.moving ?? cue.next)?.camera ?? was.camera;
-  }
-  return takes;
-}
-const lasts = ({ began, end }) => end - began;
-
-test('a session is many kinds of shot, never the same twice in a row, with a rest now and then', () => {
-  for (const seed of [1, 7]) {
-    const takes = watch({ seed, seconds: 420 }), shots = takes.map(({ shot }) => shot);
-    assert.ok(new Set(shots).size >= 14, [...new Set(shots)].join(' '));
-    shots.forEach((shot, i) => assert.ok(!i || shot !== shots[i - 1], shot + ' twice'));
-    const rests = takes.slice(1, -1).filter(({ shot }) => shot === 'still');
-    assert.ok(rests.length >= 5 && rests.length < takes.length * 0.45);
-    for (const rest of rests) assert.ok(lasts(rest) < 17);
-    const usual = takes.map(lasts).toSorted((a, b) => a - b)[takes.length >> 1];
-    assert.ok(usual > 7 && usual < 17, 'a shot of ' + usual.toFixed(1) + ' s');
-    // Somebody may go in at a door as soon as the camera has found them.
-    assert.ok(takes.slice(0, -1).filter((take) => lasts(take) < 2.4).length < takes.length * 0.07, 'cut to pieces');
-  }
-});
 
 test('the same session is filmed the same way twice, and another one in another way', () => {
-  const list = (seed) => watch({ seed: 2, seconds: 100 }, new StreetDirector(seed)).map(({ shot, began }) => shot + began.toFixed(2)).join(' ');
-  assert.equal(list(5), list(5));
-  assert.notEqual(list(5), list(6));
+  // All three on one street, as if each were there alone.
+  const [one, again, other] = watchAll({ seed: 2, seconds: 100 }, [5, 5, 6].map((seed) => new StreetDirector(seed)))
+    .map((takes) => takes.map(({ shot, began }) => shot + began.toFixed(2)).join(' '));
+  assert.equal(one, again);
+  assert.notEqual(one, other);
 });
 
 test('a crash cuts in, is seen from close by, and is not told twice', () => {
   // Whatever else is on at that moment.
   for (const seed of [4, 5, 6, 8]) {
     const impact = { time: 24, speed: 7, x: 6, z: 9, angle: 0, a: 'car:1', b: 'car:2' };
-    const takes = watch({ seed, seconds: 45 }, undefined, true, (at) => ({ ...at, impact: at.t >= 24 ? impact : undefined }));
+    const takes = watch({ seed, seconds: 45 }, undefined, (at) => ({ ...at, impact: at.t >= 24 ? impact : undefined }));
     const crash = takes.filter(({ shot, began }) => shot === 'incident' && began > 23);
     assert.equal(crash.length, 1, 'seed ' + seed);
     assert.ok(crash[0].began - 24 < 4, 'after ' + (crash[0].began - 24));

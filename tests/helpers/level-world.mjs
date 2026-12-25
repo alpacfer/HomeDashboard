@@ -99,11 +99,12 @@ export function play(facts, seed, seconds, dt = 1 / 30, wish = {}, look = () => 
     }
     far = Math.max(far, Math.abs(level.x), Math.abs(level.genX));
     most = Math.max(most, level.grounds.length + level.props.length + level.coins.length + level.jumps.length + level.zones.length + level.holds.length);
-    assert.ok(level.y < NOTHING || level.holdLeft > 0 || level.faults > 0, 'she is always somewhere');
+    // Asked at every step of hours of play: words are only made when there is a fault.
+    if (!(level.y < NOTHING || level.holdLeft > 0 || level.faults > 0)) assert.fail('she is always somewhere');
     // Never inside what she is crossing: an arc that clips a corner is seen.
     const under = surfaceAt(level, level.x);
     if (level.y > under + 2 && !sunk) sunk = 'at ' + (level.time - level.cycleStart).toFixed(1) + ' s into a loop, ' + (level.y - under).toFixed(1) + ' px into the ground';
-    assert.ok(level.y - HERO_HEIGHT >= HUD_HEIGHT - 2, 'her head stays under the header: ' + level.y.toFixed(0));
+    if (!(level.y - HERO_HEIGHT >= HUD_HEIGHT - 2)) assert.fail('her head stays under the header: ' + level.y.toFixed(0));
     // Nothing she passes touches her: over it, under it, or it under her.
     if (!hit && !level.hidden && level.pose !== 'pipe' && level.pose !== 'warp') {
       const her = body(level), box = hazards(level).find(candidate => overlap(her, candidate));

@@ -77,7 +77,7 @@ and split the rest. Reading is not writing: `Explore` agents need no area.
 | The level | `level` | `lib/level/`, `components/level-game.tsx`, `app/level/`, `docs/LEVEL.md` |
 | Home TV | `home-tv` | `lib/tv/`, `components/home-tv.tsx`, `app/tv/`, `docs/HOME_TV.md` |
 | Data | `data` | `lib/data/`, `app/api/`, `components/use-departures.ts`, `components/use-forecast.ts`, `components/use-week.ts`, `components/use-provider-chain.ts`, `components/open-meteo-lockout.ts`, `components/refresh-triggers.ts`, `components/device-storage.ts`, `tests/compact-transit.test.mjs`, `docs/TRANSPORT.md`, `docs/DAILY_FACTS.md` |
-| Shared: the lead's, or one agent's when its brief says so | none | `lib/shared/`, `lib/street/model.ts`, `lib/street/land.ts`, `components/keep-awake.tsx`, `components/use-reduced-motion.ts`, `app/layout.tsx`, `app/globals.css`, `scripts/`, `tests/browser-tools.test.mjs`, `tests/fixtures/`, `tests/helpers/`, and everything the table does not name |
+| Shared: the lead's, or one agent's when its brief says so | none | `lib/shared/`, `lib/street/model.ts`, `lib/street/land.ts`, `components/keep-awake.tsx`, `components/use-reduced-motion.ts`, `app/layout.tsx`, `app/globals.css`, `scripts/`, `tests/browser-tools.test.mjs`, `tests/engine-tools.test.mjs`, `tests/fixtures/`, `tests/helpers/`, and everything the table does not name |
 
 A module stands for its parts too: `lib/street/render.ts` is also everything in a
 folder `render/` beside it. A test belongs with the module it is named after.
@@ -122,15 +122,18 @@ same change; `npm run check:rules` fails until it has one.
 ```sh
 npm ci            # install; use this, not npm install, unless changing deps
 npm run dev       # dev server; port 3000, or `-- --port 0` for any free one in a worktree
-npm run check     # lint + typecheck + test + docs + rules + build. Run before delivering.
-npm test          # node:test over tests/*.test.mjs
+npm run check     # lint, typecheck, test, docs and rules side by side, then build. Run before delivering.
+npm run check -- --quick               # the same for your uncommitted work alone, without the build
+npm test          # every test, the dearest file first; says nothing about what passes
+npm test -- --changed                  # only the tests your uncommitted work can reach
+npm test -- street-weather lamps       # only the files with this in their name; --times for the dearest
 npm run shot -- --offline --scene studio        # screenshot the running display, 1280 x 720, headless Chrome
 npm run shot -- --offline --scene studio --then --sky night --then --sky day   # several states, one browser
 npm run audit                          # every scene at 1280 x 720: scale, fill, palette, console
 npm run motion -- --scene leave --offline        # how evenly the canvas paints
 npm run strip -- --pose vault          # the level frame by frame, as one PNG; no browser, no server
-npm run bench                          # the street's cost a frame, and whether its pictures changed
-npm run same -- --save before.json     # fingerprint what all three pages draw; --compare after a refactor
+npm run same                           # does every page still draw what it did at the last commit? with a picture of what differs
+npm run bench -- --against HEAD        # the street's cost a frame, now and at the last commit, side by side
 npm run street:motion                  # how people and cars move: trembling, sliding, sudden stops; seconds, no server
 npm run street:models -- signals       # the street's models near, far and turned, as one PNG; no server
 npm run bench:page                     # the page in a Chrome slowed 20 times; needs a built site
@@ -154,8 +157,8 @@ index and the two rules that are not negotiable.
 | --- | --- |
 | `npm run audit` | **After any change to what is drawn**, before a screenshot. Nine states in ~25 s, as text: a fractional scale, a canvas that does not fill the screen, an unpainted pixel, a colour off the palette, a console error. `node scripts/audit-ui.mjs --json` for the findings as data. Exits 1 on an error. |
 | `npm run motion` | **After any change that animates something**, and again with `--reduced-motion`. A screenshot cannot show whether the canvas paints evenly or holds still when asked to. Exits 1 on a fault. |
-| `npm run bench` | **Before and after any change to the street meant to make it faster.** `--save before.json`, then `--compare before.json`: exits 1 if a single sampled frame differs. |
-| `npm run same` | **Before and after moving code about.** Plays the three pages in Node and names the first frame that differs, in about 20 s. Exits 1 on a difference. |
+| `npm run bench` | **After any change to the street meant to make it faster**, with `--against HEAD`: every part of a frame now and at that commit, and the garbage. Nothing to save beforehand. `--only rain` for one sky, `--slow` for the slowest frames. Exits 1 if a single sampled frame differs. |
+| `npm run same` | **After moving code about, and after any change that should not be seen.** Plays the three pages in Node and sets them against `HEAD`, or `--against <ref>`: names the first frame that differs, and writes how it was, how it is and which pixels changed to `screenshots/same/`. About 20 s; `--only street` for one page. Exits 1 on a difference. |
 | `npm run strip` | **After any change to how the fox moves or how anything in the level is drawn.** Consecutive frames of one move as a PNG, played in Node: `--pose vault`, `--feature wall`, `--sprites`; `--gallery` for every asset stood on flat ground, `--full` for whole frames. Needs no server. |
 | `npm run shot` | The picture, once the two above are clean. `--scene` and `--time` to fix the moment; `--then` for several states in one browser (about 5 s each, not 35). |
 | `npm run probe` | The studio monitor shows no signal, or its dot is blinking. |
@@ -244,8 +247,8 @@ refuses it as you write, `npm run check:rules` names the files past 600, and
   `lib/street/model.ts` says what is where and re-exports what others use; the
   parts are in `lib/street/model/`. Everyone outside imports the way in, the
   parts import each other, and no part imports the way in.
-- **Prove a split changed nothing**: `npm run same -- --save before.json` first,
-  `npm run same -- --compare before.json` after. It plays all three pages.
+- **Prove a split changed nothing**: `npm run same`. It plays all three pages and
+  sets them against the last commit.
 - **No two modules import each other**, however far round. Move what they share
   into a third.
 

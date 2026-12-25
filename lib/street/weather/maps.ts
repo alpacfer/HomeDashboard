@@ -21,7 +21,11 @@ function off(x: number) {
 }
 // Pairs of wheel paths run along the two service roads, motorway and bridges.
 // Keep the road paint itself visible, even as the quieter edges whiten.
-function tracks(x: number, z: number, y: number, drift: number) {
+// The place comes in an array and not as arguments: this is asked twenty thousand
+// times a frame, and every fraction that crosses such a call becomes an object.
+const spot = new Float64Array(4);
+function tracks() {
+  const x = spot[0], z = spot[1], y = spot[2], drift = spot[3];
   let lane = Math.min(Math.abs(x), Math.abs(x - EAST));
   if (y < -3) lane = Math.abs(Math.min(half, Math.max(-half, off(x))));
   else if (lane < 5.3) lane = Math.min(lane, Math.abs(lane - 3.54));
@@ -36,8 +40,14 @@ function tracks(x: number, z: number, y: number, drift: number) {
 export const reach = [0.54, 0.54, 0.78, 1.07, 1.07, 0.54];
 export const fractions = Float64Array.from({ length: 256 }, (_, i) => i / 255 - 0.5);
 export const grainOf = (cell: number) => Math.imul(cell, 0x9e3779b1) >>> 24;
-export const kept = (surface: number, x: number, z: number, y: number, drift: number, grain: number) =>
-  surface === ROAD ? 1 - (0.75 + grain * 0.17) * tracks(x, z, y, drift + grain * 0.22) : 1;
+export function kept(surface: number, x: number, z: number, y: number, drift: number, grain: number) {
+  if (surface !== ROAD) return 1;
+  spot[0] = x;
+  spot[1] = z;
+  spot[2] = y;
+  spot[3] = drift + grain * 0.22;
+  return 1 - (0.75 + grain * 0.17) * tracks();
+}
 export function snowLevel(amount: number, drift: number, grain: number, share: number) {
   const level = amount + drift - 0.12 + grain * 0.115;
   return level <= 0 ? 0 : clamp(level * 1.95) * share;

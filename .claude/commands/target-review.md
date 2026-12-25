@@ -14,7 +14,7 @@ Check for:
 2. Timers, event listeners or observers created without a
    matching cleanup. The display runs for weeks without a reload.
 3. Animation on properties other than `transform` and `opacity`, more work or
-   more garbage a frame on the street (`npm run bench` against `main`), work
+   more garbage a frame on the street (`npm run bench -- --against main`), work
    that lands in one frame now and then, or Home TV drawing faster than its
    eight frames a second.
 4. Anything that depends on hover, pointer, or keyboard input.

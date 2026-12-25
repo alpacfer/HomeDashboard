@@ -30,15 +30,16 @@
 // run: the hook could not see a .css file at all. WATCHED is what the project
 // checks, LINTABLE is the subset eslint and tsc can read.
 //
-// Fast by construction: eslint on a handful of files, tsc incremental, and
-// two checks that only read files. Skips itself when there is nothing to
-// check, and when the Stop hook has already run once for this stop
-// (stop_hook_active).
+// Fast by construction: eslint on a handful of files, tsc incremental, two
+// checks that only read files, and all of it side by side with the tests, which
+// take the longest. Skips itself when there is nothing to check, and when the
+// Stop hook has already run once for this stop (stop_hook_active).
 
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { checkoutOf, isLinked, locate, mainCheckout } from '../lib/checkout.mjs';
+import { run as start } from '../lib/jobs.mjs';
 
 const project = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
 const mode = process.argv[2];
@@ -71,11 +72,10 @@ function abandoned() {
     .map(name => path.join(LEDGERS, name)).filter(file => Date.now() - statSync(file).mtimeMs > ABANDONED_MS);
 }
 
-function run(label, command, args) {
-  const result = spawnSync(command, args, { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' });
-  if (result.status === 0) return true;
-  console.error('--- ' + label + ' failed ---\n' + (result.stdout || '') + (result.stderr || ''));
-  return false;
+async function run(label, command, args) {
+  const { ok, out, err } = await start(command, args, { cwd: root });
+  if (!ok) console.error('--- ' + label + ' failed ---\n' + out + err);
+  return ok;
 }
 
 // A worktree may have no node_modules of its own; the main folder above it does.
@@ -131,16 +131,21 @@ if (mode === '--file') {
 
 if (!files.length) process.exit(0);
 const lintable = files.filter(file => LINTABLE.test(file));
-let ok = lintable.length ? run('eslint ' + lintable.join(' '), bin('eslint'), ['--max-warnings', '0', ...lintable]) : true;
+const checks = [];
+if (lintable.length) checks.push(run('eslint ' + lintable.join(' '), bin('eslint'), ['--max-warnings', '0', ...lintable]));
 if (mode === '--stop') {
-  if (files.some(file => /\.tsx?$/.test(file))) ok = run('tsc --noEmit', bin('tsc'), ['--noEmit']) && ok;
-  if (files.some(file => /^(lib|tests)\//.test(file))) ok = run('npm test', 'node', ['--import', 'tsx', '--test', 'tests/*.test.mjs']) && ok;
+  if (files.some(file => /\.tsx?$/.test(file))) checks.push(run('tsc --noEmit', bin('tsc'), ['--noEmit']));
+  // A checkout from before scripts/test.mjs has only Node's own runner.
+  const tests = existsSync(path.join(root, 'scripts/test.mjs')) ? ['scripts/test.mjs'] : ['--test', 'tests/*.test.mjs'];
+  if (files.some(file => /^(lib|tests)\//.test(file))) checks.push(run('npm test', 'node', ['--import', 'tsx', ...tests]));
   // Both only read files, so they are cheap enough to run whenever anything
   // they cover moved. check-rules is the only thing that looks at a
   // stylesheet; check-docs is the only thing that notices a link left behind
   // by a renamed file.
-  ok = run('npm run check:rules', 'node', ['scripts/check-rules.mjs']) && ok;
-  ok = run('npm run docs:check', 'node', ['scripts/check-docs.mjs']) && ok;
+  checks.push(run('npm run check:rules', 'node', ['scripts/check-rules.mjs']), run('npm run docs:check', 'node', ['scripts/check-docs.mjs']));
+}
+const ok = (await Promise.all(checks)).every(Boolean);
+if (mode === '--stop') {
   // A clean stop closes the ledger; a failing one keeps it, so the turn that
   // fixes the problem is checked against the same files.
   if (ok) for (const file of [ledger, ...abandoned()]) { try { if (file) rmSync(file, { force: true }); } catch { /* left for the next stop */ } }

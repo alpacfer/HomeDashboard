@@ -472,6 +472,7 @@ names the place that was forgotten.
 | Something a person carries or does | its name in `POSE`, `lib/street/who.ts`; the arms and what they hold in `lib/street/model/people/stance.ts`, drawn in `lib/street/model/people/carry.ts` | a place that asks for it in `lib/street/people/places.ts` |
 | Somewhere people go, or something they do there | a `put` in `lib/street/people/places.ts`: where, which needs it serves, for how long, in which pose | nothing else; whoever needs it will come. A new pavement is a line in `lib/street/people/paths.ts` |
 | Another face or outfit | a row in `lib/street/model/people/looks.ts`; for a rider, in `lib/street/model/people/cyclists.ts` | `npm run street:models -- people` shows them side by side |
+| Something else that moves or can be run into | its name in `Kind`, `lib/street/physics/body.ts`, and its weight in `weights`, `state.ts` beside it | whether it can be pushed and how high it is, in `solid` and `collide` in `contact.ts`; what a driver makes of it in `lib/street/physics/cars/sight.ts`, and somebody on foot or on a bicycle in `notice.ts`; how high it is to a camera, in `tallness` in `lib/street/camera/stage.ts`; and who puts it on the street, in `lib/street/model/frame.ts` |
 | A way riders and people react | a field in `lib/street/physics/body.ts`, its first value and its fading in `state.ts` | set it in `notice.ts` and act on it in `heed` in `walk.ts` (people); a rider sees it in `look` in `lib/street/physics/bikes/sight.ts` and acts on it in `lib/street/physics/bikes/pilot.ts` |
 | Somewhere to leave a car | a bay in `lib/street/physics/cars/yards.ts`: where it is, which way a car stands in it, and where its driver walks to | nothing else; whoever wants to stop near it finds the way. `tests/street-physics-visits.test.mjs` drives in and out of every one |
 | Somewhere to leave a bicycle | walls and lamps are found from the model; a stand is a row in `lib/street/physics/bikes/parking.ts` | `tests/street-physics-parking.test.mjs` rides to every one |
@@ -488,7 +489,7 @@ names the place that was forgotten.
 For a normal change:
 
 1. Update the smallest owning module and its corresponding test.
-2. Run `npm run check`: lint, typecheck, tests, docs, the project rules and the build, in that order.
+2. Run `npm run check -- --quick` while you are at it, and `npm run check` before you hand over: lint, typecheck, tests, docs and the project rules side by side, and then the build. If nothing on screen was meant to change, `npm run same` proves it.
 3. After any change to what is drawn, run `npm run audit` before reaching for a screenshot. It covers nine states in about twenty-five seconds, reads as text, and catches the faults a PNG shows but nobody notices: a fractional scale, an unpainted pixel, a colour off the palette. It exits non-zero on an error-level finding.
 4. After any change that animates something, run `npm run motion -- --scene <name> --offline`, and again with `--reduced-motion`. A screenshot cannot show whether the canvas paints evenly, or whether it holds still for a viewer who asked it to.
 5. For display changes, capture the result with `npm run shot` at the supported 1280 x 720 viewport. Add `--reduced-motion` when animations are touched, and `--offline` whenever the change is not about the weather. See [DEBUGGING.md](DEBUGGING.md).

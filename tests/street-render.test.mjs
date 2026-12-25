@@ -36,6 +36,7 @@ const weather = (kind) => forecastView(demoWeatherHours(new Date('2026-12-19T14:
 
 // deepEqual spells out a million bytes when two frames differ.
 function same(frame, expected, when) {
+  if (Buffer.from(frame.data.buffer).equals(Buffer.from(expected.data.buffer))) return;
   const a = new Uint32Array(frame.data.buffer), b = new Uint32Array(expected.data.buffer);
   const at = a.findIndex((colour, i) => colour !== b[i]);
   assert.equal(at, -1, when + ': differs at ' + (at % 640) + ', ' + Math.floor(at / 640));

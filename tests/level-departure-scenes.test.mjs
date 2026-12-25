@@ -4,8 +4,8 @@ import { DEPARTURE_SCENES, DEPARTURE_STAGES, drawDepartureSet, lockWater } from 
 import { crossingView, drawLevel } from '../lib/level/draw.ts';
 import { NO_FACTS } from '../lib/level/facts.ts';
 import { createFrame } from '../lib/shared/pixel.ts';
-import { PALETTE } from '../lib/shared/tv-art.ts';
 import { createLevel, levelWish, STEP_SECONDS, stepLevel, surfaceAt } from '../lib/level/world.ts';
+import { paletteOnly } from './helpers/palette.mjs';
 
 const hud = { clock: '18:42', date: 'TUE 8 DEC', light: 'dusk' };
 const time = { clock: '18:46', minutes: 4, late: false, cancelled: false };
@@ -37,17 +37,14 @@ test('a shuffled rotation shows each set once before repeating, without repeatin
 for (const scene of DEPARTURE_SCENES) test(scene + ' plays cleanly and draws on the existing palette', () => {
   const level = createLevel(7), frame = createFrame(320, 180);
   level.wish = levelWish('?wish=' + scene);
-  const poses = new Set(), colours = new Set(Object.values(PALETTE).map(rgb => rgb.join(',')));
+  const poses = new Set();
   for (let tick = 0; tick < 360; tick++) {
     stepLevel(level, STEP_SECONDS, facts);
     assert.ok(level.y <= surfaceAt(level, level.x) + 2, 'clear of the ground, frame ' + tick);
     poses.add(level.pose);
     if (tick % 35) continue;
     drawLevel(frame, level, facts, hud);
-    for (let i = 0; i < frame.data.length; i += 4) {
-      assert.equal(frame.data[i + 3], 255);
-      assert.ok(colours.has(frame.data.slice(i, i + 3).join(',')));
-    }
+    paletteOnly(frame, scene + ', frame ' + tick);
   }
   const expected = {
     'harbour-lock': ['wait', 'brace', 'surf'],

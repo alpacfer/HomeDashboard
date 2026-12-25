@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { windDrift } from '../lib/level/draw.ts';
 import { CYCLE_SECONDS, LEVEL_WIDTH } from '../lib/level/world.ts';
 import { NO_FACTS } from '../lib/level/facts.ts';
-import { demo, wintry, palette, watch, paletteOnly } from './helpers/level-draw.mjs';
+import { demo, wintry, watch, paletteOnly } from './helpers/level-draw.mjs';
 
 test('the wind leans the rain and snow its way, and no further than a slant', () => {
   assert.equal(windDrift(NO_FACTS), -0.3, 'with no wind known, the old gentle lean');
@@ -12,11 +12,7 @@ test('the wind leans the rain and snow its way, and no further than a slant', ()
   assert.equal(windDrift({ ...NO_FACTS, wind: { speed: 5, gust: 5, across: 0 } }), 0);
   // A gale draws on the palette, with every frame painted.
   const gale = { ...wintry, wind: { speed: 16, gust: 24, across: -14 }, outfit: 'wind' };
-  watch(gale, 'day', 8, 0.7, (frame, level, t) => {
-    for (let i = 0; i < frame.data.length; i += 4) {
-      if (!palette.has(frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2])) assert.fail('a gale at ' + t.toFixed(1) + ' s');
-    }
-  });
+  watch(gale, 'day', 8, 0.7, (frame, level, t) => paletteOnly(frame, 'a gale at ' + t.toFixed(1) + ' s'));
 });
 
 test('every kind of forecast hour is drawn from the palette, by day and by night', () => {

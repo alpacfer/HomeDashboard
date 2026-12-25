@@ -221,5 +221,6 @@ test('a rehearsal carries nothing out', () => {
   const dry = spawnSync(process.execPath, [path.join(ROOT, 'scripts/rehearse-split.mjs')], { encoding: 'utf8', env: { ...process.env, CLAUDE_BIN: '/nonexistent' } });
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stdout, /Nothing was run/);
-  assert.ok(readFileSync(path.join(ROOT, 'package.json'), 'utf8').includes('"test": "node --import tsx --test tests/*.test.mjs"'), 'npm test must not start a rehearsal');
+  assert.equal(JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).scripts.test, 'node --import tsx scripts/test.mjs');
+  assert.doesNotMatch(readFileSync(path.join(ROOT, 'scripts/test.mjs'), 'utf8'), /rehearse/, 'npm test must not start a rehearsal');
 });

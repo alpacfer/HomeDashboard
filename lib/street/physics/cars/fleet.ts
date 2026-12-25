@@ -30,6 +30,7 @@ export class Fleet {
   private readonly journeys = new Journeys();
   private readonly buses = new Buses();
   readonly visits = new Visits();
+  private readonly sent = { count: 0 };
   private cold = true;
   private last = -Infinity;
 
@@ -88,7 +89,7 @@ export class Fleet {
   }
   // Send for somebody, to a place where the road runs along `c` and `s`.
   send(role: Service, x: number, z: number, c: number, s: number, luck: number) {
-    return send(role, x, z, c, s, luck, this.drivers, this.free);
+    return send(role, x, z, c, s, luck, this.drivers, this.free, this.sent);
   }
   driverOf(trip: Bus) {
     const { running } = this.buses;

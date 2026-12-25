@@ -8,7 +8,7 @@ import { NO_FACTS } from '../lib/level/facts.ts';
 import { createFrame, getPixel } from '../lib/shared/pixel.ts';
 import { PALETTE } from '../lib/shared/tv-art.ts';
 import { LIGHTS } from '../lib/shared/light.ts';
-import { demo, wintry, hud, palette, key, watch, plate, changed, passing } from './helpers/level-draw.mjs';
+import { demo, wintry, hud, key, watch, paletteOnly, plate, changed, passing } from './helpers/level-draw.mjs';
 
 test('every pixel of every frame is painted, and painted from the palette', () => {
   // Every outfit, a real sky with its moon up, a late bus and a rainbow.
@@ -23,15 +23,7 @@ test('every pixel of every frame is painted, and painted from the palette', () =
     [dressed, 'night'], [{ ...dressed, outfit: 'cold' }, 'day'], [{ ...dressed, outfit: 'sun', sky: { ...sky, sun: 50 } }, 'day'],
   ];
   for (const [facts, light] of cases) {
-    watch(facts, light, 63, 1.3, (frame, level, t) => {
-      for (let i = 0; i < frame.data.length; i += 4) {
-        const colour = frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2];
-        if (frame.data[i + 3] !== 255 || !palette.has(colour)) {
-          const at = i / 4;
-          assert.fail(light + ' at ' + t.toFixed(1) + ' s: pixel ' + (at % LEVEL_WIDTH) + ',' + Math.floor(at / LEVEL_WIDTH) + ' is ' + colour + ' alpha ' + frame.data[i + 3]);
-        }
-      }
-    });
+    watch(facts, light, 63, 1.3, (frame, level, t) => paletteOnly(frame, light + ' at ' + t.toFixed(1) + ' s'));
   }
 });
 
@@ -95,9 +87,7 @@ test('fireworks on New Year\'s Eve, in the night sky only, from the palette', ()
   watch(wintry, 'night', 6, 0.5, frame => plain.push(Uint8ClampedArray.from(frame.data)));
   watch(nye, 'night', 6, 0.5, frame => {
     lit.push(Uint8ClampedArray.from(frame.data));
-    for (let i = 0; i < frame.data.length; i += 4) {
-      if (!palette.has(frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2])) assert.fail('a spark off the palette');
-    }
+    paletteOnly(frame, 'a spark');
   });
   let differ = 0;
   lit.forEach((frame, index) => { for (let i = 0; i < frame.length; i += 4) if (frame[i] !== plain[index][i] || frame[i + 1] !== plain[index][i + 1]) differ++; });

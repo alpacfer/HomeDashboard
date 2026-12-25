@@ -6,6 +6,7 @@ import { BASE, createLevel, FEATURES, LEVEL_HEIGHT, LEVEL_WIDTH, PAINTS, ROOF_TI
 import { NO_FACTS } from '../lib/level/facts.ts';
 import { createFrame } from '../lib/shared/pixel.ts';
 import { PALETTE } from '../lib/shared/tv-art.ts';
+import { paletteOnly } from './helpers/palette.mjs';
 
 const palette = new Set(Object.values(PALETTE).map(colour => colour.join(',')));
 const NEWER = ['shaft', 'swings', 'minecart', 'pipe', 'swim', 'boulder', 'wrecking', 'seesaw', 'barrels', 'grind', 'vents', 'drawbridge', 'loop', 'shrink', 'huge', 'portals',
@@ -44,10 +45,7 @@ test('every newer obstacle, and her on it, is drawn from the palette, by day and
         stepLevel(level, STEP_SECONDS, NO_FACTS);
         if (step % 4) continue;
         drawLevel(frame, level, NO_FACTS, { clock: '18:42', date: 'SUN 4 OCT', light });
-        for (let i = 0; i < frame.data.length; i += 4) {
-          const colour = frame.data[i] + ',' + frame.data[i + 1] + ',' + frame.data[i + 2];
-          if (frame.data[i + 3] !== 255 || !palette.has(colour)) assert.fail(name + ' by ' + light + ', ' + level.pose + ': ' + colour + ' at pixel ' + i / 4);
-        }
+        paletteOnly(frame, name + ' by ' + light + ', ' + level.pose);
       }
     }
   }

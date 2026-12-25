@@ -3,7 +3,7 @@
 // view. So this looks once for every four pixels that lie together on one surface, and
 // keeps nothing. The colours are those of `paintSurfaces`, so that nobody sees the
 // weather change at a cut.
-import { flat } from '@/lib/street/land';
+import { flat, slope } from '@/lib/street/land';
 import { clamp } from './colour';
 import { fractions, grainOf, kept, mapCell, pools, reach, snowLevel, type SurfaceMaps } from './maps';
 import { FOLIAGE, overhead, PAVEMENT, ROAD, ROOF, type WeatherBuffer } from './surface';
@@ -17,6 +17,7 @@ export function paintMoving(b: WeatherBuffer, maps: SurfaceMaps, step: 1 | 2) {
   if (!wet && !cover) return;
   const snow = cover ? maps.snow : undefined, puddles = wet ? maps.puddles : undefined, levels = maps.prepareWater(wet);
   const last = cover ? FOLIAGE : PAVEMENT, minDepth = Math.max(0.006, 1 / (sky.start + 31 / sky.hazeRate + 0.001));
+  const [climb, fall, top, crease, none] = slope(land);
   const night = sky.night, road = ROAD, pavement = PAVEMENT, roof = ROOF, foliage = FOLIAGE, holds = pools;
   const [skyR, skyG, skyB] = sky.horizon;
   const wetR = night ? 13 : 24, wetG = night ? 20 : 38, wetB = night ? 40 : 61;
@@ -59,7 +60,7 @@ export function paintMoving(b: WeatherBuffer, maps: SurfaceMaps, step: 1 | 2) {
               if (snow) {
                 drift = snow[cell];
                 const grain = fractions[grainOf(cell)];
-                white = snowLevel(cover * reach[surface], fractions[drift], grain, kept(surface, wx, wz, y - land(wx, wz), fractions[drift], grain)) * strength * seen;
+                white = snowLevel(cover * reach[surface], fractions[drift], grain, kept(surface, wx, wz, y - (climb * (wz < top ? wz : top) + (wx < crease ? fall * (wx - crease) : none)), fractions[drift], grain)) * strength * seen;
               }
             }
           }

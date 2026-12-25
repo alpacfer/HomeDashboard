@@ -8,16 +8,8 @@ import { away } from '../lib/street/people/ground.ts';
 import { DO, outdoors } from '../lib/street/people/person.ts';
 import { streetBuses } from '../lib/street/traffic.ts';
 import { isChild } from '../lib/street/who.ts';
+import { alone } from './helpers/street-people.mjs';
 
-const RATE = 15;
-// The people by themselves, on an empty street where everybody gets where they mean to.
-function* alone(seconds, { seed = 0, night = false, wet = false, from = 0, rate = RATE, people = new People(seed) } = {}) {
-  for (let i = 0; i <= seconds * rate; i++) {
-    const t = from + i / rate;
-    people.step(t, [], t * 1000, undefined, night, wet);
-    yield { t, people, list: people.list };
-  }
-}
 const track = (run) => {
   const seen = [];
   for (const { list } of run) seen.push(list.map((p) => [p.state, p.goal, p.x, p.z]));
@@ -42,12 +34,13 @@ test('among cars and buses nobody appears or vanishes in the open, jumps, or goe
       const { list, scene } = populationOf(physics), seen = new Map();
       for (const p of list) {
         if (!outdoors(p)) continue;
-        const { x, z, shock = 0, guided } = p.body, at = `${seed}@${t.toFixed(2)} person ${p.index} at ${x.toFixed(1)}, ${z.toFixed(1)}`;
+        const { x, z, shock = 0, guided } = p.body, at = () => `${seed}@${t.toFixed(2)} person ${p.index} at ${x.toFixed(1)}, ${z.toFixed(1)}`;
         seen.set(p.index, { x, z });
         const before = last?.get(p.index);
-        if (before) assert.ok(Math.hypot(x - before.x, z - before.z) < 0.12 || shock > 0.02 || p.body.reaction, at + ' jumps');
-        else if (last && ++came) assert.ok(gate(x, z, trips, physics.road), at + ' comes from nowhere');
-        if (!guided && !shock) for (const block of scene.ground.around(x, z)) assert.ok(away(block, x, z) > -0.05, at + ' is inside something');
+        if (before) {
+          if (!(Math.hypot(x - before.x, z - before.z) < 0.12 || shock > 0.02 || p.body.reaction)) assert.fail(at() + ' jumps');
+        } else if (last && ++came && !gate(x, z, trips, physics.road)) assert.fail(at() + ' comes from nowhere');
+        if (!guided && !shock) for (const block of scene.ground.around(x, z)) if (!(away(block, x, z) > -0.05)) assert.fail(at() + ' is inside something');
       }
       if (last) for (const [index, { x, z }] of last) if (!seen.has(index) && ++went) assert.ok(gate(x, z, trips, physics.road), `${seed}@${t.toFixed(2)} person ${index} vanishes at ${x.toFixed(1)}, ${z.toFixed(1)}`);
       last = seen;
@@ -133,24 +126,5 @@ test('after a jump of the clock everybody goes on from where they were', () => {
     for (const { list } of alone(20, { people, from })) moved = list.filter((p, i) => Math.hypot(p.x - at[i][0], p.z - at[i][1]) > 4).length;
     assert.ok(moved > 6, moved + ' went on');
     before = people.list.map(({ x, z, state }) => [x, z, state]);
-  }
-});
-
-test('hours later there are as many about as at first, and nobody has got stuck', () => {
-  for (const seed of [0, 11]) {
-    const since = new Map();
-    let sum = 0, frames = 0;
-    for (const { t, list } of alone(3 * 3600, { seed, rate: 10 })) {
-      if (t > 3 * 3600 - 900) {
-        frames++;
-        sum += list.filter(outdoors).length;
-      }
-      for (const p of list) {
-        const last = since.get(p.index);
-        if (!last || last.state !== p.state || Math.hypot(last.x - p.x, last.z - p.z) > 1) since.set(p.index, { state: p.state, x: p.x, z: p.z, t });
-        else if (outdoors(p)) assert.ok(t - last.t < 100, `${seed}@${t.toFixed(0)} person ${p.index} stands at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} for ever in state ${p.state}`);
-      }
-    }
-    assert.ok(sum / frames > 20, `${sum / frames} about`);
   }
 });

@@ -35,7 +35,8 @@ const eslintConfig = defineConfig([
   // .claude/worktrees/ holds other checkouts of this repository, each with its
   // own source and build output; they are linted from their own root, not
   // from this one.
-  globalIgnores(['.next/**', 'out/**', 'build/**', 'dist/**', 'next-env.d.ts', '.claude/worktrees/**']),
+  // .cache/ holds other versions of the engine: see scripts/lib/versions.mjs.
+  globalIgnores(['.next/**', '.cache/**', 'out/**', 'build/**', 'dist/**', 'next-env.d.ts', '.claude/worktrees/**']),
   {
     // Past this nobody reads a file whole and two people cannot work in it at
     // once: split it by subject (AGENTS.md, "Files stay small"). There are no

@@ -4,10 +4,9 @@ import { drawPet, drawPetNest, drawPetShelter, eggFootLift, EGG_HEIGHT, HATCH_RE
 import { NO_FACTS } from '../lib/level/facts.ts';
 import { BASE, createLevel, FEATURES, levelWish, NOTHING, PET_FOLLOW_MIN, petPosition, STEP_SECONDS, stepLevel, surfaceAt } from '../lib/level/world.ts';
 import { createFrame } from '../lib/shared/pixel.ts';
-import { PALETTE } from '../lib/shared/tv-art.ts';
+import { paletteOnly } from './helpers/palette.mjs';
 
 test('five silhouettes, all 15 colorways and all pet poses use the existing palette', () => {
-  const palette = new Set(Object.values(PALETTE).map(color => color.join(',')));
   const silhouettes = new Set();
   for (const pet of PETS) {
     const colors = new Set();
@@ -23,9 +22,7 @@ test('five silhouettes, all 15 colorways and all pet poses use the existing pale
         drawPetNest(f, 12, 55, encounter, 1.2);
         drawPetNest(f, 12, 25, { ...encounter, hatchedAt: 1.1 }, 1.2);
         drawPetShelter(f, 45, 50, encounter, 1.2, true);
-        for (let i = 0; i < f.data.length; i += 4) {
-          if (f.data[i + 3]) assert.ok(palette.has(f.data.slice(i, i + 3).join(',')));
-        }
+        paletteOnly(f, pet + ' ' + pose, true);
       }
     }
     assert.equal(colors.size, PET_COLORS);
