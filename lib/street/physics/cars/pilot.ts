@@ -13,6 +13,7 @@ import { ASTRIDE, kerbAhead, MOUNTS } from './kerbs';
 import { choose, indicate, room } from './lanes';
 import { move, towards } from './motion';
 import { ASIDE } from './passage';
+import { ride } from './rails';
 import { FACES, forGood, isFixed, laneEnds, look, TURNS, type Crowd } from './sight';
 import { nextLeg } from './visits';
 import { EASES, LANE, LEANS } from './ways';
@@ -278,7 +279,8 @@ export function drive(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEve
   const wish = decide(d, events);
   d.wish = wish > 0 && v * towards(d) < -0.1 ? -4 : wish;
   o.waits = d.waits;
-  move(o, d);
+  if (o.watched) move(o, d);
+  else ride(o, d);
 }
 
 // A car that does not go. It rolls out, and then it is held by the brake, or it hangs

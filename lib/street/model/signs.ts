@@ -123,6 +123,16 @@ export function sign(m: Model, kind: Sign, y: number, d = 0.1) {
   m.box(-0.12, y - 0.05, -d, 0.24, 0.1, 2 * d + 0.03, steel);
 }
 
+// From across the square: the plate and what is largest on it, without the black figure of
+// a crossing, the second bar of a cross and the bracket. The boards are read from there.
+export function farSign(m: Model, kind: Sign, y: number, d = 0.1) {
+  const from = m.mesh.length, [w, h] = sizes[kind];
+  faces[kind](m.at(0, y, -d - 0.03, PI));
+  const small = w < 1, back = small ? 1.8 : 2;
+  if (small) m.mesh.length = Math.min(m.mesh.length, from + 3);
+  slab(m.at(0, y, -d + 0.01), back * w, back * h, 0, steel);
+}
+
 // Which lamps carry what, highest first, each with the height of its middle. By
 // the side of the motorway, and where along the road: z on Lyngbyvej, and the
 // distance from the west service road on the bridge.

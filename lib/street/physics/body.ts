@@ -139,6 +139,21 @@ export type ObjectState = State & {
   gaze?: number;
   left: boolean;
   right: boolean;
+  // Whether the camera sees it, or did a moment ago (./watch); when it did last, and
+  // whether it sits out this frame because it is the turn of others.
+  watched: boolean;
+  seen: number;
+  rests: boolean;
+  // When its last turn was, on which frames the next ones are, and whether whoever moves it
+  // on foot asks for them. Drivers and riders always do.
+  turned: number;
+  slot: number;
+  turns: boolean;
+  // For how many seconds yet it may be a step behind whoever moves it, for having had steps
+  // that nobody saw.
+  late: number;
+  // How high the ground was where it had its last turn.
+  floor: number;
 };
 export type Impact = { angle: number; x: number; z: number; speed: number; time: number; a: string; b: string };
 // Ground without a kerb anywhere, for a street that has no block.
@@ -159,6 +174,14 @@ export const now = {
   // How high the ground is, for those with wheels.
   surface: level,
 };
+// The same for somebody who has had no turn for so many seconds.
+export function span(dt: number) {
+  if (dt === now.dt) return;
+  now.dt = dt;
+  now.decay = Math.exp(-dt * 1.8);
+  now.answer = 1 - Math.exp(-7 * dt);
+  now.settle = Math.exp(-4 * dt);
+}
 export const clamp = (v: number, max: number) => Math.min(max, Math.max(-max, v));
 export const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 

@@ -12,7 +12,7 @@ import { person, under, type Cloth } from './looks';
 import { BOTTOM, GEAR, HAND, PANEL, POCKET, SCARF, SHIN, SHOE, SKIN, SLEEVE, TOP, TRIM, block, moved, piece, tube } from './shape';
 
 // Whoever is `behind` sits on the back of it, or it carries a crate.
-type Cyclist = Figure & { behind?: 'child' | 'crate' };
+export type Cyclist = Figure & { behind?: 'child' | 'crate' };
 const on = (frame: Cloth, second: Cloth, one: Figure, behind?: Cyclist['behind']): Cyclist => ({ ...under(one, frame, second), behind });
 
 // The first brings the pizzas.
@@ -44,7 +44,7 @@ export const cyclists: Cyclist[] = [
 ];
 
 // The top of the saddle, and where the shoulders are above it.
-const HIP = { x: -0.16, y: 1 }, NECK = { x: 0.09, y: 1.41 };
+export const HIP = { x: -0.16, y: 1 }, NECK = { x: 0.09, y: 1.41 };
 function body(m: Model, { top, gear, scarf }: Figure, wide: number) {
   const thick = top === 'puffer' ? 0.03 : 0, r = 0.14 + thick, w = wide + thick;
   tube(m, [NECK.x, NECK.y, r, w], [HIP.x, HIP.y, r, w * 0.92], TOP, { lids: 1 });
@@ -79,11 +79,16 @@ function behind(m: Model, kind: Cyclist['behind'] | 'seat') {
   m.box(-0.75, 1.37, -0.135, 0.27, 0.14, 0.27, PANEL);
 }
 // The knees follow the pedals, which are half a turn apart.
+export function kneeOf(step: number, side: number) {
+  const { x, y } = pedal(step, side), dx = x + 0.16, dy = y - 0.996;
+  const bend = Math.sqrt(Math.max(0, 0.45 ** 2 / (dx * dx + dy * dy) - 0.25));
+  return { knee: [-0.16 + dx / 2 - dy * bend, 0.996 + dy / 2 + dx * bend] as const, foot: [x, y] as const };
+}
 const CALF = { slim: 0.055, pant: 0.066, wide: 0.08, shorts: 0.05, skirt: 0.05, gown: 0.08 };
 // `down` is the side of which the foot is on the ground, if one is.
 function pedalling(m: Model, step: number, bottom: Figure['bottom'], down = 0) {
   for (const side of [-1, 1]) {
-    const z = 0.131 * side, { x, y } = pedal(step, side), tone = side < 0 ? 0.86 : 0.96, calf = CALF[bottom];
+    const z = 0.131 * side, { knee: [kneeX, kneeY], foot: [x, y] } = kneeOf(step, side), tone = side < 0 ? 0.86 : 0.96, calf = CALF[bottom];
     tube(m, [0, 0.32, 0.019, 0.019, z], [x, y, 0.019, 0.019, z], metal);
     if (side === down) {
       // Off the saddle a little on that side, and the leg out beside the pedal.
@@ -92,9 +97,6 @@ function pedalling(m: Model, step: number, bottom: Figure['bottom'], down = 0) {
       m.box(-0.12, 0.03, 0.335 * side - 0.05, 0.24, 0.09, 0.1, SHOE);
       continue;
     }
-    const dx = x + 0.16, dy = y - 0.996;
-    const bend = Math.sqrt(Math.max(0, 0.45 ** 2 / (dx * dx + dy * dy) - 0.25));
-    const kneeX = -0.16 + dx / 2 - dy * bend, kneeY = 0.996 + dy / 2 + dx * bend;
     tube(m, [-0.16, 0.996, 0.08, 0.08, z], [kneeX, kneeY, 0.074, 0.074, z], BOTTOM, { tone, lids: 1 });
     tube(m, [kneeX, kneeY, calf, calf, z], [x, y + 0.037, calf * 0.92, calf * 0.92, z], bottom === 'gown' ? BOTTOM : SHIN, { tone, lids: 1 });
     m.box(x - 0.081, y - 0.045, z - 0.05, 0.2, 0.09, 0.1, SHOE);

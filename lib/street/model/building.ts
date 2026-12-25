@@ -5,7 +5,7 @@
 import { Model, type Point } from '@/lib/street/render';
 import { windowLeafWidth } from '@/lib/street/plan';
 import { PI, turn, white, metal, dark, glass, lamp, tile, awning, windows, reflection, letters } from './materials';
-import { model } from './shapes';
+import { levels, model } from './shapes';
 import { aside, closeBy } from './details/aside';
 import { behind } from './details/flats';
 
@@ -60,7 +60,19 @@ function windowLeaf(p: Model, hand: number, lit: boolean) {
     leaf.box(edge - (hand > 0 ? 0.114 : 0), 1.114, 0.072, 0.16, 0.041, 0.046, white);
   });
 }
-export const windowLeaves = [-1, 1].map((hand) => [false, true].map((lit) => model((p) => windowLeaf(p, hand, lit))));
+// Doors and windows that open, from where their frames are a pixel wide: a leaf, its glass
+// and what is large on it.
+const ACROSS = 45;
+function farWindowLeaf(p: Model, hand: number, lit: boolean) {
+  const w = windowLeafWidth, leaf = p.at(hand < 0 ? -w : 0, 0, 0);
+  leaf.wall(0, 0.026, 0, w, 2.035, 0xe5e7db);
+  for (const face of [leaf, leaf.at(w, 0, 0, PI)]) {
+    face.wall(0.084, 0.15, 0.047, w - 0.168, 1.824, lit ? 0x1efc579 : glass, reflection);
+    face.wire([0.08, 0.59, 0.055], [w - 0.08, 0.59, 0.055], white);
+  }
+}
+export const windowLeaves = [-1, 1].map((hand) => [false, true].map((lit) =>
+  levels(model((p) => windowLeaf(p, hand, lit)), ACROSS, model((p) => farWindowLeaf(p, hand, lit)))));
 export function balconyWindow(p: Model, width: number, hand: number, lit: boolean, animated: boolean) {
   const left = hand > 0 ? -0.54 : 0.54 - width;
   const fixed = hand > 0 ? 0.44 : left;
@@ -134,7 +146,15 @@ function stairLeaf(p: Model) {
 
 // All moving meshes are shared, including eight steps per walk. Frame
 // updates only change poses, never rebuild the block or its textures.
-export const homeLeaf = model((m) => stairLeaf(m.at(0.625, 0, -0.117)));
+export const homeLeaf = levels(model((m) => stairLeaf(m.at(0.625, 0, -0.117))), ACROSS, model((m) => {
+  const p = m.at(0.625, 0, -0.117);
+  p.wall(-0.625, 0.205, 0.117, 1.25, 2.405, 0x23544c);
+  p.wall(-0.56, 2.31, 0.154, 1.12, 0.235, 0x99a6a2, reflection);
+  p.wall(-0.63, 2.23, 0.17, 1.26, 0.084, 0xefe3c9);
+  p.wall(-0.45, 1.19, 0.16, 0.9, 0.9, 0x5d767c, reflection);
+  p.wall(-0.42, 0.37, 0.165, 0.84, 0.48, 0x336058);
+  p.wire([-0.24, 1, 0.2], [0.5, 1.1, 0.2], 0xffc26a);
+}));
 
 export function stair(m: Model, x: number, tall = true, number = '', animated = false) {
   const p = m.at(x, 0, 0);
@@ -187,15 +207,13 @@ export function canopy(m: Model, start: number, w: number) {
 // Both halves are built facing the street, including the pull bars and
 // decals. Only their translation changes, so no blank reverse side appears.
 function shopLeaf(side: number, market: boolean) {
-  return model((m) => {
-    const w = 0.875;
+  const w = 0.875, trim = market ? 0x366045 : 0x365466, x = side < 0 ? w - 0.13 : 0.074;
+  return levels(model((m) => {
     const p = m.at(side < 0 ? -w : 0, 0, 0);
-    const trim = market ? 0x366045 : 0x365466;
     p.box(0, 0.026, 0, w, 2.199, 0.045, trim);
     p.wall(0.063, 0.24, 0.055, w - 0.126, 1.916, white);
     p.wall(0.097, 0.284, 0.066, w - 0.194, 1.829, 0x65818c, reflection);
     p.wall(0.05, 0.035, 0.063, w - 0.1, 0.139, 0xb4b3a5);
-    const x = side < 0 ? w - 0.13 : 0.074;
     p.wall(0.095, 1.016, 0.087, w - 0.19, 0.099, market ? 0x83a744 : 0xc2cbca);
     p.wall(0.095, 1.118, 0.088, w - 0.19, 0.03, white);
     if (side > 0) {
@@ -206,6 +224,13 @@ function shopLeaf(side: number, market: boolean) {
 
     for (const y of [0.76, 1.41]) p.box(x, y, 0.084, 0.067, 0.068, 0.12, dark);
     p.box(x, 0.757, 0.192, 0.067, 0.716, 0.058, 0xe6d4ad);
-  });
+  }), ACROSS, model((m) => {
+    const p = m.at(side < 0 ? -w : 0, 0, 0);
+    p.wall(0, 0.026, 0.045, w, 2.199, trim);
+    p.wall(0.08, 0.262, 0.066, w - 0.16, 1.873, 0x73909a, reflection);
+    p.wall(0.095, 1.016, 0.087, w - 0.19, 0.132, market ? 0x83a744 : 0xc2cbca);
+    if (side > 0) p.wall(0.231, 1.439, 0.088, 0.406, 0.32, white);
+    p.wire([x + 0.033, 0.757, 0.1], [x + 0.033, 1.473, 0.1], 0xe6d4ad);
+  }));
 }
 export const sliding = [false, true].map((market) => [shopLeaf(-1, market), shopLeaf(1, market)]);

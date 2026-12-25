@@ -6,7 +6,7 @@
 // an array, a closure or a name put together for every actor. What a function
 // fills in afresh on each call can stand beside it, once, for everybody.
 
-import { Cast, Riders, castOf, copyActor, createActor, type Body, type StreetPhysics } from '@/lib/street/physics';
+import { Cast, Riders, castOf, copyActor, createActor, type Body, type StreetPhysics, type View } from '@/lib/street/physics';
 import { People, stranger } from '@/lib/street/people';
 import { platform } from '@/lib/street/platform';
 import { Railway } from '@/lib/street/trains';
@@ -236,9 +236,12 @@ function changeOver({ folk }: People, railway: Railway) {
   if (out.length && folk.bring('station', out[0])) railway.leaveStation();
 }
 // Once the camera of a frame is chosen: where the one on screen is, and where the next one
-// will be. Whoever is at the station when it cuts to there still joins this frame.
-type Place = { x: number; z: number };
+// will be. Whoever neither of them sees needs less work in the next frame, if it is known
+// which way they look. Whoever is at the station when it cuts to there still joins this one.
+type Place = { x: number; z: number } & Partial<View>;
+const looks = (place: Place): place is View => place.c !== undefined;
 export function watched(planner: StreetPhysics, actors: Actor[], night: boolean, now: Place, next: Place) {
+  if (looks(now) && looks(next)) planner.look(now, next);
   if (!railwayOf(planner).look(now.x, now.z, next.x, next.z)) return;
   station({ place: () => (actors.push(createActor()), actors[actors.length - 1]) }, railwayOf(planner), night);
 }
@@ -248,6 +251,7 @@ export function watched(planner: StreetPhysics, actors: Actor[], night: boolean,
 export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, now = seconds * 1000, planner?: StreetPhysics, wet = false) {
   const cast = planner ? planner.stage() : new Cast();
   const events = planner?.events;
+  planner?.begin(seconds);
   events?.update(seconds, seed);
   const t = seconds + SIGNAL_OFFSET, cold = !!planner?.fleet.begin(t, seed);
   // First where the buses really are, since people go by that.
@@ -338,13 +342,16 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
     part.z = car.z + x * Math.sin(delta) + z * Math.cos(delta);
     part.angle += delta;
   }
-  for (let i = 0; i < actors.length; i++) {
-    const a = actors[i];
+  for (let i = 0, n = 0; i < actors.length; i++) {
+    const a = actors[i], o = a.kind && a.key ? physics.at(n++) : undefined;
     if (!a.stands) continue;
-    // Whatever somebody has out, or is made fast to a car, is as high as its owner.
-    const on = a.parentKey ? bodyOf(bodies, a.parentKey) ?? a : a;
-    a.y += footing(ground, on.x, on.z, on.angle);
     a.stands = undefined;
+    // Whatever somebody has out, or is made fast to a car, is as high as its owner. Whoever
+    // sits out this frame (lib/street/physics/watch.ts) is as high as on the last one.
+    const on = a.parentKey ? bodyOf(bodies, a.parentKey) ?? a : a;
+    const floor = o?.rests ? o.floor : footing(ground, on.x, on.z, on.angle);
+    if (o) o.floor = floor;
+    a.y += floor;
   }
   const blink = Math.floor(seconds * 3) % 2;
   for (let i = 0; i < bodies.length; i++) {
@@ -354,6 +361,8 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
     if (a.kind === 'parked' && a.shock) a.y = footing(ground, a.x, a.z, a.angle);
     if (a.lift) a.y += a.lift;
     if (i >= moving.length && a.mesh.length) cast.add(a);
+    // Nobody sees which leg they have in front, nor whether their lights blink.
+    if (i < moving.length && !physics.at(i)!.watched) continue;
     if (a.look !== undefined) inStep(a);
     if (!blink || (a.kind !== 'car' && a.kind !== 'parked' && a.kind !== 'bus')) continue;
     const warns = a.disabled || (a.shock ?? 0) > 0.025;

@@ -31,6 +31,7 @@ export function createState(body: Body): ObjectState {
     nerve, thinkAt: (id & 255) / 1280, delay: 0, fear: 0, watch: 0, social: 0, sidestep: 0,
     thrust: 0, waits: false, dodgeSide: 0, dodgeHold: 0,
     trapped: 0, retry: 0, gaze: undefined,
+    watched: true, seen: -Infinity, rests: false, turned: 0, slot: 0, turns: false, late: 0, floor: 0,
   };
 }
 
@@ -115,6 +116,8 @@ export function report(movers: ObjectState[]) {
     a.angle = o.angle;
     a.shock = o.shock;
     a.queued = o.waits;
+    // The rest is as it was on its last turn, and nobody sees it.
+    if (o.rests) continue;
     if (o.driver) {
       a.lift = o.lift;
       a.incline = o.incline;

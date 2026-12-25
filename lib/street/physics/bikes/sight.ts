@@ -36,7 +36,8 @@ function gather(o: ObjectState, d: Cyclist, crowd: Crowd) {
   const range = Math.max(13 + 3 * v + (v * v) / 3, light && light.line - d.at < 12 ? light.clear - d.at + 6 : 0);
   count = 0;
   d.full = d.begged = false;
-  for (let i = 0; i < crowd.count && count < MOST; i++) {
+  const end = (crowd.north ? o.z : o.x) + range + 0.01;
+  for (let i = crowd.from(end - 2 * range); i < crowd.count && count < MOST && crowd.edge[i] < end; i++) {
     const dx = crowd.x[i] - o.x, dz = crowd.z[i] - o.z;
     if (dx > range || dx < -range || dz > range || dz < -range) continue;
     const b = crowd.who[i], ahead = dx * c + dz * s;

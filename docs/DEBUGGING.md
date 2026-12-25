@@ -93,6 +93,11 @@ near, far and turned, at the size the page draws it, and writes one PNG. `views 
 numbers. Take one by day and one with `--light night`: a post that is right near
 by can be under a pixel wide where the camera usually is.
 
+`levels` is for what is drawn in a simpler form from some distance on: above as it is near
+by, below as it is from there on, at the distance where the one takes the place of the
+other and enlarged until single pixels show. A row that does not look like the one above it
+is seen to change on the street.
+
 `bicycles` are the riders and what they ride. `riding` shows them pushing, coasting,
 leaning into a bend and with a foot down, and a bicycle that leans on its stand.
 

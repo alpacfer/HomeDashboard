@@ -11,7 +11,7 @@ import { quiet } from './helpers/quiet.mjs';
 
 const RATE = 15;
 function* play(people, from, seconds, road = []) {
-  const physics = quiet(road);
+  const physics = { ...quiet(road), traffic: road, turn: (_, dt) => dt };
   for (let i = 0; i <= seconds * RATE; i++) {
     people.step(from + i / RATE, [], (from + i / RATE) * 1000, physics);
     yield from + i / RATE;

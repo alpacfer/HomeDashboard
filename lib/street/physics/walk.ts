@@ -93,6 +93,7 @@ function heed(o: ObjectState) {
 
 export function walk(o: ObjectState) {
   const { dt } = now;
+  o.late = o.watched ? Math.max(0, o.late - dt) : CATCHING;
   if (o.guided) {
     follow(o);
     return;
@@ -130,11 +131,16 @@ export function walk(o: ObjectState) {
   o.vz = speed * o.s + drift * o.c;
 }
 
-// Through a door or onto a bench there is one way, and they are on it.
+// Through a door or onto a bench there is one way, and they are on it. Somebody who has let
+// some turns go by before setting off is a step behind, and may come into the picture just
+// then. They do not leap after it: this is as fast as they go, in metres a second, for so
+// many seconds after the last step that nobody saw.
+const CATCHES_UP = 3, CATCHING = 1;
 function follow(o: ObjectState) {
-  const { dt } = now, { goal } = o;
-  o.vx = dt ? (goal.x - o.x) / dt : 0;
-  o.vz = dt ? (goal.z - o.z) / dt : 0;
+  const { dt } = now, { goal } = o, x = goal.x - o.x, z = goal.z - o.z;
+  const share = o.late ? Math.min(1, (CATCHES_UP * dt) / Math.max(0.001, norm(x, z))) : 1;
+  o.vx = dt ? (x * share) / dt : 0;
+  o.vz = dt ? (z * share) / dt : 0;
   o.angle = goal.angle;
   o.c = o.goalC;
   o.s = o.goalS;
