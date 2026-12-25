@@ -135,7 +135,7 @@ export function sunOver({ lens, pixels, depth, materials }: Raster, shadows: Flo
     const ux = c, u0 = -forward * s + 1.25 * up, vx = -s, v0 = -forward * c + 0.43 * up;
     const ax = (x + 1.25 * eye) * scale + size / 2, az = (z + 0.43 * eye) * scale + size / 2;
     for (let col = 0, first = row * width; col < width; col += step, first += step) {
-      let known = -1, dark = 0;
+      let known = -1, dark = false, faint = false, part = 1;
       for (let k = 0; k < ends.length; k++) {
         const i = first + ends[k];
         if (materials[i] < mixed) continue;
@@ -148,14 +148,19 @@ export function sunOver({ lens, pixels, depth, materials }: Raster, shadows: Flo
           const u = ax + d * (side * ux + u0) * scale, v = az + d * (side * vx + v0) * scale;
           if (u < 0) {
             // The shadows of the town fade out in the distance.
-            dark = !share || afar!.at((u + CORNER) | 0, (v + CORNER) | 0) < (y + 0.48) * FINE ? 0 : d > SHADE_FULL ? share * (SHADE_END - d) * fades : share;
-          } else dark = u >= size || v < 0 || v >= size || shadows[(v | 0) * size + (u | 0)] < y + 0.48 ? 0 : 1;
+            dark = share > 0 && d < SHADE_END && afar!.at((u + CORNER) | 0, (v + CORNER) | 0) >= (y + 0.48) * FINE;
+            if (dark) part = d > SHADE_FULL ? share * (SHADE_END - d) * fades : share;
+            faint = part < 1;
+          } else {
+            dark = !(u >= size || v < 0 || v >= size || shadows[(v | 0) * size + (u | 0)] < y + 0.48);
+            faint = false;
+          }
         }
-        if (dark <= 0) continue;
+        if (!dark) continue;
         const p = pixels[i] | 0;
-        if (dark < 1) {
+        if (faint) {
           const r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255;
-          pixels[i] = 0xff000000 | ((b + (b * (kb - 1) + b0 - 4) * dark + 4) & 248) << 16 | ((g + (g * (kg - 1) + g0 - 4) * dark + 4) & 248) << 8 | ((r + (r * (kr - 1) + r0 - 4) * dark + 4) & 248);
+          pixels[i] = 0xff000000 | ((b + (b * (kb - 1) + b0 - 4) * part + 4) & 248) << 16 | ((g + (g * (kg - 1) + g0 - 4) * part + 4) & 248) << 8 | ((r + (r * (kr - 1) + r0 - 4) * part + 4) & 248);
         } else pixels[i] = 0xff000000 | ((((p >> 16) & 255) * kb + b0) & 248) << 16 | ((((p >> 8) & 255) * kg + g0) & 248) << 8 | (((p & 255) * kr + r0) & 248);
       }
     }
