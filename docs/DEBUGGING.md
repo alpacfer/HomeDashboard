@@ -130,8 +130,8 @@ before saying that the camera stays longer or roams further.
 `npm run street:trips` counts everybody who is on the way to the Lidl, to work or home: by
 what, how many got back to their own door, how long it took, and whether cars stand as they
 like or all in the same places. `--list` has every trip part by part. It exits 1 when somebody
-has been on one part of their way for a quarter of an hour, or sits in a bus, a car or on a
-bicycle that is not there. Use it after any change to who goes where, to parking, or to buses.
+has been on one part of their way for a quarter of an hour, or walked for twenty minutes, or sits
+in a bus, a car or on a bicycle that is not there. Use it after any change to who goes where, to parking, or to buses.
 
 ```sh
 npm run street:trips                              # half an hour of three streets, about a minute

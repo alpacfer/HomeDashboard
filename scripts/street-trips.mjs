@@ -9,7 +9,7 @@
 //   --time 15:30         when it begins, in Copenhagen
 //   --weather clear      a condition: fewer go by bicycle in the rain
 //   --list               every trip with how many seconds each part of it took
-// Exits 1 if somebody has been on one part of their way for a quarter of an hour, or sits in
+// Exits 1 if somebody has been on one part of their way for a quarter of an hour, or walked for twenty minutes, or sits in
 // something that is not there.
 import { fork } from 'node:child_process';
 import { availableParallelism } from 'node:os';

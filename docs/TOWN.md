@@ -58,8 +58,14 @@ that is neither under the lawn nor a storey above it.
 with the drive, the door and the way between the two. Run it after `town:build`, or after a
 change to where a door is (`lib/street/town/plots.ts`); a test says when it is out of date.
 Their drives are kept clear, nothing small stands on their paths, nobody parks at the kerb
-across them, and a path of flagstones is laid to the door. Who they are and what they do is in
-`lib/street/people/`.
+across them, and a path of flagstones is laid to the door. The door opens when they go in or out.
+
+Ten people live in them, others each time the page is loaded. When the fridge is empty they go to
+the Lidl by car, by bicycle, on the 164 or on foot, and come home with a bag; whoever has a car
+also drives off to work or elsewhere, off the map, and comes back. How they decide, and how a car
+gets into a drive or a bay that nobody told it about, is in
+[ARCHITECTURE.md](ARCHITECTURE.md). Eight cars of the car park stand there for good; the other
+bays are for those who come. `npm run street:trips` says who went and by what.
 
 ## What is by hand
 

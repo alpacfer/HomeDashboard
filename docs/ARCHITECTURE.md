@@ -317,6 +317,29 @@ case the camera cuts to the town only when the place is ready (`Stage.near`, `Cu
 the director names the place of the next shot while the one before it goes on.
 `npm run street:film` plays ten minutes of this and says what was on.
 
+It leaves a long walk for whoever has more to tell, after a minute on foot or two and a half
+on wheels, and comes back for the end of it: how somebody drives up to their house, gets out and
+goes in is worth more than any other part of the way. It seldom flies over the same roofs twice
+within seven minutes, and films from no lamp or ridge that a wall would soon be in front of.
+
+Whole trips are made by those who make up their minds to them, and by nobody else. Ten people
+live out in the town, up to six of them with a car (`lib/street/people/town/neighbours.ts`); some
+of those who drive or ride by turn in to the Lidl, and whoever lives on the square may take their
+own car or bicycle there (`guests.ts` beside it). What sets them off is what they are short of,
+and what they go by is weighed anew each time in `means.ts`: how far it is, whether it rains,
+when the bus comes, what they like and what mood they are in. An `Outing` is the same object
+from their door to the Lidl and back, whoever moves them meanwhile.
+
+A car of one's own is a trip of `lib/street/physics/cars/trips.ts`. Nothing says where to park.
+`ground.ts` knows where wheels may go: the drives, the road and pavement before them, the kerb of
+Ellegårdsvej and the car park. `parking.ts` thinks of many places there, bays or not, and takes
+the one its driver likes best, with what stands there at that moment and with habits of their
+own: some back in, some stand crooked, some go round once more. `manoeuvre.ts` then searches for
+a way into it or out, forwards and backwards in as many moves as it takes, a few steps a frame
+and for one driver at a time. `manners.ts` lets whoever comes by on the pavement, the track or
+the road go first. If something gets in the way they think again, and in the end look elsewhere.
+Bicycles have the same in `lib/street/physics/bikes/cycles.ts` and `rides.ts`.
+
 The traffic of the town is that of the square, driven on. `lib/street/physics/cars/town.ts`
 lays its ways, `commuters.ts` beside it fills them and hands every car from one net to the
 other where they overlap, and `coaches.ts` has the 164 halt where somebody has pressed the
@@ -579,7 +602,8 @@ names the place that was forgotten.
 | A simpler form of something that moves, for when it is far off | `levels(near, metres, far)` in `lib/street/model/shapes.ts`: the far one takes over where the near one has parts thinner than a pixel, and keeps its height, its outline and its colours. A bicycle, which is put together of parts, is one mesh from across the square: `lib/street/model/bicycles/far.ts` | a line in the `levels` sheet of `scripts/street-models.mjs`, which draws the two over each other, and in `tests/street-model-levels.test.mjs`. Only what the page places itself gains by it: the square behind it spends its time on pixels, not on faces |
 | Something else that moves or can be run into | its name in `Kind`, `lib/street/physics/body.ts`, and its weight in `weights`, `state.ts` beside it | whether it can be pushed and how high it is, in `solid` and `collide` in `contact.ts`; what a driver makes of it in `lib/street/physics/cars/sight.ts`, and somebody on foot or on a bicycle in `notice.ts`; how high it is to a camera, in `tallness` in `lib/street/camera/stage.ts`; and who puts it on the street, in `lib/street/model/frame.ts` |
 | A way riders and people react | a field in `lib/street/physics/body.ts`, its first value and its fading in `state.ts` | set it in `notice.ts` and act on it in `heed` in `walk.ts` (people); a rider sees it in `look` in `lib/street/physics/bikes/sight.ts` and acts on it in `lib/street/physics/bikes/pilot.ts` |
-| Somewhere to leave a car | a bay in `lib/street/physics/cars/yards.ts`: where it is, which way a car stands in it, and where its driver walks to | nothing else; whoever wants to stop near it finds the way. `tests/street-physics-visits.test.mjs` drives in and out of every one |
+| Somewhere to leave a car out in the town | a `Ground` in `lib/street/physics/cars/ground.ts`: where wheels may go, and what stands there for good | nothing about how to park: `parking.ts` and `manoeuvre.ts` beside it find that out. `tests/street-physics-manoeuvre.test.mjs` drives in and out; `npm run street:trips` counts the places that cars stood in |
+| Somewhere to leave a car on the square | a bay in `lib/street/physics/cars/yards.ts`: where it is, which way a car stands in it, and where its driver walks to | nothing else; whoever wants to stop near it finds the way. `tests/street-physics-visits.test.mjs` drives in and out of every one |
 | Somewhere to leave a bicycle | walls and lamps are found from the model; a stand is a row in `lib/street/physics/bikes/parking.ts` | `tests/street-physics-parking.test.mjs` rides to every one |
 | Light on the street | a pass like `sunlight` in `lib/street/render/` | call it in `shine` in `lib/street/render/shot.ts`, over the kept block, and in `lightActors` in `lib/street/render/view.ts`, over the actors alone |
 | Weather on the ground | `paintSurfaces` in `lib/street/weather.ts` | anything new it depends on must make the kept ground be painted again |
