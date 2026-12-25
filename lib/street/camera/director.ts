@@ -43,8 +43,8 @@ const REST = [7, 4], STAY = [36, 26];
 // crash is worth more haste than a siren, but the same shot is not called for again
 // within a minute. A long take has time to get somewhere first.
 const PATIENCE = 14, LONGER = 22, QUIET = 75, HASTE = 2.5, SPECTACLE = 85, ENOUGH = 60;
-// How long before the end of a take one looks for what comes next, how often, and what a place
-// gains that has been got ready.
+// How long before the end of a take one looks for what comes next, how soon one tries again, and
+// what a place gains that has been got ready.
 const FORESEES = 11, AGAIN = 1.2, READY = 14;
 const beside = ({ x, z }: { x: number; z: number }) => aim(x + 8, z + 8, 3, x, z, 1.5);
 // How many seconds a place in the town is kept ready for a cut to it, and how far whoever is
@@ -77,6 +77,8 @@ export class StreetDirector {
   private rest = 3;
   private stood: number[] = [];
   private foresaw = -Infinity;
+  // When something that could not wait could not be filmed either.
+  private failed = -Infinity;
   private readonly scout = new Scout();
   private shot = '';
   // Who was worth a shot but too far off to cut to at once, a camera beside them, and until
@@ -111,8 +113,11 @@ export class StreetDirector {
     // a place ahead of them from where one sees them come.
     const along = moves && !hot && this.rest <= 0 ? this.wayside(stage) : undefined;
     if (moves && (hot || this.only || this.rest > 0 || !this.held || along?.length === 0)) {
-      const first = this.start(stage, hot || undefined, !!picture);
+      const first = (hot && this.start(stage, hot, !!picture)) || (goesOn || (hot && this.rest <= 0 && this.held) ? undefined : this.start(stage, undefined, !!picture));
       if (first) return cue({ moving: first, fresh: true, shot: this.shot });
+      // What could not wait cannot be filmed just now either. Nothing is given up for that.
+      this.failed = t;
+      if (goesOn) return cue();
     }
     this.next = this.stand(stage, moves, along);
     return cue();
@@ -144,7 +149,7 @@ export class StreetDirector {
     this.stood.length = 0;
     this.scout.abroad.forget();
     this.shown.forget();
-    this.alarm = this.foresaw = -Infinity;
+    this.alarm = this.foresaw = this.failed = -Infinity;
     this.count = this.idle = 0;
     this.rest = 3;
   }
@@ -177,7 +182,7 @@ export class StreetDirector {
   // What cannot wait for the end of the shot that is on, unless that is over anyway.
   private interrupt(stage: Stage, over: boolean) {
     const { t } = stage, age = t - this.began, since = t - this.alarm, { shown } = this, now = this.take?.about;
-    if (this.only || (age < HASTE && !over)) return;
+    if (this.only || (age < HASTE && !over) || t - this.failed < AGAIN) return;
     const patient = (over || age >= (this.take?.rig.patient ? LONGER : PATIENCE)) && since >= QUIET;
     const hot = this.scout.urgent(stage).filter(({ hot, about, heat, rig, story }) =>
       hot && (heat >= SPECTACLE ? shown.since(rig) > ENOUGH : patient && (story ? about !== now : !shown.told(about))));

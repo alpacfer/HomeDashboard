@@ -120,3 +120,22 @@ test('nobody cuts to a place in the town that is not ready, and says which it is
   }
   assert.ok(asked.size > 1 && shown > 400, `${asked.size} asked for, ${shown} shown`);
 });
+
+test('what cannot wait and cannot be filmed either leaves the take that is on alone', () => {
+  const play = (closed) => {
+    // Nothing is to be seen from any side of the place where it happens.
+    const space = { ready: () => true, reach: (x, z) => (closed && Math.hypot(x - 20, z - 90) < 1 ? 0 : 1), stands: () => false, roof: () => -Infinity }, director = new StreetDirector(5), shots = [];
+    for (let i = 0; i < 1200; i++) {
+      const t = i / 30, one = { ...bus(300, 'bus:150S:1'), x: -40 + t * 2.6, z: 3, angle: 0 };
+      const actors = [one, { kind: 'car', key: 'car:1', disabled: t > 17, y: 0, x: 20, z: 90, angle: 0, length: 4.4, width: 1.8 }];
+      const cue = director.frame(stage({ t, space, actors, trips: [], impact: t > 17 ? { x: 20, z: 90, speed: 6, time: 17 } : undefined }), true);
+      if (cue.next) director.cut(t);
+      if (cue.fresh || cue.next) shots.push([director.shot, t]);
+    }
+    return shots;
+  };
+  // It cuts in, if it can.
+  assert.ok(play(false).some(([shot, t]) => shot === 'incident' && t > 17 && t < 19), JSON.stringify(play(false)));
+  const shots = play(true);
+  assert.ok(!shots.some(([shot, t]) => (shot === 'incident' || shot === 'still') && t > 16.9 && t < 20), JSON.stringify(shots));
+});
