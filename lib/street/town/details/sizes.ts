@@ -31,3 +31,15 @@ export const sizes = {
 } as const;
 export type Kind = keyof typeof sizes;
 export const kinds = Object.keys(sizes) as Kind[];
+
+// How large it looks, in metres: what lies flat is seen at a slant.
+export const looks = ({ w, d, h }: Size) => Math.sqrt(Math.max(w, d) * Math.max(h, 0.3 * Math.min(w, d)));
+// From how many metres off it is there: from where it is some three pixels large, unless
+// there are so many of its kind that nobody would miss it. A pixel is a 386th of the
+// distance at 640 x 360.
+export const FAR = 140, WIDE = 100, MIDDLE = 48, CLOSE = 20;
+export const isLarge = (size: Size) => size.ring === 1 && looks(size) >= 2.1;
+export const seenFrom = (size: Size) => Math.min(110 * looks(size), size.ring === 3 ? CLOSE : size.ring === 2 ? MIDDLE : isLarge(size) ? FAR : WIDE);
+// From where on it has its form for close by. Before that it has the plain one, but for what
+// is so small that it has none.
+export const closeFrom = (size: Size) => (size.ring === 3 ? seenFrom(size) : Math.min(CLOSE, 7 + 6 * looks(size)));

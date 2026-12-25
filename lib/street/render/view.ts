@@ -136,9 +136,9 @@ export class StreetView implements Stage {
     return { camera, light, climate };
   }
 
-  private needs(camera: Camera, around = AROUND) {
+  private needs(camera: Camera, around = AROUND, drawn = true) {
     const { air, climate } = this.scene;
-    return needsOf(camera, air, climate, true, around);
+    return needsOf(camera, air, climate, true, around, drawn);
   }
 
   // The parts of the town, for whoever else has a use for them.
@@ -184,7 +184,7 @@ export class StreetView implements Stage {
     const { frame } = this, { zoom } = plate.order, live = this.live(this.now);
     this.foreground.draw(plate, this.scene, this.ground, this.land, this.scene.light, actors, beams);
     this.moving = true;
-    this.rested(live, plate.order.camera);
+    this.rested(live, plate.order.camera, false);
     if (!this.doubled) return plate.frame;
     new Uint32Array(frame.data.buffer).set(plate.pixels);
     if (zoom === 2) this.doublePixels();
@@ -248,11 +248,11 @@ export class StreetView implements Stage {
   }
 
   // The end of a frame, with what is left of its time.
-  private rested(quiet: boolean, camera: Camera) {
+  private rested(quiet: boolean, camera: Camera, drawn = true) {
     this.seconds = this.now;
     if (quiet && !this.busy) {
       const { afar } = this.scene, before = afar.work;
-      afar.tend(camera, this.needs(camera), this.count, TENDED);
+      afar.tend(camera, this.needs(camera, AROUND, drawn), this.count, TENDED);
       if (afar.work === before) this.spare();
     }
     this.busy = false;

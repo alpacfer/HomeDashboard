@@ -16,7 +16,8 @@ const outside = ({ x, z, c, s, w, d }: Rect, px: number, pz: number) => {
 };
 const from = ({ x, z, c, s, length, half }: Line, px: number, pz: number) => {
   const t = Math.max(0, Math.min(length, (px - x) * c + (pz - z) * s));
-  return Math.hypot(px - x - t * c, pz - z - t * s) - half;
+  const u = px - x - t * c, v = pz - z - t * s;
+  return Math.sqrt(u * u + v * v) - half;
 };
 const rectOf = (o: { x: number; z: number; angle: number }, w: number, d: number, u = 0, v = 0): Rect => {
   const c = Math.cos(o.angle), s = Math.sin(o.angle);
@@ -36,6 +37,11 @@ export const shut = (x: number, z: number) => closed.some((line) => {
     if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) odd = !odd;
   }
   return odd;
+});
+
+const tracks = rail.slice(1).map(([bx, bz], i): Line => {
+  const [ax, az] = rail[i], length = Math.hypot(bx - ax, bz - az);
+  return { x: ax, z: az, c: (bx - ax) / length, s: (bz - az) / length, length, half: BRINK };
 });
 
 // The last few tiles that were asked for. Reading one is quick, but every cell asks for four.
@@ -69,6 +75,7 @@ export class Room {
   private readonly trunks: Round[] = [];
   // In front of every door, and on its steps, one walks.
   private readonly doors: Rect[] = [];
+  private readonly tracks: Line[] = [];
   private readonly taken: Round[] = [];
   private readonly roads;
 
@@ -89,6 +96,7 @@ export class Room {
       for (const o of tile.lots) if (near(o, o.w + o.d)) this.lots.push(rectOf(o, o.w / 2, o.d / 2));
       for (const o of tile.trees) if (near(o, 2)) this.trunks.push({ x: o.x, z: o.z, r: o.kind === 'bush' || o.kind === 'column' || o.kind === 'spruce' ? o.height * 0.24 : 0.25 });
     }
+    for (const o of tracks) if (from(o, x, z) < 1.5 * reach) this.tracks.push(o);
     this.roads = Object.values(roads).filter((road) => nearest(road, x, z).away < reach + 16);
   }
 
@@ -136,10 +144,7 @@ export class Room {
     for (const o of this.lots) if (outside(o, x, z) < r) return false;
     for (const o of this.trunks) if (Math.hypot(o.x - x, o.z - z) < o.r + r) return false;
     if (this.behind(x, z) < r) return false;
-    for (let i = 1; i < rail.length; i++) {
-      const [ax, az] = rail[i - 1], [bx, bz] = rail[i], far = Math.hypot(bx - ax, bz - az);
-      if (from({ x: ax, z: az, c: (bx - ax) / far, s: (bz - az) / far, length: far, half: BRINK }, x, z) < r) return false;
-    }
+    for (const o of this.tracks) if (from(o, x, z) < r) return false;
     return !shut(x, z);
   }
   // Whether something of that size fits, turned that way.

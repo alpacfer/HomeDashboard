@@ -2,6 +2,7 @@
 // for every pixel, which is right to the last one and the dearest thing the
 // stick's processor can be asked for. Here a stretch of sixteen shares one
 // division, and what lies between is taken to be even.
+import { ALL } from '../fades';
 import { NEAR } from '../lens';
 
 // Pixels that share a division, and the bits of a texel's fraction.
@@ -27,6 +28,9 @@ export const brush = {
   level: 16,
   holes: false,
   mark: 0,
+  // Which dots of every 4 x 4 are drawn, a bit each: see ../fades. Then those of this row.
+  dots: ALL,
+  row: 15,
 };
 
 // The corners in camera space: across, down, ahead, and on the texture. The near
@@ -139,6 +143,7 @@ export function fill() {
     const drop = middle - height / 2;
     line[0] = base + drop * plane[1] + first * dx;
     line[1] = drop;
+    brush.row = (brush.dots >> ((y & 3) << 2)) & 15;
     span(y * width + first, y * width + last, first);
   }
 }
@@ -161,7 +166,7 @@ function span(at: number, end: number, first: number) {
     line[0] = inv;
     return plain(at, end, steady);
   }
-  const { pixels, marks, ramp, tones, shade, mark, holes, width } = brush, one = ONE;
+  const { pixels, marks, ramp, tones, shade, mark, row, width } = brush, one = ONE, holes = brush.holes || row !== 15;
   const du = plane[3], dv = plane[6], off = first + 0.5 - width / 2;
   let s = plane[5] + drop * plane[4] + off * du, r = plane[8] + drop * plane[7] + off * dv;
   let d = 1 / inv, u = s * d, v = r * d;
@@ -183,7 +188,7 @@ function span(at: number, end: number, first: number) {
       for (; at < stop; at++, inv += dx, tu = (tu + su) | 0, tv = (tv + sv) | 0) {
         if (inv <= depth[at]) continue;
         const texel = texels[((tv >> 5) & 0x3f80) | ((tu >> 12) & 127)];
-        if (!texel) continue;
+        if (!texel || !((row >> (at & 3)) & 1)) continue;
         pixels[at] = ramp[band | tones[tone | texel]];
         depth[at] = inv;
         marks[at] = mark;
@@ -204,14 +209,14 @@ function span(at: number, end: number, first: number) {
 }
 
 function plain(at: number, end: number, steady: boolean) {
-  const { depth, pixels, marks, ramp, level, mark, hazeStart, hazeRate } = brush, dx = plane[0], stretch = steady ? end - at : STRETCH;
+  const { depth, pixels, marks, ramp, level, mark, row, hazeStart, hazeRate } = brush, dx = plane[0], stretch = steady ? end - at : STRETCH;
   let inv = line[0];
   while (at < end) {
     const stop = at + stretch < end ? at + stretch : end, n = stop - at, next = inv + dx * n, mean = (inv + next) / 2;
     const haze = mean > 1e-4 ? (1 / mean - hazeStart) * hazeRate : 31;
     const colour = ramp[((haze <= 0 ? 0 : haze >= 31 ? 31 : haze | 0) << 5) | level];
     for (; at < stop; at++, inv += dx) {
-      if (inv <= depth[at]) continue;
+      if (inv <= depth[at] || !((row >> (at & 3)) & 1)) continue;
       pixels[at] = colour;
       depth[at] = inv;
       marks[at] = mark;

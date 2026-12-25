@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CELL, OVERHANG, kinds, planOf, sizes } from '../lib/street/town/details.ts';
+import { besides, CELL, gather, OVERHANG, kinds, planOf, sizes } from '../lib/street/town/details.ts';
+import { closeFrom, looks, seenFrom } from '../lib/street/town/details/sizes.ts';
 import { rounds, shut } from '../lib/street/town/details/room.ts';
 import { seen } from '../lib/street/town/details/seen.ts';
 import { shopfront } from '../lib/street/town/details/shopfront.ts';
@@ -22,7 +23,7 @@ for (const key of keys) {
   const [ti, tj] = key.split(',').map(Number), n = SIDE / CELL;
   for (let j = tj * n; j < tj * n + n; j++) for (let i = ti * n; i < ti * n + n; i++) plans.set(i + ',' + j, whole(planOf(i, j)));
 }
-const tiles = keys.map(tileOf), all = [...plans.values()].flatMap((p) => p.items);
+const tiles = keys.map(tileOf), all = [...plans.values()].flat();
 // Everything but what stands at the Lidl and along the pavements, which has its place there.
 const written = new Set([...shopfront, ...streetside]), reckoned = all.filter((o) => !written.has(o));
 const lying = new Set(['tuft', 'litter']), standing = reckoned.filter((o) => !lying.has(o.kind));
@@ -103,11 +104,11 @@ test('no two things stand in each other, in one garden or in two', () => {
 });
 
 test('it is the same every time, whichever cell is asked for first', () => {
-  const some = [...plans.keys()].filter((key) => plans.get(key).items.length > 12).reverse();
+  const some = [...plans.keys()].filter((key) => plans.get(key).length > 12).reverse();
   assert.ok(some.length > 60, String(some.length));
   for (const key of some) {
     const [i, j] = key.split(',').map(Number);
-    assert.deepEqual(whole(planOf(i, j)).items, plans.get(key).items, key);
+    assert.deepEqual(whole(planOf(i, j)), plans.get(key), key);
   }
 });
 
@@ -115,7 +116,7 @@ test('no garden is like the next', () => {
   // What stands round each house, seen from it.
   const gardens = tiles.flatMap((t) => t.houses).filter((o) => o.near && o.style !== 'shed' && o.style !== 'garage').map((o) => {
     const c = Math.cos(o.angle), s = Math.sin(o.angle);
-    return (plans.get(Math.floor(o.x / CELL) + ',' + Math.floor(o.z / CELL))?.items ?? []).filter((p) => !lying.has(p.kind) && Math.hypot(p.x - o.x, p.z - o.z) < 13)
+    return (plans.get(Math.floor(o.x / CELL) + ',' + Math.floor(o.z / CELL)) ?? []).filter((p) => !lying.has(p.kind) && Math.hypot(p.x - o.x, p.z - o.z) < 13)
       .map((p) => [p.kind, ((p.x - o.x) * c + (p.z - o.z) * s).toFixed(0), ((p.z - o.z) * c - (p.x - o.x) * s).toFixed(0)].join(' ')).sort();
   }).filter((g) => g.length > 3);
   assert.ok(gardens.length > 150, String(gardens.length));
@@ -124,7 +125,7 @@ test('no garden is like the next', () => {
 
 test('a cell stays near its place, and there is some of everything', () => {
   const found = new Set(all.map((o) => o.kind));
-  for (const [key, { items }] of plans) {
+  for (const [key, items] of plans) {
     const [i, j] = key.split(',').map(Number);
     assert.ok(items.length < 120, `${key}: ${items.length}`);
     for (const o of items) assert.ok(Math.max(Math.abs(o.x / CELL - i - 0.5), Math.abs(o.z / CELL - j - 0.5)) * CELL <= CELL / 2 + OVERHANG, `${where(o)} for ${key}`);
@@ -135,4 +136,30 @@ test('a cell stays near its place, and there is some of everything', () => {
   for (const o of seen) assert.ok(all.some((p) => p.seed === o.seed && p.kind === o.kind && Math.hypot(p.x - o.x, p.z - o.z) <= 7), where(o));
   for (const o of shopfront) assert.ok(all.includes(o), where(o));
   assert.ok(streetside.filter((o) => all.includes(o)).length > streetside.length * 0.8);
+});
+
+test('a square of any size has what stands in it, whichever cell reckoned it, and nothing twice', () => {
+  for (const side of [16, 32, 64]) {
+    let count = 0;
+    for (let x = -640; x < -384; x += side) for (let z = -512; z < -256; z += side) {
+      const items = whole(gather(x, z, side));
+      for (const o of items) assert.ok(o.x >= x && o.x < x + side && o.z >= z && o.z < z + side, where(o));
+      count += items.length;
+    }
+    assert.equal(count, all.filter((o) => o.x >= -640 && o.x < -384 && o.z >= -512 && o.z < -256).length, String(side));
+  }
+  // A hedge is dressed in whichever square it passes, and a house in one of them.
+  const { houses, hedges } = besides(-608, -448, 32);
+  assert.ok(houses.length < 6 && hedges.length > 0);
+});
+
+test('the larger a thing is the sooner it is there, and it is plain before it is not', () => {
+  for (const kind of kinds) {
+    const size = sizes[kind], seen = seenFrom(size), close = closeFrom(size);
+    assert.ok(close <= seen && seen <= 140 && close <= 20, kind);
+    // Never before a camera could make out three pixels of it.
+    assert.ok((386 * looks(size)) / seen >= 3, `${kind}: ${((386 * looks(size)) / seen).toFixed(1)} pixels`);
+    if (size.ring < 3) assert.ok(close < seen * 0.8, kind);
+  }
+  assert.ok(seenFrom(sizes.trampoline) > seenFrom(sizes.bin) && seenFrom(sizes.bin) > seenFrom(sizes.letterBox) && seenFrom(sizes.letterBox) > seenFrom(sizes.pot));
 });

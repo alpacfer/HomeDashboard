@@ -5,7 +5,7 @@ import { land, COLUMNS, EDGE, GRID, NORTH, ROWS } from '@/lib/street/land';
 import { Model, type Beyond, type Mesh } from '@/lib/street/render';
 import { floor } from '@/lib/street/town/crossings';
 import { SIDE, tileOf } from '@/lib/street/town/tiles';
-import { hedges, odds, woods } from './town/gardens';
+import { hedges, woods } from './town/gardens';
 import { crossingGround, grass, mainRoads, sideStreets } from './town/ground';
 import { home } from './town/homes';
 import { footZebras, kerbside } from './town/kerbside';
@@ -75,7 +75,6 @@ export function* buildTile(i: number, j: number, night: boolean): Generator<numb
     yield mesh.length;
     shop(m, night);
   }
-  odds(m, tile);
   return mesh;
 }
 

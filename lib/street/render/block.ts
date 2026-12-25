@@ -3,6 +3,7 @@
 import { PAVEMENT, ROAD } from '@/lib/street/weather';
 import { flat } from '@/lib/street/land';
 import { area, boxOf, half, heightOn, inner, turning } from '@/lib/street/plan/clip';
+import { ALL, dotsOn } from './fades';
 import { NEAR, type Lens } from './lens';
 import type { Ground, Mesh } from './mesh';
 import { inkOf, slots, type Raster } from './raster';
@@ -149,7 +150,9 @@ export function drawBlock(raster: Raster, mesh: Mesh, bounds: Bound[], from = 0,
       // Only groups straddling a plane need per-vertex rejection.
       inside = d - group.radius > NEAR && marginX > group.radius * planeX && marginY > group.radius * planeY;
     }
-    const face = mesh[index];
+    const face = mesh[index], { fade } = face;
+    if (fade || raster.dots !== ALL) raster.dots = fade ? dotsOn(fade, camera) : ALL;
+    if (!raster.dots) continue;
     if (face.outward) {
       const a = face.points[0], b = face.points[1];
       if (height >= face.points[2][1] &&

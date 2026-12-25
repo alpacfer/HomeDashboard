@@ -44,7 +44,7 @@ export class Foreground implements Stage {
       lampPools(lens, pixels, depth, lamps.pools, land, raster, 0, lens.height, town?.pools);
       // What stands in front of a bulb by now hides its halo.
       const far = hazeEnd(order.camera, air), fog = air.kind === 'fog', glows = findGlows(lens, depth, lamps.active, fog, blockEnd(order.camera, far));
-      for (const { lights } of afar.seen(lens, far)) findGlows(lens, depth, lights, fog, far, glows);
+      for (const { lights } of afar.seen(lens, far, false)) findGlows(lens, depth, lights, fog, far, glows);
       lampGlows(lens, pixels, depth, glows);
       headlights(lens, pixels, depth, beams, land);
     } else if (air.sun > 0) sunlight(lens, pixels, depth, shadows.whole, air.sun, raster, 0, lens.height, town?.sun);

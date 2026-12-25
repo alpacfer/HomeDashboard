@@ -1,9 +1,8 @@
-// What grows and stands round the houses: the hedges and fences along the gardens, in the
-// folder beside this file, the trees, and now and then a flag, a trampoline or the bins by
-// the drive.
+// What grows round the houses: the hedges and fences along the gardens, in the folder beside
+// this file, and the trees. What stands in the gardens is in ../details.
 import { Model, type Point } from '@/lib/street/render';
-import type { Tile, Tree } from '@/lib/street/town/tiles';
-import { lawn, leaves, PI, white } from '../materials';
+import type { Tree } from '@/lib/street/town/tiles';
+import { lawn, leaves, PI } from '../materials';
 
 export { hedges } from './gardens/fences';
 
@@ -26,29 +25,5 @@ export function woods(m: Model, list: readonly Tree[]) {
       continue;
     }
     for (let i = 0; i < 3; i++) p.at(0, 0, 0, (i * PI) / 3).wall(-wide / 2, h * low, 0, wide, h * (1 - low), colour, leaves, true);
-  }
-}
-
-// Things that a garden has or not.
-export function odds(m: Model, tile: Tile) {
-  for (const o of tile.houses) if (o.near && o.style !== 'shed' && o.style !== 'garage') {
-    const luck = Math.abs(Math.round(o.x * 13 + o.z * 29)) % 24, p = m.at(o.x, 0, o.z, o.angle);
-    if (luck === 0) {
-      const f = p.at(o.w * 0.3, 0, o.d / 2 + 3);
-      f.box(-0.05, 0, -0.05, 0.1, 8, 0.1, white);
-      f.box(0.05, 6.5, 0, 1.7, 1.25, 0.03, 0xc0273a);
-      for (const side of [0.05, -0.02]) {
-        f.wall(0.5, 6.5, side, 0.22, 1.25, white);
-        f.wall(0.05, 7.02, side, 1.7, 0.2, white);
-      }
-    } else if (luck === 1) {
-      const t = p.at(0, 0, -o.d / 2 - 4);
-      t.box(-1.8, 0.75, -1.8, 3.6, 0.12, 3.6, 0x2c3040);
-      t.box(-1.9, 0.7, -1.9, 3.8, 0.12, 3.8, 0x3f7fb5);
-    }
-  }
-  for (const [n, o] of tile.drives.entries()) if (n % 2 === 0) {
-    const p = m.at(o.x, 0, o.z, o.angle);
-    for (const side of n % 4 ? [1.6] : [1.6, 2.3]) p.box(1.1, 0, side, 0.6, 1.05, 0.55, side > 2 ? 0x3f5a3a : 0x2e3138);
   }
 }

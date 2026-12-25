@@ -22,7 +22,7 @@ const differ = (a, b) => a.reduce((n, colour, i) => n + (colour !== b[i]), 0);
 // What may be loaded in a frame, in faces built: the budget of the main thread and that of a
 // worker for a plate, and what the last step of it may go beyond that. The largest step is
 // the station, see lib/street/model/town/station.ts.
-const MAIN = 120, HAND = 300, STEP = 960;
+const MAIN = 120, HAND = 360, STEP = 960;
 // Twelve metres a second, at 30 frames.
 const PACE = 0.4;
 
@@ -41,7 +41,10 @@ test('a camera drives to the Lidl and back, and all of the town is there in time
     maker.afar.seen = (lens, far) => {
       const before = maker.afar.work, found = seen(lens, far);
       // Nothing that is in sight is missing.
-      for (const key of maker.afar.parts.seen(1, new Sight().aim(lens, far), far)) assert.ok(found.some((part) => part.key === key));
+      const there = new Set(found.map((part) => part.key));
+      maker.afar.parts.layers.forEach((_, layer) => {
+        if (layer) for (const key of maker.afar.parts.seen(layer, new Sight().aim(lens, far), far)) assert.ok(there.has(key));
+      });
       if (n > 60) late += maker.afar.work - before;
       return found;
     };
@@ -76,15 +79,15 @@ test('a camera drives to the Lidl and back, and all of the town is there in time
     assert.ok(late < HAND, `${light}: ${late.toFixed(0)} too late, in all of the drive`);
     assert.ok(main <= MAIN + STEP, `${light}: ${main.toFixed(0)} in a frame`);
     assert.ok(hand <= HAND + STEP, `${light}: ${hand.toFixed(0)} in a plate`);
-    assert.ok(faces <= 48000, `${light}: ${faces} faces`);
-    assert.ok(bytes < 11e6, `${light}: ${(bytes / 1e6).toFixed(1)} MB`);
+    assert.ok(faces <= 76000, `${light}: ${faces} faces`);
+    assert.ok(bytes < 12e6, `${light}: ${(bytes / 1e6).toFixed(1)} MB`);
   }
 });
 
 test('no step of a part takes long', () => {
-  for (const { beyond } of [day, night]) for (let i = -9; i < 0; i++) for (let j = -9; j < 4; j++) {
-    if (!beyond.holds(i, j)) continue;
-    const build = beyond.build(i, j);
+  for (const { beyond, close } of [day, night]) for (const layer of [beyond, ...close]) for (let i = Math.floor(-1100 / layer.side); i < 0; i++) for (let j = Math.floor(-1100 / layer.side); j < 4; j++) {
+    if (!layer.holds(i, j)) continue;
+    const build = layer.build(i, j);
     for (let last = 0, step; !(step = build.next()).done; last = step.value) assert.ok(step.value - last <= STEP, `${step.value - last} faces at ${i}, ${j}`);
   }
 });
@@ -176,15 +179,16 @@ test('a layer says how large its parts are and how near they are wanted, and sha
 });
 
 test('parts are built in steps, forgotten when there are too many, and the same when they are built again', () => {
-  const { beyond } = day, parts = new Parts([beyond], land), keys = parts.around(0, -500, -300, 900);
-  assert.ok(keys.length > 60);
+  // All of the town fits, but not everything that stands in it as it is close by.
+  const all = new Parts([day.close[3]], land), keys = all.around(0, -500, -300, 900).filter((key) => all.whole(key).pack.faces), parts = new Parts([day.close[3]], land);
+  assert.ok(keys.length > 600);
   const first = parts.whole(keys[0]).pack.corners.slice();
   for (const key of keys) {
     parts.turn();
     parts.whole(key);
     for (let i = 0; i < 50; i++) parts.turn();
   }
-  assert.ok(parts.faces <= 44000 && parts.count < keys.length, `${parts.count} parts of ${parts.faces} faces`);
+  assert.ok(parts.faces <= 74000 && parts.count < keys.length, `${parts.count} parts of ${parts.faces} faces`);
   assert.equal(parts.at(keys[0]), undefined);
   // A little at a time, and no more than one step past the budget.
   let calls = 0;
@@ -271,13 +275,16 @@ test('a place that made room for others is not ready any more', () => {
   while (!maker.prepare(there));
   assert.equal(maker.prepare(there), true);
   const { parts } = maker.afar, before = parts.count;
-  // Somebody drives through all the rest of the town.
-  for (const key of parts.around(1, -300, -100, 420)) {
+  // Somebody walks through all the gardens at the other end of the town: the tiles all fit, but
+  // the small things of so many places do not.
+  for (const key of parts.around(5, -300, -200, 260)) {
     for (let i = 0; i < 50; i++) parts.turn();
     parts.whole(key);
   }
-  assert.ok(parts.around(1, there.camera.x, there.camera.z, 100).some((key) => !parts.at(key)), `all ${before} are still there`);
+  const small = () => parts.around(5, there.camera.x, there.camera.z, 20);
+  assert.ok(small().some((key) => !parts.at(key)), `all ${before} are still there`);
+  assert.ok(parts.around(1, there.camera.x, there.camera.z, 100).every((key) => parts.at(key)));
   assert.equal(maker.prepare(there), false);
   while (!maker.prepare(there));
-  assert.ok(parts.around(1, there.camera.x, there.camera.z, 100).every((key) => parts.at(key)));
+  assert.ok(small().every((key) => parts.at(key)));
 });

@@ -66,21 +66,19 @@ function gutter({ m, x, y, w, z }: Opening, r: ReturnType<typeof chanceOf>) {
   rod(p, [end, -0.35, -0.26], [end, -y + 0.1, -0.26], 0.035, colour);
 }
 
-export function dress(openings: readonly Opening[], seed: number, foot: number, night: boolean) {
+// Those from `from` on and before `to`, for whoever does it a few at a time.
+export function dress(openings: readonly Opening[], seed: number, foot: number, night: boolean, from = 0, to = openings.length) {
   const r = chanceOf(seed ^ 0x3c6ef372), bars = r.pick([0, 1, 1, 2]), number = 2 + Math.floor(r.rng() * 118);
-  let first: Opening | undefined;
   // Each has a chance of its own: a window that is lit asks for less, and what comes after it
   // has to stay as it is by day.
-  openings.forEach((o, i) => {
-    const own = chanceOf(seed ^ Math.imul(i + 1, 0x9e3779b1));
+  openings.slice(from, to).forEach((o, k) => {
+    const i = from + k, own = chanceOf(seed ^ Math.imul(i + 1, 0x9e3779b1));
     if (o.kind === 'pane') window(o, own, bars);
     else if (o.kind === 'eaves') gutter(o, own);
-    else {
-      door(o, foot, own, number, night);
-      first = o;
-    }
+    else door(o, foot, own, number, night);
   });
-  if (!first) return;
+  const first = openings.findLast((o) => o.kind !== 'pane' && o.kind !== 'eaves');
+  if (!first || to < openings.length) return;
   const { m } = first, extra = r.rng();
   // On the wall between the windows: a vent, a meter, a thermometer, or something that climbs.
   if (extra < 0.3) {

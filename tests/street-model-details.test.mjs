@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Model } from '../lib/street/render.ts';
 import { land } from '../lib/street/land.ts';
 import { draw } from '../lib/street/model/details.ts';
-import { buildCell } from '../lib/street/model/details/cell.ts';
+import { details } from '../lib/street/model/details/cell.ts';
 import { house } from '../lib/street/model/details/closer.ts';
 import { kinds, sizes } from '../lib/street/town/details.ts';
 import { tileOf } from '../lib/street/town/tiles.ts';
@@ -57,19 +57,37 @@ test('no face has more corners than the renderer can take', () => {
   for (const kind of kinds) for (const f of make(kind, 5, true)) assert.ok(f.points.length >= 2 && f.points.length <= 8, kind);
 });
 
-test('a cell has more in it the nearer one is, and is built in small steps', () => {
-  let cells = 0;
-  for (let j = -20; j < 0; j++) for (let i = -20; i < -5; i++) {
-    const by = [1, 2, 3].map((level) => whole(buildCell(i, j, level, false)));
-    if (!by[2].length) continue;
-    cells++;
-    assert.ok(by[0].length <= by[1].length && by[1].length < by[2].length, `${i},${j}`);
-    assert.ok(by[0].length < 400 && by[1].length < 560 && by[2].length < 3600, `${i},${j}: ${by.map((m) => m.length)}`);
-    assert.equal(by[2].land, land);
-    // Nothing is a number that is none.
-    for (const f of by[2]) for (const p of f.points) assert.ok(p.every(Number.isFinite), `${i},${j}`);
+test('every layer is built in small steps, and each of its faces comes and goes', () => {
+  for (const [n, { side, over, reach, holds, build }] of details(false).entries()) {
+    let cells = 0;
+    for (let j = Math.floor(-640 / side); j * side < 0; j++) for (let i = Math.floor(-640 / side); i * side < -140; i++) {
+      if (!holds(i, j)) continue;
+      const mesh = whole(build(i, j));
+      cells += mesh.length > 0;
+      assert.equal(mesh.land, land);
+      assert.ok(mesh.length < 1500, `${n} at ${i}, ${j}: ${mesh.length}`);
+      for (const { fade, points } of mesh) {
+        assert.ok(fade.to <= reach && fade.from < fade.to, `${n} at ${i}, ${j}`);
+        for (const [x, y, z] of points) {
+          assert.ok(Number.isFinite(x + y + z), `${n} at ${i}, ${j}`);
+          assert.ok(x > i * side - over && x < i * side + side + over && z > j * side - over && z < j * side + side + over, `${n} at ${i}, ${j}: ${x.toFixed(1)}, ${z.toFixed(1)}`);
+        }
+      }
+    }
+    assert.ok(cells > 20, `${n}: ${cells}`);
   }
-  assert.ok(cells > 80, String(cells));
+});
+
+test('a thing has both of its forms at one place, and one goes where the other comes', () => {
+  const fades = details(false).map(({ side, build }) => {
+    const found = new Map();
+    for (let j = Math.floor(-512 / side); j * side < -384; j++) for (let i = Math.floor(-640 / side); i * side < -512; i++)
+      for (const { fade } of whole(build(i, j))) found.set([fade.x, fade.y, fade.z].map((v) => v.toFixed(3)).join(), fade);
+    return found;
+  });
+  const plain = [...fades[0], ...fades[1], ...fades[2]];
+  assert.ok(plain.length > 100, String(plain.length));
+  for (const [key, { from }] of plain) assert.equal(fades[3].get(key)?.to, from, key);
 });
 
 test('a house is the same by night, with some of its windows lit', () => {

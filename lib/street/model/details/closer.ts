@@ -18,24 +18,30 @@ const bars: Texture = { ...texture(1.2, (x) => (x % 13 < 2 ? 14 : 0)), coarse: n
 // The ends of split sticks, no two as long.
 const ends: Texture = { ...texture(1.3, (x, y) => (x % 9 >= 2 && y > (((x / 9) | 0) * 37) % 17 ? 13 : 0)), coarse: none };
 
-export function hedge(m: Model, o: Hedge) {
+// A hedge in lengths, each of which is dressed by itself. They end where the pattern on them
+// does.
+export function lengths(o: Hedge): [number, number][] {
+  const { kind } = frontOf(o), step = kind === 'pickets' ? 4.48 : kind === 'iron' || kind === 'railing' ? 4.8 : kind === 'paling' ? 3.9 : 4.2, n = Math.max(1, Math.round(o.length / step));
+  return Array.from({ length: n }, (_, i) => [i * step, i === n - 1 ? o.length : (i + 1) * step]);
+}
+export function hedge(m: Model, o: Hedge, start = 0, end = o.length) {
   const { kind, height: h, over, luck, seen } = frontOf(o), p = m.at(o.x, 0, o.z, o.angle), half = fenceSize(kind)[1] / 2, green = !seen && luck % 9 === 0 ? 0x86703f : [0x64803c, 0x748b46, 0x557338, 0x7f904e, 0x5f7a45][luck % 5];
-  const both = (y: number, high: number, off: number, colour: number, tex: Texture, from = 0, to = o.length) => {
+  const both = (y: number, high: number, off: number, colour: number, tex: Texture, from = start, to = end) => {
     p.wall(from, y, off, to - from, high, colour, tex);
     p.at(to, 0, -off, PI).wall(0, y, 0, to - from, high, colour, tex);
   };
   const grown = (low: number, top: number, off: number) => {
     // A second skin of leaves with holes in it, a hand out, and a ragged edge on top.
     both(low + 0.05, top - low + 0.02, off + 0.045, green, twigs);
-    for (const z of [off - 0.02, 0, 0.02 - off]) p.wall(0, top - 0.02, z, o.length, 0.17, green, fringe);
-    for (const [x, a] of [[0, PI / 2], [o.length, -PI / 2]] as const) p.at(x, 0, 0, a).wall(-off, low + 0.05, 0.045, 2 * off, top - low + 0.08, green, twigs);
+    for (const z of [off - 0.02, 0, 0.02 - off]) p.wall(start, top - 0.02, z, end - start, 0.17, green, fringe);
+    for (const [x, a] of [[0, PI / 2], [o.length, -PI / 2]] as const) if (x === start || x === end) p.at(x, 0, 0, a).wall(-off, low + 0.05, 0.045, 2 * off, top - low + 0.08, green, twigs);
   };
   if (kind === 'low' || kind === 'hedge' || kind === 'tall') grown(0, h, half);
   else if (over > h) grown(kind === 'paling' || kind === 'boards' ? h * 0.8 : h, over, 0.32);
   if (kind === 'pickets') both(0.06, h, 0.06, white, pickets);
   else if (kind === 'iron' || kind === 'railing') both(kind === 'iron' ? 0.12 : 0.36, h - (kind === 'iron' ? 0.12 : 0.36), 0.01, 0x2e3138, bars);
   else if (kind === 'paling') both(h - 0.02, 0.14, 0.03, 0x8b7a63, ends);
-  else if (kind === 'boards') p.box(0, h, -0.07, o.length, 0.05, 0.14, 0x4a4540);
+  else if (kind === 'boards') p.box(start, h, -0.07, end - start, 0.05, 0.14, 0x4a4540);
 }
 
 export function tree(m: Model, o: Tree) {
@@ -64,15 +70,27 @@ const needles: Texture = { ...texture(1, (x, y) => {
 }), coarse: undefined };
 
 // A house from close by: the sills and bars of its windows, what is at its door, its gutters.
-export function house(m: Model, o: House, night: boolean, note: Opening[] = []) {
+// It is built once more to hear where everything is, on a mesh that is then thrown away: every
+// step says how many faces it has built like that.
+const ENOUGH = 12;
+export function* fronts(m: Model, o: House, night: boolean, note: Opening[] = []): Generator<number, void> {
   if (o.style === 'shed' || o.style === 'garage') return;
-  // It is built once more to hear where everything is, on a mesh that is then thrown away.
   const scratch: Mesh = [], plot = plotOf(o);
   scratch.land = m.mesh.land;
   home(new Model(scratch), o, night, note);
+  const built = scratch.length;
   scratch.length = 0;
-  dress(note, plot.seed, plot.foot, night);
+  yield built;
   const eaves = note.find((one) => one.kind === 'eaves');
-  if (eaves && chanceOf(plot.seed ^ 77).rng() < 0.4) mast(eaves.m, eaves.x + eaves.w / 2, eaves.h - 0.15, (eaves.z - 0.33) / 2, plot.seed);
-  for (const face of scratch) m.mesh.push(face);
+  for (let i = 0; i < note.length; i += ENOUGH) {
+    const last = i + ENOUGH >= note.length;
+    dress(note, plot.seed, plot.foot, night, i, last ? note.length : i + ENOUGH);
+    if (last && eaves && chanceOf(plot.seed ^ 77).rng() < 0.4) mast(eaves.m, eaves.x + eaves.w / 2, eaves.h - 0.15, (eaves.z - 0.33) / 2, plot.seed);
+    for (const face of scratch) m.mesh.push(face);
+    scratch.length = 0;
+    yield 0;
+  }
+}
+export function house(m: Model, o: House, night: boolean, note: Opening[] = []) {
+  for (const steps = fronts(m, o, night, note); !steps.next().done;);
 }
