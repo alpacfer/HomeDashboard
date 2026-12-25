@@ -161,6 +161,7 @@ never are. Once a frame is drawn, `watched` in `lib/street/model/frame.ts` tells
 where the camera on screen is and where the next cut goes (`StreetPhysics.look`), and for the
 frame after it `lib/street/physics/watch.ts` says who counts as seen: whoever is in either view
 or up to fourteen metres beside it, or within twenty of a camera, and for half a second more.
+While a camera turns, the view counts as wider by what it turns in the next eight frames.
 They move and think on every frame, with all of the physics. The others take turns, spread
 evenly over the frames by a number each was given on arrival: every fourth frame within eighty
 metres of the camera, every eighth beyond that. On their turn they do everything for the whole
@@ -169,11 +170,16 @@ time since the last one, and until the next they go on as fast as they went.
 - Nobody works from the time of a frame but from `now.dt` in `lib/street/physics/body.ts`, which
   is set for each of them to the seconds since their last turn (`span`), and `scene.dt` for
   those on foot.
-- Cars, buses and bicycles have the same driver, pedals and steering out there, with the same
-  limits on how hard they brake, pull and corner, and leave out springs, tyres and kerbs: `glide.ts` in
-  `cars/` and in `bikes/`. Whatever is out of the ordinary, such as a blow, a slide, a rope or
-  reversing, still gets the whole of `motion.ts`. So do those who are sent for, and anybody who has been
-  hit takes no turns until that is over.
+- Cars, buses and bicycles run on rails out there: `rails.ts` in `cars/` and in `bikes/`. The driver
+  decides what they always decide, and the same engine and brakes take the car on along its way,
+  but where it is and how it points is read from the way. There is no steering, no tyre, no spring and
+  no kerb. The steering of `motion.ts` brings a car back to its line as a damped spring would, and
+  `slide` works out at once what is left of that after so many metres: so a car that leaves the
+  picture eases onto its line, and one that comes into it is as the full motion would have left it.
+  Into a bay or a drive it goes to the end of the way, to the centimetre.
+- Whatever is out of the ordinary, such as a blow, a slide, a rope, shunting to get out of a tight
+  place, or being too far off the line, still gets the whole of `motion.ts`. So do those who
+  are sent for, and anybody who has been hit takes no turns until that is over.
 - Two who both rest are not looked at together. On the turn of either they are, and nobody
   gets as far as they are long before that.
 - What is the same for the whole street stays on every frame: lights, timetable, who comes and goes,

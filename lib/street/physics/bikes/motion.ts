@@ -52,6 +52,10 @@ export function pedals(d: Cyclist, dt: number) {
   if (d.pull <= 0 && d.speed * before <= 0) d.speed = 0;
 }
 
+// How far on they are back on their line: near by when they crawl, and then they cut over
+// to it as sharply as ./sight reckons with.
+const crawls = (v: number) => Math.max(0, 1 - v / 2.2);
+export const stretch = (v: number) => 1.15 + 0.62 * v - 0.7 * crawls(v);
 // How sharply they mean to turn: along the way, and back to the line that they aim for.
 // It leans before it turns, so they go by where it will be heading by then.
 const LATE = 0.3;
@@ -64,9 +68,7 @@ export function bend(d: Cyclist, x: number, z: number, angle: number, late = LAT
   d.off = (z - here.z) * here.c - (x - here.x) * here.s;
   d.askew = wrap(angle - Math.atan2(here.s, here.c));
   const curve = next / (1 - clamp(next * d.aim, 0.5));
-  // How far on they are back on their line: near by when they crawl, and then they cut over
-  // to it as sharply as ./sight reckons with.
-  const crawl = Math.max(0, 1 - v / 2.2), reach = 1.15 + 0.62 * v - 0.7 * crawl;
+  const crawl = crawls(v), reach = stretch(v);
   const soon = d.askew + (d.turn - d.speed * here.bend) * late * smooth((v - 1) / 2);
   const back = clamp(((1 + 0.8 * crawl) * (d.off - d.aim)) / (reach * reach), (0.42 + 0.7 * crawl) / reach);
   const sharp = v < 1 || d.doing !== ON.ride ? PUSHES : RIDES;
@@ -82,7 +84,7 @@ export function drift(d: Cyclist, dt: number) {
 }
 
 // Move it on by one frame. The rider has already decided on `wish` and `lane`. For one that
-// nobody sees there is ./glide.
+// nobody sees there is ./rails.
 export function move(o: ObjectState, d: Cyclist) {
   const { dt, grip } = now;
   if (!dt) return;
