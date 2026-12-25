@@ -16,9 +16,11 @@ import {
   CUT, EAST, JOIN, SKEW, northSignal, visit, SIGNAL_OFFSET, junctions, signals, type Bus, type Pose,
 } from '@/lib/street/traffic';
 import type { Mesh } from '@/lib/street/render';
+import { stationDoor } from '@/lib/street/people/town/net';
+import { lidl } from '@/lib/street/town/places';
 import { POSE } from '@/lib/street/who';
 import type { Actor } from './actor';
-import { windowLeaves } from './building';
+import { sliding, windowLeaves } from './building';
 import { crowd } from './crowd';
 import { hoses } from './fuel';
 import { deadSignal, lamps, lightMesh, stump, crate } from './furniture';
@@ -150,6 +152,26 @@ function lights(cast: Cast, t: number, events?: Events) {
   }
 }
 
+// The sliding doors of the Lidl and of the station: where the middle of each pair is, and how
+// far the leaves run in front of the glass.
+const entrances = [{ name: 'lidl', ...lidl.door }, { name: 'station', ...stationDoor }].map((d) => {
+  const angle = d.angle - Math.PI / 2;
+  return { ...d, angle, c: Math.cos(angle), s: Math.sin(angle) };
+});
+const RUN = 0.82, PROUD = 0.13;
+function townDoors(cast: Cast, people: People) {
+  for (let i = 0; i < entrances.length; i++) {
+    const { name, x, z, angle, c, s } = entrances[i], open = people.opening(name);
+    for (let side = -1; side < 2; side += 2) {
+      const leaf = cast.place(), along = side * open * RUN;
+      leaf.mesh = sliding[0][side === 1 ? 1 : 0];
+      leaf.x = x + c * along - s * PROUD;
+      leaf.z = z + s * along + c * PROUD;
+      leaf.angle = angle;
+    }
+  }
+}
+
 // The windows of the balconies, and whoever lives behind them and comes out for some
 // air. Up there nobody is in anybody's way, and so they keep to the clock.
 const balconies = visits.flatMap((d, i) => (d.bay ? [{ ...d, bay: d.bay, who: i + 9, c: Math.cos(d.angle), s: Math.sin(d.angle) }] : []));
@@ -232,6 +254,7 @@ export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, 
   const people = peopleOf(planner, seed);
   people.step(seconds, trips, now, planner, night, wet);
   pizzaDoors(cast, people.opening('pizza'));
+  townDoors(cast, people);
   passing(cast, t, seed, trips, cold, planner);
   lights(cast, t, events);
   townLights(cast, t);

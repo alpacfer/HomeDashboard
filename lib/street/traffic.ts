@@ -94,6 +94,7 @@ export type Direction = keyof typeof STOPS;
 // back, the next stop out there with how far it is to that, in metres, whether somebody
 // wants it to halt there, and the one that it stands at, with its doors open from `opens`
 // until `closes`, by the time of day in milliseconds. The stops are in lib/street/town.
+// Every bus with one is a 164 (`Bus.town`), and the bus itself says where it is.
 // `key` is what its actor is called, and `entry` and `exit` are when the next one can go
 // through each of its doors out there, in seconds.
 export type Halt = 'kærvangen' | 'stationWest' | 'lidl' | 'stationEast' | 'ellemosevej';

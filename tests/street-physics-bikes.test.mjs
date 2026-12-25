@@ -41,7 +41,7 @@ test('every track can be ridden from edge to edge, corners and all', () => {
 });
 
 test('a bicycle leans into a bend, and both wheels roll along it without sliding', () => {
-  const road = new Road(), way = named('south-west'), light = way.lights.at(-1);
+  const road = new Road(), way = named('south-west'), light = way.lights.findLast((l) => l.line < way.ends);
   while (signal(road.time + SIGNAL_OFFSET, false).colour !== 'green') road.time += 0.1;
   const d = road.ride(way, { at: light.line - 25, speed: 4.5, mood: calm });
   let last, rolled = 0, far = 0, most = 0;

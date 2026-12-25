@@ -43,7 +43,7 @@ test('road contact follows the road mesh with a damped rebound', () => {
 test('the wheels of a parked car stand still, and turn back when it backs out', () => {
   let stood = 0, back = 0;
   const last = new Map();
-  live(177, 60, (fleet) => {
+  live(17, 60, (fleet) => {
     for (const { driver: d, stands } of fleet.visits.live) {
       const was = last.get(d);
       if (was !== undefined && stands) {

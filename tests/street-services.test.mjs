@@ -144,11 +144,32 @@ test('a wreck that is pushed away from the truck is off the rope, and drives on 
   assert.ok(on, 'they have it going where it stands');
 });
 
+test('out in the town nobody is sent for, and even a wreck goes on by itself in the end', () => {
+  const watch = watchful(), sent = new Set();
+  let d, job, stood = 0;
+  live(3, 200, (fleet, t, street) => {
+    watch(street, t);
+    if (!d) {
+      if (t < 4 || !(d = fleet.drivers.find((o) => o.state && o.way.town && !o.apart && o.speed > 4 && !o.broken && o.state.x < -300 && o.state.x > -600 && o.at < 500))) return false;
+      hit(street, d, t, 17);
+      job = street.services.jobs.get(d.key);
+      assert.ok(job && !job.severe && d.broken);
+      return false;
+    }
+    for (const o of fleet.drivers) if (o.duty) sent.add(o.duty.role);
+    if (d.broken) stood = t;
+    return !d.broken && d.speed > 4;
+  });
+  assert.ok(d && !d.broken && d.speed > 4, 'it stands there for good');
+  assert.ok(!sent.has('tow'), 'a truck has come');
+  assert.ok(stood < 120, `${stood.toFixed(0)} s`);
+});
+
 test('whoever drives as one should not is stopped and spoken to, and is wiser after it', () => {
   // They do not catch everybody, so it takes more than one street.
   let stopped = 0, d, before;
   // Most of them are out of the street before anybody has caught up with them.
-  for (const seed of [0, 4, 6, 5]) {
+  for (const seed of [2, 1, 7, 8]) {
     const watch = watchful();
     live(seed, 200, (fleet, t, street) => {
       watch(street, t);

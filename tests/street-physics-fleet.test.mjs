@@ -97,17 +97,18 @@ test('cars come and go, each with its own trip, and nobody appears or vanishes i
   live(3, 150, (fleet, t, street, i) => {
     if (i % 3) return;
     const here = new Set();
-    for (const { key, state, apart } of fleet.drivers) {
+    for (const { key, state, apart, broken } of fleet.drivers) {
       if (!state || apart) continue;
       here.add(key);
       const last = seen.get(key);
       if (!last && t > 1) assert.ok(Math.max(Math.abs(state.x), Math.abs(state.z)) > 170, `${key} appears at ${state.x.toFixed(0)}, ${state.z.toFixed(0)}`);
       if (last) assert.ok(Math.hypot(state.x - last.x, state.z - last.z) < 2.6, `${key} jumps`);
-      seen.set(key, { x: state.x, z: state.z });
+      seen.set(key, { x: state.x, z: state.z, broken });
     }
     for (const [key, at] of seen) if (!here.has(key)) {
       left.push(key);
-      assert.ok(Math.max(Math.abs(at.x), Math.abs(at.z)) > 170, `${key} vanishes at ${at.x.toFixed(0)}, ${at.z.toFixed(0)}`);
+      // A wreck goes off on the back of a truck.
+      if (!at.broken) assert.ok(Math.max(Math.abs(at.x), Math.abs(at.z)) > 170, `${key} vanishes at ${at.x.toFixed(0)}, ${at.z.toFixed(0)}`);
       seen.delete(key);
     }
   });

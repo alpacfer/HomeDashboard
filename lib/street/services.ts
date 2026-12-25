@@ -15,7 +15,7 @@ import { PATIENCE } from './physics/cars/fleet';
 import { diagnosis, mend } from './services/breakdowns';
 import { attend, leave, respond } from './services/calls';
 import { createCall, createJob, type Call, type Job, type Load, type Service } from './services/jobs';
-import { EAST, type Pose } from './traffic';
+import { EAST, JOIN, type Pose } from './traffic';
 
 export type { Service } from './services/jobs';
 
@@ -28,6 +28,8 @@ const rest: Record<Service, number> = { police: 30, ambulance: 12, tow: 5 };
 const CALLS = 26;
 // How long a driver waits for the medic who is on the way, in seconds.
 const WAITS = 100;
+// Nobody comes for those out in the town. They see to it themselves, whatever it is.
+const farOut = (car: Driver) => car.way.town;
 
 export class Services {
   // The units on a job, and the cars that do not go, by the key of the car.
@@ -141,10 +143,11 @@ export class Services {
       const truck = this.truckFor(car);
       if (truck?.phase === 'attend') continue;
       // Nobody gets there. It has to do without, somehow.
-      if (t - job.since > (truck ? 130 : 90)) {
+      const away = farOut(car);
+      if (t - job.since > (truck ? 130 : away ? 30 : 90)) {
         job.severe = false;
         job.needs = job.work + 8;
-      } else if (!truck) this.send('tow', physics, car.state, car, chance(car), t);
+      } else if (!truck && !away) this.send('tow', physics, car.state, car, chance(car), t);
     }
     this.patrol(t, physics);
   }
@@ -155,7 +158,7 @@ export class Services {
   private stop(car: Driver, t: number, damage: number) {
     const { severe, needs } = diagnosis(car, damage), last = this.jobs.get(car.key);
     breakDown(car, damage > 0);
-    const job = createJob(car, t, severe, needs);
+    const job = createJob(car, t, severe && !farOut(car), needs);
     // Hit again while somebody is at work on it: they go on with it.
     job.hand = last?.hand;
     this.jobs.set(car.key, job);
@@ -169,7 +172,7 @@ export class Services {
       const { key, body, driver } = who[i];
       if (key !== impact!.a && key !== impact!.b) continue;
       const wreck = driver && this.jobs.has(driver.key) && impact!.speed > WRECKS;
-      if (!wreck && !(key.startsWith('person:') && impact!.speed > 1.5)) continue;
+      if (body.x < JOIN || (!wreck && !(key.startsWith('person:') && impact!.speed > 1.5))) continue;
       this.patient = wreck ? undefined : key;
       this.hurt = wreck ? driver : undefined;
       this.where.x = body.x;

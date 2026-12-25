@@ -3,19 +3,21 @@ import assert from 'node:assert/strict';
 import { land } from '../lib/street/land.ts';
 import { neighbourhood } from '../lib/street/model.ts';
 import { Ground, away } from '../lib/street/people/ground.ts';
+import { LONGEST } from '../lib/street/people/person.ts';
 import { Router, edges, linkBetween, links, names, nodes } from '../lib/street/people/paths.ts';
 import { homes, places, spills } from '../lib/street/people/places.ts';
 
 const fixtures = [], mesh = neighbourhood(false, fixtures);
 const ground = new Ground();
 ground.learn(fixtures);
+const name = (i) => names[i] ?? 'the town ' + (i - names.length);
 const room = (x, z) => ground.around(x, z).reduce((least, block) => Math.min(least, away(block, x, z)), 9);
 
 test('there is a way on foot from every node to every other, and each step of it is a link', () => {
-  const router = new Router(), out = new Int16Array(48);
+  const router = new Router(), out = new Int16Array(LONGEST);
   for (let from = 0; from < nodes.length; from += 5) for (let to = 0; to < nodes.length; to++) {
     const count = router.find(from, to, out, 0);
-    assert.ok(count, `no way from ${names[from]} to ${names[to]}`);
+    assert.ok(count, `no way from ${name(from)} to ${name(to)}`);
     assert.deepEqual([out[0], out[count - 1]], [from, to]);
     for (let i = 1; i < count; i++) assert.ok(linkBetween(out[i - 1], out[i]) >= 0);
   }
@@ -37,7 +39,8 @@ test('a link that was blocked is left out for as long as there is another way', 
 test('it is as far to a node as the way there is long, and further over a zebra', () => {
   const router = new Router(), from = names.indexOf('w14'), far = router.distances(from, 0);
   assert.equal(far[from], 0);
-  assert.ok(far.every((d) => d < 900));
+  // On the square, and to the far end of the town.
+  assert.ok(far.every((d, to) => d < (to < names.length ? 900 : 2400)), `${Math.max(...far)}`);
   const over = links.find((l) => l.way === 'zebra' && (l.from === from || l.to === from));
   assert.ok(far[over.from === from ? over.to : over.from] > over.length + 8);
 });
@@ -48,7 +51,7 @@ test('nothing stands on a pavement, and there is room to walk beside its middle'
     for (let i = 0; i <= steps; i++) {
       const x = a.x + ((b.x - a.x) * i) / steps, z = a.z + ((b.z - a.z) * i) / steps;
       const least = way === 'walk' ? Math.max(0.33, wide + 0.04) : 0.3;
-      assert.ok(room(x, z) > least, `${names[from]} to ${names[to]}: ${room(x, z).toFixed(2)} m at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      assert.ok(room(x, z) > least, `${name(from)} to ${name(to)}: ${room(x, z).toFixed(2)} m at ${x.toFixed(1)}, ${z.toFixed(1)}`);
     }
   }
 });

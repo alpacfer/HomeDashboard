@@ -1,6 +1,6 @@
 // The 164 out in the town: at which stops it calls between the square and the end of the
 // map, and back. It halts where somebody on board has pressed the button, and where
-// somebody waits: those say so by `asked` (../../people/doors). The stop on the square is on
+// somebody waits: those say so by `asked` (../../people/boarding). The stop on the square is on
 // the board and is always called at, which is in ./buses.
 import { haltOf, stops, type StopName } from '@/lib/street/town';
 import type { Bus, TownRun } from '@/lib/street/traffic';

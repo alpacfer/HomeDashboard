@@ -31,21 +31,25 @@ const join = (from: number, to: number, room = ROOM, way: Piece['way'] = 'walk',
 // How far behind the cycle track one walks, in the middle of the pavement and past a
 // shelter, which leaves only its front. Then how far to the side of that there is room, how
 // far a piece may be off the bend of the road, and how long it is at most.
-const MIDDLE = TRACK + 1.3, FRONT = TRACK + 0.3, ROOM = 0.35, STRAIGHT = 0.16, LONGEST = 44;
+const MIDDLE = TRACK + 1.3, FRONT = TRACK + 0.24, ROOM = 0.35, STRAIGHT = 0.16, LONGEST = 44;
 // Over how many metres one goes round something.
 const TURN = 1.5;
 // How far a shelter reaches along the road from the pole of its stop, against the way that
 // the bus goes, and the pole itself. And from where to where on the bridge the bicycles of
 // those who took the train stand on the pavement, which one passes on the side of the station.
-const SHELTER = [-9.4, 0.9] as const, BICYCLES = [36, 60] as const, BEHIND = TRACK + 3.3;
+const SHELTER = [-9.4, 0.9] as const, POLE = [-0.3, 0.3] as const, BICYCLES = [36, 60] as const, BEHIND = TRACK + 3.3;
 
 // The pavement on one side of a road, from one place along it to another. `marks` are the
 // places that have a name, where other pieces meet it.
 function pavement(road: Road, side: 1 | -1, from: number, to: number, marks: readonly (readonly [at: number, name: string])[]) {
   const dir = Math.sign(to - from);
   // What one goes round, from where to where, and how far from the track that is.
-  const round: { from: number; to: number; out: number }[] = shelters.map((name) => stops[name]).filter((stop) => stop.road === road && stop.side === side)
-    .map(({ at }) => ({ from: Math.min(at + side * SHELTER[0], at + side * SHELTER[1]), to: Math.max(at + side * SHELTER[0], at + side * SHELTER[1]), out: FRONT }));
+  const round: { from: number; to: number; out: number }[] = [];
+  for (const [name, stop] of Object.entries(stops)) {
+    if (stop.road !== road || stop.side !== side) continue;
+    const under = shelters.includes(name as StopName), [a, b] = under ? SHELTER : POLE, ends = [stop.at + side * a, stop.at + side * b];
+    round.push({ from: Math.min(...ends), to: Math.max(...ends), out: under ? FRONT : MIDDLE + 0.12 });
+  }
   if (road === roads.bridge) round.push({ from: BICYCLES[0], to: BICYCLES[1], out: BEHIND });
   const off = (d: number) => {
     let out: number = MIDDLE;
@@ -83,17 +87,20 @@ function pavement(road: Road, side: 1 | -1, from: number, to: number, marks: rea
 }
 
 const { avenue, north, south, allé } = roads, END = avenue.length - avenue.trim[1] - ZEBRA;
+// One walks on the stripes beside the middle, where the sign stands on either side: on that
+// side of it where there is no lamp.
+const stripes = zebras.map((at, i) => at + (i === 2 ? -0.75 : 0.75));
 // Ellegårdsvej: on the side of the station all the way from the square, and on the other from
 // the first zebra on.
-const zebraMarks = (side: string) => zebras.map((at, i) => [at, 'zebra' + i + side] as const);
+const zebraMarks = (side: string) => stripes.map((at, i) => [at, 'zebra' + i + side] as const);
 pavement(avenue, -1, 14, END, [[14, 'square'], ...zebraMarks('S'), [stops.ellemosevej.at, 'ellemosevej'], [stops.stationEast.at, 'stationEast'], [END, 'avenueS']]);
-pavement(avenue, 1, zebras[0], END, [...zebraMarks('N'), [stops.kærvangen.at, 'kærvangen'], [stops.stationWest.at, 'stationWest'], [END, 'avenueN']]);
+pavement(avenue, 1, stripes[0], END, [...zebraMarks('N'), [stops.kærvangen.at, 'kærvangen'], [stops.stationWest.at, 'stationWest'], [END, 'avenueN']]);
 // One waits at the kerb of the track, and drivers give way to whoever does.
-zebras.forEach((at, i) => {
+stripes.forEach((at, i) => {
   const [south, north] = [-1, 1].map((side) => {
     const { x, z } = along(avenue, at, side * (halfAt(avenue, at) + TRACK + 0.35));
     const edge = node(x, z);
-    join(townNode('zebra' + i + (side < 0 ? 'S' : 'N')), edge, 0.6);
+    join(townNode('zebra' + i + (side < 0 ? 'S' : 'N')), edge, 0.55);
     return edge;
   });
   join(south, north, 0.8, 'road');

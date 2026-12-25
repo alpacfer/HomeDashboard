@@ -29,9 +29,10 @@ const ease = (u: number) => {
 // The middle of the lane, `share` of the way over into the second one, where there is one.
 export function laneAt(road: Road, d: number, share = 0, swing = 0) {
   const first = Math.max(KEEP, gapAt(road, d) * (1 + swing) + CLEAR);
-  // Out of the square it starts where the lane of the square ends.
-  const own = road === lines.avenue && d < 24 ? INNER + (first - INNER) * ease(d / 24) : first;
-  return share ? own + share * LANE * ease((halfAt(road, d) - 6) / 1.5) : own;
+  // Out of the square it starts where the lane of the square ends, which is as wide there yet
+  // as if there were two of them.
+  const joint = road === lines.avenue && d < 24, own = joint ? INNER + (first - INNER) * ease(d / 24) : first;
+  return share && !joint ? own + share * LANE * ease((halfAt(road, d) - 6) / 1.5) : own;
 }
 
 // A part of a way: a road, 1 along it and -1 against it, from one place on it to another.
@@ -226,10 +227,15 @@ const beside = (stop: StopName) => {
   };
 };
 const swung = (road: Road) => (d: number) => laneAt(road, d, 0, SWING);
+// Where Ellegårdsvej bends two of them would brush past each other. So each keeps further to
+// the right there, on its way out and on its way home, but not where a car is parked.
+const BOWS = [{ at: 114, out: 0.12, home: 0.12 }, { at: 411, out: 0, home: 0.16 }], REACH = 24;
+const bowed = (lane: (d: number) => number, to: 'out' | 'home') => (d: number) =>
+  BOWS.reduce((sum, bow) => sum + bow[to] * ease(1.6 - (1.6 * Math.abs(d - bow.at)) / REACH), lane(d));
 // Twelve metres need more room in a corner than a car does.
 const coaches = {
-  out: { ...plans['avenue-allé'], share: [inner, () => 0.9, inner], bends: [[-6, 5], [1, 7]], off: [swung(lines.avenue), undefined, beside('lidl')] },
-  home: { ...plans['allé-avenue'], bends: [[-7, 5], [3, 2]], off: [undefined, undefined, beside('stationEast')] },
+  out: { ...plans['avenue-allé'], share: [inner, () => 0.9, inner], bends: [[-6, 5], [1, 7]], off: [bowed(swung(lines.avenue), 'out'), undefined, beside('lidl')] },
+  home: { ...plans['allé-avenue'], bends: [[-7, 5], [3, 2]], off: [undefined, undefined, bowed(beside('stationEast'), 'home')] },
 } satisfies Record<string, Plan>;
 export const coachWay = (home: boolean) => once(home ? 'coach-home' : 'coach-out', () => home
   ? build('coach-home', coaches.home, undefined, (draft) => draft.road('east', 0, JOIN + 1, 288))

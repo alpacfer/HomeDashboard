@@ -104,8 +104,10 @@ export class Commuters {
 }
 
 // Between parked cars and those who come the other way everybody keeps to the middle of the
-// lane. And nobody's engine gives up out there, where no truck would come for it.
+// lane, and even those in a hurry do not race. And nobody's engine gives up out there, where
+// no truck would come for it.
 function settleIn(d: Driver) {
   d.bias = Math.max(-0.12, Math.min(0.12, d.bias));
+  d.eager = Math.min(1.2, d.eager);
   d.fails = Infinity;
 }

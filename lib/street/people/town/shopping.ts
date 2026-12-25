@@ -67,9 +67,8 @@ const onto = (o: Outing, leg: Leg, time: number) => {
 export function next(p: Person, scene: Scene) {
   const o = p.outing!, { time } = scene;
   p.fare = undefined;
-  if (o.leg === 'riding') onto(o, 'walking there', time);
-  else if (o.leg === 'inside') onto(o, 'walking back', time);
-  else if (o.leg === 'riding home' || (o.leg === 'waiting there' && time - o.since > FAITH - 1)) onto(o, 'walking home', time);
+  if (o.leg === 'inside') onto(o, 'walking back', time);
+  else if (o.leg === 'waiting there' && time - o.since > FAITH - 1) onto(o, 'walking home', time);
   switch (o.leg) {
     case 'to the stop':
       if (time - o.since > PATIENCE) return -1;
@@ -97,6 +96,8 @@ export function watch(p: Person, { time }: Scene) {
   o.z = p.z;
   o.bus = state === DO.ride ? p.fare?.run?.key : undefined;
   if (state === DO.ride) onto(o, p.fare?.run?.home ? 'riding home' : 'riding', time);
+  else if (o.leg === 'riding') onto(o, 'walking there', time);
+  else if (o.leg === 'riding home') onto(o, 'walking home', time);
   else if (state === DO.visit) {
     if (o.leg === 'to the stop') onto(o, 'waiting', time);
     else if (o.leg === 'walking back') onto(o, 'waiting there', time);

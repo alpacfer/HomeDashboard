@@ -97,7 +97,7 @@ function longestAway(people: readonly Person[]) {
   let who: Person | undefined;
   for (let k = 0; k < people.length; k++) {
     const p = people[k];
-    if (p.state === DO.away && !p.rides && p.leader < 0 && p.follower < 0 && (!who || p.since < who.since)) who = p;
+    if (p.state === DO.away && !p.town && !p.rides && p.leader < 0 && p.follower < 0 && (!who || p.since < who.since)) who = p;
   }
   return who;
 }

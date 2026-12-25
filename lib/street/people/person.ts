@@ -110,7 +110,7 @@ export type Person = Stepper & {
 };
 
 // As many nodes as the way from the far end of the square to that of the town has, and more.
-const LONGEST = 96;
+export const LONGEST = 128;
 export function createPerson(index: number, who: number, random: () => number): Person {
   const body = createBody('person:' + index, 'walker', 0.44, 0.5);
   body.look = who;

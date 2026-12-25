@@ -49,7 +49,7 @@ function pace(d: Driver, events: StreetEvents) {
   else if (flees(d)) v = straight ? 21 : v * 1.25;
   // Not with the police about.
   else if (d.watched > 0) v = Math.min(v, road);
-  else if (events.surge && d.nerve > 0.45) v *= 1 + 0.55 * d.nerve * straight;
+  else if (events.surge && !way.town && d.nerve > 0.45) v *= 1 + 0.55 * d.nerve * straight;
   if (d.siren > 0) v *= 0.55;
   // Those who had to have it mended on the spot do not trust it.
   if (d.woes) v *= 0.8;

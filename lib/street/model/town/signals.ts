@@ -1,6 +1,6 @@
 // The traffic lights of the two crossings in the town, for the drivers and for those who walk
-// along beside them (lib/street/traffic/lights.ts). They are actors like those of the square, since their lamps change and a car may
-// run into one.
+// along beside them (lib/street/traffic/lights.ts). They are actors like those of the square,
+// since their lamps change and a car may run into one.
 import type { Cast } from '@/lib/street/physics';
 import { townGreenMan, townPosts, townSignal } from '@/lib/street/traffic/lights';
 import { lamps } from '../furniture';
