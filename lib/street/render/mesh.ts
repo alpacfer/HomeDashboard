@@ -20,7 +20,11 @@ export type Texture = {
   words?: readonly Lettering[];
 };
 export type Lettering = { rows: number; columns: number; pixels: Uint8Array };
-export type Face = { outward?: boolean; points: Vertex[]; texture: Texture; colour: number; shade: number; surface: number };
+export type Face = { outward?: boolean; skin?: Skin; points: Vertex[]; texture: Texture; colour: number; shade: number; surface: number };
+// What the faces of a body have that is closed all round but for its underside: which way
+// round their corners go when one looks at them from outside, 1 or -1, and how high one has
+// to be never to see any of them from behind. Only for actors: see ./shut.
+export type Skin = { out: 1 | -1; floor: number };
 // `beams`, on a vehicle with its headlights on, is how far ahead of its middle
 // they are. A mesh with `land` is built on it: a height is then one above the
 // ground there. On an actor with `dyes`, a face whose colour is less than how many
@@ -55,6 +59,14 @@ export type Beyond = Layer & {
 };
 export const worn = ({ dyes }: Mesh, colour: number) => (dyes && colour < dyes.length ? dyes[colour] : colour);
 export const solid: Texture = { pixels: new Uint8Array(128 * 128).fill(16), size: 1 };
+
+// Whether parts of a texture are cut away, so that one sees through it.
+const holes = new WeakMap<Uint8Array, boolean>();
+export function cutAway({ pixels }: Texture) {
+  let cut = holes.get(pixels);
+  if (cut === undefined) holes.set(pixels, (cut = pixels.includes(0)));
+  return cut;
+}
 
 export function texture(size: number, sample: (x: number, y: number) => number, surface = 0): Texture {
   const pixels = new Uint8Array(128 * 128);

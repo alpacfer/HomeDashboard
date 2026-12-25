@@ -5,7 +5,7 @@ import { NEAR, type Lens } from './lens';
 import type { Face, Ground, Instance, Mesh } from './mesh';
 import type { Tiles } from './block';
 import { facesOf, packOf, type Pack } from './pack';
-import { CLIPPED, makeRoom, MIDDLES, OWN, ring, slots, type Raster } from './raster';
+import { CLIPPED, makeRoom, MIDDLES, OWN, PLAIN, ring, slots, type Raster } from './raster';
 
 // The numbers of a pose, in this order: x, y, z, angle, spin, pitch, roll, pivot.
 export const POSE = 8;
@@ -24,6 +24,10 @@ export class Cast {
   distances = new Float64Array(256);
   // Which actor it is, or is a part of, and whether all of that is at rest.
   units = new Int32Array(256);
+  // Everybody from the nearest on, the parts of one together and in their own order: what is
+  // drawn first is not painted over.
+  order = new Int32Array(256);
+  ranks = new Float64Array(256);
   rests = new Uint8Array(256);
   readonly parts: Instance[] = [];
   readonly owners: number[] = [];
@@ -34,6 +38,8 @@ export class Cast {
     (this.poses = new Float64Array(room * POSE)).set(poses);
     (this.distances = new Float64Array(room)).set(distances);
     (this.units = new Int32Array(room)).set(units);
+    this.order = new Int32Array(room);
+    this.ranks = new Float64Array(room);
     this.rests = new Uint8Array(room);
   }
 }
@@ -100,6 +106,16 @@ export function gather(stage: Stage, actors: Instance[], cast: Cast) {
     cast.units[count++] = i < whole ? i : owners[i - whole];
   }
   cast.count = count;
+  // How far whole actors are is known by the first part of each. Few change places from one
+  // to the next, so each is let down to where it belongs.
+  const { order, ranks, units, distances } = cast;
+  for (let i = 0, first = 0; i < count; i++) {
+    if (units[i] !== units[first]) first = i;
+    ranks[i] = distances[first];
+    let j = i;
+    for (; j && ranks[order[j - 1]] > ranks[i]; j--) order[j] = order[j - 1];
+    order[j] = i;
+  }
 }
 
 // How the actor being drawn is turned, and what it is seen through. `place`
@@ -206,9 +222,9 @@ function touch({ lens: { width: WIDTH, height: HEIGHT }, lefts, rights }: Raster
   }
 }
 
-// Draw one part of the cast.
-export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: number) {
-  const { width: WIDTH, height: HEIGHT, focal: FOCAL, halfX, halfY, planeX, planeY } = raster.lens, surface = raster.actor;
+// Draw one part of the cast, and mark its pixels as those of an actor or as PLAIN.
+export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: number, surface = raster.actor) {
+  const { width: WIDTH, height: HEIGHT, focal: FOCAL, halfX, halfY, planeX, planeY } = raster.lens;
   const mesh = cast.meshes[index], pack = cast.packs[index], { poses } = cast, k = index * POSE;
   const { radius } = pack, stretch = Math.abs(poses[k + 5]) + Math.abs(poses[k + 6]);
   // How far tilting can carry a corner beyond the radius of the mesh, and
@@ -220,7 +236,7 @@ export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: numbe
     place(pack.box, 0, 8, OWN);
     measure();
     if (stage.hidden()) return;
-    touch(raster);
+    if (surface !== PLAIN) touch(raster);
   } else {
     // No box to go by. `drawClose` says where each face of it landed, because half a
     // bus is no reason to look for light on the whole screen.
@@ -228,10 +244,14 @@ export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: numbe
     bounds[1] = bounds[3] = -Infinity;
   }
   const faces = (pack.faces ??= facesOf(mesh));
-  const { groups, middles, radii, firstCorner, firstFace, places, corners, starts, inks, levels, plain, flat } = faces;
+  const { groups, middles, radii, firstCorner, firstFace, places, corners, starts, inks, levels, plain, flat, outs, floors } = faces;
   makeRoom(MIDDLES + groups);
   const { x, y, w, u, v, haze, cell } = slots, { shades } = raster, own = OWN, round = ring;
   place(middles, 0, groups, MIDDLES);
+  // The camera is this high over the actor, less what tilting lifts of an underside that it
+  // could look into. One that is turned on its side has it anywhere.
+  const pitch = Math.abs(frame[14]), roll = Math.abs(frame[15]);
+  const above = frame[13] || frame[18] ? -Infinity : frame[1] - pitch * (Math.abs(frame[0]) + pitch) - roll * (Math.abs(frame[2]) + roll) - 0.05;
   for (let group = 0; group < groups; group++) {
     const at = MIDDLES + group, size = radii[group] * (1 + stretch);
     if (close) {
@@ -248,8 +268,10 @@ export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: numbe
       }
     }
     place(places, firstCorner[group], firstCorner[group + 1], own);
+    const solid = floors[group] <= above;
     for (let index = firstFace[group], last = firstFace[group + 1]; index < last; index++) {
       const from = starts[index], sides = starts[index + 1] - from;
+      if (solid && averted(corners[from], corners[from + 1], corners[from + 2], outs[index])) continue;
       if (close) {
         drawClose(raster, mesh[index], corners, from, sides, shades.of(inks[index]), surface);
         continue;
@@ -290,7 +312,15 @@ export function drawActor(stage: Stage, raster: Raster, cast: Cast, index: numbe
       raster.polygon(0, sides, face, shades.of(inks[index]), surface);
     }
   }
-  if (close && bounds[0] <= bounds[1]) touch(raster);
+  if (close && surface !== PLAIN && bounds[0] <= bounds[1]) touch(raster);
+}
+
+// Whether a face looks away from the camera, by which way round three of its corners go on
+// the screen, or would if they are too near to be there.
+function averted(a: number, b: number, c: number, out: number) {
+  const { x, y, w } = slots;
+  if (!close) return out * ((x[b] - x[a]) * (y[c] - y[a]) - (y[b] - y[a]) * (x[c] - x[a])) > 0;
+  return out * (x[a] * (y[b] * w[c] - w[b] * y[c]) + y[a] * (w[b] * x[c] - x[b] * w[c]) + w[a] * (x[b] * y[c] - y[b] * x[c])) > 0;
 }
 
 function measure() {

@@ -5,7 +5,8 @@ import { flat, found, sink, slope, type Land } from '@/lib/street/land';
 import { NEAR, type Lens } from './lens';
 import type { Instance, Mesh, Point } from './mesh';
 import { ORIGIN, type Pages } from './pages';
-import type { Raster } from './raster';
+import { ANY, type Raster } from './raster';
+import { Tops } from './tops';
 
 export const POOLS = 1024, POOL_SCALE = 2;
 // The first lamp of the town shines as far as this, and there its own maps begin: in metres,
@@ -22,6 +23,7 @@ export class Lamps {
   // Every lamp of the block that nobody has driven into.
   active: Point[] = [];
   private mesh?: Mesh;
+  private coarse?: Tops;
   // The numbers of those that are out, each between two strokes.
   outages = '';
 
@@ -34,10 +36,16 @@ export class Lamps {
     return this.light(mesh, outages);
   }
 
+  // Where the light of any of them falls, a neighbourhood at a time.
+  get tops() {
+    return (this.coarse ??= new Tops(this.pools, POOLS));
+  }
+
   light(mesh: Mesh, outages: string) {
     if (this.mesh === mesh && outages === this.outages) return false;
     this.mesh = mesh;
     this.outages = outages;
+    this.coarse = undefined;
     this.active = (mesh.lights ?? []).filter((_, i) => !outages.includes('/' + i + '/'));
     if (this.pools.length) this.pools.fill(0);
     else this.pools = new Uint8Array(POOLS * POOLS);
@@ -68,7 +76,7 @@ export function lampPools(
   lens: Lens, pixels: Uint32Array, depth: Float32Array, pools: Uint8Array, land: Land = flat, only?: Raster, from = 0, to = lens.height, afar?: Pages,
 ) {
   const { width: WIDTH, height: HEIGHT, focal: FOCAL, sideRay, camera, cp, sp } = lens;
-  const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor;
+  const { x, z, height, c, s } = camera, materials = only?.materials, actor = only?.actor, fours = only?.fours, any = ANY;
   const [climb, fall, top, crease, none, edge] = slope(land), seam = afar ? LAMPS_SEAM : -Infinity;
   for (let row = from; row < to; row++) {
     const vy = (row + 0.5 - HEIGHT / 2) / FOCAL,
@@ -76,6 +84,13 @@ export function lampPools(
       up = -sp - cp * vy;
     const left = only ? only.lefts[row] : 0, right = only ? only.rights[row] : WIDTH;
     for (let col = left, i = row * WIDTH + left; col < right; col++, i++) {
+      if (fours && !(i & 3)) {
+        while (col < right && !(fours[i >> 2] & any)) {
+          col += 4;
+          i += 4;
+        }
+        if (col >= right) break;
+      }
       if ((materials && materials[i] !== actor) || depth[i] < 0.006) continue;
       const d = 1 / depth[i], side = sideRay[col];
       const wx = x + d * (side * c - forward * s), wz = z - d * (side * s + forward * c);
@@ -153,7 +168,7 @@ export function lampGlows(
     for (let row = Math.max(from, Math.floor(v - radius)); row < Math.min(to, v + radius); row++)
       for (let col = Math.max(0, Math.floor(u - radius)); col < Math.min(WIDTH, u + radius); col++) {
         const i = row * WIDTH + col;
-        if (materials && materials[i] !== actor) continue;
+        if (materials && (materials[i] | 128) !== actor) continue;
         const r = ((row - v) ** 2 + (col - u) ** 2) / (radius * radius);
         if (r >= 1) continue;
         if (depth[i] > 1 / Math.max(0.1, d - 0.9)) continue;

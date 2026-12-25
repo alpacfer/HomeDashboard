@@ -13,6 +13,8 @@ npm run strip -- [options]    a filmstrip of the level, frame by frame, with no 
 npm run audit                 check every scene at 1280 x 720 for scale, fill, palette and console faults
 npm run same                  what all three pages draw against the last commit, with a picture of what differs
 npm run bench                 what a frame of the street costs; --against HEAD for before and after
+npm run street:profile        where that time goes, by function and by line, and who throws memory away
+npm run street:look           who is in a picture of the street, and which line of code made the thing at a pixel
 npm test -- --changed         the tests that your uncommitted work can reach
 npm run probe                 ask every forecast provider as the browser would
 npm run probe:transit         ask every departure provider as the route would
@@ -26,6 +28,35 @@ npm run check:rules           the AGENTS.md rules a script can check
 /?transit=demo                synthetic departures, with a disruption in them
 /?perf=1                      the street with its frame rate and the device written over it
 ```
+
+## What is that on the street? `npm run street:look`
+
+A screenshot shows that something is wrong. This stops the street at a second and says
+what it is and where to go. It plays the demo in Node, in about three seconds.
+
+```sh
+npm run street:look -- --at 42                            # who is in the picture, how large, and what they are doing
+npm run street:look -- --at 42 --names                    # with their names written on it
+npm run street:look -- --at 42 --pixel 312,205            # what is there, and the functions that built it, by line
+npm run street:look -- --at 42 --who police --from behind # all that is known of somebody, from a camera of its own
+npm run street:look -- --at 42 --who car:4:58 --for 6     # where they go next, twice a second
+npm run street:look -- --at 42 --from "[-806,-650,2,-833,-641,3]"
+npm run street:look -- --at 42 --ask "bodies.filter((b) => b.shock > 0).map((b) => b.key)"
+```
+
+- **`--pixel`** counts in the 640 x 360 picture that the tool writes: in a screenshot of
+  1280 x 720 everything is twice as far. It draws each thing by itself with the code of the
+  page and finds the face by halves, so it knows of holes in a texture and of a car that leans.
+- **`--who`** also searches everything that thinks, the drivers, the riders, the services
+  and the people, for whoever has that name, and prints each with the way to it, such as
+  `physics.fleet.drivers[35]`. That way works in `--ask`, too.
+- **`--ask`** takes any JavaScript, for what no flag was made for.
+- `--scene heavy-rain/night` and `--seed 8` are another street, and the same options are
+  always the same one, to the pixel. The clock and the bus board are not drawn.
+
+A new tool that plays the street starts it with `openStreet` in
+[scripts/lib/street-play.mjs](../scripts/lib/street-play.mjs), as this one, the bench, the
+profiler, `street:motion` and `street:scan` do.
 
 ## Measuring how the street moves
 
@@ -412,10 +443,20 @@ npm run bench -- --only rain --slow           # one sky, and its ten slowest fra
 ```
 
 The times are those of this computer. Read them as before and after, never as a frame
-rate, and run nothing else beside it: old and new are played at once so that both are
-disturbed alike, and 2 per cent is still noise. On a busy computer the worst frame
-swings by a fifth either way and the garbage by a quarter: run it again before you
-believe either. The pictures are exact.
+rate. Old and new are played in one process, a frame of each in turn, so that whatever
+else is going on disturbs both alike: 2 per cent is still noise, and 5 for a plate, which
+is painted less often. On a busy computer, and the bench says when it is one, the worst
+frame swings by a fifth either way and the garbage by a third: `street:profile --garbage`
+is steadier. The pictures are exact.
+
+To set a change against how things were a minute ago, and not at the last commit, keep a
+name for what is uncommitted before you make it. This makes a commit that no branch has,
+and changes nothing:
+
+```sh
+BEFORE=$(git stash create)
+npm run bench -- --against $BEFORE
+```
 
 **Garbage** is what `KB thrown` counts. Two things in a loop over every pixel make an
 object of each answer, and neither can be seen by reading it: a fraction handed to a
@@ -423,6 +464,35 @@ function that is not built into the loop, and a choice between a fraction and a 
 whole number, `x < 0 ? x * 0.03 : 0`. The first is handed over in an array
 (`tracks` in `lib/street/weather/maps.ts`), the second takes its nought out of one
 (`slope` in `lib/street/land.ts`). Together they were 1.6 MB a frame in snow.
+
+## Where does the time go? `npm run street:profile`
+
+The bench says whether a change helped. This says what to change. It plays the street with
+V8's own profiler looking on, and gives milliseconds a frame, or a plate, by part of the
+engine and by function.
+
+```sh
+npm run street:profile                                    # a clear day: the page, and the workers that make plates
+npm run street:profile -- --of plates --lines span        # one function, line by line
+npm run street:profile -- --of page --worst 0.05          # only the slowest frames: what they have that others lack
+npm run street:profile -- --garbage                       # kilobytes instead, by who asked for them
+npm run street:profile -- --at HEAD                       # as it was at a commit
+```
+
+Believe the shares and not the times: they stay the same on a busy computer. `--lines` says
+how much of a function's time belongs to small ones that V8 has built into it. Then make the
+change, and ask the bench. Most ideas that look good here turn out to save nothing.
+
+What has paid off so far is not doing the work at all, and finding that out for many pixels
+at once. Each of these leaves every pixel as it was:
+
+| Left out | How it is known | Where |
+| --- | --- | --- |
+| A group of faces, or one face, behind what is there | the farthest thing in every 8 x 8 pixels | `lib/street/render/plates/groups.ts`, `behind` in `lib/street/render/plates/spans.ts` |
+| Light on pixels that have theirs | the marks of two pixels read as one number | `lib/street/render/plates/light.ts` |
+| Light on pixels between two actors | the marks of four read as one | `ANY` in `lib/street/render/raster.ts` |
+| Sky where there is none | the same 8 x 8 squares | `lib/street/render/sky.ts` |
+| The sum for a colour in full shade | a channel has 32 steps, so a list of 96 | `inShade` in `lib/street/render/shadows.ts` |
 
 ## Which tests? `npm test`
 

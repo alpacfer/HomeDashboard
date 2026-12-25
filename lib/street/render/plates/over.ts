@@ -9,7 +9,8 @@ import { findGlows, lampGlows, lampPools } from '../lamps';
 import { Lens } from '../lens';
 import type { Ground, Instance } from '../mesh';
 import { blockEnd, hazeEnd, hazeStart } from '../needs';
-import { Raster, type Shades } from '../raster';
+import { ACTOR, PLAIN, Raster, type Shades } from '../raster';
+import { sunny, unlit } from '../reach';
 import { sunlight } from '../shadows';
 import { weatherBuffer, type Scene } from '../shot';
 import type { Plate } from './plate';
@@ -38,16 +39,19 @@ export class Foreground implements Stage {
     this.land = land;
     this.farthest = plate.farthest;
     gather(this, actors, cast);
-    for (let i = 0; i < cast.count; i++) drawActor(this, raster, cast, i);
-    const town = afar.parts && afar;
-    if (light === 'night') {
+    const town = afar.parts && afar, night = light === 'night', sun = !night && air.sun > 0;
+    for (let i = 0; i < cast.count; i++) {
+      const at = cast.order[i], plain = night ? unlit(cast, at, lens, lamps, town?.pools) : !sun || sunny(cast, at, lens, shadows, town?.sun);
+      drawActor(this, raster, cast, at, plain ? PLAIN : ACTOR);
+    }
+    if (night) {
       lampPools(lens, pixels, depth, lamps.pools, land, raster, 0, lens.height, town?.pools);
       // What stands in front of a bulb by now hides its halo.
       const far = hazeEnd(order.camera, air), fog = air.kind === 'fog', glows = findGlows(lens, depth, lamps.active, fog, blockEnd(order.camera, far));
       for (const { lights } of afar.seen(lens, far)) findGlows(lens, depth, lights, fog, far, glows);
       lampGlows(lens, pixels, depth, glows);
       headlights(lens, pixels, depth, beams, land);
-    } else if (air.sun > 0) sunlight(lens, pixels, depth, shadows.whole, air.sun, raster, 0, lens.height, town?.sun);
+    } else if (sun) sunlight(lens, pixels, depth, shadows.whole, air.sun, raster, 0, lens.height, town?.sun);
     if (climate.rain || climate.snow) precipitation(weatherBuffer(raster, scene), maps);
   }
 

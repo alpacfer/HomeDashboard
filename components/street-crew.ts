@@ -9,8 +9,9 @@ import type { Answer, Ask } from './street-plates.worker';
 export type StreetCrew = { crew: Crew<Note>; close(): void };
 
 export function openCrew(): StreetCrew | null {
-  // One processor is for the page and one for the browser's own drawing.
-  const cores = navigator.hardwareConcurrency || 1, count = Math.min(2, cores - 2);
+  // One processor is for the page. Of four the other three paint, each for about half of
+  // its time, and the browser's own drawing takes turns with them; of fewer one is left to it.
+  const cores = navigator.hardwareConcurrency || 1, count = cores > 3 ? 3 : cores - 2;
   if (typeof Worker === 'undefined' || count < 1) return null;
   const workers: Worker[] = [];
   try {

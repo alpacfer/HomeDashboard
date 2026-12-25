@@ -77,5 +77,6 @@ function tidy() {
 }
 
 // A module of the engine in the folder this process was started in, so that one and the
-// same script can play any version.
-export const engine = (file) => import(pathToFileURL(path.resolve('lib', file)).href);
+// same script can play any version. Another `root` is another version beside it, for a
+// process that runs on ./line-by-line.mjs.
+export const engine = (file, root = '.') => import(pathToFileURL(path.resolve(root, 'lib', file)).href);

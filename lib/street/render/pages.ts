@@ -47,6 +47,23 @@ export class Pages {
     return this.cells[page << 12 | (v & INSIDE) << BITS | (u & INSIDE)];
   }
 
+  // Whether no cell of an area is as high as its last number: from u and v, to u and v, and
+  // that, as `Tops` has it. False as well if one of the pages is not there: nothing is made.
+  below(area: Float64Array, corner: number) {
+    const { table, cells } = this, limit = area[4];
+    const left = (area[0] + corner) | 0, right = (area[2] + corner) | 0, bottom = (area[3] + corner) | 0;
+    for (let v = (area[1] + corner) | 0; v <= bottom; v++) for (let u = left; u <= right; ) {
+      const page = table[((v >> BITS) & WRAP) << 8 | ((u >> BITS) & WRAP)], next = ((u >> BITS) + 1) << BITS;
+      if (!page) return false;
+      if (page > 1) {
+        const row = page << 12 | (v & INSIDE) << BITS;
+        for (let i = row | (u & INSIDE), end = row | Math.min(INSIDE, right - u + (u & INSIDE)); i <= end; i++) if (cells[i] >= limit) return false;
+      }
+      u = next;
+    }
+    return true;
+  }
+
   // Whether the page is there, by its number across and down. One that is asked for stays
   // for a while longer.
   has(across: number, down: number) {

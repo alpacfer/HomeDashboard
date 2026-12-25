@@ -143,7 +143,7 @@ export class PlateMaker {
     if (night) lampsOver(raster, lamps.pools, mesh.land ?? flat, step, town?.pools);
     else if (shining) sunOver(raster, shadows.whole, air.sun, step, town?.sun);
     readTiles(raster.depth, lens.width, lens.height, plate.farthest);
-    sky.paint(raster.pixels, raster.depth, air, light, origin, 0, lens.height, lens);
+    sky.paint(raster.pixels, raster.depth, air, light, origin, 0, lens.height, lens, plate.farthest);
     if (climate.wet || climate.cover) this.weather(raster, air, climate, night ? [...lamps.active, ...parts.flatMap(({ lights }) => lights)] : [], step);
     afar.tend(camera, needsOf(camera, air, climate, false, AROUND), order.id, TENDED);
     return plate;

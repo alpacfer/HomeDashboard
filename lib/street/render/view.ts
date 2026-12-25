@@ -15,7 +15,8 @@ import type { Ground, Instance, Mesh } from './mesh';
 import { needsOf } from './needs';
 import { Foreground } from './plates/over';
 import type { Order, Plate, Soon } from './plates/plate';
-import { ACTOR, Raster, Shades } from './raster';
+import { ACTOR, PLAIN, Raster, Shades } from './raster';
+import { sunny, unlit } from './reach';
 import { HeightMap, sameShape, sunlight } from './shadows';
 import { settled, Shot, weatherBuffer, type Scene } from './shot';
 import { bearings, Sky } from './sky';
@@ -227,15 +228,21 @@ export class StreetView implements Stage {
     pixels.set(wet ? shot.weathered! : shot.lit);
     if (still.size) raster.reset(still.depth, still.materials);
     else raster.reset(bare.depth, bare.materials);
-    for (let i = 0; i < cast.count; i++) if (!still.holds(i)) drawActor(this, raster, cast, i);
+    const town = scene.afar.parts && scene.afar, night = light === 'night', sun = !night && scene.air.sun > 0;
+    for (let i = 0; i < cast.count; i++) {
+      const at = cast.order[i];
+      if (still.holds(at)) continue;
+      const plain = night ? unlit(cast, at, lens, scene.lamps, town?.pools) : !sun || sunny(cast, at, lens, scene.shadows, town?.sun);
+      drawActor(this, raster, cast, at, plain ? PLAIN : ACTOR);
+    }
     const halos = light === 'night' ? glowsChanged(shot.glows, depth, lens.height) : undefined;
     if (halos) {
       shot.shine(scene, halos.from, halos.to);
       if (wet) shot.coat(scene, halos.from, halos.to);
       still.stale = true;
-      const block = wet ? shot.weathered! : shot.lit, actor = ACTOR;
+      const block = wet ? shot.weathered! : shot.lit, actor = PLAIN;
       for (let i = halos.from * lens.width, end = halos.to * lens.width; i < end; i++)
-        if (materials[i] !== actor) pixels[i] = block[i];
+        if ((materials[i] & actor) !== actor) pixels[i] = block[i];
     }
     this.lightActors(raster);
     if (still.size) still.lay(pixels, materials, this.lightActors);

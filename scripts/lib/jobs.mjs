@@ -38,9 +38,9 @@ export function run(command, args, { cwd, env } = {}) {
   });
 }
 
-// The same for a script of ours that writes JSON.
-export async function ask(script, args, options) {
-  const { ok, out, err } = await run(process.execPath, ['--import', 'tsx', script, ...args], options);
+// The same for a script of ours that writes JSON. `loader` is what reads our TypeScript.
+export async function ask(script, args, { loader = 'tsx', ...options } = {}) {
+  const { ok, out, err } = await run(process.execPath, ['--import', loader, script, ...args], options);
   if (!ok) throw new Error(script + ' ' + args.join(' ') + ' did not finish.\n' + err + out);
   return JSON.parse(out);
 }

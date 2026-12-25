@@ -12,6 +12,11 @@ import { solid, type Face, type Lettering } from './mesh';
 // which collect rain or snow. Read it into a local before a loop over pixels:
 // an import is looked up again each time round.
 export const ACTOR = 255;
+// Every mark of an actor has the highest bit of its byte and no surface has, so that four
+// pixels without any can be told at a glance and passed over: the same bit four times.
+export const ANY = 0x80808080 | 0;
+// But one that the light of the place makes no difference to has not: see ./reach.
+export const PLAIN = ACTOR & 127;
 
 // The corners on their way to the screen. The first eight slots are the face
 // being drawn: distant wheel silhouettes use a single convex octagon. Then come
@@ -95,6 +100,8 @@ export class Raster {
   readonly depth: Float32Array;
   // The surface ID of the face at each pixel, or the mark of an actor.
   readonly materials: Uint8Array;
+  // The same, four at a time: see ANY.
+  readonly fours: Int32Array;
   // Where the haze begins for this shot.
   hazeStart = 0;
   // The columns of each row that an actor may have been drawn in: from, and to.
@@ -114,6 +121,7 @@ export class Raster {
   ) {
     this.depth = depth;
     this.materials = materials;
+    this.fours = new Int32Array(materials.buffer, materials.byteOffset, materials.length >> 2);
     this.lefts = new Int16Array(lens.height);
     this.rights = new Int16Array(lens.height);
   }
