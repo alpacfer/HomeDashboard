@@ -147,3 +147,21 @@ test('seats are on benches, benches are in nobody\'s way, and the lift opens whe
   assert.ok(deckAt(960, 0) < deckAt(1018, STAIRS.off));
   assert.equal(new Lift().opening, 0);
 });
+
+test('whoever does not get out before the doors shut rides on, and is not kept for ever', () => {
+  const railway = new Railway(5), { station } = railway;
+  let held;
+  play(railway, 0, 420, WEDNESDAY, () => {
+    for (const train of railway.trains) {
+      // The doors are stuck: it stands there for its time and goes, with everybody still in it.
+      if (train.doing === 'standing' && (!held || held === train)) {
+        held = train;
+        train.opening = 0;
+        if (train.closing) train.since = Math.max(train.since, 1.7);
+      }
+      if (train === held && train.doing === 'leaving') assert.ok(station.riders.every((p) => p.train !== train || p.aim !== 'alights'));
+    }
+  });
+  assert.ok(held && held.doing === 'leaving');
+  assert.ok(station.riders.every((p) => p.train !== held), 'somebody is still in a train that has gone');
+});

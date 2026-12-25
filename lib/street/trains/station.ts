@@ -368,8 +368,7 @@ export class Station {
       if (aside > 1.15) return;
       p.zone = 'train';
       p.aim = 'rides';
-      p.slot = PLACES.findIndex((_, i) => !this.riders.some((q) => q !== p && q.train === train && q.car === p.car && q.aim === 'rides' && q.slot === i));
-      if (p.slot < 0) p.slot = p.id % PLACES.length;
+      this.settleIn(p);
       this.count.boarded++;
       this.local(p);
       return;
@@ -383,6 +382,11 @@ export class Station {
     p.train = undefined;
     p.think = 1;
     this.count.alighted++;
+  }
+  // A place to stand in the car they are in, that nobody has.
+  private settleIn(p: Rider) {
+    p.slot = PLACES.findIndex((_, i) => !this.riders.some((q) => q !== p && q.train === p.train && q.car === p.car && q.aim === 'rides' && q.slot === i));
+    if (p.slot < 0) p.slot = p.id % PLACES.length;
   }
   private local(p: Rider) {
     const train = p.train!, door = carAt(train, p.car);
@@ -399,6 +403,11 @@ export class Station {
   }
   private riding(p: Rider, dt: number) {
     const train = p.train!, { way } = train;
+    // It left before their turn at the door came, so they ride on to the next station.
+    if (p.aim === 'alights' && train.doing === 'leaving') {
+      p.aim = 'rides';
+      this.settleIn(p);
+    }
     if (p.aim === 'alights') {
       this.aboard(p, 1);
       if (train.doing !== 'standing' || train.opening < 0.85) return face(p, -way * QUARTER, dt);
