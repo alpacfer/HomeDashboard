@@ -84,8 +84,8 @@ export class Neighbours implements Host {
   private physics?: StreetPhysics;
 
   // They are the last in the list of everybody.
-  constructor(private readonly people: Person[], private readonly scene: Scene, private readonly outings: Outing[]) {
-    const { random } = scene, looks = shuffled(LOOKS, random), riders = shuffled(RIDERS, random), all = shuffled(dwellings, random);
+  constructor(private readonly people: Person[], private readonly scene: Scene, private readonly outings: Outing[], random: () => number) {
+    const looks = shuffled(LOOKS, random), riders = shuffled(RIDERS, random), all = shuffled(dwellings, random);
     // One of them lives where no car gets into the drive: they have neither the one nor the other.
     const narrow = all.find(({ house }) => !crossable(homes[house])), some = all.filter((one) => one === narrow || crossable(homes[one.house])).slice(0, NEIGHBOURS);
     for (const [i, { house, door, drive }] of some.entries()) {

@@ -100,8 +100,10 @@ export class People {
     this.saddle = new Saddle(list, this.scene);
     this.wheel = new Wheel(list, this.scene);
     this.folk = new Townsfolk(list, this.scene);
-    this.neighbours = new Neighbours(list, this.scene, this.outings);
-    this.guests = new Guests(list, this.scene, this.outings);
+    // They throw dice of their own for who they are, so that the square starts as it would without them.
+    const { random } = new Scene(seed + 5000);
+    this.neighbours = new Neighbours(list, this.scene, this.outings, random);
+    this.guests = new Guests(list, this.scene, this.outings, random);
     this.saddle.guests = this.wheel.guests = this.guests;
   }
   private comes(p: Person) {

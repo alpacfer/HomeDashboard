@@ -13,7 +13,7 @@ import { show } from '../lib/street/people/show.ts';
 import { townBlocks } from '../lib/street/people/town/blocks.ts';
 import { FOLK } from '../lib/street/people/town/folk.ts';
 import { stationDoor } from '../lib/street/town/rail.ts';
-import { aisles, paths, townNodes, townPieces, waitingAt } from '../lib/street/people/town/net.ts';
+import { aisles, paths, townNode, townNodes, townPieces, waitingAt } from '../lib/street/people/town/net.ts';
 import { begin, end, isOpen, next, patience, tempted, watch } from '../lib/street/people/town/shopping.ts';
 import { townRun } from '../lib/street/physics/cars/coaches.ts';
 import { STOPS } from '../lib/street/traffic.ts';
@@ -31,7 +31,7 @@ test('one can walk from the square to every place in the town, on pavements and 
     const count = router.find(nodeOf('b5'), townNodeOf(name), route, 0);
     assert.ok(count > 3, name + ' cannot be got to');
   }
-  const gardens = new Set([...paths.flatMap((path) => path.nodes), ...aisles]);
+  const gardens = new Set([...paths.flatMap((path) => path.nodes), ...aisles, townNode('post')]);
   for (const { from, to, way } of townPieces) {
     const a = townNodes[from], b = townNodes[to], length = Math.hypot(b.x - a.x, b.z - a.z);
     for (let d = 0; d <= length; d += 0.25) {

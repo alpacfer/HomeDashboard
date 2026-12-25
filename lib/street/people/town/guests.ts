@@ -81,12 +81,10 @@ export class Guests implements Host {
   private physics?: StreetPhysics;
 
   // They are the last in the list of everybody, and nobody yet: who they are they get from whoever
-  // turns in. So they throw dice of their own, and those on the square start as they would without them.
-  constructor(private readonly people: Person[], private readonly scene: Scene, private readonly outings: Outing[]) {
-    let thrown = 0.37;
-    const dice = () => (thrown = (thrown * 97.13 + 0.618) % 1);
+  // turns in.
+  constructor(private readonly people: Person[], private readonly scene: Scene, private readonly outings: Outing[], random: () => number) {
     for (let i = 0; i < GUESTS; i++) {
-      const p = createPerson(people.length, STRANGERS, dice);
+      const p = createPerson(people.length, STRANGERS, random);
       p.rides = true;
       p.host = this;
       p.state = DO.away;
