@@ -39,6 +39,7 @@ the frame before, in about five seconds.
 npm run street:motion                                   # counts, and a few cases of each fault
 npm run street:motion -- --save before.json             # then change something
 npm run street:motion -- --compare before.json
+npm run street:motion -- --camera                       # only whoever is in the picture, as on the television
 npm run street:motion -- --census --seconds 7200 --seeds 0,58,7 --time 06:30
 ```
 
