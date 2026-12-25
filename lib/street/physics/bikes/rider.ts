@@ -80,7 +80,9 @@ export function createCyclist(key: string, way: Track, seed: number, speed: numb
     // `pleads` is that they need room and cannot make it themselves, `vain` for how long
     // they have pushed against something without getting anywhere, and `tries` how often
     // they have gone back, last of all at `tried` metres along the way.
-    waits: false, stuck: 0, stood: 0, back: 0, lets: 0, pleads: false, vain: 0, tries: 0, tried: 0,
+    // `begged` is that somebody just in front of them needs room, and `lets` for how long
+    // they leave it to them once they have made it.
+    waits: false, stuck: 0, stood: 0, back: 0, begged: false, lets: 0, pleads: false, vain: 0, tries: 0, tried: 0,
     // Seconds that they sit there after a blow, and before they set off again.
     dazed: 0, wake: 0,
     // --- The bicycle. Forwards and to the right, metres and seconds. ---

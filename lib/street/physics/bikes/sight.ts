@@ -35,7 +35,7 @@ function gather(o: ObjectState, d: Cyclist, crowd: Crowd) {
   // As far as it takes to stop, and right over a junction when they come to one.
   const range = Math.max(13 + 3 * v + (v * v) / 3, light && light.line - d.at < 12 ? light.clear - d.at + 6 : 0);
   count = 0;
-  d.full = false;
+  d.full = d.begged = false;
   for (let i = 0; i < crowd.count && count < MOST; i++) {
     const dx = crowd.x[i] - o.x, dz = crowd.z[i] - o.z;
     if (dx > range || dx < -range || dz > range || dz < -range) continue;
@@ -57,6 +57,8 @@ function gather(o: ObjectState, d: Cyclist, crowd: Crowd) {
     across[n] = b.vz * u - b.vx * w;
     // A wheel that touches theirs is still behind them and not beside them.
     if (near[n] < 0 && near[n] > -0.35 && Math.abs(p.off - d.off) < half[n] + HALF - 0.04) near[n] = 0;
+    // Whoever has to back out does not mean only the one who is dead behind them.
+    if (b.cyclist?.pleads && near[n] > -1.4 && near[n] < 1.6 && Math.abs(p.off - d.off) < 0.9) d.begged = true;
     room[n] = SPACE[b.kind] * (d.stuck > 4 ? 0.4 : 1);
     // Whoever is off the track, and does not come onto it, is none of their business.
     if (Math.abs(p.off) - half[n] > 3 && across[n] * p.off > -0.25) count--;
@@ -175,7 +177,7 @@ export function clearBehind(o: ObjectState, d: Cyclist, crowd: Crowd) {
     if (b === o || b.ownerOf === d.key) continue;
     const dx = crowd.x[i] - o.x, dz = crowd.z[i] - o.z, ahead = dx * o.c + dz * o.s, side = dz * o.c - dx * o.s;
     const alike = Math.abs(b.c * o.c + b.s * o.s), askew = Math.abs(b.s * o.c - b.c * o.s);
-    if (ahead < 0 && -ahead < o.length / 2 + (alike * b.length + askew * b.width) / 2 + 1 && Math.abs(side) < 0.3 + (askew * b.length + alike * b.width) / 2) return false;
+    if (ahead < 0 && -ahead < o.length / 2 + (alike * b.length + askew * b.width) / 2 + 0.45 && Math.abs(side) < 0.3 + (askew * b.length + alike * b.width) / 2) return false;
   }
   return true;
 }

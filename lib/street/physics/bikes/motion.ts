@@ -62,10 +62,11 @@ function bend(d: Cyclist, x: number, z: number, angle: number) {
   d.off = (z - here.z) * here.c - (x - here.x) * here.s;
   d.askew = wrap(angle - Math.atan2(here.s, here.c));
   const curve = next / (1 - clamp(next * d.aim, 0.5));
-  // How far on they are back on their line: near by when they crawl.
-  const reach = 1.15 + 0.62 * v;
+  // How far on they are back on their line: near by when they crawl, and then they cut over
+  // to it as sharply as ./sight reckons with.
+  const crawl = Math.max(0, 1 - v / 2.2), reach = 1.15 + 0.62 * v - 0.7 * crawl;
   const soon = d.askew + (d.turn - d.speed * here.bend) * LATE * smooth((v - 1) / 2);
-  const back = clamp((d.off - d.aim) / (reach * reach), 0.42 / reach);
+  const back = clamp(((1 + 0.8 * crawl) * (d.off - d.aim)) / (reach * reach), (0.42 + 0.7 * crawl) / reach);
   const sharp = v < 1 || d.doing !== ON.ride ? PUSHES : RIDES;
   return clamp(curve - back - (dir * 1.9 * soon) / reach, sharp);
 }
@@ -73,7 +74,9 @@ function bend(d: Cyclist, x: number, z: number, angle: number) {
 // Where on the track the front wheel is aimed: over to where they want to be, at a slant.
 function drift(d: Cyclist, dt: number) {
   const v = Math.abs(d.speed), wander = 0.05 * Math.sin(d.rolled / 7 + d.gear * 9) * Math.min(1, v / 3);
-  d.aim += clamp(d.lane + wander - d.aim, Math.min(1.5, 0.1 + (0.42 + 0.4 * Math.max(0, 1 - v / 3)) * v) * dt);
+  // Round something that they had to step back from they swing out wide.
+  const wide = d.tries ? clamp(d.lane - d.off, 0.3) : 0;
+  d.aim += clamp(d.lane + wander + wide - d.aim, Math.min(1.5, 0.1 + (0.42 + 0.4 * Math.max(0, 1 - v / 3)) * v) * dt);
 }
 
 // Move it on by one frame. The rider has already decided on `wish` and `lane`.

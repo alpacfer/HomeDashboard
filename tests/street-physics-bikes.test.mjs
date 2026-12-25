@@ -267,16 +267,23 @@ test('riders come in at the edges, one by one, ride through and leave, and the c
   assert.ok(EDGE > 0.5);
 });
 
-test('whoever has gone back twice and still stands before the same thing asks for room', () => {
-  const road = new Road(), d = road.ride(track(), { speed: 3, mood: calm });
+test('whoever stands before the same thing again waits longer each time before they step back', () => {
+  const road = new Road(), d = road.ride(track(), { speed: 3, mood: calm }), went = [];
   for (const z of [1997.8, 2002.2]) road.things.push(abandoned(45, z, 0, Math.PI / 2));
-  let went = 0, back = false, asks = 0;
-  road.run(120, () => {
-    if (d.back > 0 && !back) went++;
+  let back = false;
+  road.run(150, (t) => {
+    if (d.back > 0 && !back) went.push(t);
     back = d.back > 0;
-    if (d.pleads) asks++;
-    return asks > 0 && !d.pleads;
+    assert.ok(!d.pleads, 'there is room behind, and nobody has to make any');
   });
-  assert.equal(went, 3, 'and once more when nobody has heard it');
-  assert.ok(asks > 30, `asks for ${asks} frames`);
+  assert.ok(went.length > 3 && went.length < 8, `${went.length} times`);
+  assert.ok(went.at(-1) - went.at(-2) > 1.5 * (went[1] - went[0]), went.map((t) => t.toFixed(0)).join());
+});
+
+test('whoever is wedged in is let out by those beside and behind, and gets round what lies there', () => {
+  const road = new Road(), way = track();
+  way.over.fill(1.5);
+  road.things.push(crate(44.5, 2000));
+  const first = road.ride(way, { at: 42.4, off: -0.1, mood: calm }), beside = road.ride(way, { at: 41.2, off: 0.5, mood: calm }), last = road.ride(way, { at: 39, mood: calm });
+  assert.ok(road.run(90, () => first.at > 48 && beside.at > 48 && last.at > 48), `at ${[first, beside, last].map((d) => d.at.toFixed(1))}`);
 });

@@ -64,6 +64,8 @@ const RIDES = 0.6, BACKS = 0.75, HALF = 0.3;
 // They look for a bend with room to spare first, and squeeze through where there is none.
 // Only then do they think of one over a high kerb.
 const ROOMY = [0.42, HALF, HALF];
+// On the way there nobody rides that near to a post: a hand's breadth is what they steer by.
+const PASSES = 0.38, ENDS = 5;
 let half = HALF, high = true;
 function dare(k: number) {
   half = ROOMY[k];
@@ -107,7 +109,7 @@ function bend(a: Pose, b: Pose, lead: number, tail: number, gear: 1 | -1) {
     const wx = 6 * (r * (x2 - 2 * x1 + a.x) + t * (b.x - 2 * x2 + x1)), wz = 6 * (r * (z2 - 2 * z1 + a.z) + t * (b.z - 2 * z2 + z1));
     const v = Math.hypot(vx, vz);
     if (v < 1e-3 || Math.abs(vx * wz - vz * wx) > sharp * v * v * v) return false;
-    if ((free[i] = room(px[i], pz[i], (gear * vx) / v, (gear * vz) / v)) < half) return false;
+    if ((free[i] = room(px[i], pz[i], (gear * vx) / v, (gear * vz) / v)) < (i < ENDS || i > count - ENDS ? half : Math.max(half, PASSES))) return false;
   }
   points = count + 1;
   return high || rides();

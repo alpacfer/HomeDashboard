@@ -22,6 +22,9 @@ export class StreetPhysics {
   private states = new Map<string, ObjectState>();
   private near = new Sweep();
   private fixed: ObjectState[] = [];
+  // The same with the posts of the traffic lights, which are listed every frame because
+  // their lamps change: whoever looks for a way has to see those as well.
+  private solid: ObjectState[] = [];
   private frame = 0;
   private time = -Infinity;
   private cast = new Cast();
@@ -103,17 +106,23 @@ export class StreetPhysics {
     now.settle = Math.exp(-4 * dt);
     now.grip = grip;
     now.surface = this.surface ?? level;
-    for (let i = 0; i < bodies.length; i++) this.enter(bodies[i], i);
+    const { solid } = this;
+    solid.length = 0;
+    for (let i = 0; i < bodies.length; i++) {
+      const o = this.enter(bodies[i], i);
+      if (o.kind === 'pole') solid.push(o);
+    }
     this.fixed.length = fixtures.length;
     for (let i = 0; i < fixtures.length; i++) {
       const o = this.fixed[i];
       if (o?.still && o.body === fixtures[i]) o.frame = this.frame;
       else this.fixed[i] = this.enter(fixtures[i], LISTED_LAST + i);
+      solid.push(this.fixed[i]);
     }
     near.arrange(this.states, this.frame);
     near.sweep(dt);
     watch(time);
-    this.fleet.crowd.gather(movers, this.fixed);
+    this.fleet.crowd.gather(movers, solid);
     for (let i = 0; i < movers.length; i++) react(movers[i], events, this.fleet.crowd);
     const steps = Math.max(1, Math.ceil(dt * 40)),
       h = dt / steps;

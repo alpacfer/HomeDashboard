@@ -17,6 +17,8 @@ function pace(d: Cyclist) {
   if (d.siren > 0) most = Math.min(most, 2.6);
   // In good time before they turn off to leave it somewhere.
   if (d.exit < d.at + 40) most = Math.min(most, Math.sqrt(14 + 2 * Math.max(0, d.exit - d.at)));
+  // Round what they had to step back from they go at a walk, until they are beside it.
+  if (d.tries && Math.abs(d.lane - d.off) > 0.25) most = Math.min(most, 1);
   // Close by somebody who stands or walks there, and round them, nobody races.
   if (d.lane < -way.left[Math.min(last, Math.max(0, Math.round(d.at / way.step)))] - 0.1) most = Math.min(most, 4.2);
   return Math.max(0.8, most);
@@ -155,13 +157,14 @@ export function ride(o: ObjectState, d: Cyclist, crowd: Crowd, events: StreetEve
   d.vain = Math.abs(d.speed) < 0.2 && wish > 0.4 && !d.legs ? d.vain + dt : 0;
   // Somebody who drives has stood before their front wheel for a while, and waits for just them.
   const his = d.room < 3 ? d.who?.driver : undefined, bars = !!his && his.ahead.who === o && his.stood > 8;
-  const asked = bars || (d.room < 1.6 && !!d.who?.cyclist?.pleads), wedged = stands && !d.back && (d.vain > 1 || (d.stuck > 7 && d.room < 2) || asked);
+  const asked = bars || d.begged, wedged = stands && !d.back && (d.vain > 1 || (d.stuck > 7 && d.room < 2) || asked);
   // Whoever has gone back here twice already and stands before the same thing again needs
-  // the others to move. If they do not hear it in a while, it is back once more, also for
-  // those who have been waiting all that time.
-  if (Math.abs(d.at - d.tried) > 6 || d.stuck > 13 || d.stood > 15) d.tries = 0;
-  const clear = wedged && d.tries < 2 && clearBehind(o, d, crowd);
-  d.pleads = wedged && !clear;
+  // the others to move. If they do not hear it in a while it is back once more, but each
+  // time they wait longer before that: nobody goes to and fro for minutes.
+  if (Math.abs(d.at - d.tried) > 6) d.tries = 0;
+  // Whoever has asked for room and gets it takes it at once.
+  const gets = wedged && clearBehind(o, d, crowd), clear = gets && (d.pleads || d.tries < 2 || d.stood > 3 + 5 * Math.min(8, d.tries));
+  d.pleads = wedged && !gets;
   if (clear) {
     d.tries++;
     d.tried = d.at;
