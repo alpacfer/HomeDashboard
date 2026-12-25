@@ -110,7 +110,10 @@ test('the diary of a trip has its parts, where the car stood, and whether it cam
   assert.deepEqual(tally(trips), [{ name: 'car to lidl', begun: 1, over: 1, minutes: [2, 2, 2] }, { name: 'bus, then foot to lidl', begun: 1, over: 0, minutes: [] }]);
   // Somebody who sits in nothing is found.
   const lost = diary();
-  lost.look(5, [{ ...out, ride: 'car:9' }], at(0));
+  const alone = { ...out, ride: 'car:9' };
+  lost.look(5, [alone], at(0));
+  assert.equal(lost.done().odd.length, 0, 'at the end of the map that is so for a frame');
+  lost.look(6, [alone], at(0));
   assert.equal(lost.done().odd.length, 1);
 });
 

@@ -25,9 +25,9 @@ function watcher(kind) {
       const body = outdoors(p) && road.find((a) => a.key === p.body.key), was = last.get(p), say = (what) => assert.fail(`person ${p.index} ${what} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} after ${t.toFixed(1)} s`);
       if (body && was && Math.hypot(body.x - was.x, body.z - was.z) > 0.3) say('jumps');
       if (body && last.has(p) && !was && !p.town) {
-        // By a door, or off what they came with.
+        // By a door, off what they came with, or off a bus.
         const near = (x, z, far) => Math.hypot(x - body.x, z - body.z) < far;
-        if (!places.some((q) => q.kind === 'door' && near(q.inX, q.inZ, 0.6)) && !road.some((o) => (o.kind === 'car' && near(o.x, o.z, 1.3)) || (o.kind === 'bike' && near(o.x, o.z, 1.3))) && p.fare === undefined && !p.last) say('comes from nowhere');
+        if (!places.some((q) => q.kind === 'door' && near(q.inX, q.inZ, 0.6)) && !road.some((o) => (o.kind === 'car' && near(o.x, o.z, 1.3)) || (o.kind === 'bike' && near(o.x, o.z, 1.3))) && p.state !== DO.alight) say('comes from nowhere');
       }
       last.set(p, body ? { x: body.x, z: body.z } : undefined);
     }

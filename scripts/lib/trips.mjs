@@ -5,7 +5,7 @@
 const round = (v, digits = 0) => Number(v.toFixed(digits));
 
 export function diary() {
-  const trips = new Map(), odd = [];
+  const trips = new Map(), odd = [], missing = new Set();
   return {
     // Once every so often: who is out at time `t`, and the actors there are, by name.
     look(t, outings, actors) {
@@ -18,7 +18,10 @@ export function diary() {
         else last.until = t;
         // They may have to think again on the way.
         if (o.by !== trip.by) trip.changed = o.by;
-        if (o.ride && !actors.has(o.ride) && odd.length < 20) odd.push(`${t.toFixed(0)} ${o.key} rides in ${o.ride}, which is nowhere`);
+        // Whoever has just come to the end of the map is one frame ahead of their trip.
+        if (!o.ride || actors.has(o.ride)) missing.delete(o);
+        else if (!missing.has(o)) missing.add(o);
+        else if (odd.length < 20) odd.push(`${t.toFixed(0)} ${o.key} rides in ${o.ride}, which is nowhere`);
         const own = o.own !== undefined && o.own !== o.ride ? actors.get(o.own) : undefined;
         if (!own) continue;
         const spot = trip.stood.at(-1);
