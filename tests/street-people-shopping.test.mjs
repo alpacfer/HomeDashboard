@@ -35,31 +35,32 @@ test('somebody goes to the Lidl with the 164 and comes home with a bag, a step a
         if (!bus) say(p, 'rides on no bus', t);
         if (Math.hypot(bus.x - o.x, bus.z - o.z) > 7) say(p, 'is not where the bus is', t);
         if (seen.buses.at(-1) !== o.ride) seen.buses.push(o.ride);
-      } else if (outdoors(p) && last.has(p) && !(body && Math.hypot(body.x - o.x, body.z - o.z) < 0.2)) say(p, 'has no actor of that name', t);
+      } else if (outdoors(p) && last.has(p) && !(body && Math.hypot(body.x - o.x, body.z - o.z) < 0.7)) say(p, 'has no actor of that name', t);
       if (o.leg === 'walking back' && outdoors(p)) seen.bag ||= p.body.step === POSE.bag;
     }
     for (const p of people.list) {
-      const was = last.get(p), here = outdoors(p);
+      // Where their body is: they only know of it themselves when it is their turn to move.
+      const here = outdoors(p), { x, z } = (here && street.physics.road.find((a) => a.key === p.body.key)) || p, was = last.get(p);
       if (!p.town && !p.outing) {
         // One of those on the square, and no affair of this.
       } else if (here && was) {
         // Not further than a stride from one frame to the next.
-        if (Math.hypot(p.x - was.x, p.z - was.z) > 0.2) say(p, 'jumps', t);
+        if (Math.hypot(x - was.x, z - was.z) > 0.2) say(p, 'jumps', t);
         // Over a road with lights nobody sets foot while its cars have green.
         for (const { crossing, arm, half } of lit) {
-          if (Math.abs(p.x - was.x) + Math.abs(p.z - was.z) < 1e-6) break;
-          const a = nearest(arm.road, p.x, p.z), b = nearest(arm.road, was.x, was.z), d = arm.end ? arm.road.length - a.d - arm.road.trim[1] : a.d - arm.road.trim[0];
+          if (Math.abs(x - was.x) + Math.abs(z - was.z) < 1e-6) break;
+          const a = nearest(arm.road, x, z), b = nearest(arm.road, was.x, was.z), d = arm.end ? arm.road.length - a.d - arm.road.trim[1] : a.d - arm.road.trim[0];
           if (Math.abs(d - ZEBRA) > 3 || Math.abs(a.off) >= half || Math.abs(b.off) < half) continue;
           crossed++;
           if (townSignal(crossing, arm.road.name, t + SIGNAL_OFFSET) === 'green') say(p, 'walks at red', t);
         }
       } else if (here !== !!was && last.size) {
         // Into the picture and out of it by a door, by a bus or at the end of a road.
-        const { x, z } = here ? p : { x: was.x, z: was.z };
-        const by = places.some((o) => (o.kind === 'door' && Math.hypot(o.inX - x, o.inZ - z) < 0.8) || (o.kind === 'edge' && Math.hypot(o.x - x, o.z - z) < 2.5)) || buses.some((o) => Math.hypot(o.x - x, o.z - z) < 7);
+        const at = here ? p : was;
+        const by = places.some((o) => (o.kind === 'door' && Math.hypot(o.inX - at.x, o.inZ - at.z) < 0.8) || (o.kind === 'edge' && Math.hypot(o.x - at.x, o.z - at.z) < 2.5)) || buses.some((o) => Math.hypot(o.x - at.x, o.z - at.z) < 7);
         if (!by && frames > 3) say(p, here ? 'comes from nowhere' : 'is gone', t);
       }
-      if (here) last.set(p, { x: p.x, z: p.z });
+      if (here) last.set(p, { x, z });
       else last.delete(p);
     }
     for (const [o, seen] of trips) if (!people.outings.includes(o) && seen.legs.length === LEGS.length) done ??= seen;

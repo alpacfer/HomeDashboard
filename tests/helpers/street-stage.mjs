@@ -9,8 +9,10 @@ space.ready(Infinity);
 
 // The street as a camera is told about it, thirty times a second, for as many cameras
 // at once as somebody likes to try. The actors are written over from frame to frame.
+// The street has no film of its own: that would tell it of another camera, and whoever is
+// out of the picture there moves only every few frames.
 export function* stages({ seed = 0, seconds = 60, weather = 'clear', light = 'day', ahead = 1 / 6 } = {}) {
-  const street = new Street(seed, true, false, { crew: null });
+  const street = new Street(seed, true, true);
   let transit;
   for (let i = 0; i < seconds * 30; i++) {
     const t = i / 30, now = START + t * 1000;

@@ -156,6 +156,32 @@ actor by the renderer, and to the camera. A floor or a wall that has to be level
 is built through `Model.level`. So a new face needs nothing, and a height that is
 compared with one from the block must have the land taken off or added.
 
+**Whoever is not in the picture is simulated for less.** Three in four of those on the move
+never are. Once a frame is drawn, `watched` in `lib/street/model/frame.ts` tells the physics
+where the camera on screen is and where the next cut goes (`StreetPhysics.look`), and for the
+frame after it `lib/street/physics/watch.ts` says who counts as seen: whoever is in either view
+or up to fourteen metres beside it, or within twenty of a camera, and for half a second more.
+They move and think on every frame, with all of the physics. The others take turns, spread
+evenly over the frames by a number each was given on arrival: every fourth frame within eighty
+metres of the camera, every eighth beyond that. On their turn they do everything for the whole
+time since the last one, and until the next they go on as fast as they went.
+
+- Nobody works from the time of a frame but from `now.dt` in `lib/street/physics/body.ts`, which
+  is set for each of them to the seconds since their last turn (`span`), and `scene.dt` for
+  those on foot.
+- Cars, buses and bicycles have the same driver, pedals and steering out there, with the same
+  limits on how hard they brake, pull and corner, and leave out springs, tyres and kerbs: `glide.ts` in
+  `cars/` and in `bikes/`. Whatever is out of the ordinary, such as a blow, a slide, a rope or
+  reversing, still gets the whole of `motion.ts`. So do those who are sent for, and anybody who has been
+  hit takes no turns until that is over.
+- Two who both rest are not looked at together. On the turn of either they are, and nobody
+  gets as far as they are long before that.
+- What is the same for the whole street stays on every frame: lights, timetable, who comes and goes,
+  the search for a way into a bay, services and events.
+
+Nobody has to say where the camera is. Then everybody counts as seen, and a street comes out to the
+last bit as it did before there were turns: a diagnostic `Street`, and one with reduced motion.
+
 `lib/street/physics.ts` keeps the actual pose, velocity, wheel travel and impact response
 of everybody. It reuses state records and collision buffers, dropping
 those who have left. Walls and posts that nothing has hit cost next to nothing:
