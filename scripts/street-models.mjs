@@ -8,6 +8,7 @@ import { Model, StreetView } from '../lib/street/render.ts';
 import { viewpoints } from '../lib/street/camera/viewpoints.ts';
 import { neighbourhood } from '../lib/street/model.ts';
 import { asBicycle, bikeBag, bikeOrder, carrier, left, riders, seated } from '../lib/street/model/bicycles.ts';
+import { homeLeaf, sliding, windowLeaves } from '../lib/street/model/building.ts';
 import * as furniture from '../lib/street/model/furniture.ts';
 import { mechanics, medics, motorists, officers } from '../lib/street/model/crews.ts';
 import { walker } from '../lib/street/model/people.ts';
@@ -50,7 +51,8 @@ const from = (x, height, z, look) => [x, z, height, 0, 0, look];
 // The vehicles in rows, by the order of lib/street/chassis/makes.ts, and those that are
 // longer than a van on a sheet of their own.
 const [every, big] = [(m) => m.length < 5.5, (m) => m.length >= 5.5].map((fits) => makes.filter(fits).map((m) => m.paint));
-// A camera here has two numbers more: the rows of the picture that are worth keeping.
+// A camera here has two numbers more: the rows of the picture that are worth keeping, and
+// sometimes a third, how many times larger the middle of it is shown.
 const rows = (count, [camera, crop], gap, angle, list = every, more, blinks) =>
   Array.from({ length: Math.ceil(list.length / count) }, (_, i) => list.slice(i * count, i * count + count)).map((paints) =>
     [camera, row(paints, gap, (p, x) => {
@@ -170,6 +172,32 @@ const sheets = {
     [from(0, 1.6, 4.6, 0.8), [cyclist(2, 3, -2.8, angle, 0.3), cyclist(9, 11, -0.9, angle, -0.3), cyclist(6, 0, 1, angle, 0, 7), cyclist(1, undefined, 2.9, angle, 0.15)]],
     [from(0, 1.6, 4.6, 0.8), [cyclist(7, undefined, -2.8, angle, -0.15), cyclist(8, undefined, -0.9, angle, 0.06, 0, [carrier, bikeOrder]), cyclist(3, undefined, 1, angle, 0.06, 0, [bikeBag]), cyclist(12, 5, 2.9, angle, 0, 5, [bikeBag])]],
   ]),
+  // Everything that has a simpler form, at the distance where that takes its place: above
+  // as it is near by, below as it is from there on. The two should look the same.
+  levels: () => {
+    const night = light === 'night' ? 1 : 0, eye = (away, tall) => [from(0, 1.5 + away * 0.1, away, tall / 2), [180 - tall * 200 / away, 180 + tall * 200 / away, tall > 6 ? 2 : 4].map(Math.round)];
+    const pairs = (away, gap, tall, list) => [false, true].map((far) => {
+      const [camera, crop] = eye(away, tall);
+      return [camera, row(list, gap, (make, x, i) => make(far, x, [0.4, 2.2, Math.PI - 0.3, quarter][i % 4])), undefined, crop];
+    });
+    // Without the rest of it, or the drawing would take the simpler one by itself.
+    const pick = (mesh) => (far, x, angle) => put(Object.assign([...(far ? mesh.distant : mesh)], { dyes: mesh.dyes }), x, 0, angle);
+    const posts = [];
+    furniture.streetLamps(new Model([]), !!night, posts);
+    // As the drawing asks for one: near, or from far off.
+    const bike = (rider, step) => (far, x, angle) => {
+      const a = cyclist(rider, step, x, angle), { assemble } = a;
+      a.assemble = (ground) => assemble.call(a, ground, !far && step !== undefined, far);
+      return a;
+    };
+    return [
+      ...pairs(72, 3, 3, [bike(0, 0), bike(1, 2), bike(4, 4), bike(7, 6), bike(9, 8), bike(15, 10), bike(18, SEAT.left), bike(20, SEAT.armRight), bike(3, undefined)]),
+      ...pairs(72, 2, 3, Array.from({ length: 14 }, (_, who) => pick(walker(who * 4, who % 9)))),
+      ...pairs(55, 5, 8, [...new Set(posts.map(({ mesh }) => mesh))].slice(0, 9).map(pick)),
+      ...pairs(55, 3, 5, [...furniture.lamps, furniture.deadSignal, furniture.lamps[3]].map(pick)),
+      ...pairs(45, 2, 3, [windowLeaves[0][night], windowLeaves[1][night], homeLeaf, sliding[0][0], sliding[0][1], sliding[1][0], sliding[1][1]].map(pick)),
+    ];
+  },
   signals: () => [
     [from(0, 2.2, 7, 2.4), row(furniture.lamps, 2, (mesh, x) => put(mesh, x, 0, 0.3))],
     [from(0, 2.2, 7, 2.4), row([0, 1.2, 2.2, Math.PI], 2, (angle, x) => put(furniture.lamps[3], x, 0, angle))],
@@ -242,14 +270,17 @@ function flat() {
 }
 const pictures = name === 'views' ? street() : flat(), W = 640, H = 360, tops = [0];
 for (let i = 0; i < pictures.length; i += columns) {
-  const heights = pictures.slice(i, i + columns).map(([, , , , [top, end] = [0, H]]) => end - top);
+  const heights = pictures.slice(i, i + columns).map(([, , , , [top, end, times = 1] = [0, H]]) => (end - top) * times);
   tops.push(tops.at(-1) + Math.max(...heights));
 }
 const sheet = createFrame(W * columns, tops.at(-1)), target = new Uint32Array(sheet.data.buffer);
-pictures.forEach(([camera, actors, block, seconds, [top, end] = [0, H]], k) => {
+pictures.forEach(([camera, actors, block, seconds, [top, end, times = 1] = [0, H]], k) => {
   const frame = new StreetView(zoom).draw(aim(camera), light, block, actors, weather, seconds);
   const pixels = new Uint32Array(frame.data.buffer), corner = tops[Math.floor(k / columns)] * W * columns + (k % columns) * W;
-  for (let y = top; y < end; y++) target.set(pixels.subarray(y * W, y * W + W), corner + (y - top) * W * columns);
+  if (times === 1) for (let y = top; y < end; y++) target.set(pixels.subarray(y * W, y * W + W), corner + (y - top) * W * columns);
+  // The middle of the picture, each pixel as a square of `times`.
+  else for (let y = 0; y < (end - top) * times; y++) for (let x = 0; x < W; x++)
+    target[corner + y * W * columns + x] = pixels[(top + Math.floor(y / times)) * W + Math.floor((x - W / 2) / times) + W / 2];
 });
 const out = values.out ?? 'screenshots/street-models.png';
 mkdirSync(dirname(out), { recursive: true });

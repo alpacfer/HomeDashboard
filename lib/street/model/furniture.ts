@@ -6,11 +6,12 @@
 import { Model, type Mesh, type Point } from '@/lib/street/render';
 import { streetLights, signal } from '@/lib/street/traffic';
 import { PI, turn, white, metal, dark, gold, letters } from './materials';
-import { model, limb } from './shapes';
+import { levels, limb, model } from './shapes';
 import { type Actor, asset, obstacle } from './actor';
-import { sign, signsOn } from './signs';
+import { farSign, sign, signsOn } from './signs';
 import { aside, closeBy } from './details/aside';
 import { waiting } from './details/flats';
+import { block } from './people/shape';
 
 // The post of a bus stop with its flag, which names it to both sides. The road is
 // on the side of -z, here and at a shelter.
@@ -70,6 +71,16 @@ export function lampPost(p: Model, night: boolean) {
   p.box(2.36, 7.66, -0.25, 1.12, 0.17, 0.5, 0x8d929a);
   p.box(2.44, 7.56, -0.2, 0.96, 0.1, 0.4, night ? 0x1fff2c1 : white);
 }
+// The pole is less than a pixel wide from here on, and a wire is what is left of it.
+const THIN = 55;
+function farLamp(p: Model, night: boolean) {
+  p.box(-0.17, 0, -0.17, 0.34, 0.96, 0.34, dark);
+  p.box(2.36, 7.64, -0.25, 1.12, 0.19, 0.5, 0x8d929a);
+  p.wire([2.44, 7.6, 0], [3.4, 7.6, 0], night ? 0x1fff2c1 : white);
+  p.wire([0, 0.5, 0], [0, 7.3, 0], pole);
+  p.wire([0, 7.3, 0], [0.55, 7.68, 0], pole);
+  p.wire([0.55, 7.68, 0], [2.5, 7.76, 0], pole);
+}
 
 export function streetLamps(m: Model, night: boolean, assets?: Actor[]) {
   // One mesh for every post with the same signs, or none.
@@ -82,7 +93,10 @@ export function streetLamps(m: Model, night: boolean, assets?: Actor[]) {
     };
     if (assets) {
       let mesh = meshes.get(key);
-      if (!mesh) meshes.set(key, (mesh = model(shape)));
+      if (!mesh) meshes.set(key, (mesh = levels(model(shape), THIN, model((p) => {
+        farLamp(p, night);
+        for (const [kind, y] of signs) farSign(p, kind, y);
+      }))));
       asset(assets, p, 'pole', 0.28, 0.28, mesh);
     } else shape(p);
     if (night) {
@@ -125,8 +139,26 @@ function lights(m: Model, phase: number, across: boolean, off = false) {
   m.box(-0.1, 1.02, -0.13, 0.2, 0.27, 0.26, gold);
 }
 
+// The same from where the post is a line and a lamp is three pixels across: its board and
+// housing, the three lamps, and the one that is lit of those for people on foot.
+const square = (p: Model, y: number, r: number, d: number, colour: number) => p.wall(-r, y - r, d, 2 * r, 2 * r, colour);
+function farLights(m: Model, phase: number, across: boolean, off = false) {
+  const state = signal(phase, across);
+  m.wire([0, 0.1, 0], [0, 4.5, 0], pole);
+  m.wall(-0.41, 2.86, 0.045, 0.82, 1.84, white);
+  for (const z of [0.01, 0.08]) m.wall(-0.36, 2.91, z, 0.72, 1.74, dark);
+  m.box(-0.24, 2.97, -0.2, 0.48, 1.62, 0.4, 0x343842);
+  for (const [index, colour] of colours.entries())
+    square(m, 4.3 - index * 0.52, 0.18, 0.215, !off && state.colour === colour ? shining[index] : unlit[index]);
+  m.box(-0.19, 1.86, -0.17, 0.38, 0.74, 0.34, dark);
+  block(m, [0, 1.29, 0.13, 0.1], [0, 1.02, 0.13, 0.1], gold, { lids: 0 });
+  if (!off) for (const angle of [0, PI]) square(m.at(0, 0, 0, angle), state.walk ? 2.06 : 2.41, 0.125, 0.185, state.walk ? 0x159ff89 : 0x1ff3825);
+}
+const signalOf = (phase: number, off = false) =>
+  levels(model((m) => lights(m, phase, false, off)), THIN, model((m) => farLights(m, phase, false, off)));
+
 // A signal with the power gone, and what is left of a post that was hit.
-export const deadSignal = model(m => lights(m, 0, false, true));
+export const deadSignal = signalOf(0, true);
 export const stump = model(m => {
   m.box(-0.15, 0, -0.15, 0.3, 0.55, 0.3, metal);
   m.box(-0.17, 0.35, -0.17, 0.34, 0.11, 0.34, 0xffae24);
@@ -134,7 +166,7 @@ export const stump = model(m => {
 });
 
 // Green, green with the walking figure lit, amber and red.
-export const lamps = [0, 3, 22, 25].map((t) => model((m) => lights(m, t, false)));
+export const lamps = [0, 3, 22, 25].map((t) => signalOf(t));
 export function lightMesh(t: number, across: boolean) {
   const { colour, walk } = signal(t, across);
   return lamps[colour === 'red' ? 3 : colour === 'amber' ? 2 : walk ? 1 : 0];
