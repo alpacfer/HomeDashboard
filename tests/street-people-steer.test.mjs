@@ -10,6 +10,7 @@ import { survey } from '../lib/street/people/steer.ts';
 import { places } from '../lib/street/people/places.ts';
 import { getUnstuck, legOf } from '../lib/street/people/way.ts';
 import { northSignal, signal } from '../lib/street/traffic.ts';
+import { townSignal } from '../lib/street/traffic/lights.ts';
 import { quiet } from './helpers/quiet.mjs';
 
 const walker = (x, z, more = {}) => ({
@@ -106,12 +107,13 @@ test('nobody sets off in front of a car, but behind it, or when it is far away o
 
 test('the green man comes only while the cars that cross that way have red', () => {
   const lit = links.filter((l) => l.lights), seen = new Set();
-  assert.equal(lit.length, 12);
+  assert.equal(lit.filter((l) => !l.lights.crossing).length, 12);
+  assert.equal(lit.filter((l) => l.lights.crossing).length, 3);
   for (const link of lit) for (let t = 0; t < 120; t += 0.25) {
     if (green(link.lights, t) <= 0) continue;
     seen.add(link);
-    const { side, north, arm } = link.lights;
-    const colour = north ? northSignal(t, side < 0, !arm) : signal(t, !arm).colour;
+    const { side, north, arm, crossing, road } = link.lights;
+    const colour = crossing ? townSignal(crossing, road, t) : north ? northSignal(t, side < 0, !arm) : signal(t, !arm).colour;
     assert.notEqual(colour, 'green', JSON.stringify(link.lights) + ' at ' + t);
   }
   assert.equal(seen.size, lit.length);

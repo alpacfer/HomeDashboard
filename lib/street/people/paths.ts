@@ -1,8 +1,10 @@
 // Where one can walk: the pavements, crossings, squares and paths, as a net of
 // straight pieces. People find their way over it by themselves (`Router`), and
 // keep out of each other's way on it (./steer). tests/street-people-paths.test.mjs
-// lays every piece over the block and fails if one runs into something.
+// lays every piece over the block and fails if one runs into something. Out in the town it
+// goes on with the net of ./town/net.
 import { EAST, NORTH, junctions, roadPose } from '@/lib/street/traffic';
+import { townNode, townNodes, townPieces, type TownLights } from './town/net';
 
 // How a piece is crossed: at any time, on the green man, whenever the road is free,
 // or whenever no bicycle comes.
@@ -47,7 +49,6 @@ const places = {
   // Ellegårdsvej on the side of the shops, and across it.
   a0: [-12.4, -16.1], ap: [-13, -19], a1: [-17.6, -20.8], a2: [-24.6, -23.6], a3: [-33, -26.9], a4: [-43.4, -30.9], a5: [-50.2, -33.2],
   b0: [-12.4, 5.3], b1: [-20, 1.6], b2: [-27.6, -2], b3: south(-46, 10.1), b4: south(-72, 9.95), b5: south(-120, 9.95),
-  b6: south(-196, 9.95),
 
   // The square in front of Røverkøb: between the beds.
   r0: [-12.1, 11.5], r1: [-12.1, 19], r2: [-12.6, 26], r3: [-19.4, 26.4], r4: [-21, 21.6], r5: [-22.2, 13], r6: [-23, 5.4],
@@ -67,7 +68,7 @@ const places = {
 
   // Kildegårdsvej: its two sides, and the forecourts of the two stations.
   h0: [52.7, 20.2], h4: [54.2, 22.4], h5: south(66, -10.35), h1: south(104, -10.35), h2: south(150, -10.35), h3: south(196, -10.35),
-  j0: [52.7, 43.4], j4: [54, 45.4], j5: south(66, 10.35), j1: south(84, 10.35), j2: south(150, 10.35), j6: south(117, 10.35), j3: south(196, 10.35),
+  j0: [52.7, 43.4], j4: [54, 45.4], j5: south(66, 10.35), j1: south(84, 10.35), j2: south(150, 10.35), j6: south(117, 10.35), j7: south(95, 10.35), j3: south(196, 10.35),
   f0: [53.6, -4.8], f1: [63, -4.8], f2: [53.6, 10], f3: [60.2, 57], f4: [61.4, 71.4],
   // Past the noses of the cars at Circle K, and behind the tails of those at Shell.
   f5: [57.25, -4.84], f6: [61.53, -2.26], f7: [70.45, 3.09], f8: [74.57, 5.56], f9: [69.58, 59.36], g6: [67.06, 63.56], g7: [64.53, 67.76],
@@ -76,10 +77,13 @@ export type Name = keyof typeof places;
 export const names = Object.keys(places) as Name[];
 export const nodes = names.map((name) => ({ x: places[name][0] as number, z: places[name][1] as number }));
 export const nodeOf = (name: Name) => names.indexOf(name);
+// Those of the town come after them, as they are called there.
+export const townNodeOf = (name: string) => names.length + townNode(name);
+nodes.push(...townNodes);
 
 // Which light a zebra goes by: the junction, and the arm of it that is crossed.
 export type Lights = { side: 1 | -1; north: boolean; arm: -1 | 0 | 1 };
-export type Link = { from: number; to: number; length: number; way: Way; room: number; lights?: Lights };
+export type Link = { from: number; to: number; length: number; way: Way; room: number; lights?: Lights | TownLights };
 export const links: Link[] = [];
 // How far to the side of the middle one can walk, unless something else is said.
 const ROOM = 0.45;
@@ -111,7 +115,7 @@ lay('walk', 0.1, 'e9 e10');
 lay('walk', ROOM, 'e10 e11 e12 h0');
 // Round the posts of the traffic lights.
 lay('walk', 0.25, 'h0 h4 h5 h1 h2 h3');
-lay('walk', 0.25, 'j3 j2 j6 j1 j5 j4 j0');
+lay('walk', 0.25, 'j3 j2 j6 j7 j1 j5 j4 j0');
 lay('walk', ROOM, 'j0 e13 e14 e15 e16');
 lay('walk', 0.05, 'k0 k1 kh k2');
 // Past the gym, whose corner stands on the pavement.
@@ -132,7 +136,7 @@ lay('walk', 0.55, 'a3 a4 a5');
 lay('walk', 0.7, 'w13 a1');
 lay('walk', 0.2, 'w15 b0 b1');
 lay('walk', 0.3, 'b1 b2 b3');
-lay('walk', 0.15, 'b3 b4 b5 b6');
+lay('walk', 0.15, 'b3 b4 b5');
 lay('walk', 0.7, 'b0 r0 r1 r2 r3 r4');
 lay('walk', 0.45, 'r4 r5 r6 b1');
 lay('walk', 0.7, 'r2 w18');
@@ -172,8 +176,16 @@ lay('zebra', 0.8, 'n3 e2', { side: -1, north: true, arm: -1 });
 lay('zebra', 0.8, 'n7 e5', { side: -1, north: true, arm: 1 });
 lay('zebra', 0.8, 'g0 g1', { side: -1, north: true, arm: 0 });
 
+// On to the town, and what there is of it.
+const onward = (from: number, to: number, way: Way, room: number, lights?: TownLights) => {
+  const a = nodes[from], b = nodes[to];
+  links.push({ from, to, length: Math.hypot(b.x - a.x, b.z - a.z), way, room, lights });
+};
+onward(nodeOf('b5'), townNodeOf('square'), 'walk', 0.15);
+for (const { from, to, way, room, lights } of townPieces) onward(names.length + from, names.length + to, way, room, lights);
+
 // The places one can leave the street by on foot, out of everybody's sight.
-export const edges = (['w0', 'w28', 'e0', 'e16', 'k0', 'k8', 'g4', 'g5', 'b6', 'h3', 'j3', 'd3'] as Name[]).map(nodeOf);
+export const edges = (['w0', 'w28', 'e0', 'e16', 'k0', 'k8', 'g4', 'g5', 'h3', 'j3', 'd3'] as Name[]).map(nodeOf);
 
 // The links at each node, one after the other: from starts[node] to starts[node + 1].
 const starts = new Uint16Array(nodes.length + 1), nearby = new Uint16Array(links.length * 2);

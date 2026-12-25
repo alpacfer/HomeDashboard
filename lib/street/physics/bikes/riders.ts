@@ -17,9 +17,11 @@ import { BASE, REAR, choices, entries, lines, onward, type Line, type Track } fr
 import type { StreetEvents } from '@/lib/street/events';
 
 // How many come in a minute by each track, when it is neither busy nor quiet, and how
-// many there can be at once.
-const flow: Record<Line, number> = { south: 3.2, north: 3, east: 2.6, west: 2.6 };
-const MOST = 20;
+// many there can be at once: on the square, and out in the town, where each of them is on
+// the way for four minutes.
+const flow: Record<Line, number> = { south: 3.5, north: 3.3, east: 1.4, west: 2.6 };
+const MOST = 20, TOWN = 12;
+const outside = (d: Cyclist) => d.at < d.way.begins || d.at > d.way.ends;
 // The names by which the camera finds one of each stream.
 const names: Record<Line, string> = { south: 'bike1', north: 'bike-1', east: 'bridgeBike1', west: 'bridgeBike-1' };
 const lineOf = (way: Track) => way.name.split('-')[0] as Line;
@@ -45,7 +47,8 @@ export class Riders {
     list.length = n;
     for (const line of entries) {
       this.next.set(line, { due: t + luck.next() * 12, more: 0 });
-      const apart = (5 * 60) / (flow[line] * bustle(t, seed)), length = lines[line].to - lines[line].from;
+      const apart = (5 * 60) / (flow[line] * bustle(t, seed)), { begins, count, step } = choices[line][0].way();
+      const length = line === 'east' || line === 'west' ? count * step : lines[line].to - lines[line].from + begins;
       for (let at = 15 + apart * luck.next(); at < length - 20; at += 6 - apart * Math.log(1 - 0.98 * luck.next())) {
         const d = this.create(onward(line, at, luck.next()), t);
         onto(d, d.way, at, d.side);
@@ -89,13 +92,14 @@ export class Riders {
 
   private arrive(t: number, seed: number, crowd: Crowd) {
     const { luck, list } = this;
-    let out = 0;
-    for (let i = 0; i < list.length; i++) if (list[i].doing !== ON.away) out++;
+    let out = 0, away = 0;
+    for (let i = 0; i < list.length; i++) if (outside(list[i])) away++;
+      else if (list[i].doing !== ON.away) out++;
     for (let i = 0; i < entries.length; i++) {
       const line = entries[i], next = this.next.get(line)!;
       if (t < next.due) continue;
       const way = onward(line, 0, luck.next()), space = free(way, crowd);
-      if (out >= MOST || space < 5) {
+      if ((line === 'east' ? away >= TOWN : out >= MOST) || space < 5) {
         next.due = t + 1.5;
         continue;
       }
@@ -120,11 +124,11 @@ export class Riders {
         const d = this.list[i];
         if (d.id === names[line]) holder = d;
         else if (!next && d.doing === ON.ride && !d.id && !d.spot && lineOf(d.way) === line) {
-          const done = d.at / (d.way.count * d.way.step);
+          const done = share(d);
           if (done > 0.18 && done < 0.5) next = d;
         }
       }
-      if (holder && (holder.doing !== ON.ride || holder.at > 0.86 * holder.way.count * holder.way.step)) holder.id = holder = undefined;
+      if (holder && (holder.doing !== ON.ride || share(holder) > 0.86)) holder.id = holder = undefined;
       if (!holder && next) next.id = names[line];
     }
   }
@@ -156,6 +160,8 @@ export class Riders {
   }
 }
 
+// How much of the way over the square somebody has behind them.
+const share = ({ at, way: { begins, ends, count, step } }: Cyclist) => (at - begins) / (Math.min(ends, count * step) - begins);
 // How much of the beginning of a way is empty.
 function free(way: Track, crowd: Crowd) {
   let least = 30;

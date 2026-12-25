@@ -79,15 +79,30 @@ export function chainage(x: number, z: number, far = false) {
   const { c, s } = straights[at];
   return { along: start.at + (x - start.x) * c + (z - start.z) * s, off: (z - start.z) * c - (x - start.x) * s };
 }
-// The 164 stops before the corner block, past the first door.
-export const WEST_STOP = -42.4;
-const westBay = roadPose(WEST_STOP, -5.7);
+// The 164 stops before the corner block, past the first door, and on its way back into town
+// over on the other side of the motorway, by the shelter in front of Shell.
+export const WEST_STOP = -42.4, EAST_STOP = 94.3;
+const westBay = roadPose(WEST_STOP, -5.7), eastBay = roadPose(EAST_STOP, 5.7);
 export const STOPS = {
   south: { x: -3.55, z: 66.3, angle: Math.PI / 2 },
   north: { x: EAST + 3.55, z: -12, angle: -Math.PI / 2 },
   west: { x: westBay.x, z: westBay.z, angle: Math.PI + WEST },
+  east: eastBay,
 };
 export type Direction = keyof typeof STOPS;
+// Where a 164 is out in the town, between the square and the Lidl: whether it is on its way
+// back, the next stop out there with how far it is to that, in metres, whether somebody
+// wants it to halt there, and the one that it stands at, with its doors open from `opens`
+// until `closes`, by the time of day in milliseconds. The stops are in lib/street/town.
+// Every bus with one is a 164 (`Bus.town`), and the bus itself says where it is.
+// `key` is what its actor is called, and `entry` and `exit` are when the next one can go
+// through each of its doors out there, in seconds.
+export type Halt = 'kærvangen' | 'stationWest' | 'lidl' | 'stationEast' | 'ellemosevej';
+export type TownRun = {
+  readonly key: string; readonly home: boolean;
+  next: Halt | undefined; left: number; asked: Halt | undefined; at: Halt | undefined; opens: number; closes: number;
+  entry: number; exit: number;
+};
 export type Bus = Pose & {
   line: string;
   direction: Direction;
@@ -98,6 +113,7 @@ export type Bus = Pose & {
   travel?: number;
   // Whether it stands at the stop with its doors open, if it drives by itself.
   docked?: boolean;
+  town?: TownRun;
 };
 const cycle = (t: number) => t - Math.floor(t / 60) * 60;
 export function signal(t: number, across: boolean) {
@@ -259,7 +275,10 @@ function call(line: string, direction: Direction, due: number, realtime: boolean
   for (; at > 0 && calls[at - 1].due > due; at--) calls[at] = calls[at - 1];
   calls[at] = trip;
 }
-const lastDeparture: Record<Direction, number> = { north: 0, south: 0, west: 0 };
+// How many seconds before the 164 comes it is known, for whoever wants to go with it and has
+// to walk to the stop first.
+const AHEAD = 200;
+const lastDeparture: Record<Direction, number> = { north: 0, south: 0, west: 0, east: 0 };
 const deck: Pose = { x: 0, z: 0, angle: 0 };
 
 // Expected at the platform is the departure instant. The feed has no GPS.
@@ -271,19 +290,20 @@ export function streetBuses(data: TransitData | null, now: number, previous: Bus
   if (data?.status !== 'ready' || now - data.generatedAt > BOARD_EXPIRED_MS) return [];
   const buses: Bus[] = [];
   const oldest = seconds === undefined ? 19 : 46;
-  const near = (due: number) => (now - due) / 1000 >= -114 && (now - due) / 1000 <= oldest;
+  const near = (due: number, ahead = 114) => (now - due) / 1000 >= -ahead && (now - due) / 1000 <= oldest;
   called = 0;
   for (let i = 0; i < boardsHere.length; i++) {
     const { line, direction, key } = boardsHere[i], board = data.boards[key];
     if (!board) continue;
     for (let k = 0; k < board.length; k++) {
       const d = board[k];
-      if (near(d.expected)) call(line, direction, d.expected, d.realtime, d.cancelled);
+      if (near(d.expected, direction === 'west' && seconds !== undefined ? 34 + AHEAD : undefined)) call(line, direction, d.expected, d.realtime, d.cancelled);
     }
   }
   for (let i = 0; i < previous.length; i++) {
     const bus = previous[i];
-    if (bus.due < now && near(bus.due)) call(bus.line, bus.direction, bus.due, bus.realtime, false);
+    // Those on the way back into town are on no board, and drive on by themselves.
+    if (bus.direction !== 'east' && bus.due < now && near(bus.due)) call(bus.line, bus.direction, bus.due, bus.realtime, false);
   }
   // The board stays authoritative. Only the animation waits for the
   // previous vehicle to clear the berth and for passengers to transfer.
@@ -314,7 +334,7 @@ export function streetBuses(data: TransitData | null, now: number, previous: Bus
     const dwell = (departure - berth) / 1000;
     const s = Math.max(0, age, (arrival - now) / 1000);
     // One that drives itself has to set out from the edge of the map.
-    if (age < 0 && s > (seconds === undefined ? 27 : 80)) continue;
+    if (age < 0 && s > (seconds === undefined ? 27 : across ? AHEAD : 80)) continue;
     let travel = (s < 4 ? s * s : 8 * (s - 2)) * (age < 0 ? -1 : 1);
     // The northbound bus also meets the second bridge after its stop.
     // Brake to the line and leave on the next green if the tail would

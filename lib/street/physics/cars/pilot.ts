@@ -13,7 +13,7 @@ import { ASTRIDE, kerbAhead, MOUNTS } from './kerbs';
 import { choose, indicate, room } from './lanes';
 import { move, towards } from './motion';
 import { ASIDE } from './passage';
-import { forGood, isFixed, look, type Crowd } from './sight';
+import { FACES, forGood, isFixed, laneEnds, look, TURNS, type Crowd } from './sight';
 import { nextLeg } from './visits';
 import { EASES, LANE, LEANS } from './ways';
 
@@ -49,7 +49,7 @@ function pace(d: Driver, events: StreetEvents) {
   else if (flees(d)) v = straight ? 21 : v * 1.25;
   // Not with the police about.
   else if (d.watched > 0) v = Math.min(v, road);
-  else if (events.surge && d.nerve > 0.45) v *= 1 + 0.55 * d.nerve * straight;
+  else if (events.surge && !way.town && d.nerve > 0.45) v *= 1 + 0.55 * d.nerve * straight;
   if (d.siren > 0) v *= 0.55;
   // Those who had to have it mended on the spot do not trust it.
   if (d.woes) v *= 0.8;
@@ -118,8 +118,9 @@ function light(d: Driver, events: StreetEvents) {
     return Infinity;
   }
   // Nobody drives onto a junction that they cannot leave, or hardly anybody.
-  if (d.full && !(d.nerve > 0.86 && d.luck & 1)) return line;
-  if (!was) d.blind = chance(d) > 0.93 + 0.07 * d.care;
+  if (d.full && (d.way.town || !(d.nerve > 0.86 && d.luck & 1))) return line;
+  // Some do not look before they turn. Out in the town, where nobody would come to help, all do.
+  if (!was) d.blind = chance(d) > 0.93 + 0.07 * d.care && !d.way.town;
   return Infinity;
 }
 
@@ -154,9 +155,6 @@ function hoot(d: Driver) {
 // Somebody on foot stands in the way, and has for so long that they are not going to move.
 const lingers = (d: Driver) => d.stood > 8 && d.halt < 3 && d.held?.kind === 'walker' && !d.held.vx && !d.held.vz;
 
-// How much room it takes to get from one side of the road to the other, from a standstill.
-const TURNS = 7;
-
 // Standing where there is no reason to stand. First the other lane, or that of those
 // who come the other way, if need be after backing a little; and if it is hopeless,
 // somebody has to come and help.
@@ -177,7 +175,7 @@ function unstick(d: Driver) {
   const round = way.left[here] + way.right[here] > 1 || way.over[here] > LANE - 0.2 || d.climbs;
   // On the wrong side of the road, and somebody comes: back in behind what they wanted
   // to pass.
-  const wrong = d.faces < 7 && (d.returns || (blocked && strays(d)));
+  const wrong = d.faces < (d.returns ? FACES : 7) && (d.returns || (blocked && strays(d)));
   if (d.waits && !d.ringed && !wrong) d.stuck = Math.max(0, d.stuck - dt);
   else d.stuck += dt;
   // Whoever is boxed in asks for room, and those behind make it if they can.
@@ -204,8 +202,9 @@ function unstick(d: Driver) {
   if (free <= 0.7) return;
   d.back = Math.min(free, wrong ? 8 + Math.max(0, room(d) - d.rightAhead.gap) : turns ? TURNS - d.ahead.gap : asked ? 2.6 : pushes || yields ? 3.4 : short ? room(d) + 3 - d.straight : needs + 0.5 - left);
   // As in turning a car round in a narrow street: back with the wheel the other way, or all
-  // that was gained is lost again. Not if it is somebody else who needs the room.
-  d.swings = (pushes || !asked) && !wrong && !yields;
+  // that was gained is lost again. Not if it is somebody else who needs the room, nor beside a
+  // queue, where they would only end up off the other side of the road. From a post they do.
+  d.swings = (pushes || !asked) && !wrong && !yields && (!d.hemmed || isFixed(d.ahead.who));
   d.vain = 0;
   if (wrong) d.lane = d.from = 0;
   // Halfway into another lane, with a post before the nose: the nearer lane will do for now.
@@ -270,7 +269,8 @@ export function drive(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEve
     // Closer looks where it is tight.
     const tight = d.ahead.gap < 6 + Math.abs(v) || d.halt < 25;
     d.next = time + d.slow * (tight ? 0.35 : 0.7) * (0.7 + 0.6 * chance(d));
-    if (chance(d) < (1 - d.care) * (d.stood > 3 ? 0.03 : 0.012)) d.dreams = d.stood > 3 ? between(d, 1, 6) : between(d, 0.5, 2.4);
+    // Nobody comes to look at a dent out in the town, so there they only dream on a free road.
+    if ((!d.way.town || d.ahead.gap > 40) && chance(d) < (1 - d.care) * (d.stood > 3 ? 0.03 : 0.012)) d.dreams = d.stood > 3 ? between(d, 1, 6) : between(d, 0.5, 2.4);
   }
   if (time >= d.think) choose(d);
   indicate(d);
@@ -295,7 +295,7 @@ function idle(o: ObjectState, d: Driver) {
 // For how long somebody tries to get to the very place where they want to stop.
 const TRIES = 15;
 function decide(d: Driver, events: StreetEvents) {
-  const v = Math.abs(d.speed), { time } = now;
+  const v = Math.abs(d.speed), { time } = now, { way } = d;
   if (d.dazed > 0) {
     d.waits = true;
     return v > 0.05 ? -6 : -1;
@@ -352,7 +352,7 @@ function decide(d: Driver, events: StreetEvents) {
   if (ends < 60) {
     wish = stop(d, ends - 1, wish);
     // Askew on a junction there may be no road that leads on from here but their own.
-    if (ends < 8 && (d.stood > 4 + 8 * (1 - d.nerve) || v > 6) && !giveUp(d)) d.lane = d.from = 0;
+    if (ends < 8 && !way.town && (d.stood > 4 + 8 * (1 - d.nerve) || v > 6) && !giveUp(d)) d.lane = d.from = 0;
   }
   const { call } = d;
   if (call) {
@@ -399,18 +399,13 @@ function aside(d: Driver) {
   const { way } = d, i = Math.max(0, Math.min(way.count - 1, Math.round((d.at + d.nose) / way.step)));
   // Not in a yard, nor in a bend.
   if (way.pace[i] < 6) return;
+  // Out in the town there are cars parked right beside them.
+  if (way.town) {
+    d.nudge = way.over[i] ? 0.3 : 0.5;
+    return;
+  }
   const half = d.make.width / 2, up = d.make.mass < 6000 && Math.abs(d.speed) < (d.wheels ? 7 : 4.5);
   // On the left there are the posts of the islands, right in the middle of them.
   if (way.right[i] > d.lane + 1 && !d.chased) d.nudge = -Math.max(0, Math.min(up ? 0.7 : 0.45, 1.58 - half + d.bias));
   else d.nudge = up && d.rightBehind.gap > 9 && d.rightAhead.gap > 4 ? 2.3 - half - d.bias : Math.max(0.3, Math.min(0.75, 1.68 - half));
-}
-
-// How far it is to where the lane they are in comes to an end.
-function laneEnds({ way, at, nose, lane }: Driver) {
-  if (lane > -0.6 && lane < 0.6) return Infinity;
-  const from = Math.round((at + nose) / way.step), to = Math.min(way.count - 1, from + Math.ceil(60 / way.step));
-  for (let i = from; i < to; i += 2) {
-    if (lane < -way.over[i] - 0.6 || lane > way.right[i] + 0.6) return (i - from) * way.step;
-  }
-  return Infinity;
 }

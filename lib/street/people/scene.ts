@@ -21,6 +21,10 @@ export class Scene {
   // The same by the clock of the lights, and since the last frame.
   lights = 0;
   dt = 0;
+  // How many seconds it is until the next 164 to the Lidl leaves the square, and whether the
+  // shop is open then.
+  expected = Infinity;
+  trading = true;
   // How high the ground is.
   surface: (x: number, z: number) => number = () => PAVED;
   night = false;
@@ -43,8 +47,8 @@ export class Scene {
   readonly first = new Int16Array(places.length).fill(-1);
   readonly openings = new Float64Array(places.length);
   // Whether a bus is to be expected, and the one that is there.
-  readonly service: Record<Direction, boolean> = { north: false, south: false, west: false };
-  readonly calls: Record<Direction, Call> = { north: createCall(), south: createCall(), west: createCall() };
+  readonly service: Record<Direction, boolean> = { north: false, south: false, west: false, east: false };
+  readonly calls: Record<Direction, Call> = { north: createCall(), south: createCall(), west: createCall(), east: createCall() };
   private state = 1;
 
   // Chance, the same for the same seed.

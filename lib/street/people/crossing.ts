@@ -1,6 +1,7 @@
 // When one can cross: how long the green man still lets people set off, and whether
 // anything on wheels would get to a crossing before they are over it.
 import type { ObjectState } from '@/lib/street/physics';
+import { townWalk, townWindow } from '@/lib/street/traffic/lights';
 import { nodes, type Lights, type Link } from './paths';
 
 const cycle = (t: number) => t - Math.floor(t / 60) * 60;
@@ -12,10 +13,17 @@ const windowOf = ({ side, north, arm }: Lights) =>
 const phaseOf = ({ side, north, arm }: Lights, t: number) => cycle(t - (north ? (side < 0 ? 29 : 28) : arm ? 30 : 0));
 
 // For how many seconds yet somebody may set off, or less than 0 if it is red.
-export function green(lights: Lights, t: number) {
+export function green(lights: NonNullable<Link['lights']>, t: number) {
+  if ('crossing' in lights) return townWalk(lights.crossing, lights.road, t);
   const [from, to] = windowOf(lights), phase = phaseOf(lights, t);
   return phase < from ? -1 : to - phase;
 }
+
+// How long it is green for by which everybody has seen that it is, the slowest last.
+export const seen = (lights: NonNullable<Link['lights']>) => ('crossing' in lights ? townWindow(lights.crossing, lights.road) - 0.1 : 7.4);
+// Whether a light is lit at all. Those of the town are never out.
+export const isLit = (lights: NonNullable<Link['lights']>, darkWest: boolean, darkEast: boolean) =>
+  'crossing' in lights || lights.north || !(lights.side > 0 ? darkWest : darkEast);
 
 // How near a car may be to have passed, and how much time there has to be to spare.
 const SIDE = 2, SPARE = 1.3, FAR = 60;

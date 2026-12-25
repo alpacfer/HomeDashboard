@@ -8,6 +8,7 @@ import type { Cast } from '../cast';
 import type { ObjectState } from '../body';
 import { chance, type Driver } from './driver';
 import { Buses } from './buses';
+import { Commuters } from './commuters';
 import { Journeys, pose, rejoin, settle } from './journeys';
 import { send, type Service } from './duty';
 import { curvature } from './motion';
@@ -28,6 +29,7 @@ export class Fleet {
   readonly drivers: Driver[] = [];
   readonly crowd = new Crowd();
   private readonly journeys = new Journeys();
+  private readonly commuters = new Commuters();
   private readonly buses = new Buses();
   readonly visits = new Visits();
   private readonly sent = { count: 0 };
@@ -44,6 +46,7 @@ export class Fleet {
     this.buses.clear();
     this.visits.begin();
     this.journeys.begin(t, seed);
+    this.commuters.begin(t, seed);
     return true;
   }
 
@@ -54,6 +57,7 @@ export class Fleet {
       const d = this.journeys.adopt(a.key!, a.id, a.paint!, a.x, a.z, a.angle, a.ride!.speed);
       if (d) this.drivers.push(d);
     }
+    this.commuters.fill(this.drivers);
   }
 
   // A car that stands in a bay already, no longer than that.
@@ -67,25 +71,36 @@ export class Fleet {
 
   // Those who have left go, and those who come in come in.
   update(t: number, seed: number) {
-    const { drivers } = this;
-    let n = 0;
+    const { drivers, commuters } = this;
+    let n = 0, away = 0;
     for (let i = 0; i < drivers.length; i++) {
       const d = drivers[i];
+      if (d.way.onward && commuters.handOver(d) && !d.way.town) this.name(d);
+      if (d.way.town) away++;
       if (!d.gone && (d.visit?.stands || (d.legs && d.leg < d.legs.length - 1) || d.at < (d.way.count - 4) * d.way.step)) drivers[n++] = d;
       else d.gone = true;
     }
     drivers.length = n;
     this.visits.update(t, this.crowd);
-    const d = this.journeys.arrive(t, seed, n, this.free);
+    const comes = commuters.arrive(t, seed, away, this.free);
+    if (comes) drivers.push(comes);
+    const d = this.journeys.arrive(t, seed, n - away, this.free);
     if (!d) return;
-    const list = names[d.way.name.split('-')[0]];
-    if (list) d.id = list.find((id) => !drivers.some((o) => o.id === id));
+    this.name(d);
     drivers.push(d);
+  }
+  private name(d: Driver) {
+    const list = names[d.way.name.split('-')[0]];
+    if (list) d.id = list.find((id) => !this.drivers.some((o) => o.id === id));
   }
   // The buses of the timetable take their places, and it says from then on where they
   // are. `now` is the time of day in milliseconds.
   schedule(trips: Bus[], t: number, now: number) {
     this.buses.run(trips, t, now, this.cold, this.free, this.drivers);
+  }
+  // When the next 164 leaves the square for the Lidl, as `now` is.
+  get expected() {
+    return this.buses.expected;
   }
   // Send for somebody, to a place where the road runs along `c` and `s`.
   send(role: Service, x: number, z: number, c: number, s: number, luck: number) {

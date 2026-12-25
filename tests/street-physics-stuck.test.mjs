@@ -196,29 +196,52 @@ test('on a lane that ends they go back to the one that leads on', () => {
 });
 
 test('whoever has passed somebody on the wrong side and cannot get in again does not stay there', () => {
-  // Up to the stop line beside the queue, and beyond the junction the road is full. They
-  // mean to go back in, and then the others come towards them.
-  const road = new Road(), way = straight({ lanes: 1, over: true }), line = 110, clear = 126;
-  const other = straight({ lanes: 1, over: true, z: 2000 - LANE, back: true });
-  way.gates.push({ line, hold: line, clear, turn: 0, way: { open: true, north: false }, side: 1, foes: [] });
-  for (let i = 0; i < 4; i++) {
-    const beyond = road.add(way, { key: 'beyond:' + i, at: clear + 24.4 - i * 7, mood: calm });
-    if (!i) beyond.call = { at: beyond.at, since: 0, until: Infinity, stay: 0 };
+  // Those who come stop close before them, or leave a little more room.
+  for (const gap of [2, 2.6, 3.2]) {
+    // Up to the stop line beside the queue, and beyond the junction the road is full. They
+    // mean to go back in, and then the others come towards them.
+    const road = new Road(), way = straight({ lanes: 1, over: true }), line = 110, clear = 126;
+    const other = straight({ lanes: 1, over: true, z: 2000 - LANE, back: true });
+    way.gates.push({ line, hold: line, clear, turn: 0, way: { open: true, north: false }, side: 1, foes: [] });
+    for (let i = 0; i < 4; i++) {
+      const beyond = road.add(way, { key: 'beyond:' + i, at: clear + 24.4 - i * 7, mood: calm });
+      if (!i) beyond.call = { at: beyond.at, since: 0, until: Infinity, stay: 0 };
+    }
+    const queue = [0, 1, 2, 3].map((i) => road.add(way, { key: 'before:' + i, at: line - 5 - i * 7.2, seed: 3 + i, mood: { ...calm, polite: 0.6 } }));
+    const d = road.add(way, { key: 'stray', at: line - 5, mood: calm }), before = queue[0].at;
+    d.off = d.aim = -3.3;
+    d.stood = 6;
+    assert.ok(strays(d) && !strays(queue[0]), 'though the lane they want is their own');
+    const oncoming = [0, 1, 2].map((i) => road.add(other, { key: 'other:' + i, at: 260 - i * 9, speed: 3, seed: 20 + i, mood: { ...calm, gap } }));
+    let back = Infinity;
+    const by = road.run(40, (t) => {
+      if (!strays(d)) back = Math.min(back, t);
+      return back < Infinity && oncoming.every((o) => o.at > 400 - line + 10);
+    });
+    assert.ok(back < 15, `back on their own side after ${back} s, with ${gap} m between them`);
+    assert.ok(by, 'and the others can go by');
+    assert.ok(queue[0].at - before < 6, 'the queue has waited for the junction all the while');
   }
-  const queue = [0, 1, 2, 3].map((i) => road.add(way, { key: 'before:' + i, at: line - 5 - i * 7.2, seed: 3 + i, mood: { ...calm, polite: 0.6 } }));
-  const d = road.add(way, { key: 'stray', at: line - 5, mood: calm }), before = queue[0].at;
-  d.off = d.aim = -3.3;
-  d.stood = 6;
-  assert.ok(strays(d) && !strays(queue[0]), 'though the lane they want is their own');
-  const oncoming = [0, 1, 2].map((i) => road.add(other, { key: 'other:' + i, at: 260 - i * 9, speed: 3, seed: 20 + i, mood: calm }));
-  let back = Infinity;
-  const by = road.run(40, (t) => {
-    if (!strays(d)) back = Math.min(back, t);
-    return back < Infinity && oncoming.every((o) => o.at > 400 - line + 10);
-  });
-  assert.ok(back < 15, `back on their own side after ${back} s`);
-  assert.ok(by, 'and the others can go by');
-  assert.ok(queue[0].at - before < 6, 'the queue has waited for the junction all the while');
+});
+
+test('beside a queue, with nowhere to go, whoever is on the wrong side backs straight and stays on the road', () => {
+  // The queue stands, with the next car just ahead of theirs, so there is no way in and none
+  // onwards. And the one who comes towards them never moves.
+  for (const between of [6, 7.4, 7.9, 8.4]) {
+    const road = new Road(), way = straight({ lanes: 1, over: true }), other = straight({ lanes: 1, over: true, z: 2000 - LANE, back: true });
+    const stays = (o) => (o.call = { at: o.at, since: 0, until: Infinity, stay: 0 });
+    const d = road.add(way, { key: 'stray', at: 120, mood: calm });
+    d.off = d.aim = -LANE;
+    for (let i = 0; i < 3; i++) stays(road.add(way, { key: 'queue:' + i, at: 122.7 - i * 7, seed: 3 + i, mood: calm }));
+    stays(road.add(other, { key: 'comes', at: 400 - 120 - 2 * d.nose - between, seed: 9, mood: calm }));
+    let least = d.at, wide = 0;
+    road.run(60, () => {
+      least = Math.min(least, d.at);
+      wide = Math.max(wide, Math.abs(d.off));
+    });
+    assert.ok(least < 116, `${between} m between them: never further back than ${least.toFixed(1)}`);
+    assert.ok(wide < LANE + 0.6, `${between} m between them: ${wide.toFixed(1)} m to the side`);
+  }
 });
 
 test('those in a queue make room for somebody who stands beside it on the wrong side', () => {

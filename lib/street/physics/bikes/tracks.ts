@@ -4,11 +4,13 @@
 // the front wheel at the zebra, and turns left in two goes.
 //
 // `at` on such a way is where the back wheel is.
-import { CROSS, EAST, bridgeLane, cycleLane, junctions, trackWidth, type Pose } from '@/lib/street/traffic';
+import { CROSS, EAST, JOIN, bridgeLane, cycleLane, junctions, trackWidth, type Pose } from '@/lib/street/traffic';
 import { wrap } from '../body';
 import { Draft } from '../cars/network';
 import { curve, type Way } from '../cars/ways';
 import { approaches, type Approach } from '../junctions';
+import { corner as meets, type At } from './corner';
+import { inward, outward, townStops } from './town';
 
 // From the back wheel to the middle of the bicycle, to the front of its front wheel, and
 // back to the end of the other one.
@@ -27,11 +29,12 @@ const halfPi = Math.PI / 2, span = EAST / Math.cos(CROSS);
 // junction at `clear`. `side` is that of the road where it is, for when the power is
 // out. In a `box` somebody waits who has crossed one road and wants to cross the other.
 export type Light = { line: number; clear: number; way: Approach; side: number; box: boolean };
-export type Track = Way & { lights: Light[] };
+// Between `begins` and `ends` it is on the square, and before and after that in the town.
+export type Track = Way & { lights: Light[]; begins: number; ends: number };
 
 // The four tracks, each the way it is ridden: a place `d` metres along it.
 export type Line = 'south' | 'north' | 'east' | 'west';
-type Row = { from: number; to: number; at: (d: number, out: Pose) => Pose };
+type Row = { from: number; to: number; at: At };
 const service = (side: number) => (d: number, out: Pose) => {
   out.z = side * d;
   out.x = cycleLane(out.z, side);
@@ -46,8 +49,9 @@ const deck = (side: number) => (d: number, out: Pose) => {
 export const lines: Record<Line, Row> = {
   south: { from: -250, to: 250, at: service(1) },
   north: { from: -270, to: 250, at: service(-1) },
-  east: { from: -248, to: 288, at: deck(1) },
-  west: { from: -290, to: 248, at: deck(-1) },
+  // At this end these two go on out in the town (./town).
+  east: { from: JOIN, to: 288, at: deck(1) },
+  west: { from: -290, to: -JOIN, at: deck(-1) },
 };
 const spot: Pose = { x: 0, z: 0, angle: 0 };
 
@@ -59,22 +63,16 @@ const beyond = (line: Line, x: number) => {
 };
 function along(draft: Draft, line: Line, from: number, to: number) {
   const { at } = lines[line];
+  if (line === 'east' && from === lines.east.from) inward(draft, STEP, LIMIT, EDGE);
   for (let d = from; ; d = Math.min(to, d + STEP)) {
     const { x, z } = at(d, spot);
     draft.add(x, z, LIMIT, EDGE, EDGE, beyond(line, x));
-    if (d >= to) return;
+    if (d >= to) break;
   }
+  if (line === 'west' && to === lines.west.to) outward(draft, STEP, LIMIT, EDGE);
 }
 
-// Where two straight pieces of track meet, seen from a place near there on either. The
-// result is how far along each of them that is.
-function corner(a: Line, near: number, b: Line, by: number) {
-  const p = { ...lines[a].at(near, spot) }, q = { ...lines[b].at(by, spot) };
-  const c = Math.cos(p.angle), s = Math.sin(p.angle), u = Math.cos(q.angle), v = Math.sin(q.angle);
-  const reach = ((q.x - p.x) * v - (q.z - p.z) * u) / (c * v - s * u);
-  const passed = (p.x + reach * c - q.x) * u + (p.z + reach * s - q.z) * v;
-  return { on: near + reach, off: by + passed, angle: p.angle, turn: wrap(q.angle - p.angle) };
-}
+const corner = (a: Line, near: number, b: Line, by: number) => meets(lines[a].at, near, lines[b].at, by);
 // A right turn: round the near corner, `size` metres of either track taken by the bend.
 function right(name: string, a: Line, near: number, b: Line, by: number, size: number) {
   const draft = new Draft(), { on, off, angle, turn } = corner(a, near, b, by);
@@ -117,7 +115,8 @@ const nearest = (way: Way, { x, z }: { x: number; z: number }) => {
 
 // `gear` is -1 for a way that is taken backwards, pushing.
 export function lay(name: string, draft: Draft, gear: 1 | -1 = 1): Track {
-  const track = { ...curve(name, draft.row, STEP, gear, LEANS, EASES), lights: [] as Light[] };
+  const track = { ...curve(name, draft.row, STEP, gear, LEANS, EASES), lights: [] as Light[], begins: 0, ends: Infinity };
+  town(track);
   for (const [n, j] of junctions.entries()) {
     const { side, slope } = j;
     // Before the zebra over the service road, and past the one on the other side.
@@ -154,6 +153,22 @@ function light(
   }
 }
 
+// Where a way comes in from the town or goes on out there, and the lights that it meets.
+function town(track: Track) {
+  const { count, x } = track;
+  if (count < 2 || Math.min(x[0], x[count - 1]) > GATE) return;
+  let i = 0, last = count - 1;
+  while (i < last && x[i] < GATE) i++;
+  while (last > i && x[last] < GATE) last--;
+  track.begins = i * STEP;
+  track.ends = last < count - 1 ? last * STEP : Infinity;
+  for (const { way, from, past } of townStops) {
+    const at = nearest(track, from), over = nearest(track, past);
+    if (Math.hypot(track.x[at] - from.x, track.z[at] - from.z) < 0.6 && over > at) track.lights.push({ line: at * STEP - NOSE, clear: over * STEP + TAIL, way, side: 0, box: false });
+  }
+}
+const GATE = -168;
+
 // Every way that somebody can ride in by, and how many take each.
 type Choice = { name: string; way: () => Track; share: number };
 const laid = new Map<string, Track>();
@@ -173,22 +188,22 @@ const straight = (line: Line) => {
 const alongZ = (z: number) => -z;
 export const choices: Record<Line, Choice[]> = {
   south: [
-    choice(0.62, 'south', () => straight('south')),
-    choice(0.2, 'south-west', () => right('south-west', 'south', -14, 'west', 14, 3.3)),
-    choice(0.18, 'south-east', () => left('south-east', 'south', -5, 'east', -7.7, -4.6)),
+    choice(0.68, 'south', () => straight('south')),
+    choice(0.13, 'south-west', () => right('south-west', 'south', -14, 'west', 14, 3.3)),
+    choice(0.19, 'south-east', () => left('south-east', 'south', -5, 'east', -7.7, -4.6)),
   ],
   north: [
-    choice(0.66, 'north', () => straight('north')),
-    choice(0.18, 'north-east', () => right('north-east', 'north', alongZ(40), 'east', span + 16, 3.3)),
-    choice(0.16, 'north-west', () => left('north-west', 'north', alongZ(29), 'west', -span - 7.7, -span - 4.4)),
+    choice(0.69, 'north', () => straight('north')),
+    choice(0.21, 'north-east', () => right('north-east', 'north', alongZ(40), 'east', span + 16, 3.3)),
+    choice(0.1, 'north-west', () => left('north-west', 'north', alongZ(29), 'west', -span - 7.7, -span - 4.4)),
   ],
   east: [
     choice(0.74, 'east', () => straight('east')),
     choice(0.26, 'east-south', () => right('east-south', 'east', -8, 'south', 12, 3.3)),
   ],
   west: [
-    choice(0.74, 'west', () => straight('west')),
-    choice(0.26, 'west-north', () => right('west-north', 'west', -span - 8, 'north', alongZ(12), 3.3)),
+    choice(0.48, 'west', () => straight('west')),
+    choice(0.52, 'west-north', () => right('west-north', 'west', -span - 8, 'north', alongZ(12), 3.3)),
   ],
 };
 export const entries = Object.keys(choices) as Line[];
@@ -208,7 +223,7 @@ const turns = new WeakMap<Track, number>();
 function turnOf(way: Track) {
   let at = turns.get(way);
   if (at === undefined) {
-    let i = 0;
+    let i = Math.round(way.begins / way.step);
     while (i < way.count && Math.abs(way.bend[i]) < 0.15) i++;
     turns.set(way, (at = i * way.step));
   }

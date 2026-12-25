@@ -30,6 +30,8 @@ test('people get off a bus and on it, one after the other, and are never left on
     people.step(t, due - t < 12 ? [{ ...bus, due: due * 1000 }] : [], t * 1000);
     const through = { [DO.board]: 0, [DO.alight]: 0 };
     for (const p of people.list) {
+      // Those out in the town have stops of their own.
+      if (p.town) continue;
       const before = last.get(p.index);
       if (p.state === DO.alight && before !== DO.alight) {
         off++;
