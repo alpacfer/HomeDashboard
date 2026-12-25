@@ -9,14 +9,9 @@ import { isFree } from '../errands';
 import { DO, type Person } from '../person';
 import { places, townPlace, wants, type Place } from '../places';
 import type { Scene } from '../scene';
+import type { Leg, Outing } from './outing';
 
-// How far somebody is with it. A camera that follows them reads this: `key` is the name of
-// their actor, which there is none of while they ride or are inside, and `bus` that of the
-// 164 that they are on. (x, z) is where they are in any case.
-export type Leg =
-  | 'to the stop' | 'waiting' | 'riding' | 'walking there' | 'inside'
-  | 'walking back' | 'waiting there' | 'riding home' | 'walking home';
-export type Outing = { readonly key: string; readonly who: number; leg: Leg; since: number; bus: string | undefined; x: number; z: number };
+export type { Leg, Outing } from './outing';
 
 // How many are on the way at once at the most, how empty the fridge has to be, and how much
 // it takes the more of them there are already.
@@ -49,7 +44,8 @@ export function tempted(p: Person, scene: Scene, list: readonly Outing[]) {
   return 1.1 * p.need[GOODS] + 0.7 * p.need[FOOD] + WHIM * scene.random() > WORTH + EACH * list.length;
 }
 export function begin(p: Person, scene: Scene, list: Outing[]) {
-  p.outing = { key: p.body.key, who: p.who, leg: 'to the stop', since: scene.time, bus: undefined, x: p.x, z: p.z };
+  const { inX: x, inZ: z, angle } = places[p.home];
+  p.outing = { key: p.body.key, who: p.who, by: 'bus', to: 'lidl', leg: 'to the stop', since: scene.time, ride: undefined, own: undefined, x: p.x, z: p.z, home: { x, z, angle } };
   list.push(p.outing);
 }
 export function end(p: Person, list: Outing[]) {
@@ -94,7 +90,7 @@ export function watch(p: Person, { time }: Scene) {
   const o = p.outing!, { state } = p;
   o.x = p.x;
   o.z = p.z;
-  o.bus = state === DO.ride ? p.fare?.run?.key : undefined;
+  o.ride = state === DO.ride ? p.fare?.run?.key : undefined;
   if (state === DO.ride) onto(o, p.fare?.run?.home ? 'riding home' : 'riding', time);
   else if (o.leg === 'riding') onto(o, 'walking there', time);
   else if (o.leg === 'riding home') onto(o, 'walking home', time);

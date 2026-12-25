@@ -31,10 +31,10 @@ test('somebody goes to the Lidl with the 164 and comes home with a bag, a step a
       if (seen.legs.at(-1) !== o.leg) seen.legs.push(o.leg);
       const p = people.list.find((q) => q.outing === o), body = street.physics.road.find((a) => a.key === o.key);
       if (o.leg === 'riding' || o.leg === 'riding home') {
-        const bus = buses.find((b) => b.town && b.town.key === o.bus);
+        const bus = buses.find((b) => b.town && b.town.key === o.ride);
         if (!bus) say(p, 'rides on no bus', t);
         if (Math.hypot(bus.x - o.x, bus.z - o.z) > 7) say(p, 'is not where the bus is', t);
-        if (seen.buses.at(-1) !== o.bus) seen.buses.push(o.bus);
+        if (seen.buses.at(-1) !== o.ride) seen.buses.push(o.ride);
       } else if (outdoors(p) && last.has(p) && !(body && Math.hypot(body.x - o.x, body.z - o.z) < 0.2)) say(p, 'has no actor of that name', t);
       if (o.leg === 'walking back' && outdoors(p)) seen.bag ||= p.body.step === POSE.bag;
     }

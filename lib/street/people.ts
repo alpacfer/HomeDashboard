@@ -41,14 +41,15 @@ import { Scene } from './people/scene';
 import { show } from './people/show';
 import { survey } from './people/steer';
 import { Townsfolk } from './people/town/folk';
-import { begin as setOff, end, isOpen, next, patience, tempted, watch, type Outing } from './people/town/shopping';
+import { begin as setOff, end, isOpen, next, patience, tempted, watch } from './people/town/shopping';
+import type { Outing } from './people/town/outing';
 import { getUnstuck, goOn, headFor, legOf, mayCross, setOut } from './people/way';
 import { Wheel } from './people/wheel';
 import { POSE, childOf } from './who';
 
 export { homes, places } from './people/places';
 export type { Person } from './people/person';
-export type { Leg, Outing } from './people/town/shopping';
+export type { Leg, Means, Outing } from './people/town/outing';
 export type { Gate, Townsfolk } from './people/town/folk';
 // How to get somewhere on foot, for those who come to help.
 export { carryOn, face, lead } from './people/doors';

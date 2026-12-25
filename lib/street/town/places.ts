@@ -2,6 +2,7 @@
 // station and the Lidl, with where one walks between them. Off the map (© OpenStreetMap
 // contributors, ODbL) and out of pictures taken in the street.
 import { makes } from '../chassis';
+import { homes } from './homes';
 import { along, halfAt, LANE, roads, TRACK, type Road } from './roads';
 
 // A stop: how far along its road the front of the bus halts, and on which side: 1 where
@@ -46,8 +47,6 @@ export const lidl = {
   door: { x: -834.5, z: -639.8, angle: Math.atan2(20.2, -13.9) - Math.PI / 2 },
   // On foot from the zebra to there, past the stand for bicycles.
   path: [[-809.6, -655.6], [-815.4, -651.6], [-822.4, -645.6], [-829.6, -640.6]] as readonly Corner[],
-  // The drive through the car park, and how the bays lie along it.
-  aisle: [[-811, -650], [-818.4, -647.1], [-815.4, -636.9], [-813.8, -596.4], [-830, -598.4], [-831.4, -621], [-824.6, -634.4]] as readonly Corner[],
 } as const;
 
 // The cars that stand at the kerb of Ellegårdsvej: how far along it, on which side, and which
@@ -71,7 +70,8 @@ export const parked: readonly Parked[] = (() => {
     list.push({ at: at + 1.2 * next(), side, make });
   }
   // Nor where it begins, and pushes those who drive past over to the kerb.
-  return list.filter(({ at }) => at < 262 || at > 412);
+  // And nobody stands across a drive that somebody uses, nor so near that they cannot turn in.
+  return list.filter(({ at, side }) => (at < 262 || at > 412) && !homes.some((o) => o.road === avenue && o.side === side && Math.abs(o.at - at) < 7));
 })();
 export const parkedPose = ({ at, side, make }: Parked) => {
   const p = along(avenue, at, side * (halfAt(avenue, at) - 0.06 - makes[make].width / 2));

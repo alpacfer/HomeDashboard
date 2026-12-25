@@ -5,6 +5,7 @@ import { decks } from '../../plan/paving';
 import { roadPose } from '../../traffic';
 import { crossings, halfAt, nearest, roads, TRACK, WALK } from '../roads';
 import { fenceSize, frontOf } from '../fronts';
+import { homes as lived } from '../homes';
 import { BRINK, rail } from '../rail';
 import { plotOf } from '../plots';
 import { SIDE, tileOf, type Drive, type House, type Tile } from '../tiles';
@@ -54,6 +55,17 @@ const ours = decks.map(({ north, from, to, edge }): Line => {
   return { x: a.x, z: a.z, c: (b.x - a.x) / length, s: (b.z - a.z) / length, length, half: north ? edge : ELLEGÅRDSVEJ };
 });
 
+// Where those walk who live here: from the pavement to the door, and round a car in the drive.
+// The bins and the letter box may stand at its mouth.
+const MOUTH = 3, ROUND = 2.2, PATH = 0.6;
+const walks = lived.map(({ drive, walk }) => ({
+  x: drive.x, z: drive.z,
+  lines: [
+    lineOf({ x: drive.x + MOUTH * Math.cos(drive.angle), z: drive.z + MOUTH * Math.sin(drive.angle), angle: drive.angle, length: drive.length - MOUTH }, ROUND),
+    ...walk.slice(1).map((b, i) => lineOf({ ...walk[i], angle: Math.atan2(b.z - walk[i].z, b.x - walk[i].x), length: Math.hypot(b.x - walk[i].x, b.z - walk[i].z) }, PATH)),
+  ],
+}));
+
 // The last few tiles that were asked for. Reading one is quick, but every cell asks for four.
 const read = new Map<string, Tile>(), KEPT = 9;
 export function tileAt(i: number, j: number): Tile {
@@ -86,6 +98,7 @@ export class Room {
   // In front of every door, and on its steps, one walks.
   private readonly doors: Rect[] = [];
   private readonly tracks: Line[] = [];
+  private readonly walks: Line[];
   private readonly ours: Line[];
   private readonly taken: Round[] = [];
   private readonly roads;
@@ -109,6 +122,7 @@ export class Room {
     }
     for (const o of tracks) if (from(o, x, z) < 1.5 * reach) this.tracks.push(o);
     this.ours = ours.filter((o) => from(o, x, z) < 1.5 * reach);
+    this.walks = walks.filter((o) => near(o, 24)).flatMap((o) => o.lines);
     this.roads = Object.values(roads).filter((road) => nearest(road, x, z).away < reach + 16);
   }
 
@@ -153,6 +167,7 @@ export class Room {
     for (const o of this.hedges) if (from(o, x, z) < r) return false;
     for (const o of this.lanes) if (from(o, x, z) < r) return false;
     for (const o of this.drives) if (from(o, x, z) < r + (beside ? 0 : 0.95)) return false;
+    for (const o of this.walks) if (from(o, x, z) < r) return false;
     for (const o of this.doors) if (outside(o, x, z) < r) return false;
     for (const o of this.lots) if (outside(o, x, z) < r) return false;
     for (const o of this.trunks) if (Math.hypot(o.x - x, o.z - z) < o.r + r) return false;

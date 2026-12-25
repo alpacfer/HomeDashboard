@@ -5,7 +5,7 @@
 //
 // The shots for a shopper are listed in ./outing and those for a train in ./rigs/rail.
 import type { Actor } from '@/lib/street/model';
-import type { Outing as Errand } from '@/lib/street/people/town/shopping';
+import type { Outing as Errand } from '@/lib/street/people/town/outing';
 import { EDGE } from '@/lib/street/land';
 import { edgeAt, PLATFORM, spotAt } from '@/lib/street/town/rail';
 import type { Train, Way } from '@/lib/street/trains';
@@ -19,6 +19,7 @@ import { outskirts } from './viewpoints';
 const parts: Record<Errand['leg'], readonly [leg: Leg, worth: number]> = {
   'to the stop': ['waiting', 1], waiting: ['waiting', 2], riding: ['riding', 5], 'walking there': ['arriving', 6], inside: ['shopping', 2],
   'walking back': ['leaving', 3], 'waiting there': ['waiting', 1], 'riding home': ['returning', 3], 'walking home': ['home', 0],
+  'getting in': ['waiting', 2], parking: ['riding', 5], 'parking at home': ['returning', 3],
 };
 // One does not leave somebody for the next one who is a little more interesting. And from
 // this on nothing else out there is worth leaving them for.
@@ -59,7 +60,7 @@ export class Abroad {
 
   offers(stage: Stage, offers: Offer[], paceOf: PaceOf) {
     const one = this.errand(stage);
-    if (one) offers.push(...outingOffers(stage, { leg: parts[one.leg][0], person: one.key, bus: one.bus }, paceOf));
+    if (one) offers.push(...outingOffers(stage, { leg: parts[one.leg][0], person: one.key, bus: one.ride }, paceOf));
     // A 164 with nobody on it whom one knows is worth a look too, but no more than one.
     else for (const { town, x } of stage.trips) if (town && x < EDGE) {
       for (const offer of outingOffers(stage, { leg: 'returning', person: '', bus: town.key }, paceOf)) offers.push({ ...offer, story: false });
@@ -104,7 +105,7 @@ export class Abroad {
   out(stage: Stage, paceOf: PaceOf): Star | undefined {
     const one = this.errand(stage);
     if (!one || one.x > EDGE || parts[one.leg][1] < TOLD) return;
-    const { vx, vz } = paceOf(one.bus ?? one.key) ?? { vx: 0, vz: 0 };
+    const { vx, vz } = paceOf(one.ride ?? one.key) ?? { vx: 0, vz: 0 };
     return { x: one.x, z: one.z, vx, vz };
   }
 }

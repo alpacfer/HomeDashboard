@@ -7,7 +7,7 @@ import type { Fare } from './boarding';
 import type { Loose } from './fetch';
 import { wants } from './places';
 import { APART, type Stepper } from './steer';
-import type { Outing } from './town/shopping';
+import type { Outing } from './town/outing';
 
 // What somebody is about at the moment.
 export const DO = {

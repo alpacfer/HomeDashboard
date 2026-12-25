@@ -6,6 +6,7 @@ import { without, type Corner } from '@/lib/street/plan/clip';
 import { LEVEL } from '@/lib/street/plan/paving';
 import { EDGE, GRID } from '@/lib/street/land';
 import { armGap, armHalf, arms, ISLAND, onArm, pieces, STOP, ZEBRA, ZEBRA_WIDTH } from '@/lib/street/town/crossings';
+import { homes } from '@/lib/street/town/homes';
 import { along, LANE, NEXT, roads, TRACK, WALK } from '@/lib/street/town/roads';
 import { SIDE, type Tile } from '@/lib/street/town/tiles';
 import { asphalt, lawn, paving, white } from '../materials';
@@ -43,6 +44,16 @@ export function grass(m: Model, i: number, j: number) {
     let parts: (readonly Corner[])[] = [[[x, 0, z], [x + GRID, 0, z], [x + GRID, 0, z + GRID], [x, 0, z + GRID]]];
     for (const hole of dug(x, z, GRID)) parts = parts.flatMap((part) => without(part, hole));
     for (const part of parts) lay(m, part as Point[], GRASS_GREEN, lawn);
+  }
+}
+
+// From the drive to the front door of those who live here.
+const PATH = 1.1;
+export function gardenPaths(m: Model, here: Here) {
+  for (const { house, walk } of homes) if (here(house.x, house.z)) for (let i = 2; i < walk.length; i++) {
+    const a = walk[i - 1], b = walk[i], long = Math.hypot(b.x - a.x, b.z - a.z), p = m.at(a.x, 0, a.z, Math.atan2(b.z - a.z, b.x - a.x));
+    // Each goes on under the next, so that there is no gap at the corner.
+    p.floor(-PATH / 2, 0.02 + 0.002 * i, -PATH / 2, long + PATH, PATH, 0xb1a996, paving);
   }
 }
 

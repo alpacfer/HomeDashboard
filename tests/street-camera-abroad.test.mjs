@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StreetDirector } from '../lib/street/camera.ts';
 import { Abroad, waysideOf } from '../lib/street/camera/abroad.ts';
+import { legs, means } from '../lib/street/people/town/outing.ts';
 import { outskirts } from '../lib/street/camera/viewpoints.ts';
 import { along, roads } from '../lib/street/town.ts';
 import { spotAt } from '../lib/street/town/rail.ts';
@@ -9,7 +10,7 @@ import { createTrain, trackOff } from '../lib/street/trains/run.ts';
 
 const bus = (d, key = 'bus:164:west:1') => ({ kind: 'bus', key, y: 0, length: 12, width: 2.55, ...along(roads.avenue, d, 1.75) });
 const walker = (key, x, z) => ({ kind: 'walker', key, y: 0, x, z, angle: 0, look: 3, step: 2 });
-const outing = (key, leg, x = -400, z = -180, on) => ({ key, who: 1, leg, since: 0, bus: on, x, z });
+const outing = (key, leg, x = -400, z = -180, on) => ({ key, who: 1, by: 'bus', to: 'lidl', leg, since: 0, ride: on, own: undefined, home: undefined, x, z });
 const stage = (more) => ({ t: 0, ahead: 0, actors: [], trips: [], now: 0, light: 'day', outings: [], ...more });
 const still = () => undefined;
 const listed = (abroad, at, paceOf = still) => {
@@ -27,12 +28,20 @@ test('the camera stays with one shopper, until another one has much more to tell
   a.leg = 'walking back';
   assert.deepEqual([...about()], ['person:2']);
   // This one sits in the bus already.
-  Object.assign(a, { leg: 'riding', bus: 'bus:164:west:1' });
+  Object.assign(a, { leg: 'riding', ride: 'bus:164:west:1' });
   assert.deepEqual([...about()], ['bus:164:west:1']);
   b.leg = 'walking there';
   assert.deepEqual([...about()], ['bus:164:west:1'], 'not left for one who is about as far');
   a.leg = 'walking home';
   assert.deepEqual([...about()], ['person:2']);
+});
+
+test('whatever somebody goes by and however far they are, the camera knows what to make of it', () => {
+  for (const by of means) for (const leg of legs) {
+    const one = { ...outing('person:1', leg, -400, -180, 'bus:164:west:1'), by }, offers = listed(new Abroad(), stage({ actors: [walker('person:1', -400, -180), bus(300)], outings: [one] }), () => ({ vx: -10, vz: 0 }));
+    assert.ok(offers.every(({ make, heat }) => make && heat > 0), by + ' ' + leg);
+    if (leg !== 'walking home') assert.ok(offers.length, by + ' ' + leg);
+  }
 });
 
 test('a 164 with nobody on it whom one knows is worth a look, but not a story', () => {

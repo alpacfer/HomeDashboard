@@ -4,7 +4,7 @@ import type { ConditionKind } from '@/lib/data/weather';
 import type { Actor } from '@/lib/street/model';
 import type { Impact } from '@/lib/street/physics';
 import type { Bus } from '@/lib/street/traffic';
-import type { Outing } from '@/lib/street/people/town/shopping';
+import type { Outing } from '@/lib/street/people/town/outing';
 import type { Railway, Train } from '@/lib/street/trains';
 import { land } from '@/lib/street/land';
 import { isChild, isSenior } from '@/lib/street/who';

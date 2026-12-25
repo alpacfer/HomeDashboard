@@ -6,7 +6,7 @@ import { Model, type Beyond, type Mesh } from '@/lib/street/render';
 import { floor } from '@/lib/street/town/crossings';
 import { SIDE, tileOf } from '@/lib/street/town/tiles';
 import { hedges, woods } from './town/gardens';
-import { crossingGround, grass, mainRoads, sideStreets } from './town/ground';
+import { crossingGround, gardenPaths, grass, mainRoads, sideStreets } from './town/ground';
 import { home } from './town/homes';
 import { footZebras, kerbside } from './town/kerbside';
 import { carPark, cars, corner, parkedIn, shop } from './town/lidl';
@@ -44,6 +44,7 @@ export function* buildTile(i: number, j: number, night: boolean): Generator<numb
   yield* bit((piece) => mainRoads(m, piece));
   crossingGround(m, here);
   sideStreets(m, tile);
+  gardenPaths(m, here);
   yield mesh.length;
   for (const work of [railway, tunnel, gate, footTunnel]) yield* bit((piece) => work(m, piece, night));
   for (const some of few(tile.houses, HOUSES)) {

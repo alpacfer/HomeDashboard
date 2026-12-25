@@ -145,6 +145,7 @@ npm run probe:transit                  # ask every departure provider as the rou
 npm run facts:generate                 # rebuild the facts calendar from the local cache, seconds
 npm run street:details -- bin bench     # the small things of gardens and pavements, near and plain, on one sheet; no server
 npm run town:build                     # the town west of the square from the kept map data, seconds; --draw plan.png
+npm run town:homes                     # the houses somebody lives in who comes and goes, off the same map; after town:build
 npm run town:view -- "[-806,-650,2,-833,-641,3]"   # the town from any place, as one PNG; no server
 npm run facts:stats                    # the calendar by the numbers; every figure in DAILY_FACTS.md
 npm run worktrees                      # every checkout: branch, server, uncommitted and unmerged work

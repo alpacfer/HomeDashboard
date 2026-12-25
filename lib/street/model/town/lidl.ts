@@ -3,7 +3,8 @@
 import { Model, solid, type Point } from '@/lib/street/render';
 import { land } from '@/lib/street/land';
 import { turning, type Corner } from '@/lib/street/plan/clip';
-import { LIDL, ordinary } from '@/lib/street/town/places';
+import { asphalt as asphalted, clipped, DEEP, lamps, lidlBays, PITCH, racks, rows, stand } from '@/lib/street/town/carpark';
+import { LIDL } from '@/lib/street/town/places';
 import { distantCars } from '../vehicles';
 import { asphalt, brick, dark, glass, lamp, lawn, letters, metal, paving, PI, reflection, ribbed, tile, turn, white, windows } from '../materials';
 import { lay, type Here } from './ground';
@@ -105,37 +106,28 @@ export function shop(m: Model, night: boolean) {
   }
 }
 
-// The car park, by rows: where the bays are, and which way their cars look.
-const rows = [
-  { x: -808.4, from: -634, to: -596, angle: 0 }, { x: -820, from: -628, to: -600, angle: PI }, { x: -825.1, from: -626, to: -600, angle: 0 }, { x: -836.2, from: -620, to: -600, angle: PI },
-] as const;
-// Bays 2.5 m wide, and those that are taken by a car that stays there.
-export const bays = rows.flatMap(({ x, from, to, angle }, row) => Array.from({ length: Math.floor((to - from) / 2.5) }, (_, i) => ({
-  x, z: from + (i + 0.5) * 2.5, angle, make: (i * 7 + row * 5) % 11 < 4 ? ordinary[(i * 5 + row * 3) % ordinary.length] : undefined,
-})));
-
+// The car park, as lib/street/town/carpark.ts has it.
 export function carPark(m: Model, night: boolean) {
   const area = (list: readonly (readonly [number, number])[], y: number, colour: number, stuff = asphalt) => lay(m, spots(list, y), colour, stuff);
   // Slabs right up to the walls, and the asphalt on them.
   area([[-808.5, -664], [-803.5, -642], [-823, -633], [-847, -616], [-850, -650], [-828, -684]], 0.03, SLAB, paving);
-  area([[-823, -640.3], [-806.5, -642.6], [-805, -590], [-838.6, -594], [-840, -625.6]], 0.045, 0x837e80);
-  area([[-805.9, -658.2], [-803.4, -646.4], [-806.5, -642.6], [-823, -640.3], [-827, -649.5], [-816, -655.4]], 0.045, 0x837e80);
-  for (const { x, from, to } of rows) for (let z = from; z <= to; z += 2.5) m.floor(x - 2.4, 0.05, z, 4.8, 0.1, white);
+  for (const piece of asphalted) area(piece, 0.045, 0x837e80);
+  for (const { x, from, to } of rows) for (let z = from; z <= to; z += PITCH) m.floor(x - DEEP / 2, 0.05, z, DEEP, 0.1, white);
   // An arrow in and one out.
   for (const [x, z, a] of [[-809.4, -655.4, 2.8], [-808.4, -648.6, -0.35]] as const) {
     const p = m.at(x, 0.052, z, a);
     p.floor(-1.2, 0, -0.09, 1.7, 0.18, white);
     p.face([[0.4, 0, -0.42], [1.2, 0, 0], [0.4, 0, 0.42]], white);
   }
-  for (const [x, z] of [[-822.6, -632], [-822.6, -610], [-834, -596.5]]) doubleLamp(m.at(x, 0, z, turn), night);
+  for (const [x, z] of lamps) doubleLamp(m.at(x, 0, z, turn), night);
   // Bicycles in their stand, by the way in.
-  const stand = m.at(-829.4, 0.03, -648.6, ALONG);
-  for (let i = 0; i < 7; i++) {
-    stand.box(i * 0.6, 0, 0, 0.05, 0.75, 1, metal);
-    if (i % 3 !== 1) {
-      stand.box(i * 0.6 + 0.2, 0.32, -0.3, 0.06, 0.5, 1.5, [0x2f5f8a, 0xa53b32, 0x31463f, 0x222334][i % 4]);
-      stand.box(i * 0.6 + 0.08, 0.95, 0.7, 0.3, 0.06, 0.06, dark);
-    }
+  const bicycles = m.at(stand.x, 0.03, stand.z, stand.angle);
+  for (const [i, { stays }] of racks.entries()) {
+    const u = i * stand.every;
+    bicycles.box(u, 0, 0, 0.05, 0.75, 1, metal);
+    if (!stays) continue;
+    bicycles.box(u + 0.2, 0.32, -0.3, 0.06, 0.5, 1.5, [0x2f5f8a, 0xa53b32, 0x31463f, 0x222334][i % 4]);
+    bicycles.box(u + 0.08, 0.95, 0.7, 0.3, 0.06, 0.06, dark);
   }
   // A board on the pavement that says what is won today.
   const board = m.at(-818.5, 0.03, -655, ALONG + 0.4);
@@ -145,11 +137,11 @@ export function carPark(m: Model, night: boolean) {
     f.wall(-0.36, 0.72, 0.24, 0.72, 0.32, SCARLET, letters('VIND'), true);
   }
   // The clipped hedge along the road.
-  for (const [x, z, w, d] of [[-812.4, -643.6, 8, 0.8], [-804.8, -640, 0.8, 47], [-838, -593.6, 32, 0.9]] as const) m.box(x, 0, z, w, 1, d, 0x6a7a3c, lawn);
+  for (const { x, z, w, d } of clipped) m.box(x - w / 2, 0, z - d / 2, w, 1, d, 0x6a7a3c, lawn);
 }
 
 // The cars that are parked in a piece of ground.
-export const parkedIn = (here: Here) => bays.filter(({ x, z, make }) => make !== undefined && here(x, z));
-export function cars(m: Model, list: readonly (typeof bays)[number][]) {
+export const parkedIn = (here: Here) => lidlBays.filter(({ x, z, make }) => make !== undefined && here(x, z));
+export function cars(m: Model, list: readonly (typeof lidlBays)[number][]) {
   for (const { x, z, angle, make } of list) put(m, distantCars[make!], x, 0.045, z, angle);
 }
