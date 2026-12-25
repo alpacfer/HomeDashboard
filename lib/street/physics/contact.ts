@@ -3,7 +3,7 @@ import type { StreetEvents } from '@/lib/street/events';
 import { norm } from '@/lib/street/traffic';
 import { clamp, extent, now, type Impact, type Kind, type ObjectState } from './body';
 
-const solid = (kind: Kind) => kind === 'crate' || kind === 'bike' || kind === 'car' || kind === 'parked';
+const solid = (kind: Kind) => kind === 'bike' || kind === 'car' || kind === 'parked';
 // People and buses pass through each other and fixtures, and people through
 // parked cars. Their own paths already lead around those. Two people nudge. But a wall
 // holds people back: whoever jumps aside for a bicycle would be in the shop behind it, and
@@ -138,8 +138,7 @@ export function collide(
       if ((a.guided && stands(b)) || (b.guided && stands(a))) continue;
       if (a.lift || b.lift) {
         const lower = a.lift < b.lift ? a.kind : b.kind;
-        const height = lower === 'crate' ? 0.85 : lower === 'bus' ? 3.3 :
-          lower === 'wall' || lower === 'pole' ? 8 : 1.7;
+        const height = lower === 'bus' ? 3.3 : lower === 'wall' || lower === 'pole' ? 8 : 1.7;
         if (Math.abs(a.lift - b.lift) > height) continue;
       }
       if (!contact(a, b)) continue;

@@ -1,7 +1,6 @@
 // What there is to see of somebody in this frame, and where the physics is to take them.
 import { POSE } from '@/lib/street/who';
 import { carryOn } from './doors';
-import { heaves } from './fetch';
 import { DO, guided, type Person } from './person';
 import { levelOf, places } from './places';
 import type { Scene } from './scene';
@@ -22,16 +21,15 @@ export function show(p: Person, scene: Scene, low: number, lifted: boolean) {
   }
   body.pitch = body.roll = body.pivot = undefined;
   body.guided = led;
-  const moves = !led && (p.state === DO.walk || p.state === DO.kerb || p.state === DO.queue || p.state === DO.aside || p.state === DO.fetch || p.state === DO.hurt || p.state === DO.board || p.state === DO.chat) && p.speed > 0;
+  const moves = !led && (p.state === DO.walk || p.state === DO.kerb || p.state === DO.queue || p.state === DO.aside || p.state === DO.hurt || p.state === DO.board || p.state === DO.chat) && p.speed > 0;
   body.x = p.x + (moves ? p.aimX * p.speed * dt : 0);
   body.z = p.z + (moves ? p.aimZ * p.speed * dt : 0);
   body.angle = led || !moves ? p.facing : Math.atan2(p.aimZ, p.aimX);
   if (moves) p.facing = body.angle;
   else if (led) onwards(p);
   // Under an umbrella, unless both hands are full.
-  const load = p.load || (wet && !p.task ? POSE.umbrella : POSE.walk);
+  const load = p.load || (wet ? POSE.umbrella : POSE.walk);
   body.step = p.pose === POSE.eat ? POSE.eat + Math.round(3 * swing((Math.cos(time * 2.35 + p.taste) + 0.4) * 0.82))
-    : heaves(p, time) ? POSE.heave
     : p.pose === POSE.sit && p.state === DO.visit ? POSE.sit
       : moves || led || load || p.state === DO.watch && !p.pose ? load : p.pose;
   const hop = p.state === DO.over ? 0.75 * Math.sin(Math.PI * Math.max(0, Math.min(1, (time - p.since) / (p.until - p.since)))) : 0;

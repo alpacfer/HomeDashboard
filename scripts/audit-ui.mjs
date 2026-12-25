@@ -108,7 +108,10 @@ const INSPECT = `(() => {
   if (!canvas) return { missing: true };
   const read = canvas => {
     const box = canvas.getBoundingClientRect();
-    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    // A copy: the canvases of the street belong to a worker, and only their picture is here.
+    const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d');
+    copy.drawImage(canvas, 0, 0);
+    const data = copy.getImageData(0, 0, canvas.width, canvas.height).data;
     const colours = {};
     let transparent = 0, tinted = 0;
     for (let at = 0; at < data.length; at += 4) {

@@ -106,8 +106,8 @@ test('no wheel goes over a kerb on the way in or out, but where it is low', () =
 test('it is another way when somebody stands in the first one, and none when nobody gets through', () => {
   const bay = bays.find((b) => b.yard.name === 'parking'), make = usual[0], plan = find(bay, make, true);
   const cars = plan.legs.flatMap((leg) => [...along(leg, make)]), middle = cars[Math.floor(cars.length * 0.62)];
-  const crate = { key: 'heap', kind: 'crate', x: middle.x, z: middle.z, angle: 0, length: 0.7, width: 0.7 }, other = find(bay, make, true, crowd([crate]));
-  if (other) for (const leg of other.legs) for (const car of along(leg, make)) assert.ok(apart(car, crate) > 0, 'it goes through the heap');
+  const left = { key: 'left', kind: 'bike', x: middle.x, z: middle.z, angle: 0, length: 0.7, width: 0.7 }, other = find(bay, make, true, crowd([left]));
+  if (other) for (const leg of other.legs) for (const car of along(leg, make)) assert.ok(apart(car, left) > 0, 'it goes through it');
   const wall = { key: 'shut', kind: 'wall', x: bay.yard.mouths[0].x, z: bay.yard.mouths[0].z + 4, angle: 0, length: 30, width: 1 };
   assert.equal(find(bay, make, true, crowd([wall])), undefined);
 });

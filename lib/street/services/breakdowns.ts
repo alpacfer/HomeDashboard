@@ -26,7 +26,7 @@ function kerb(job: Job, scene: Scene) {
     goalpost.x = way.x[i] - aside * way.s[i];
     goalpost.z = way.z[i] + aside * way.c[i];
     // Anywhere there with room. If there is no getting to it they stay where they are.
-    if (job.settled || !besides(goalpost, state!, 0.2, scene, undefined, hand!.body.key, goal)) {
+    if (job.settled || !besides(goalpost, state!, 0.2, scene, hand!.body.key, goal)) {
       goal.x = hand!.x;
       goal.z = hand!.z;
     }

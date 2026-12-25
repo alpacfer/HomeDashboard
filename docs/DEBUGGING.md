@@ -13,6 +13,9 @@ npm run strip -- [options]    a filmstrip of the level, frame by frame, with no 
 npm run audit                 check every scene at 1280 x 720 for scale, fill, palette and console faults
 npm run same                  what all three pages draw against the last commit, with a picture of what differs
 npm run bench                 what a frame of the street costs; --against HEAD for before and after
+npm run street:profile        where that time goes, by function and by line, and who throws memory away
+npm run street:device         whether a device 10 to 30 times slower keeps its 30 frames a second, and how sharp
+npm run street:look           who is in a picture of the street, and which line of code made the thing at a pixel
 npm test -- --changed         the tests that your uncommitted work can reach
 npm run probe                 ask every forecast provider as the browser would
 npm run probe:transit         ask every departure provider as the route would
@@ -26,6 +29,35 @@ npm run check:rules           the AGENTS.md rules a script can check
 /?transit=demo                synthetic departures, with a disruption in them
 /?perf=1                      the street with its frame rate and the device written over it
 ```
+
+## What is that on the street? `npm run street:look`
+
+A screenshot shows that something is wrong. This stops the street at a second and says
+what it is and where to go. It plays the demo in Node, in about three seconds.
+
+```sh
+npm run street:look -- --at 42                            # who is in the picture, how large, and what they are doing
+npm run street:look -- --at 42 --names                    # with their names written on it
+npm run street:look -- --at 42 --pixel 312,205            # what is there, and the functions that built it, by line
+npm run street:look -- --at 42 --who police --from behind # all that is known of somebody, from a camera of its own
+npm run street:look -- --at 42 --who car:4:58 --for 6     # where they go next, twice a second
+npm run street:look -- --at 42 --from "[-806,-650,2,-833,-641,3]"
+npm run street:look -- --at 42 --ask "bodies.filter((b) => b.shock > 0).map((b) => b.key)"
+```
+
+- **`--pixel`** counts in the 640 x 360 picture that the tool writes: in a screenshot of
+  1280 x 720 everything is twice as far. It draws each thing by itself with the code of the
+  page and finds the face by halves, so it knows of holes in a texture and of a car that leans.
+- **`--who`** also searches everything that thinks, the drivers, the riders, the services
+  and the people, for whoever has that name, and prints each with the way to it, such as
+  `physics.fleet.drivers[35]`. That way works in `--ask`, too.
+- **`--ask`** takes any JavaScript, for what no flag was made for.
+- `--scene heavy-rain/night` and `--seed 8` are another street, and the same options are
+  always the same one, to the pixel. The clock and the bus board are not drawn.
+
+A new tool that plays the street starts it with `openStreet` in
+[scripts/lib/street-play.mjs](../scripts/lib/street-play.mjs), as this one, the bench, the
+profiler, `street:motion` and `street:scan` do.
 
 ## Measuring how the street moves
 
@@ -205,24 +237,27 @@ page runs cold. Add `&weather=demo&condition=heavy-rain&sky=night`
 for the dearest street. The second line is the size of the street by now:
 `320 x 180` means the stick could not hold 30 frames a second at the larger one.
 With `&quality=full` it stays large, and the panel shows by how much it misses.
-The `plates` line is about the background workers that paint for a moving camera:
-two of them have 66 ms for each plate. `half` size means that they could not keep
-up at the larger one, and `none` that there are only still shots.
+The `plates` line is about the background workers that paint what is behind the actors:
+three of them have 100 ms for each plate. `half` size means that they could not keep
+up at the larger one, and `none` that they rest, and the page makes still shots alone.
+The frames counted are those that came on screen, whoever made them and when.
+To know what the stick is like, look for the two figures `street:device` prints for
+each column, a picture and a plate, that come nearest to those of the panel.
 Three more readings say where to look.
 
 - Frames below the rate aimed for, with the usual work well under a frame (33
   ms at 30): the time goes outside the script, in compositing or the driver.
 - A longest gap far over the usual one: something runs now and then, such as
   the minute's planning or a garbage collection.
-- "Handing over" covers the script's side of `putImageData` only. The browser
-  uploads the pixels afterwards.
+- "Handing over" is copying the picture and sending it to the worker that shows it. The
+  browser uploads the pixels afterwards.
 
-To see loose cargo during a speed surge, use this direct
+To see a junction whose lights are out during a speed surge, use this direct
 capture. The seed fixes the conditions. Vehicle positions still depend
 on the integration cadence and surrounding traffic.
 
 ```sh
-npm run shot -- --offline --transit-demo --condition clear --sky dusk --street-seed 82616 --street-frame 11.8 --out screenshots/cargo-dusk.png
+npm run shot -- --offline --transit-demo --condition clear --sky dusk --street-seed 10 --street-frame 40 --out screenshots/outage-dusk.png
 ```
 
 The offline renderer advances up to 90 seconds of traffic at 30 Hz before
@@ -359,7 +394,9 @@ npm run motion -- --scene studio --offline --transit-demo --reduced-motion
 ```
 
 `scripts/measure-motion.mjs` wraps the canvas's `putImageData` in headless
-Chrome, reads every frame as it lands for `--seconds` (default 4), and reports:
+Chrome, reads every frame as it lands for `--seconds` (default 4), and reports what follows. The
+street is shown by a worker, where nothing can be wrapped: there the tool listens to what
+that worker tells the page of each picture, and reads a copy of the canvas.
 
 | Reading | What it catches |
 | --- | --- |
@@ -445,10 +482,20 @@ npm run bench -- --only rain --slow           # one sky, and its ten slowest fra
 ```
 
 The times are those of this computer. Read them as before and after, never as a frame
-rate, and run nothing else beside it: old and new are played at once so that both are
-disturbed alike, and 2 per cent is still noise. On a busy computer the worst frame
-swings by a fifth either way and the garbage by a quarter: run it again before you
-believe either. The pictures are exact.
+rate. Old and new are played in one process, a frame of each in turn, so that whatever
+else is going on disturbs both alike: 2 per cent is still noise, and 5 for a plate, which
+is painted less often. On a busy computer, and the bench says when it is one, the worst
+frame swings by a fifth either way and the garbage by a third: `street:profile --garbage`
+is steadier. The pictures are exact.
+
+To set a change against how things were a minute ago, and not at the last commit, keep a
+name for what is uncommitted before you make it. This makes a commit that no branch has,
+and changes nothing:
+
+```sh
+BEFORE=$(git stash create)
+npm run bench -- --against $BEFORE
+```
 
 **Garbage** is what `KB thrown` counts. Two things in a loop over every pixel make an
 object of each answer, and neither can be seen by reading it: a fraction handed to a
@@ -456,6 +503,58 @@ function that is not built into the loop, and a choice between a fraction and a 
 whole number, `x < 0 ? x * 0.03 : 0`. The first is handed over in an array
 (`tracks` in `lib/street/weather/maps.ts`), the second takes its nought out of one
 (`slope` in `lib/street/land.ts`). Together they were 1.6 MB a frame in snow.
+
+## Would a slower device keep up? `npm run street:device`
+
+The bench gives milliseconds on this computer. A viewer sees frames that come late, and a
+picture that has gone small. This plays the street as the page does, with its pacing, its
+pictures ahead and its workers, on a clock of its own where everything takes 10, 15, 20,
+25 or 30 times as long, and says for each how many pictures a second there were and for
+how much of the time at 640 x 360.
+
+```sh
+npm run street:device                                      # a clear day and heavy rain at night
+npm run street:device -- --against HEAD --slower 20        # one device, now and at the last commit
+```
+
+The second table is for finding the television among the columns: what a picture and a
+plate would take there, to be held against `/?perf=1` on the stick. Nobody has done that
+yet, so how much slower the stick is remains a guess. The model is on the strict side: all
+its workers share one processor's cache, so a plate takes longer than its factor says.
+
+The clock is made of processor time, set against a small piece of work of known length, so
+another program running at the same time does not count. Much of it does all the same,
+because memory is shared: run it alone, and read a difference of ten points in the share of
+the full size as nothing. The share goes to pieces first in heavy rain at night.
+
+## Where does the time go? `npm run street:profile`
+
+The bench says whether a change helped. This says what to change. It plays the street with
+V8's own profiler looking on, and gives milliseconds a frame, or a plate, by part of the
+engine and by function.
+
+```sh
+npm run street:profile                                    # a clear day: the page, and the workers that make plates
+npm run street:profile -- --of plates --lines span        # one function, line by line
+npm run street:profile -- --of page --worst 0.05          # only the slowest frames: what they have that others lack
+npm run street:profile -- --garbage                       # kilobytes instead, by who asked for them
+npm run street:profile -- --at HEAD                       # as it was at a commit
+```
+
+Believe the shares and not the times: they stay the same on a busy computer. `--lines` says
+how much of a function's time belongs to small ones that V8 has built into it. Then make the
+change, and ask the bench. Most ideas that look good here turn out to save nothing.
+
+What has paid off so far is not doing the work at all, and finding that out for many pixels
+at once. Each of these leaves every pixel as it was:
+
+| Left out | How it is known | Where |
+| --- | --- | --- |
+| A group of faces, or one face, behind what is there | the farthest thing in every 8 x 8 pixels | `lib/street/render/plates/groups.ts`, `behind` in `lib/street/render/plates/spans.ts` |
+| Light on pixels that have theirs | the marks of two pixels read as one number | `lib/street/render/plates/light.ts` |
+| Light on pixels between two actors | the marks of four read as one | `ANY` in `lib/street/render/raster.ts` |
+| Sky where there is none | the same 8 x 8 squares | `lib/street/render/sky.ts` |
+| The sum for a colour in full shade | a channel has 32 steps, so a list of 96 | `inShade` in `lib/street/render/shadows.ts` |
 
 ## Which tests? `npm test`
 

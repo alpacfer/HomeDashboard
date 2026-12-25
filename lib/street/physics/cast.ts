@@ -8,7 +8,6 @@
 //   - StreetPhysics has two casts and takes them in turn (`stage`). What stood
 //     in one frame can be read all through the next, and not after that.
 //   - `place` hands out an actor with nothing left on it from its last use.
-//   - Whoever needs one for longer sets `kept`, and it is theirs.
 //
 // They also have one shape, whoever makes them. Reading a number at a place in
 // the code that has met more than four shapes costs a new object every time.
@@ -33,7 +32,7 @@ export function createActor(): Actor {
     reaction: undefined, intent: undefined, shock: undefined, impactSpeed: undefined,
     lift: undefined, incline: undefined, broken: undefined, bulb: undefined, circuit: undefined,
     service: undefined, urgent: undefined, pursuit: undefined, disabled: undefined, queued: undefined,
-    driver: undefined, cyclist: undefined, signal: undefined, led: undefined, minded: undefined, guided: undefined, planned: undefined, walked: undefined, look: undefined, kept: undefined,
+    driver: undefined, cyclist: undefined, signal: undefined, led: undefined, minded: undefined, guided: undefined, planned: undefined, walked: undefined, look: undefined,
   } satisfies Record<keyof Actor, unknown>;
 }
 
@@ -51,7 +50,7 @@ export function blank(a: Partial<Actor>) {
   a.lift = a.incline = a.broken = a.bulb = a.circuit = undefined;
   a.service = a.urgent = a.pursuit = a.disabled = a.queued = undefined;
   a.driver = a.cyclist = a.signal = undefined;
-  a.led = a.minded = a.guided = a.planned = a.walked = a.look = a.kept = undefined;
+  a.led = a.minded = a.guided = a.planned = a.walked = a.look = undefined;
 }
 
 export function createRide(): Ride {
@@ -109,7 +108,7 @@ export class Cast {
   place() {
     const { pool } = this, i = this.used++;
     let a = pool[i];
-    if (a && !a.kept) blank(a);
+    if (a) blank(a);
     else a = pool[i] = createActor();
     this.add(a);
     return a;

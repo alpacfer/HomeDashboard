@@ -4,7 +4,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { populationOf } from '../lib/street/model.ts';
-import { askAround } from '../lib/street/people/fetch.ts';
 import { DO, createPerson } from '../lib/street/people/person.ts';
 import { places, wants } from '../lib/street/people/places.ts';
 import { Saddle } from '../lib/street/people/saddle.ts';
@@ -134,14 +133,4 @@ test('whoever stops at a pump gets out, fills up beside the car, and the hose is
     });
   }
   assert.ok(filled > 60 && beside, `${filled} frames at a pump`);
-});
-
-test('nobody who has a bicycle or a car waiting goes for a crate in the road', () => {
-  const list = [true, false].map((rides, index) => ({ index, rides, task: undefined, leader: -1, follower: -1, who: 3, shy: 0, load: 0, state: DO.inside, goal: doors.find((p) => !p.home && p.x < 20).index, pose: 0, until: 9, sociable: 0 }));
-  const thing = { load: { key: 'cargo', x: -2, z: -30, angle: 0 }, since: 0 };
-  const router = { distances: () => new Float64Array(4000) };
-  askAround([list[0]], { loose: new Map([['cargo', thing]]), time: 60, router });
-  assert.equal(thing.worker, undefined);
-  askAround(list, { loose: new Map([['cargo', thing]]), time: 60, router });
-  assert.equal(thing.worker, list[1]);
 });

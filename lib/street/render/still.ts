@@ -137,7 +137,10 @@ export class StillLayer {
     }
     raster.hazeStart = stage.raster.hazeStart;
     raster.reset(depth, materials);
-    for (let i = 0; i < cast.count; i++) if (this.now.member[i]) drawActor(stage, raster, cast, i);
+    for (let i = 0; i < cast.count; i++) {
+      const next = cast.order[i];
+      if (this.now.member[next]) drawActor(stage, raster, cast, next);
+    }
     const { at, raw } = this, still = STILL, { pixels, materials: marks, lefts, rights } = raster, { width } = stage.lens;
     let n = 0;
     for (let row = 0; row < lefts.length; row++)

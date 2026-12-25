@@ -3,23 +3,21 @@
 import { useEffect, useRef } from 'react';
 import { debugFlags, pinnedNow } from '@/lib/shared/debug-flags';
 import { SOURCES } from '@/lib/data/forecast-sources';
-import type { Frame } from '@/lib/shared/pixel';
-import { WIDTH, HEIGHT } from '@/lib/street/render';
+import { WIDTH } from '@/lib/street/render';
 import { Street, streetDemo, streetSummary } from '@/lib/street/street';
 import { StreetCadence, StreetClock } from '@/lib/street/pace';
+import { Reel } from '@/lib/street/reel';
 import { forecastView } from '@/lib/data/forecast-view';
 import { lightAt, type Light } from '@/lib/shared/light';
 import { openCrew } from './street-crew';
+import { openScreen } from './street-screen';
 import { useDepartures } from './use-departures';
 import { useForecast } from './use-forecast';
 import { useReducedMotion } from './use-reduced-motion';
 
-// A tightly packed RGBA buffer. Most layers repaint the same one, so it is wrapped once.
-const wrap = ({ data, width, height }: Frame) => new ImageData(data as Uint8ClampedArray<ArrayBuffer>, width, height);
-
 export default function StreetDashboard() {
-  const screenRef = useRef<HTMLCanvasElement>(null);
-  const glass = useRef<HTMLCanvasElement>(null);
+  // The two canvases, which ./street-screen puts there.
+  const holderRef = useRef<HTMLDivElement>(null);
   const { hours, source } = useForecast();
   const { data } = useDepartures();
   const reduced = useReducedMotion();
@@ -30,79 +28,93 @@ export default function StreetDashboard() {
   }, [hours, data, reduced]);
 
   useEffect(() => {
-    const screen = screenRef.current, overlay = glass.current;
-    const context = screen?.getContext('2d', { alpha: false });
-    const instruments = overlay?.getContext('2d');
-    if (!screen || !context || !overlay || !instruments) return;
+    const holder = holderRef.current;
+    if (!holder) return;
     const flags = debugFlags(window.location.search);
-    const clock = new StreetClock();
-    const cadence = new StreetCadence(flags.quality);
+    const clock = new StreetClock(), cadence = new StreetCadence(flags.quality), reel = new Reel();
+    let closed = false, asked = false, starved = false;
+    // Pictures are made one after another, whenever there is one to make, with whatever else
+    // the page has to do in between. A timer would wait four milliseconds each time.
+    const turns = new MessageChannel();
+    const wake = () => {
+      if (asked || closed) return;
+      asked = true;
+      turns.port2.postMessage(null);
+    };
     // Whoever would rather that nothing moves needs nobody to paint it. Asked here,
     // because `reduced` is not known yet when the page has only just loaded.
-    const plates = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? null : openCrew();
+    const calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, plates = calm ? null : openCrew(wake);
     const street = new Street(flags.transit === 'demo' ? 0 : Date.now(), cadence.full, false, { shot: flags.shot ?? undefined, crew: plates?.crew ?? null });
     let perf: ReturnType<typeof import('./street-perf').openPerf> | undefined;
-    let closed = false;
     if (flags.perf) void import('./street-perf').then(({ openPerf }) => {
-      if (!closed) perf = openPerf(overlay, cadence, plates?.crew);
+      if (!closed) perf = openPerf(holder, cadence, plates?.crew);
     });
-    let image: ImageData | undefined, letters: ImageData | undefined;
-    let request = 0,
-      update = 0,
+    const screen = openScreen(holder, calm, (news) => {
+      if (news === 'dry') starved = true;
+      else if (news === 'lost') reel.lose();
+      else if (news === 'restored') street.refresh();
+      else {
+        const stamp = news.on - performance.timeOrigin;
+        reel.on(stamp);
+        cadence.heard(news.refresh);
+        cadence.shown(stamp, latest.current.reduced);
+        perf?.shown(stamp);
+      }
+      wake();
+    });
+    let update = 0,
       minute = -1;
     let previous = null as typeof latest.current | null;
     let weather = null as ReturnType<typeof forecastView>;
     let transit = null as typeof data;
     let light: Light = 'day';
 
-    const paint = (stamp: number) => {
-      request = window.requestAnimationFrame(paint);
-      const state = latest.current;
-      if (document.hidden || !cadence.due(stamp, state.reduced)) return;
-      const began = performance.now();
-      const { now, seconds } = clock.tick(stamp, Date.now(), began);
+    // Make the next picture. Says whether there may be another one to make.
+    const make = () => {
+      const state = latest.current, { reduced } = state, began = performance.now(), { beat } = cadence;
+      const every = reduced ? Math.round(1000 / beat) : cadence.stays;
+      const moment = reel.next(began, every, beat, reduced ? 1 : undefined);
+      if (moment === undefined) return false;
+      // Everything in it is as it will be when it is on, the clock on the wall too.
+      const { now, seconds } = clock.tick(moment, Date.now(), began);
+      // With some in hand there is time to wait for the plate of this one.
+      if (!starved && !reduced && street.waits(seconds)) return false;
+      starved = false;
       const at = pinnedNow(flags.time, new Date(now)), time = at.getTime();
-      if (state !== previous || stamp >= update) {
+      if (state !== previous || moment >= update) {
         if (state.hours !== previous?.hours || minute !== Math.floor(now / 60000)) {
           weather = forecastView(state.hours, at);
           minute = Math.floor(now / 60000);
         }
         transit = flags.transit === 'demo' ? streetDemo(state.data) : state.data;
         light = flags.sky ?? lightAt(time);
-        screen.setAttribute('aria-label', streetSummary(time, now, weather, transit));
-        update = stamp + 10000;
+        screen.label(streetSummary(time, now, weather, transit));
+        update = moment + 10000;
         previous = state;
       }
       street.resize(cadence.full);
-      const { world, instruments: legend } = street.paint({ seconds, now, time, light, transit, weather }, state.reduced, perf?.simulated);
+      const { world, instruments } = street.paint({ seconds, now, time, light, transit, weather }, reduced, perf?.simulated);
       const drawn = performance.now();
       // No world: the picture for this moment is late, and the last one stays.
-      if (world) {
-        // The street changes size by itself. The stylesheet stretches either one
-        // over the whole screen, by two or by four.
-        if (screen.width !== world.width) {
-          screen.width = world.width;
-          screen.height = world.height;
-        }
-        // Of a camera that moves every picture comes in a memory of its own.
-        if (image?.data !== world.data) image = wrap(world);
-        context.putImageData(image, 0, 0);
-      }
-      if (legend) instruments.putImageData((letters ??= wrap(legend)), 0, 0);
+      screen.show(world, instruments, every);
+      reel.add(moment);
+      if (!world) return true;
       const done = performance.now();
-      if (!world) return;
       cadence.record(done - began, world.width === WIDTH);
-      perf?.frame(stamp, began, drawn, done, world);
+      perf?.frame(began, drawn, done, world);
+      return true;
     };
-    request = window.requestAnimationFrame(paint);
-    // The street is repainted every frame. The instruments are not, so a layer
-    // the graphics driver dropped would stay empty until the next minute.
-    const restore = () => street.refresh();
-    overlay.addEventListener('contextrestored', restore);
+    turns.port1.onmessage = () => {
+      asked = false;
+      if (!closed && !document.hidden && make()) wake();
+    };
+    document.addEventListener('visibilitychange', wake);
+    wake();
     return () => {
       closed = true;
-      window.cancelAnimationFrame(request);
-      overlay.removeEventListener('contextrestored', restore);
+      document.removeEventListener('visibilitychange', wake);
+      turns.port1.close();
+      screen.close();
       plates?.close();
       perf?.close();
     };
@@ -110,8 +122,7 @@ export default function StreetDashboard() {
 
   return (
     <main className="tv">
-      <canvas className="tv-screen" width={WIDTH} height={HEIGHT} ref={screenRef} role="img" aria-label="Kildegårds Plads" />
-      <canvas className="street-instruments" width={WIDTH} height={HEIGHT} ref={glass} aria-hidden="true" />
+      <div ref={holderRef} />
       <a className="street-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
         <span className="tv-credit">Map data © OpenStreetMap contributors, ODbL</span>
       </a>

@@ -121,7 +121,7 @@ function treat(call: Call, job: Job | undefined, crew: Hand, t: number, scene: S
   const { goal } = crew, found = find(call, job, scene);
   if (!call.returning && (seated(crew) || crew.tries > 1 || apart(goal, call) > 2.6)) {
     // Beside them, and not on top of whoever stands there already.
-    if (!besides(call, seated(crew) ? call.unit.state! : crew, 0.85, scene, undefined, crew.body.key, goal, crew.tries > 1)) {
+    if (!besides(call, seated(crew) ? call.unit.state! : crew, 0.85, scene, crew.body.key, goal, crew.tries > 1)) {
       goal.x = call.x;
       goal.z = call.z;
     }

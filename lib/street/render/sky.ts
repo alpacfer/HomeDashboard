@@ -80,19 +80,24 @@ export class Sky {
   }
 
   // Wherever `depth` holds nothing: a gradient and stars at night, a strip of the
-  // drifting panorama by day, and the sun or the moon. All rows or some of them.
+  // drifting panorama by day, and the sun or the moon. All rows or some of them. `farthest`
+  // is the farthest thing in every 8 x 8 pixels, if that is known: where it is something
+  // there is no sky.
   paint(
     pixels: Uint32Array, depth: Float32Array, air: Air, light: Light, origin: number,
-    from: number, to: number, lens: Lens,
+    from: number, to: number, lens: Lens, farthest?: Float32Array,
   ) {
     const { width: WIDTH, height: HEIGHT, focal: FOCAL, zoom, camera } = lens, column = this.column(lens);
     const { top, horizon, sun } = air;
-    const skyline = HEIGHT / 2 - FOCAL * Math.tan(camera.pitch);
+    const skyline = HEIGHT / 2 - FOCAL * Math.tan(camera.pitch), tiles = WIDTH / 8;
     if (light === 'night') {
       for (let y = from; y < to; y++) {
         const a = clamp(((skyline - y) * zoom) / 157);
         const colour = streetColour(mix(horizon[0], top[0], a), mix(horizon[1], top[1], a), mix(horizon[2], top[2], a));
-        for (let i = y * WIDTH; i < (y + 1) * WIDTH; i++) if (!depth[i]) pixels[i] = colour;
+        for (let tile = 0, first = y * WIDTH, at = (y >> 3) * tiles; tile < tiles; tile++, first += 8) {
+          if (farthest && farthest[at + tile]) continue;
+          for (let i = first; i < first + 8; i++) if (!depth[i]) pixels[i] = colour;
+        }
       }
       for (let i = 0; i < (180 * sun) / zoom; i++) {
         const angle = camera.angle - i * 2.4;
@@ -107,8 +112,11 @@ export class Sky {
       const last = Math.max(0, Math.min(HEIGHT, Math.round(skyline)));
       for (let row = from; row < to; row++) {
         const base = Math.min(SKY_HEIGHT - 1, (Math.round(skyline) - row) * zoom) * SKY_WIDTH;
-        for (let col = 0, i = row * WIDTH; col < WIDTH; col++, i++)
-          if (!depth[i]) pixels[i] = strip[row < last ? base + ((origin - column[col]) & (SKY_WIDTH - 1)) : 0];
+        for (let tile = 0, at = (row >> 3) * tiles; tile < tiles; tile++) {
+          if (farthest && farthest[at + tile]) continue;
+          for (let col = tile * 8, end = col + 8, i = row * WIDTH + col; col < end; col++, i++)
+            if (!depth[i]) pixels[i] = strip[row < last ? base + ((origin - column[col]) & (SKY_WIDTH - 1)) : 0];
+        }
       }
     }
     const sunX = WIDTH / 2 + FOCAL * Math.sin(camera.angle - 1.61);

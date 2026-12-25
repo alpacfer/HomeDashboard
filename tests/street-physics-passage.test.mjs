@@ -5,7 +5,6 @@ import { LANE } from '../lib/street/physics/cars/ways.ts';
 import { Road, abandoned, paintOf, straight } from './helpers/road.mjs';
 
 const calm = { nerve: 0.5, care: 1, eager: 1, forgets: false, lively: 1.6 };
-const crate = (x, z) => ({ key: 'crate:' + x + ':' + z, kind: 'crate', length: 0.9, width: 0.9, home: { x, z, angle: 0 } });
 // How it goes when somebody drives up to all of that: how long they stood, how far they
 // backed, how close they got, and whether they were past it in time.
 function drive(road, d, goal, seconds = 60) {
@@ -23,12 +22,12 @@ function drive(road, d, goal, seconds = 60) {
   return out;
 }
 
-test('crates that lie one after the other are passed in one go', () => {
+test('cars left one after the other are passed in one go', () => {
   for (const seed of [3, 7, 21]) {
     const road = new Road(), way = straight();
-    // As they fall off a lorry in the street: some to the left, some to the right.
-    road.things.push(crate(120, 2000.9), crate(121.6, 1999.5), crate(123.2, 2000.4));
-    const d = road.add(way, { at: 20, speed: 11, seed, mood: calm }), { past, back, blow, turns, stood } = drive(road, d, 150);
+    // As they come to a stop after a crash: some to the left, some to the right.
+    road.things.push(abandoned(120, 2000.9), abandoned(127, 1999.5), abandoned(134, 2000.4));
+    const d = road.add(way, { at: 20, speed: 11, seed, mood: calm }), { past, back, blow, turns, stood } = drive(road, d, 160);
     assert.ok(past, `seed ${seed} is past them, and not at ${d.at.toFixed(0)}`);
     assert.equal(blow, 0);
     assert.equal(back, 0);
@@ -37,9 +36,9 @@ test('crates that lie one after the other are passed in one go', () => {
   }
 });
 
-test('a crate at the edge of the lane is passed within it, by those who fit', () => {
+test('a car half on the kerb is passed within the lane, by those who fit', () => {
   const road = new Road(), way = straight({ lanes: 1 });
-  road.things.push(crate(100, 2001.25));
+  road.things.push(abandoned(100, 2001.7));
   const d = road.add(way, { at: 20, speed: 10, paint: paintOf('city'), mood: calm });
   let least = 0;
   const { past, back } = drive({ ...road, hz: road.hz, run: (s, each) => road.run(s, () => { least = Math.min(least, d.by); return each(); }) }, d, 130);
@@ -47,9 +46,9 @@ test('a crate at the edge of the lane is passed within it, by those who fit', ()
   assert.ok(least < -0.1 && least > -1.8, `${least.toFixed(2)} m to the left`);
 });
 
-test('a cyclist beside the new lane sends nobody back in front of the crates', () => {
+test('a cyclist beside the new lane sends nobody back in front of what shuts theirs', () => {
   const road = new Road(), way = straight();
-  road.things.push(crate(120, 2000.9), crate(121.6, 1999.5), crate(123.2, 2000.4));
+  road.things.push(abandoned(120, 2000.9), abandoned(127, 1999.5), abandoned(134, 2000.4));
   const d = road.add(way, { at: 60, speed: 9, mood: calm });
   // On the track to the right of the outer lane, always beside the car.
   road.others = () => (d.state ? [{ key: 'bike', kind: 'bike', length: 1.8, width: 0.6, x: d.state.x + 0.5, z: 2000 + 2 * LANE + 0.6, angle: 0 }] : []);
@@ -58,7 +57,7 @@ test('a cyclist beside the new lane sends nobody back in front of the crates', (
     if (d.lane < was && d.at < 118) returns++;
     was = d.lane;
     return each();
-  }) }, d, 150);
+  }) }, d, 160);
   assert.ok(past, `at ${d.at.toFixed(0)}`);
   assert.equal(returns, 0);
   assert.equal(back, 0);
@@ -130,15 +129,15 @@ test('whoever meets somebody on the wrong side of the road, beside a queue, is l
 test('whoever stands too close to steer out backs once, and is past it soon if the lane beside is free', () => {
   for (const style of ['city', 'van', 'freight']) for (const before of [0.8, 2.6]) for (const seed of [2, 5]) {
     const road = new Road(), d = road.add(straight(), { at: 100, seed, paint: paintOf(style), mood: calm }), x = 100 + d.nose + before;
-    if (seed === 2) road.things.push(abandoned(x + 2.2, 2000));
-    else road.things.push(crate(x + 0.45, 2000.5), crate(x + 1.8, 1999.4), crate(x + 3.2, 2000.2));
+    road.things.push(abandoned(x + 2.2, seed === 2 ? 2000 : 2000.5));
+    if (seed === 5) road.things.push(abandoned(x + 7.4, 1999.4));
     let shunts = 0, was = 0;
     const past = road.run(26, () => {
       if (d.speed < -0.1 && was >= -0.1) shunts++;
       was = d.speed;
       return d.at > x + 12;
     });
-    const which = `${style}, ${before} m before ${seed === 2 ? 'a wreck' : 'crates'}`;
+    const which = `${style}, ${before} m before ${seed === 2 ? 'a wreck' : 'two of them'}`;
     assert.ok(past, `${which}: still at ${(d.at - x).toFixed(1)}`);
     assert.ok(shunts < 3, `${which}: ${shunts} times back`);
   }

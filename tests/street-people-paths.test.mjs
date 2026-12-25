@@ -5,7 +5,7 @@ import { neighbourhood } from '../lib/street/model.ts';
 import { Ground, away } from '../lib/street/people/ground.ts';
 import { LONGEST } from '../lib/street/people/person.ts';
 import { Router, edges, linkBetween, links, names, nodes } from '../lib/street/people/paths.ts';
-import { homes, places, spills } from '../lib/street/people/places.ts';
+import { homes, places } from '../lib/street/people/places.ts';
 
 const fixtures = [], mesh = neighbourhood(false, fixtures);
 const ground = new Ground();
@@ -36,13 +36,17 @@ test('a link that was blocked is left out for as long as there is another way', 
   assert.equal(linkBetween(second[0], second[1]), link);
 });
 
-test('it is as far to a node as the way there is long, and further over a zebra', () => {
-  const router = new Router(), from = names.indexOf('w14'), far = router.distances(from, 0);
-  assert.equal(far[from], 0);
+test('nobody is sent far out of their way, but rather a few steps further than over two more zebras', () => {
+  const router = new Router(), out = new Int16Array(LONGEST);
+  const way = (from, to) => Array.from({ length: router.find(from, to, out, 0) - 1 }, (_, i) => links[linkBetween(out[i], out[i + 1])]);
+  const metres = (list) => list.reduce((sum, { length }) => sum + length, 0);
   // On the square, and to the far end of the town.
-  assert.ok(far.every((d, to) => d < (to < names.length ? 900 : 2400)), `${Math.max(...far)}`);
-  const over = links.find((l) => l.way === 'zebra' && (l.from === from || l.to === from));
-  assert.ok(far[over.from === from ? over.to : over.from] > over.length + 8);
+  const from = names.indexOf('w14');
+  for (let to = 0; to < nodes.length; to++) assert.ok(metres(way(from, to)) < (to < names.length ? 900 : 2400), name(to));
+  // It is 186 m with four of them.
+  const round = way(names.indexOf('e1'), names.indexOf('c0'));
+  assert.equal(round.filter((l) => l.way === 'zebra').length, 2);
+  assert.ok(metres(round) > 190 && metres(round) < 210, `${metres(round).toFixed(0)} m`);
 });
 
 test('nothing stands on a pavement, and there is room to walk beside its middle', () => {
@@ -66,7 +70,6 @@ test('one can stand at every place, and there is one for all that somebody can m
     for (const want in place.offers) offers.add(want);
   }
   assert.ok(offers.size >= 5, [...offers].join());
-  assert.deepEqual(spills.map((i) => places[i].kind), ['spill', 'spill']);
 });
 
 // What is drawn between the knee and the head has to be known to those who walk there,

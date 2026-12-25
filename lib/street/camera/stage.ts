@@ -53,7 +53,6 @@ export function tallness(actor: Actor) {
   if (kind === 'bus') return 3.2;
   if (kind === 'walker') return 1.8 * stature(actor);
   if (kind === 'bike') return 1.8;
-  if (kind === 'crate') return 0.95;
   return width > 2 ? 3 : 1.6;
 }
 
@@ -207,11 +206,11 @@ export function head(most = 2.6) {
   };
 }
 
-// The top of the vehicle, or of the crate, that stands here, above the ground. Nothing: -Infinity.
+// The top of the vehicle that stands here, above the ground. Nothing: -Infinity.
 export function vehicle(actors: readonly Actor[], x: number, z: number, room: number, except?: Actor) {
   let top = -Infinity;
   for (const a of actors) {
-    if (a === except || !a.length || (a.length < 2.5 && a.kind !== 'crate') || a.kind === 'wall') continue;
+    if (a === except || !a.length || a.length < 2.5 || a.kind === 'wall') continue;
     const dx = x - a.x, dz = z - a.z;
     if (dx * dx + dz * dz > 81) continue;
     const c = Math.cos(a.angle), s = Math.sin(a.angle);

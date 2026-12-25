@@ -28,7 +28,7 @@ test('a story goes on with the same one, and anybody else is not seen again so s
   assert.ok(shown.bias({ ...them, story: true }) > shown.bias(them) + 30);
   // One more police car is one more police car, for a while.
   shown.begin(offer('dash', 'inside', 'police:1'));
-  const less = () => shown.bias(offer('chase', 'behind', 'cargo')) - shown.bias(offer('chase', 'behind', 'police:2'));
+  const less = () => shown.bias(offer('chase', 'behind', 'tram:1')) - shown.bias(offer('chase', 'behind', 'police:2'));
   assert.ok(less() > 10);
   run(shown, 5, 200);
   assert.equal(less(), 0);

@@ -6,15 +6,14 @@
 //   services/crew.ts        how all of these get out, about, and in again
 //   services/jobs.ts        what is written down of each job
 //
-// What has fallen off a lorry is fetched by whoever is out walking: ./people/fetch.ts.
 // How a unit drives, and how somebody sends for one, is ./physics/cars/duty.ts, and how
 // it all looks is ./model/emergency.ts.
-import { Scene, type Loose } from './people';
+import { Scene } from './people';
 import { breakDown, chance, type Driver, type StreetPhysics } from './physics';
 import { PATIENCE } from './physics/cars/fleet';
 import { diagnosis, mend } from './services/breakdowns';
 import { attend, leave, respond } from './services/calls';
-import { createCall, createJob, type Call, type Job, type Load, type Service } from './services/jobs';
+import { createCall, createJob, type Call, type Job, type Service } from './services/jobs';
 import { EAST, JOIN, type Pose } from './traffic';
 
 export type { Service } from './services/jobs';
@@ -35,9 +34,6 @@ export class Services {
   // The units on a job, and the cars that do not go, by the key of the car.
   readonly calls = new Map<string, Call>();
   readonly jobs = new Map<string, Job>();
-  // Loose things on the road, and those that somebody is to fetch.
-  readonly props = new Map<string, Load>();
-  readonly cleanup = new Map<string, Loose>();
   private last = -Infinity;
   private next = 0;
   private lastImpact = -Infinity;
@@ -57,8 +53,6 @@ export class Services {
     const dt = Math.min(0.6, t - this.last);
     this.last = t;
     this.scene = scene ?? this.alone;
-    // Whoever is about sees what lies in the road, and does something about it.
-    this.scene.loose = this.cleanup;
     this.alone.time = t;
     this.alone.dt = dt;
     if (!(dt > 0)) return;
@@ -70,8 +64,6 @@ export class Services {
   private clear(t: number) {
     this.calls.clear();
     this.jobs.clear();
-    this.props.clear();
-    this.cleanup.clear();
     this.patient = this.hurt = undefined;
     this.last = this.next = t;
     this.lastImpact = -Infinity;
@@ -80,11 +72,6 @@ export class Services {
 
   private jobOf(car: Driver | undefined) {
     return car && this.jobs.get(car.key);
-  }
-
-  // Something lies in the road that should not.
-  clearProp(load: Load, t: number) {
-    this.cleanup.set(load.key, { load, since: t, worker: undefined, carried: undefined });
   }
 
   // Send for somebody. Returns the call if anybody comes.

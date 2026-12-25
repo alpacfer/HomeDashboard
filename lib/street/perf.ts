@@ -4,27 +4,39 @@
 const WINDOW_MS = 5000;
 
 type Sample = { stamp: number; simulation: number; drawing: number; handover: number; work: number };
+// Drop what no longer counts.
+const forget = (stamps: { stamp: number }[], now: number) => {
+  while (stamps.length && stamps[0].stamp < now - WINDOW_MS) stamps.shift();
+};
 
 const middle = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1] ?? 0;
 
-// The last few seconds of frames, in milliseconds of script.
+// The last few seconds: the pictures that were made, in milliseconds of script, and those
+// that came on the screen. They are made ahead, so the two do not go together.
 export class StreetMeter {
-  private frames: Sample[] = [];
+  private readonly frames: Sample[] = [];
+  private readonly seen: { stamp: number }[] = [];
 
-  // The four moments of one frame: begun, simulated, drawn, handed over.
-  add(stamp: number, began: number, simulated: number, drawn: number, done: number) {
-    while (this.frames.length && this.frames[0].stamp < stamp - WINDOW_MS) this.frames.shift();
+  // The four moments of making one: begun, simulated, drawn, handed over.
+  add(began: number, simulated: number, drawn: number, done: number) {
+    forget(this.frames, began);
     this.frames.push({
-      stamp, simulation: simulated - began, drawing: drawn - simulated, handover: done - drawn, work: done - began,
+      stamp: began, simulation: simulated - began, drawing: drawn - simulated, handover: done - drawn, work: done - began,
     });
   }
 
+  // One has come on.
+  on(stamp: number) {
+    forget(this.seen, stamp);
+    this.seen.push({ stamp });
+  }
+
   read() {
-    const { frames } = this;
-    const span = frames.length > 1 ? frames[frames.length - 1].stamp - frames[0].stamp : 0;
-    const gaps = frames.slice(1).map((frame, i) => frame.stamp - frames[i].stamp);
+    const { frames, seen } = this;
+    const span = seen.length > 1 ? seen[seen.length - 1].stamp - seen[0].stamp : 0;
+    const gaps = seen.slice(1).map(({ stamp }, i) => stamp - seen[i].stamp);
     return {
-      fps: span ? ((frames.length - 1) * 1000) / span : 0,
+      fps: span ? ((seen.length - 1) * 1000) / span : 0,
       gap: Math.max(0, ...gaps),
       usual: middle(frames.map((frame) => frame.work)),
       worst: Math.max(0, ...frames.map((frame) => frame.work)),

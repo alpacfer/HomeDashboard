@@ -128,22 +128,8 @@ export class Scout {
           make: (salt) => rigs.stop(trip, salt),
         });
     }
-    let n = 0, x = 0, z = 0;
-    for (const a of actors) {
-      if (a.kind === 'crate' && !a.parentKey) [n, x, z] = [n + 1, x + a.x, z + a.z];
-      if (a.disabled && a.kind === 'car')
-        offers.push({ rig: 'incident', family: 'tripod', about: a.key!, heat: 46, make: (salt) => rigs.incident({ x: a.x, z: a.z }, salt) });
-    }
-    if (!n) return;
-    // In the middle of them, or at the one that is nearest to that if they lie far apart.
-    const at = { x: x / n, z: z / n };
-    let least = Infinity, one = at;
-    for (const a of actors) {
-      const away = a.kind === 'crate' && !a.parentKey ? Math.hypot(a.x - x / n, a.z - z / n) : Infinity;
-      if (away < least) [least, one] = [away, a];
-    }
-    if (least > 4) [at.x, at.z] = [one.x, one.z];
-    offers.push({ rig: 'spill', family: 'low', about: 'cargo', heat: 52, make: (salt) => rigs.incident(at, salt, true) });
+    for (const a of actors) if (a.disabled && a.kind === 'car')
+      offers.push({ rig: 'incident', family: 'tripod', about: a.key!, heat: 46, make: (salt) => rigs.incident({ x: a.x, z: a.z }, salt) });
   }
 
   private people(trace: Trace, offers: Offer[]) {
@@ -157,8 +143,8 @@ export class Scout {
       if (speed > 0.6) {
         // In at a door, or off a bus: they are gone in a moment, or not quite there yet.
         if (guided) return;
-        // A pizza, or a crate that has fallen off a lorry, is on its way somewhere.
-        const more = (!crew && (loadOf(step) === POSE.box || loadOf(step) === POSE.crate) ? 12 : 0) + (crew ? 8 : 0) + (intent === 'hurry' || intent === 'sidestep' ? 9 : 0);
+        // A pizza is on its way somewhere.
+        const more = (!crew && loadOf(step) === POSE.box ? 12 : 0) + (crew ? 8 : 0) + (intent === 'hurry' || intent === 'sidestep' ? 9 : 0);
         give('eyes', 17 + more);
         give('stroll', 15 + more);
         give('portrait', 11 + more);
