@@ -7,9 +7,11 @@ import { localPose } from '@/lib/street/platform';
 import { originX, originZ } from '@/lib/street/events';
 import { bays, spots } from '@/lib/street/physics';
 import { land } from '@/lib/street/land';
-import { CROSS, STOPS, roadPose, type Direction } from '@/lib/street/traffic';
+import { CROSS, STOPS, roadPose, type Direction, type Halt } from '@/lib/street/traffic';
 import { POSE } from '@/lib/street/who';
-import { edges, nearest, nodes, nodeOf, type Name } from './paths';
+import { lidl, stops } from '@/lib/street/town';
+import { edges, nearest, nodes, nodeOf, townNodeOf, type Name } from './paths';
+import { stationDoor, waitingAt } from './town/net';
 
 export type Kind = 'door' | 'seat' | 'view' | 'rest' | 'table' | 'stop' | 'spill' | 'bike' | 'car' | 'edge';
 // What a visit is good for. Everybody runs short of each of these as time passes.
@@ -41,7 +43,10 @@ export type Place = {
   // At which door leaves of the model somebody passes: those of a visit, or a stair door.
   visit: number;
   home: boolean;
+  // Which bus one waits for there: on the square by the way it goes, and out in the town by
+  // the stop.
   stop?: Direction;
+  halt?: Halt;
 };
 
 export const places: Place[] = [];
@@ -130,8 +135,9 @@ const waiting: Record<Direction, { lane: number; seats: readonly number[]; node:
   south: { lane: 2.35, seats: [4.7, 3.9, 2.2], node: 's1' },
   north: { lane: 2.35, seats: [6.9, 6.1, 4.4], node: 't0' },
   west: { lane: 3.05, seats: [], node: 'a4' },
+  east: { lane: 3.05, seats: [], node: 'b4' },
 };
-for (const direction of ['south', 'north', 'west'] as const) {
+for (const direction of ['south', 'north', 'west', 'east'] as const) {
   const stop = STOPS[direction], { lane, seats, node } = waiting[direction], pole = { x: 0, z: 0, angle: 0 };
   for (let i = 0; i < 6; i++) {
     // Clear of the end of the shelter and of the post.
@@ -158,6 +164,21 @@ for (const { x, z, footX, footZ } of spots)
 // Beside the driver's door in each bay and at each pump.
 for (const { x, z, footX, footZ } of bays)
   put('car', 'car', { x: footX, z: footZ, angle: Math.atan2(z - footZ, x - footX) }, {}, [0, 0]);
+
+// Out in the town: the two doors, where the 164 halts, and the far ends of the roads. From
+// the square nobody goes there on foot, since it is half a mile (./town/shopping).
+export const town = (() => {
+  const from = places.length, inTown = (name: string) => ({ node: townNodeOf(name) });
+  const doorOf = (o: Spot) => ({ x: o.x, z: o.z, angle: o.angle - Math.PI / 2 });
+  door('lidl', doorOf(lidl.door), 2.2, { goods: 1.3, food: 0.9 }, [130, 210], { gives: POSE.bag, y: 0.04, ...inTown('lidl') });
+  door('station', doorOf(stationDoor), 1.9, { away: 1 }, [30, 60], { y: 0.04, ...inTown('station') });
+  const node: Record<Halt, string> = { kærvangen: 'kærvangen', stationWest: 'stationWest', lidl: 'lidlStop', stationEast: 'stationEast', ellemosevej: 'ellemosevej' };
+  for (const halt of Object.keys(stops) as Halt[]) for (let i = 0; i < 4; i++)
+    put('halt', 'stop', waitingAt(halt, i), { away: 0.8 }, [120, 220], { halt, pose: i & 1 ? POSE.phone : POSE.stand, ...inTown(node[halt]) });
+  for (const name of ['north', 'south', 'allé']) put(name, 'edge', { ...nodes[townNodeOf(name)], angle: 0 }, { away: 0.7, rest: 0.6 }, [20, 90], { ...inTown(name), room: 99 });
+  return places.slice(from);
+})();
+export const townPlace = (name: string) => town.find((p) => p.name === name || p.halt === name)!.index;
 
 // And out of the picture altogether.
 for (const node of edges) put('edge', 'edge', { ...nodes[node], angle: 0 }, { away: 0.55 }, [20, 60], { node, room: 99 });

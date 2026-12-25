@@ -50,6 +50,8 @@ const index = (way: Way, at: number) => Math.max(0, Math.min(way.count - 1, Math
 // left. Never between a bus and those who get off.
 function verge(d: Driver, who: ObjectState) {
   if (who.kind === 'bus') return -Infinity;
+  // There are cars parked at the kerb.
+  if (d.way.town) return -0.4;
   return d.climbs ? OVER : who.disabled || who.kind === 'crate' || d.on || d.stood > 12 ? 1 : 0.1;
 }
 // Whether the car can be so far to the side beside this.
@@ -179,7 +181,7 @@ export function barred(d: Driver, place: number, from: number, until: number) {
 // Whether nothing is left but to go over the kerb: they are in the lane along it, all else
 // is shut, and they have stood there for as long as they have patience.
 export function mounts(d: Driver) {
-  if (d.make.mass > 6000 || d.way.gear < 0 || d.way.right[index(d.way, d.at + d.nose)] > d.lane + 1) return false;
+  if (d.make.mass > 6000 || d.way.town || d.way.gear < 0 || d.way.right[index(d.way, d.at + d.nose)] > d.lane + 1) return false;
   // Whoever has begun goes on with it until they are down again.
   if (d.climbs && (d.on > ASIDE || (d.wheels && d.wheels.height > UP))) return true;
   // Nobody goes by a queue that way, but only whoever is at the head of it.

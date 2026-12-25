@@ -22,6 +22,12 @@ export type Foe = { at: number; x: number; z: number; c: number; s: number; bike
 export type Gate = {
   line: number; hold: number; clear: number; turn: -1 | 0 | 1; way: Approach; side: number; foes: Foe[];
 };
+// A zebra that somebody drives over, where the lights do not keep people off it: one that
+// has none, and those round the corner of a crossing. The front bumper stops at `line`. Its
+// middle is at `x` and `z`, it leads over the road along `c` and `s`, and the kerbs are
+// `half` to either side. The way of the car crosses it `aside` from the middle. Where
+// people have no light of their own, they are `asked` to step out.
+export type Zebra = { line: number; x: number; z: number; c: number; s: number; half: number; aside: number; asked: boolean };
 export type Way = {
   name: string;
   // How far apart the points are, how many, and which way the car goes: -1 is backing.
@@ -36,6 +42,11 @@ export type Way = {
   // left somebody can go who borrows the lane of the others.
   left: Float32Array; right: Float32Array; over: Float32Array;
   gates: Gate[];
+  zebras: Zebra[];
+  // Whether it is one of those out in the town (./town), where there are cars parked right
+  // beside the lane; and where one drives on from its end: into the town, or back out of it
+  // into the square.
+  town: boolean; onward: 'town' | 'square' | undefined;
 };
 // What a bend asks of the tyres at `pace`, in metres a second and second, and how
 // soon the brakes come on for it.
@@ -58,7 +69,7 @@ export function curve(name: string, row: Row, step: number, gear: 1 | -1 = 1, le
   const count = Math.max(4, Math.floor(along[along.length - 1] / step) + 1);
   const of = () => new Float32Array(count);
   const way: Way = {
-    name, step, count, gear, x: of(), z: of(), c: of(), s: of(), bend: of(), pace: of(), left: of(), right: of(), over: of(), gates: [],
+    name, step, count, gear, x: of(), z: of(), c: of(), s: of(), bend: of(), pace: of(), left: of(), right: of(), over: of(), gates: [], zebras: [], town: false, onward: undefined,
   };
   const limit = of(), angle = new Float64Array(count);
   for (let i = 0, k = 1; i < count; i++) {

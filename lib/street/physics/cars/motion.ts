@@ -103,7 +103,7 @@ function steer(d: Driver, x: number, z: number, angle: number, dt: number) {
 // somebody in the lane that they want to be in.
 function drift(d: Driver, dt: number) {
   // Nobody drives quite straight, unless they have to look closely.
-  const sway = d.by ? 0 : 0.1 * Math.sin(d.rolled / 17 + d.nerve * 9);
+  const sway = d.by || d.way.town ? 0 : 0.1 * Math.sin(d.rolled / 17 + d.nerve * 9);
   const speed = Math.abs(d.speed), goal = d.back > 0 && d.hemmed && !d.swings ? d.off : d.lane + d.nudge + d.bias + sway;
   const slant = Math.min(1.8, (speed < 4 ? 1.6 : 1.45) / speed);
   d.aim += clamp(goal - d.aim, slant * speed * dt);

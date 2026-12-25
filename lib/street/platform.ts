@@ -22,9 +22,16 @@ export function localPose(origin: Pose, x: number, z: number, angle = 0, out: Po
 
 // Only the bus alongside the platform opens its doors, even if a second one is
 // waiting behind it. `until` is how many seconds are left before it goes.
+// Out in the town the driver says when they open (lib/street/physics/cars/coaches.ts).
 type Boarding = { opening: number; until: number; docked: boolean };
 export function platform(bus: Bus, now: number, out: Boarding = { opening: 0, until: 0, docked: false }) {
-  const stop = STOPS[bus.direction];
+  const stop = STOPS[bus.direction], { town } = bus;
+  if (town?.at) {
+    out.docked = true;
+    out.until = (town.closes - now) / 1000;
+    out.opening = ease((now - town.opens) / 550) * ease((out.until - 0.18) / 0.58);
+    return out;
+  }
   const until = ((bus.departure ?? bus.due) - now) / 1000, arrived = (bus.dwell ?? 12) - until;
   out.docked = bus.docked ?? norm(bus.x - stop.x, bus.z - stop.z) < 0.01;
   out.until = until;

@@ -13,7 +13,7 @@ import { ASTRIDE, kerbAhead, MOUNTS } from './kerbs';
 import { choose, indicate, room } from './lanes';
 import { move, towards } from './motion';
 import { ASIDE } from './passage';
-import { forGood, isFixed, look, type Crowd } from './sight';
+import { forGood, isFixed, laneEnds, look, type Crowd } from './sight';
 import { nextLeg } from './visits';
 import { EASES, LANE, LEANS } from './ways';
 
@@ -270,7 +270,8 @@ export function drive(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEve
     // Closer looks where it is tight.
     const tight = d.ahead.gap < 6 + Math.abs(v) || d.halt < 25;
     d.next = time + d.slow * (tight ? 0.35 : 0.7) * (0.7 + 0.6 * chance(d));
-    if (chance(d) < (1 - d.care) * (d.stood > 3 ? 0.03 : 0.012)) d.dreams = d.stood > 3 ? between(d, 1, 6) : between(d, 0.5, 2.4);
+    // Nobody comes to look at a dent out in the town, so there they only dream on a free road.
+    if ((!d.way.town || d.ahead.gap > 40) && chance(d) < (1 - d.care) * (d.stood > 3 ? 0.03 : 0.012)) d.dreams = d.stood > 3 ? between(d, 1, 6) : between(d, 0.5, 2.4);
   }
   if (time >= d.think) choose(d);
   indicate(d);
@@ -295,7 +296,7 @@ function idle(o: ObjectState, d: Driver) {
 // For how long somebody tries to get to the very place where they want to stop.
 const TRIES = 15;
 function decide(d: Driver, events: StreetEvents) {
-  const v = Math.abs(d.speed), { time } = now;
+  const v = Math.abs(d.speed), { time } = now, { way } = d;
   if (d.dazed > 0) {
     d.waits = true;
     return v > 0.05 ? -6 : -1;
@@ -352,7 +353,7 @@ function decide(d: Driver, events: StreetEvents) {
   if (ends < 60) {
     wish = stop(d, ends - 1, wish);
     // Askew on a junction there may be no road that leads on from here but their own.
-    if (ends < 8 && (d.stood > 4 + 8 * (1 - d.nerve) || v > 6) && !giveUp(d)) d.lane = d.from = 0;
+    if (ends < 8 && !way.town && (d.stood > 4 + 8 * (1 - d.nerve) || v > 6) && !giveUp(d)) d.lane = d.from = 0;
   }
   const { call } = d;
   if (call) {
@@ -399,18 +400,13 @@ function aside(d: Driver) {
   const { way } = d, i = Math.max(0, Math.min(way.count - 1, Math.round((d.at + d.nose) / way.step)));
   // Not in a yard, nor in a bend.
   if (way.pace[i] < 6) return;
+  // Out in the town there are cars parked right beside them.
+  if (way.town) {
+    d.nudge = way.over[i] ? 0.3 : 0.5;
+    return;
+  }
   const half = d.make.width / 2, up = d.make.mass < 6000 && Math.abs(d.speed) < (d.wheels ? 7 : 4.5);
   // On the left there are the posts of the islands, right in the middle of them.
   if (way.right[i] > d.lane + 1 && !d.chased) d.nudge = -Math.max(0, Math.min(up ? 0.7 : 0.45, 1.58 - half + d.bias));
   else d.nudge = up && d.rightBehind.gap > 9 && d.rightAhead.gap > 4 ? 2.3 - half - d.bias : Math.max(0.3, Math.min(0.75, 1.68 - half));
-}
-
-// How far it is to where the lane they are in comes to an end.
-function laneEnds({ way, at, nose, lane }: Driver) {
-  if (lane > -0.6 && lane < 0.6) return Infinity;
-  const from = Math.round((at + nose) / way.step), to = Math.min(way.count - 1, from + Math.ceil(60 / way.step));
-  for (let i = from; i < to; i += 2) {
-    if (lane < -way.over[i] - 0.6 || lane > way.right[i] + 0.6) return (i - from) * way.step;
-  }
-  return Infinity;
 }

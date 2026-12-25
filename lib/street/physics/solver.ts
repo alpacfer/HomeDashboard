@@ -5,6 +5,7 @@ import { mount, Riders } from './bikes/riders';
 import { bind, Fleet } from './cars/fleet';
 import { Cast } from './cast';
 import { collide } from './contact';
+import { watchTown } from './crossings';
 import { watch } from './junctions';
 import { react } from './react';
 import { createState, refresh, report } from './state';
@@ -122,6 +123,7 @@ export class StreetPhysics {
     near.arrange(this.states, this.frame);
     near.sweep(dt);
     watch(time);
+    watchTown(time);
     this.fleet.crowd.gather(movers, solid);
     for (let i = 0; i < movers.length; i++) react(movers[i], events, this.fleet.crowd);
     const steps = Math.max(1, Math.ceil(dt * 40)),

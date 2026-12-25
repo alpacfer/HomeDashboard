@@ -42,8 +42,8 @@ export const LIDL: readonly Corner[] = [
   [-875.2, -611.8], [-860.2, -635.7], [-855, -650], [-835.3, -687.2],
 ];
 export const lidl = {
-  // The middle of its two sliding doors, and the way one faces going out.
-  door: { x: -833.9, z: -639.6, angle: Math.atan2(20.2, -13.9) - Math.PI / 2 },
+  // The middle of its two sliding doors, in the glass, and the way one faces going out.
+  door: { x: -834.5, z: -639.8, angle: Math.atan2(20.2, -13.9) - Math.PI / 2 },
   // On foot from the zebra to there, past the stand for bicycles.
   path: [[-809.6, -655.6], [-815.4, -651.6], [-822.4, -645.6], [-829.6, -640.6]] as readonly Corner[],
   // The drive through the car park, and how the bays lie along it.
@@ -70,7 +70,8 @@ export const parked: readonly Parked[] = (() => {
     if (at > 278 && at < 396) continue;
     list.push({ at: at + 1.2 * next(), side, make });
   }
-  return list;
+  // Nor where it begins, and pushes those who drive past over to the kerb.
+  return list.filter(({ at }) => at < 262 || at > 412);
 })();
 export const parkedPose = ({ at, side, make }: Parked) => {
   const p = along(avenue, at, side * (halfAt(avenue, at) - 0.06 - makes[make].width / 2));
@@ -79,8 +80,9 @@ export const parkedPose = ({ at, side, make }: Parked) => {
 // The street lamps, at the back of the track, on one side and then on the other.
 export const lampsOf = (road: Road) => {
   const list: { x: number; z: number; angle: number }[] = [];
-  for (let at = road.trim[0] + 12, i = 0; at < road.length - road.trim[1] - 8; at += 34, i++) {
-    const side = i % 2 ? -1 : 1, p = along(road, at, side * (halfAt(road, at) + TRACK + 0.25));
+  for (let every = road.trim[0] + 12, i = 0; every < road.length - road.trim[1] - 8; every += 34, i++) {
+    // Not right before a shelter, where there is no room to walk past both.
+    const side = i % 2 ? -1 : 1, at = every - (road === allé && !i ? 4 : 0), p = along(road, at, side * (halfAt(road, at) + TRACK + 0.25));
     // Its arm reaches over the road.
     list.push({ x: p.x, z: p.z, angle: p.angle - (side * Math.PI) / 2 });
   }

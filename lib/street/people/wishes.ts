@@ -3,13 +3,13 @@
 // same goes for a bicycle (./saddle) and for a car (./wheel).
 import { POSE } from '@/lib/street/who';
 import type { Person } from './person';
-import { homes, places, wants, type Place } from './places';
+import { homes, places, town, wants, type Place } from './places';
 import type { Scene } from './scene';
 
 // How far somebody walks from where they park, and what a metre of that is held against
 // a place. By car they put up with more.
 export type Reach = { far: number; metre: number };
-export const doors = places.filter((p) => p.kind === 'door' || (p.kind === 'seat' && p.open) || p.kind === 'view');
+export const doors = places.filter((p) => !town.includes(p) && (p.kind === 'door' || (p.kind === 'seat' && p.open) || p.kind === 'view'));
 // How good a place has to be to go on to from another one, how much of it is a whim, and
 // how many live here.
 const MORE = 0.85, WHIM = 0.3, LIVES = 0.14;

@@ -1,6 +1,6 @@
 // The roads of the street, and every way that leads through them: in at one edge of the
 // map and out at another, with a bend wherever it changes from one road to the next.
-import { CROSS, EAST, NORTH, SKEW, islands, keepRight, norm, roadPose, type Pose } from '@/lib/street/traffic';
+import { CROSS, EAST, JOIN, NORTH, SKEW, islands, keepRight, norm, roadPose, type Pose } from '@/lib/street/traffic';
 import { wrap } from '../body';
 import { INNER, LANE, pave, type Row, type Way } from './ways';
 
@@ -47,6 +47,15 @@ const meets = (from: RoadName, to: RoadName) => {
   return from === 'east' || from === 'farEast' ? at : -at;
 };
 
+// Past the square Ellegårdsvej has one lane each way: how much of the second one there is.
+// The rest of that road is in ./town.
+const NARROWS = 14;
+const wide = (road: Road, d: number) => {
+  if (road !== roads.east && road !== roads.west) return 1;
+  const u = Math.max(0, Math.min(1, ((road === roads.east ? d : -d) - JOIN + 6) / NARROWS));
+  return u * u * (3 - 2 * u);
+};
+
 // A bend as a car takes it: the wheel goes over, stays there, and comes back. The
 // points of it for one radian per unit of length, from heading 0 on.
 const POINTS = 24, TURNING = 0.28;
@@ -84,10 +93,10 @@ export class Draft {
 
   // One lane of a road, from one place on it to another: 0 is the lane by the middle.
   road(name: RoadName, lane: 0 | 1, from: number, to: number) {
-    const road: Road = roads[name], off = lane * LANE;
+    const road: Road = roads[name];
     for (let d = from; ; d = Math.min(to, d + 1)) {
-      const p = road.pose(d, off, spot);
-      this.add(p.x, p.z, road.limit, off, (road.lanes - 1) * LANE - off, off + (road.over(d) ? 2 * INNER : 0));
+      const share = wide(road, d), off = lane * LANE * share, p = road.pose(d, off, spot), beside = share > 0.5 ? LANE : 0;
+      this.add(p.x, p.z, road.limit, lane * beside, (road.lanes - 1 - lane) * beside, lane * beside + (beside && road.over(d) ? 2 * INNER : 0));
       if (d >= to) return this;
     }
   }
@@ -129,7 +138,11 @@ export function follow(
   });
   return draft;
 }
-const lay = (name: string, legs: Leg[]) => pave(name, follow(new Draft(), legs).row, 1);
+function lay(name: string, legs: Leg[]) {
+  const way = pave(name, follow(new Draft(), legs).row, 1);
+  if (legs[legs.length - 1][0] === 'west') way.onward = 'town';
+  return way;
+}
 
 // Every way that somebody can come in by, and how many take each.
 type Choice = { name: string; way: () => Way; share: number };

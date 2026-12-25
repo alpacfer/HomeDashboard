@@ -13,7 +13,7 @@ import { platform } from '@/lib/street/platform';
 import { branch, stream, motorway } from '@/lib/street/agents';
 import { windowPose, visits } from '@/lib/street/plan';
 import {
-  CUT, EAST, SKEW, northSignal, visit, SIGNAL_OFFSET, junctions, signals, type Bus, type Pose,
+  CUT, EAST, JOIN, SKEW, northSignal, visit, SIGNAL_OFFSET, junctions, signals, type Bus, type Pose,
 } from '@/lib/street/traffic';
 import type { Mesh } from '@/lib/street/render';
 import { POSE } from '@/lib/street/who';
@@ -28,6 +28,7 @@ import { asBicycle, bikeBag, bikeOrder, carrier, left, seated } from './bicycles
 import { asBus, lines } from './buses';
 import { motorwayCars, doorPanel, blinkers, asCar } from './vehicles';
 import { pizzaDoors } from './pizzeria';
+import { townLights } from './town/signals';
 
 type Events = StreetPhysics['events'];
 
@@ -189,7 +190,7 @@ function busName({ line, direction, due }: Bus) {
   busNames[nextName++ % 12] = { line, direction, due, bus };
   return bus;
 }
-const busIds = { north: 'bus-north', south: 'bus-south', west: 'bus-west' };
+const busIds = { north: 'bus-north', south: 'bus-south', west: 'bus-west', east: 'bus-east' };
 const boarding: ReturnType<typeof platform> = { opening: 0, until: 0, docked: false };
 function busActors(cast: Cast, trips: Bus[], now: number, planner?: StreetPhysics) {
   for (let i = 0; i < trips.length; i++) {
@@ -199,7 +200,8 @@ function busActors(cast: Cast, trips: Bus[], now: number, planner?: StreetPhysic
     asBus(bus, trip, platform(trip, now, boarding).opening);
     bus.ride = cast.ride();
     bus.key = busName(trip);
-    bus.id = busIds[trip.direction];
+    // Out in the town it goes by its key.
+    bus.id = trip.x < JOIN ? undefined : busIds[trip.direction];
     bus.driver = planner?.fleet.driverOf(trip);
   }
 }
@@ -232,6 +234,7 @@ export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, 
   pizzaDoors(cast, people.opening('pizza'));
   passing(cast, t, seed, trips, cold, planner);
   lights(cast, t, events);
+  townLights(cast, t);
   residents(cast, seconds, night);
   busActors(cast, trips, now, planner);
   crowd(cast, people);
