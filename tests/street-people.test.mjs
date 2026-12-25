@@ -108,8 +108,8 @@ test('a child is never out alone', () => {
     const other = list[p.leader], beside = outdoors(p) && outdoors(other) && Math.hypot(p.x - other.x, p.z - other.z) < 9;
     if (beside) pairs++;
     if (!outdoors(p) || beside) since.set(p.index, t);
-    // The other one may be through a door already.
-    assert.ok(t - (since.get(p.index) ?? t) < 15, `child ${p.index} alone at ${t}`);
+    // The other one may be through a door already, and somebody else comes out of it first.
+    assert.ok(t - (since.get(p.index) ?? t) < (other.state === DO.inside && other.goal === p.goal ? 25 : 15), `child ${p.index} alone at ${t}`);
   }
   assert.ok(pairs > 1000);
 });

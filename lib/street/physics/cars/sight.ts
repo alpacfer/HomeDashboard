@@ -215,8 +215,9 @@ function along(d: Driver, b: ObjectState, middle: number, gate: Gate | undefined
   if (before && level < -0.5 && gap > -1 && Math.abs(off - d.off) < room) d.faces = Math.min(d.faces, gap);
   if (before) {
     // Whoever is beside already can stay there, however close that is. And who goes round
-    // something looks closely, and is content with less the slower they go.
-    const margin = gap < -0.4 ? 0.03 : stands && d.by ? 0.1 + 0.035 * Math.abs(d.speed) : seen.along > 1 ? 0.18 : 0.24 + 0.012 * Math.abs(d.speed);
+    // something looks closely, and is content with less the slower they go. Around a cyclist who
+    // has stopped half way over a junction the bow swings wide.
+    const margin = b.cyclist?.going && gap > -0.4 && Math.abs(d.speed) < 5 ? 0.7 : gap < -0.4 ? 0.03 : stands && d.by ? 0.1 + 0.035 * Math.abs(d.speed) : seen.along > 1 ? 0.18 : 0.24 + 0.012 * Math.abs(d.speed);
     if (clear < margin) {
       if (opposed) nearer(d.oncoming, gap * guess, b);
       else nearer(d.ahead, gap > 6 ? gap * guess : gap, b);

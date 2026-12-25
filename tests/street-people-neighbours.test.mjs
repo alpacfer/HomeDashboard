@@ -3,11 +3,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { populationOf } from '../lib/street/model.ts';
+import { ON } from '../lib/street/physics.ts';
 import { DO, outdoors } from '../lib/street/people/person.ts';
-import { places } from '../lib/street/people/places.ts';
+import { places, wants } from '../lib/street/people/places.ts';
 import { bother, choose } from '../lib/street/people/town/means.ts';
 import { NEIGHBOURS } from '../lib/street/people/town/neighbours.ts';
 import { legs } from '../lib/street/people/town/outing.ts';
+import { goOver } from '../lib/street/people/town/ownbike.ts';
 import { byKerb, cross, endOf, stroll } from '../lib/street/people/town/owncar.ts';
 import { between } from '../lib/street/physics/cars/parking.ts';
 import { crossable } from '../lib/street/physics/cars/ground.ts';
@@ -78,7 +80,7 @@ test('they drive to the Lidl and home again, get out there, walk, shop, and nobo
       if (last.size && here !== !!was && t > 0.1) {
         // By a door that opens for them, or in and out of their own car.
         const at = here ? p : was, near = (q, far) => q && Math.hypot(q.x - at.x, q.z - at.z) < far;
-        if (!places.some((q) => q.kind === 'door' && near({ x: q.inX, z: q.inZ }, 0.4)) && !near(own, 0.9) && !(o?.by === 'bus')) say(p, here ? 'comes from nowhere' : 'is gone');
+        if (!places.some((q) => q.kind === 'door' && near({ x: q.inX, z: q.inZ }, 0.4)) && !near(own, 0.9) && !near(road.find((a) => a.key === 'cycle:' + p.house.index), 1.3) && !(o?.by === 'bus')) say(p, here ? 'comes from nowhere' : 'is gone');
       }
       if (here) last.set(p, { x, z });
       else last.delete(p);
@@ -114,4 +116,52 @@ test('they drive to the Lidl and home again, get out there, walk, shop, and nobo
   assert.deepEqual(shopped.filter((leg) => leg.includes('parking')), ['parking', 'parking at home']);
   assert.deepEqual(returned, ['riding home', 'parking at home', 'walking home']);
   assert.ok(swung > 0.9 && climbed > 10 && cars.size > 3);
+});
+
+test('whoever has a bicycle rides it to the stand by the shop, walks from there, and rides home', () => {
+  const trips = new Map(), last = new Map(), stood = [];
+  let whole;
+  live(2, 900, (fleet, t, street) => {
+    const people = populationOf(street.physics);
+    if (!people) return false;
+    const those = people.neighbours.list.filter((n) => n.cycle);
+    if (!last.size) {
+      assert.ok(those.length > 1 && those.every((n) => !n.trip));
+      // They like it, and the fridge is empty.
+      for (const n of those) {
+        n.liking.bike = 0.1;
+        n.p.need[wants.indexOf('goods')] = 2;
+      }
+    }
+    for (const { p, cycle, on } of those) {
+      const o = p.outing, { rider: d, key } = cycle, body = street.physics.road.find((a) => a.key === p.body.key), was = last.get(p), say = (what) => assert.fail(`person ${p.index} ${what} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} after ${t.toFixed(1)} s`);
+      const at = { x: (body ?? p).x, z: (body ?? p).z, body: !!body, on };
+      if (was && Math.hypot(at.x - was.x, at.z - was.z) > (body && was.body ? 0.3 : 0.9) && (body || was.body)) say('jumps');
+      last.set(p, at);
+      // One sits on it or stands beside it, and never both.
+      if (on && body && was.on) say('is there twice');
+      if (on && d.afoot) say('sits on it and pushes it');
+      if (!o) continue;
+      let trip = trips.get(o);
+      if (!trip) trips.set(o, (trip = { by: o.by, legs: [] }));
+      if (trip.legs.at(-1) !== o.leg) trip.legs.push(o.leg);
+      if (o.by !== 'bike') continue;
+      assert.equal(o.own, key);
+      assert.equal(o.ride, on && d.state ? key : undefined);
+      if (d.doing === ON.away && d.afoot && o.leg === 'inside' && !stood.some((s) => s.o === o)) stood.push({ o, x: d.state.x, z: d.state.z });
+    }
+    whole ??= [...trips].find(([o, trip]) => trip.by === 'bike' && !people.outings.includes(o) && trip.legs.length > 8)?.[1];
+    return whole && stood.length > 1;
+  });
+  assert.deepEqual(whole?.legs, ['getting in', 'riding', 'parking', 'walking there', 'inside', 'walking back', 'riding home', 'parking at home', 'walking home'], JSON.stringify([...trips.values()]));
+  assert.ok(Math.hypot(stood[0].x - stood[1].x, stood[0].z - stood[1].z) > 0.5);
+});
+
+test('one goes round the end of the row to a bicycle that stands in it', () => {
+  const way = stroll(), p = { x: 0, z: 0 };
+  assert.ok(goOver(p, { at: 'lidl', rider: { spot: { kind: 'rack', footX: 3, footZ: 4 } } }, way, true, 0, 5));
+  assert.equal(way.count, 2);
+  assert.deepEqual([way.by[1].x, way.by[1].z, p.state, p.since], [3, 4, DO.roam, 5]);
+  // And from the ground beside the way one walks straight on.
+  assert.ok(!goOver(p, { at: 'lidl', rider: { spot: { kind: 'wall', footX: 3, footZ: 4 } } }, way, false, 0, 5));
 });

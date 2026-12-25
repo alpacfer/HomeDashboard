@@ -31,9 +31,11 @@ test('somebody goes to the Lidl with the 164 and comes home with a bag, a step a
       if (!seen) trips.set(o, (seen = { legs: [], buses: [], bag: false, house: people.list.find((q) => q.outing === o).house }));
       if (seen.legs.at(-1) !== o.leg) seen.legs.push(o.leg);
       const p = people.list.find((q) => q.outing === o), body = street.physics.road.find((a) => a.key === o.key);
-      if (o.by === 'car' && o.ride) {
+      if ((o.by === 'car' || o.by === 'bike') && o.ride) {
         const car = street.physics.road.find((a) => a.key === o.ride);
-        if (!car || car.key !== o.own || Math.hypot(car.x - o.x, car.z - o.z) > 2) say(p, 'is not in their car', t);
+        // It may have left the map in this very frame, and they learn of that in the next one.
+        seen.lost = car && car.key === o.own && Math.hypot(car.x - o.x, car.z - o.z) < 2 ? 0 : (seen.lost ?? 0) + 1;
+        if (seen.lost > 1) say(p, 'is not in their car, or on their bicycle', t);
       } else if (o.by === 'bus' && (o.leg === 'riding' || o.leg === 'riding home')) {
         const bus = buses.find((b) => b.town && b.town.key === o.ride);
         if (!bus) say(p, 'rides on no bus', t);
@@ -61,7 +63,7 @@ test('somebody goes to the Lidl with the 164 and comes home with a bag, a step a
       } else if (here !== !!was && last.size) {
         // Into the picture and out of it by a door, by a bus or at the end of a road.
         const at = here ? { x, z } : was;
-        const by = places.some((o) => (o.kind === 'door' && Math.hypot(o.inX - at.x, o.inZ - at.z) < 0.8) || (o.kind === 'edge' && Math.hypot(o.x - at.x, o.z - at.z) < 2.5)) || buses.some((o) => Math.hypot(o.x - at.x, o.z - at.z) < 7) || (p.house && fleet.trips.list.some(({ driver }) => driver?.state && Math.hypot(driver.state.x - at.x, driver.state.z - at.z) < 1));
+        const by = places.some((o) => (o.kind === 'door' && Math.hypot(o.inX - at.x, o.inZ - at.z) < 0.8) || (o.kind === 'edge' && Math.hypot(o.x - at.x, o.z - at.z) < 2.5)) || buses.some((o) => Math.hypot(o.x - at.x, o.z - at.z) < 7) || (p.house && (fleet.trips.list.some(({ driver }) => driver?.state && Math.hypot(driver.state.x - at.x, driver.state.z - at.z) < 1) || street.physics.riders.cycles.list.some(({ rider: { state } }) => state && Math.hypot(state.x - at.x, state.z - at.z) < 1.4)));
         if (!by && frames > 3) say(p, here ? 'comes from nowhere' : 'is gone', t);
       }
       if (here) last.set(p, { x, z });

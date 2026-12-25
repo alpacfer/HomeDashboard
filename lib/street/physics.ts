@@ -18,6 +18,7 @@
 //     motion.ts                       what the bicycle does when they do that
 //     glide.ts                        and what it does where nobody sees it
 //     errand.ts, pathfinder.ts        off the track to a place for it, and back
+//     cycles.ts, rides.ts, mouths.ts  those with a bicycle of their own, to the Lidl and home
 //   cars/       the drivers of cars, buses and rescue vehicles, who go by no timetable:
 //     ways.ts, network.ts             the roads, and the ways through them
 //     yards.ts, planner.ts            the places to stop, and how to find a way in and out

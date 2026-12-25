@@ -108,11 +108,11 @@ export class Saddle {
     let free = 0;
     for (let i = 0; i < this.list.length; i++) if (!this.list[i].bike) free++;
     // Those who are on their way to a place are going to need somebody to be.
-    for (let i = 0; i < list.length; i++) if (list[i].spot && !list[i].afoot && list[i].doing < ON.away) free--;
+    for (let i = 0; i < list.length; i++) if (list[i].spot && !list[i].afoot && !list[i].cycle && list[i].doing < ON.away) free--;
     this.wait -= scene.dt;
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
-      if (d.doing === ON.away && !d.afoot) this.getOff(d);
+      if (d.doing === ON.away && !d.afoot && !d.cycle) this.getOff(d);
     }
     // Once they are clear of it, it is in their way like any other.
     for (let i = 0; i < this.list.length; i++) {
@@ -124,7 +124,7 @@ export class Saddle {
     this.wait = 0.1;
     for (let n = 0; n < list.length; n++) {
       const d = list[(this.asked = (this.asked + 1) % list.length)];
-      if (d.doing !== ON.ride || d.spot || d.at < d.asked || WITH_CHILD.includes(d.look)) continue;
+      if (d.doing !== ON.ride || d.spot || d.cycle || d.at < d.asked || WITH_CHILD.includes(d.look)) continue;
       d.asked = d.at + 14;
       this.tempt(d, physics);
       return;

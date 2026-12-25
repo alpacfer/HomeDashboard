@@ -7,6 +7,7 @@
 // bend as much as this one does. So both are followed along them, a few seconds ahead.
 import { now, type ObjectState } from '../body';
 import type { Approach } from '../junctions';
+import type { Cyclist } from '../bikes/rider';
 import type { Driver } from './driver';
 import { BEHIND, seenFrom } from './ground';
 import { nearest } from '@/lib/street/town';
@@ -59,6 +60,7 @@ export function courtesies(way: Way, home: Home, from: number, to: number, turn:
 const EVERY = 0.4, SLOW = 0.4, PULL = 1.3, ROOM = 0.35, FAR = 80, MOST = 40;
 const spot = { x: 0, z: 0, c: 1, s: 0, v: 0 };
 const others: ObjectState[] = [];
+const BICYCLE = { rear: 0.54, length: 1.8, width: 0.6 };
 // Where somebody is after so many seconds, if they go on as they do, and how fast they go then.
 function later(o: ObjectState, t: number) {
   const way = o.driver?.way ?? o.cyclist?.way, v = Math.hypot(o.vx, o.vz);
@@ -70,7 +72,12 @@ function later(o: ObjectState, t: number) {
     spot.v = v;
     return;
   }
-  const { at, off } = o.driver ?? o.cyclist!, picks = o.driver && v < 7 ? 1.1 : 0, p = read(way, at + v * t + (picks * t * t) / 2), rear = o.driver ? o.driver.make.rear : 0.5;
+  const { at, off } = o.driver ?? o.cyclist!, picks = o.driver && v < 7 ? 1.1 : 0;
+  let far = v * t + (picks * t * t) / 2;
+  // No faster than the bends on the way there allow.
+  const pace = way.pace[Math.max(0, Math.min(way.count - 1, Math.round((at + 0.7 * far) / way.step)))];
+  if (pace * t < far) far = (Math.min(v, pace) + pace) * 0.5 * t;
+  const p = read(way, at + far), rear = o.driver ? o.driver.make.rear : 0.5;
   spot.x = p.x - off * p.s + rear * p.c;
   spot.z = p.z + off * p.c + rear * p.s;
   spot.c = p.c * way.gear;
@@ -78,9 +85,16 @@ function later(o: ObjectState, t: number) {
   spot.v = v + picks * t;
 }
 // Whether they would stay where they are: they wait themselves, or somebody has left it there.
-// Those who come go before those who leave, who stand well where they are.
-const rests = (o: ObjectState, leaves: boolean) => Math.abs(o.vx) + Math.abs(o.vz) < 0.4 &&
+// Those who come go before those who leave, who stand well where they are. And a cyclist who has
+// stopped in the middle of a road because of a car wants to get off it.
+const rests = (o: ObjectState, leaves: boolean) => Math.abs(o.vx) + Math.abs(o.vz) < 0.4 && !o.cyclist?.going &&
   (!o.driver || o.disabled || !!o.driver.visit?.stands || (o.driver.waits && !(leaves && o.driver.trip?.doing === 'parks')) || o.driver.dazed > 0);
+
+// But not those who wait for a light that changes meanwhile, or for the same one.
+const starts = ({ driver: d, disabled }: ObjectState, light?: Approach) => {
+  const gate = d && !disabled && !d.dazed && !d.visit?.stands ? d.way.gates[d.gate] : undefined;
+  return !!gate && gate.line - d!.at < 40 && (gate.way === light || !!gate.way.soon);
+};
 
 // Whether somebody stands there because of `o`, or of others who do.
 function behind(who: Driver, o: ObjectState) {
@@ -95,8 +109,9 @@ function behind(who: Driver, o: ObjectState) {
 }
 // Whether somebody is behind this driver on the same way, and waits for the same thing. Or holds
 // back for them, and looks this way, or stands there because of them.
-const follows = ({ way, at, state }: Driver, o: ObjectState) => {
+const follows = ({ way, at, state }: Driver | Cyclist, o: ObjectState) => {
   const his = o.driver;
+  if (o.cyclist && !state!.driver) return o.cyclist.stood > 1 || (Math.hypot(o.x - state!.x, o.z - state!.z) < 9 && (o.x - state!.x) * state!.c + (o.z - state!.z) * state!.s < 0);
   if (!his) return false;
   if (his.merging.who === state && his.polite > 0.3 && now.time > his.enough && Math.abs(his.speed) < 1.5) return true;
   if (behind(his, state!)) return true;
@@ -107,12 +122,13 @@ const follows = ({ way, at, state }: Driver, o: ObjectState) => {
 
 // Whether nobody comes by while they drive on `until` that place along their way. Whoever has
 // waited for long is content with less.
-export function isFree(d: Driver, until: number, crowd: { count: number; who: readonly ObjectState[]; x: Float64Array; z: Float64Array }) {
-  const { way, make, state } = d, me = read(way, d.at), x = me.x, z = me.z;
+// Whoever goes when a light turns green reckons with those who stand at the same one.
+export function isFree(d: Driver | Cyclist, until: number, crowd: { count: number; who: readonly ObjectState[]; x: Float64Array; z: Float64Array }, light?: Approach) {
+  const { way, state } = d, drives = 'make' in d ? d : undefined, make = drives?.make ?? BICYCLE, me = read(way, d.at), x = me.x, z = me.z;
   others.length = 0;
   for (let i = 0; i < crowd.count && others.length < MOST; i++) {
     const o = crowd.who[i];
-    if (o === state || Math.abs(crowd.x[i] - x) > FAR || Math.abs(crowd.z[i] - z) > FAR || o.kind === 'parked' || rests(o, d.trip?.doing === 'leaves') || follows(d, o)) continue;
+    if (o === state || Math.abs(crowd.x[i] - x) > FAR || Math.abs(crowd.z[i] - z) > FAR || o.kind === 'parked' || (rests(o, drives?.trip?.doing === 'leaves') && !starts(o, light)) || follows(d, o)) continue;
     if (o.kind === 'walker' && Math.hypot(crowd.x[i] - x, crowd.z[i] - z) > 22) continue;
     others.push(o);
   }

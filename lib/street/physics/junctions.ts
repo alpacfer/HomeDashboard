@@ -10,6 +10,8 @@ export type Approach = {
   stop: number; far: number; deck: boolean; north: boolean; east: boolean; open: boolean;
   // Whether it is no junction, but where one comes out of a yard or a drive, and is let out.
   mouth?: boolean;
+  // Whether it has a green light, or gets one in a moment: ./crossings.
+  soon?: boolean;
 };
 
 const approach = (x: number, z: number, way: number, out: number, stop: number, far: number, deck: boolean, north: boolean): Approach => ({

@@ -6,28 +6,33 @@
 // Those who have a car also drive off to somewhere else and come home again later.
 //
 // How somebody gets into their car and out of it is ./owncar, and how it is driven and parked
-// lib/street/physics/cars/trips.ts. Here is what they make up their minds about.
+// lib/street/physics/cars/trips.ts. The same for a bicycle is ./ownbike and .../bikes/cycles.ts.
+// Here is what they make up their minds about.
 import { makes } from '@/lib/street/chassis';
-import type { StreetPhysics } from '@/lib/street/physics';
+import { ON, type StreetPhysics } from '@/lib/street/physics';
+import { comesTo, type Cycle } from '@/lib/street/physics/bikes/cycles';
+import { rideable } from '@/lib/street/physics/bikes/rides';
 import { crossable } from '@/lib/street/physics/cars/ground';
 import { Trips, type Trip } from '@/lib/street/physics/cars/trips';
 import { stops, type StopName } from '@/lib/street/town';
 import { homes, type Home } from '@/lib/street/town/homes';
 import { ordinary } from '@/lib/street/town/places';
-import { isSenior } from '@/lib/street/who';
+import { LOOKS as WALKERS, isSenior } from '@/lib/street/who';
 import { fareTo } from '../boarding';
 import { isFree } from '../errands';
 import { DO, createPerson, type Person } from '../person';
-import { dwellings, places, townPlace, wants, type Place } from '../places';
+import { byStand, dwellings, places, townPlace, wants, type Place } from '../places';
 import type { Scene } from '../scene';
 import { choose, type Choice, type Liking } from './means';
 import type { Leg, Means, Outing } from './outing';
+import { alight, goOver, leave, ride } from './ownbike';
 import { aisleBy, cross, endOf, getIn, getOut, isNear, roam, sit, stroll, type Stroll } from './owncar';
 import { watch as follow } from './shopping';
 
-// How many of them there are, how many have a car, and how many of them are out at a time.
+// How many of them there are, how many have a car, and how many of them are out at a time. Of the
+// others most have a bicycle.
 export const NEIGHBOURS = 10;
-const CARS = 6, OUT = 6, NIGHT = 3;
+const CARS = 6, OUT = 6, NIGHT = 3, PEDALS = 0.85;
 // How short of something they have to be to go for it, how much whim there is in that, and how
 // much more it takes the more of them are out already.
 const WORTH = 1.0, WHIM = 0.4, EACH = 0.05;
@@ -42,6 +47,8 @@ const LONG = 200;
 const GOODS = wants.indexOf('goods'), FOOD = wants.indexOf('food'), AWAY = wants.indexOf('away'), REST = wants.indexOf('rest');
 // The clothes they can have on.
 const LOOKS: readonly number[] = [...Array.from({ length: 16 }, (_, i) => 32 + i), 52, 53, 54, 55];
+// And of those who ride: nobody of them wears a helmet, and has nowhere to leave it.
+const RIDERS: readonly number[] = [1, 3, 4, 9, 10, 11, 12, 13, 15, 17, 18, 20, 21, 23];
 // The cars that fit into a drive.
 const PAINTS = ordinary.filter((make) => makes[make].length < 4.75);
 
@@ -56,8 +63,9 @@ const BESIDE = 480;
 
 export type Neighbour = {
   readonly p: Person; readonly home: Home; readonly door: number; readonly drive: number;
-  // Their car, and whether they sit in it.
+  // Their car, and whether they sit in it. Or their bicycle, and whether they sit on that.
   trip: Trip | undefined; inside: boolean;
+  cycle: Cycle | undefined; on: boolean;
   readonly liking: Liking;
   // Whether they have what they went for, and are on the way home.
   back: boolean;
@@ -77,9 +85,13 @@ export class Neighbours {
 
   // They are the last in the list of everybody.
   constructor(people: Person[], private readonly scene: Scene, private readonly outings: Outing[]) {
-    const { random } = scene, looks = shuffled(LOOKS, random), some = shuffled(dwellings, random).slice(0, NEIGHBOURS);
+    const { random } = scene, looks = shuffled(LOOKS, random), riders = shuffled(RIDERS, random), all = shuffled(dwellings, random);
+    // One of them lives where no car gets into the drive: they have neither the one nor the other.
+    const narrow = all.find(({ house }) => !crossable(homes[house])), some = all.filter((one) => one === narrow || crossable(homes[one.house])).slice(0, NEIGHBOURS);
     for (const [i, { house, door, drive }] of some.entries()) {
-      const p = createPerson(people.length, looks[i], random), home = homes[house];
+      // The first of them have the cars.
+      const home = homes[house], drives = crossable(home) && this.list.filter((n) => crossable(n.home)).length < CARS;
+      const pedals = !drives && rideable(home) && random() < PEDALS, p = createPerson(people.length, pedals ? WALKERS + riders[i] : looks[i], random);
       p.rides = true;
       p.house = home;
       p.home = p.goal = door;
@@ -87,7 +99,7 @@ export class Neighbours {
       p.x = places[door].inX;
       p.z = places[door].inZ;
       const n: Neighbour = {
-        p, home, door, drive, trip: undefined, inside: false, back: false, thinks: 0, stuck: -Infinity, due: Infinity, way: stroll(), end: 1,
+        p, home, door, drive, trip: undefined, inside: false, cycle: undefined, on: false, back: false, thinks: 0, stuck: -Infinity, due: Infinity, way: stroll(), end: 1,
         liking: { foot: 0.7 + 0.7 * random(), bike: 0.7 + 0.7 * random(), bus: 0.6 + 0.8 * random(), car: 0.7 + 0.7 * random() },
       };
       p.pace = isSenior(p.who) ? 0.92 + random() * 0.16 : 1.18 + random() * 0.42;
@@ -102,6 +114,7 @@ export class Neighbours {
     const { random, time } = this.scene, { trips, drivers, crowd } = physics.fleet, paints = shuffled(PAINTS, random);
     let left = CARS;
     for (const n of this.list) {
+      if (n.p.who >= WALKERS) n.cycle = physics.riders.own('cycle:' + n.home.index, n.p.who - WALKERS, Math.floor(random() * 1e6), n.home);
       if (!left || !crossable(n.home)) continue;
       const trip = (n.trip = trips.own('own:' + n.home.index, paints[left % paints.length], Math.floor(random() * 1e6), n.home));
       if (left-- > 2 && trips.stand(trip, drivers, crowd)) {
@@ -137,14 +150,14 @@ export class Neighbours {
     if (empty < 0 && bored < 0) return;
     const to = empty >= bored ? 'lidl' : 'away', by = this.means(n, to);
     n.back = false;
-    this.begins(n, by, to, by === 'car' ? 'getting in' : by === 'bus' ? 'to the stop' : 'walking there');
+    this.begins(n, by, to, by === 'car' || by === 'bike' ? 'getting in' : by === 'bus' ? 'to the stop' : 'walking there');
     p.until = time;
   }
-  private begins({ p, home: { door }, trip }: Neighbour, by: Means, to: Outing['to'], leg: Leg) {
+  private begins({ p, home: { door }, trip, cycle }: Neighbour, by: Means, to: Outing['to'], leg: Leg) {
     this.ends(p);
     // As high as the floor behind the door that they come out of.
     if (p.state === DO.inside) p.level = p.goal === station ? places[station].y : p.house!.door.foot;
-    p.outing = { key: p.body.key, who: p.who, by, to, from: 'town', leg, since: this.scene.time, ride: undefined, own: by === 'car' ? trip!.key : undefined, x: p.x, z: p.z, home: { x: door.x, z: door.z, angle: door.angle } };
+    p.outing = { key: p.body.key, who: p.who, by, to, from: 'town', leg, since: this.scene.time, ride: undefined, own: by === 'car' ? trip!.key : by === 'bike' ? cycle!.key : undefined, x: p.x, z: p.z, home: { x: door.x, z: door.z, angle: door.angle } };
     this.outings.push(p.outing);
   }
   private ends(p: Person) {
@@ -163,9 +176,13 @@ export class Neighbours {
   private hasCar({ trip, stuck }: Neighbour) {
     return !!trip && trip.doing === 'stands' && trip.at === 'home' && this.scene.time - stuck > RATHER_NOT;
   }
+  private hasBike({ cycle }: Neighbour) {
+    return cycle?.at === 'home' && cycle.rider.doing === ON.away && !!cycle.rider.state;
+  }
   private means(n: Neighbour, to: 'lidl' | 'away' | 'home'): Means {
     const { scene, choice } = this, { random } = scene, { p } = n, goal = places[to === 'lidl' ? shop : n.door];
     choice.car = to !== 'home' && this.hasCar(n);
+    choice.bike = to === 'lidl' && this.hasBike(n);
     if (to === 'away') return choice.car && random() < 0.85 ? 'car' : 'foot';
     choice.far = ROUND * Math.hypot(goal.x - p.x, goal.z - p.z);
     choice.load = to === 'lidl' || !!p.load;
@@ -213,6 +230,10 @@ export class Neighbours {
   }
   private outward(n: Neighbour, o: Outing) {
     const { p, trip } = n, goal = o.to === 'away' ? station : shop;
+    if (o.by === 'bike' && n.cycle!.at === 'home') {
+      if (this.hasBike(n)) return n.drive;
+      this.goesBy(o, 'foot');
+    }
     if (o.by === 'car') {
       if (trip!.at === 'lidl') return this.to(p, 'walking there', goal);
       if (this.hasCar(n)) return n.drive;
@@ -230,8 +251,9 @@ export class Neighbours {
     return this.to(p, 'walking there', goal);
   }
   private homeward(n: Neighbour, o: Outing) {
-    const { p, trip } = n;
+    const { p, trip, cycle } = n;
     // Back to where they have left it.
+    if (o.by === 'bike' && cycle!.at === 'lidl' && cycle!.rider.state) return this.to(p, 'walking back', byStand);
     if (o.by === 'car' && trip!.at === 'lidl' && trip!.driver?.state) return this.to(p, 'walking back', aisleBy(trip!.driver.state));
     // They may take a bus home that they did not come with, and the other way about.
     if (o.leg === 'inside' && this.means(n, 'home') !== (o.by === 'bus' ? 'bus' : 'foot')) this.goesBy(o, o.by === 'bus' ? 'foot' : 'bus');
@@ -273,11 +295,12 @@ export class Neighbours {
     return LONG;
   }
 
-  // --- In and out of the car.
+  // --- In and out of the car, on to the bicycle and off it.
 
   // Returns whether they are clear of it, and go on by the net from there.
   dismount(p: Person) {
-    const n = this.of.get(p)!;
+    const n = this.of.get(p)!, { time, dt } = this.scene;
+    if (p.outing?.by === 'bike') return leave(p, n.cycle!, time, dt) && !goOver(p, n.cycle!, n.way, false, n.drive, time);
     if (!getOut(p, n.trip!, n.end, this.scene.dt)) return false;
     p.car = undefined;
     p.goal = -1;
@@ -285,7 +308,9 @@ export class Neighbours {
     return !cross(p, n.trip!, n.home, n.way, false, this.scene.time);
   }
   mount(p: Person) {
-    const n = this.of.get(p)!, trip = n.trip!, v = trip.driver?.visit;
+    const n = this.of.get(p)!;
+    if (p.outing?.by === 'bike') return this.saddles(n, n.cycle!);
+    const trip = n.trip!, v = trip.driver?.visit;
     if (!v?.state || trip.doing !== 'stands') {
       // Somebody has towed it away.
       p.car = undefined;
@@ -313,6 +338,16 @@ export class Neighbours {
     n.inside = true;
     this.physics!.fleet.trips.go(trip, n.back ? 'home' : p.outing?.to === 'away' ? 'away' : 'lidl', this.scene.time);
     return true;
+  }
+  private saddles(n: Neighbour, cycle: Cycle) {
+    const { p, way } = n;
+    // Over to it first.
+    if (p.goal >= 0) {
+      p.goal = -1;
+      if (cycle.rider.spot) return !goOver(p, cycle, way, true, n.drive, this.scene.time);
+    }
+    n.on = ride(p, cycle, n.back ? 'home' : 'lidl', this.physics!, this.scene.dt);
+    return n.on;
   }
   // Across the ground between the two. Returns whether they go on from there by the net.
   roam(p: Person) {
@@ -348,12 +383,15 @@ export class Neighbours {
     for (let i = 0; i < list.length; i++) {
       const n = list[i], { p, trip } = n;
       if (n.inside) this.drives(n, trip!);
+      else if (n.on) this.pedals(n, n.cycle!);
       else if (p.state === DO.inside) {
         if (p.outing) continue;
         if (p.goal === n.door && time >= n.thinks) this.think(n);
         else if (p.goal === station && time >= p.until) this.returns(n);
       } else if (p.state === DO.away) this.lostTheirWay(n);
       else if (trip && p.state === DO.walk && p.outing?.by === 'car' && trip.doing === 'stands' && p.goal >= 0 && places[p.goal].kind === 'car' && isNear(p, trip, n.home)) p.state = DO.mount;
+      const bike = n.cycle?.rider.state;
+      if (bike && p.body.ownerOf && p.state !== DO.mount && p.state !== DO.dismount && Math.hypot(p.x - bike.x, p.z - bike.z) > 1.25) p.body.ownerOf = undefined;
       const d = trip?.driver, o = d?.state;
       if (!d || !o) continue;
       // Whoever is clear of it goes round it like round any other, and the door is shut again.
@@ -379,6 +417,15 @@ export class Neighbours {
       n.back = true;
       this.begins(n, 'foot', 'home', 'walking home');
     }
+  }
+  // On the bicycle until they have found a place for it.
+  private pedals(n: Neighbour, cycle: Cycle) {
+    const { p } = n, { rider: { doing, state }, at } = cycle;
+    if (doing !== ON.away || !state) return;
+    n.on = false;
+    alight(p, cycle, this.scene.time);
+    p.goal = at === 'lidl' ? byStand : n.drive;
+    p.level = this.scene.surface(p.x, p.z);
   }
   private drives(n: Neighbour, trip: Trip) {
     const { p } = n, { time, random } = this.scene, { physics } = this, { driver } = trip;
@@ -421,6 +468,17 @@ export class Neighbours {
       }
       if (doing === 'parks' || (doing === 'looks' && !n.back)) this.leg(p, n.back ? 'parking at home' : 'parking');
       else if (Trips.moves(trip!) && !(o.leg === 'parking' && !n.back) && o.leg !== 'parking at home') this.leg(p, n.back ? 'riding home' : 'riding');
+      return true;
+    }
+    if (n.on) {
+      const cycle = n.cycle!, { state } = cycle.rider;
+      o.ride = state ? cycle.key : undefined;
+      if (state) {
+        o.x = p.x = state.x;
+        o.z = p.z = state.z;
+      }
+      if (comesTo(cycle)) this.leg(p, n.back ? 'parking at home' : 'parking');
+      else this.leg(p, n.back ? 'riding home' : 'riding');
       return true;
     }
     if (p.state === DO.dismount || p.state === DO.mount || p.state === DO.roam) {

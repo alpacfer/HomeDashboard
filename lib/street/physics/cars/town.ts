@@ -10,6 +10,7 @@
 import { along, arms, gapAt, halfAt, haltOf, nearest, onArm, roads as lines, zebras as unlit, ZEBRA, ZEBRA_WIDTH, stops, type CrossingName, type Road, type RoadName, type StopName } from '@/lib/street/town';
 import { JOIN, type Pose } from '@/lib/street/traffic';
 import { wrap } from '../body';
+import { straight } from '../bikes/mouths';
 import { approachOf, LINE, PAST } from '../crossings';
 import { Draft } from './network';
 import { INNER, LANE, locate, pave, type Foe, type Gate, type Way, type Zebra } from './ways';
@@ -144,7 +145,7 @@ export function reaches(way: Way, x: number, z: number) {
 const opposite: Record<CrossingName, readonly Route[]> = { station: ['south-north', 'allé-north'], lidl: ['south-allé'] };
 // Whom somebody meets there, and whose way it is that they must not stand in.
 export type Meets = { from: RoadName; routes: readonly Route[] };
-const ROOM = 2.9;
+const ROOM = 2.9, BIKES = 2.2;
 const traced = new Map<Route, ReturnType<typeof trace>>();
 function apart(way: Way, i: number, route: Route) {
   let row = traced.get(route), least = Infinity;
@@ -178,7 +179,17 @@ export function lit(way: Way, crossing: CrossingName, from: RoadName, turn: -1 |
   }
   // They wait with the bumper as far on as nobody who comes from there touches it.
   let hold = line;
-  if (foes.length && meets) while (hold < clear && meets.routes.every((route) => apart(way, Math.round(hold) + 1, route) > ROOM)) hold++;
+  // Whoever turns off to the right lets those go first who ride straight on beside them.
+  if (turn > 0 && from === 'bridge') {
+    const [p, q] = straight[crossing], long = Math.hypot(q.x - p.x, q.z - p.z), c = (q.x - p.x) / long, s = (q.z - p.z) / long;
+    const aside = (i: number) => (way.z[i] - p.z) * c - (way.x[i] - p.x) * s;
+    for (let i = Math.ceil(line); i < clear; i++) if (aside(i) * aside(i + 1) <= 0) {
+      foes.push({ at: i, x: way.x[i], z: way.z[i], c, s, bikes: true, gate: into });
+      hold = Math.max(line, i - BIKES);
+      break;
+    }
+  }
+  if (meets && foes.length) while (hold < clear && meets.routes.every((route) => apart(way, Math.round(hold) + 1, route) > ROOM)) hold++;
   const one: Gate = { line, hold, clear, turn, way: into, side: 0, foes };
   way.gates.push(one);
   way.gates.sort((a, b) => a.line - b.line);

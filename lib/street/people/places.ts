@@ -176,6 +176,10 @@ export const lot: readonly number[] = aisles.map((node) => {
   return places.length - 1;
 });
 
+// And where one goes over to the stand for bicycles.
+put('stand', 'car', { ...nodes[townNodeOf('lidl')], angle: 0 }, {}, [0, 0], { node: townNodeOf('lidl'), room: 9 });
+export const byStand = places.length - 1;
+
 // Out in the town: the two doors, where the 164 halts, and the far ends of the roads. From
 // the square nobody goes there on foot, since it is half a mile (./town/shopping).
 export const town = (() => {

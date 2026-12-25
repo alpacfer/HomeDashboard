@@ -17,18 +17,22 @@ const bx = new Float64Array(MOST), bz = new Float64Array(MOST), bc = new Float64
 const bl = new Float64Array(MOST), bw = new Float64Array(MOST);
 let blocks = 0;
 function note(o: ObjectState, x: number, z: number, reach: number) {
-  if (blocks >= MOST || Math.hypot(o.x - x, o.z - z) > reach + o.radius) return;
+  if (Math.hypot(o.x - x, o.z - z) < reach + o.radius) stands(o, o.c, o.s);
+}
+function stands(o: { x: number; z: number; length: number; width: number }, c: number, s: number) {
+  if (blocks >= MOST) return;
   bx[blocks] = o.x;
   bz[blocks] = o.z;
-  bc[blocks] = o.c;
-  bs[blocks] = o.s;
+  bc[blocks] = c;
+  bs[blocks] = s;
   bl[blocks] = o.length / 2;
   bw[blocks++] = o.width / 2;
 }
-function look(d: Cyclist, o: ObjectState, x: number, z: number, crowd: Crowd) {
+function look(d: Cyclist, o: ObjectState, { x, z, things }: Spot, crowd: Crowd) {
   blocks = 0;
   const { solid } = crowd;
   for (let i = 0; i < solid.length; i++) note(solid[i], x, z, 16);
+  if (things) for (const b of things) stands(b, Math.cos(b.angle), Math.sin(b.angle));
   for (let i = 0; i < crowd.count; i++) {
     const b = crowd.who[i];
     // Whoever moves is gone by then, or is given way to on the way.
@@ -155,7 +159,7 @@ export const begins = (d: Cyclist) => 11.5 + 0.35 * Math.max(0, d.speed);
 export const found = { ends: 0 };
 // `astray` is for whoever has left the track already.
 export function wayIn(d: Cyclist, o: ObjectState, spot: Spot, crowd: Crowd, astray = false): Track | undefined {
-  look(d, o, spot.x, spot.z, crowd);
+  look(d, o, spot, crowd);
   hub(spot, 0.7, to);
   const { way } = d, pass = astray ? -1 : passing(way, spot), first = d.at + 0.4 + 0.25 * Math.max(0, d.speed), whim = Math.floor(chance(d) * 2) + (d.nerve > 0.6 ? 1 : 0);
   for (let k = 0; k < ROOMY.length * LONG.length; k++) {
@@ -210,8 +214,8 @@ function join(track: Track, at: number, spot: Spot) {
 }
 const start: Pose = { x: 0, z: 0, angle: 0 }, back: Pose = { x: 0, z: 0, angle: 0 };
 export function wayOut(d: Cyclist, o: ObjectState, spot: Spot, crowd: Crowd): Track[] | undefined {
-  const track = choices[spot.line][0].way(), pass = passing(track, spot);
-  look(d, o, spot.x, spot.z, crowd);
+  const track = d.plan ?? choices[spot.line][0].way(), pass = passing(track, spot);
+  look(d, o, spot, crowd);
   start.x = o.x - REAR * o.c;
   start.z = o.z - REAR * o.s;
   start.angle = o.angle;

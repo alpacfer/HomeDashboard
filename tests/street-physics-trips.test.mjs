@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { makes } from '../lib/street/chassis.ts';
+import { populationOf } from '../lib/street/model.ts';
 import { townBlocks } from '../lib/street/people/town/blocks.ts';
 import { longOf } from '../lib/street/physics/cars/arcs.ts';
 import { lost, shut } from '../lib/street/physics/cars/chain.ts';
@@ -27,12 +28,15 @@ function alone(home, seed, more = {}) {
 }
 const touching = (o) => townBlocks.find((b) => Math.abs(b.x - o.x) < 4 + b.length / 2 && Math.abs(b.z - o.z) < 4 + b.length / 2 && between(o, b) < 0.03);
 
-test('from the drive to the Lidl and home again, and every time they stand where they meant to', () => {
+const FAR = { x: 300, z: 0, height: 5, c: 1, s: 0, pitch: 0 };
+// Whoever is out of the picture has a turn only every few frames, and stands in the same place.
+for (const watched of [true, false]) test(`from the drive to the Lidl and home again, and every time they stand where they meant to, ${watched ? 'seen' : 'unseen'}`, () => {
   const spots = [];
-  for (const [i, home] of owned.filter((_, i) => i % 3 === 0).entries()) {
-    const { fleet, trip, run } = alone(home, i + 3);
+  for (const [i, home] of owned.filter((_, i) => i % (watched ? 3 : 5) === 0).entries()) {
+    const { road, fleet, trip, run } = alone(home, i + 3);
     let stage = 0, place;
     const done = run(600, (t, o) => {
+      if (!watched) road.physics.look(FAR, FAR);
       if (!o) return false;
       place = trip.place ? { ...trip.place } : place;
       if (trip.doing !== 'rides' && trip.doing !== 'stands') assert.ok(!touching(o), `${trip.key} ${trip.doing} against something at ${o.x.toFixed(1)}, ${o.z.toFixed(1)}`);
@@ -110,9 +114,12 @@ test('before a pavement and before a road there is a place to wait', () => {
 test('in the whole street they get there and back as well, with everybody in it', () => {
   let trips;
   const count = { lidl: 0, home: 0, away: 0 };
-  live(3, 600, (fleet, t) => {
+  live(3, 600, (fleet, t, street) => {
     if (!trips) {
-      trips = owned.filter((_, i) => i % 3 === 1).map((home, i) => fleet.trips.own('own:' + home.index, paints[(i * 5) % paints.length], home.index * 31, home));
+      // Of the houses whose drive is empty: somebody else lives in the others.
+      const taken = populationOf(street.physics)?.neighbours.list.map((n) => n.home);
+      if (!taken) return false;
+      trips = owned.filter((home) => !taken.includes(home)).slice(0, 6).map((home, i) => fleet.trips.own('own:' + home.index, paints[(i * 5) % paints.length], home.index * 31, home));
       for (const trip of trips) assert.ok(fleet.trips.stand(trip, fleet.drivers, fleet.crowd));
       return false;
     }

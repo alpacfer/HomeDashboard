@@ -10,7 +10,7 @@ import { now, type ObjectState } from '../body';
 import type { Crowd } from '../cars/sight';
 import { locate } from '../cars/ways';
 import { EDGE, NOSE, TAIL } from './tracks';
-import type { Cyclist } from './rider';
+import { ON, type Cyclist } from './rider';
 
 // Whoever matters, in flat arrays. `near` is from the front wheel to the near end of
 // them and `far` to the far end, `off` is where they are to the right of the way and
@@ -41,6 +41,8 @@ function gather(o: ObjectState, d: Cyclist, crowd: Crowd) {
     const dx = crowd.x[i] - o.x, dz = crowd.z[i] - o.z;
     if (dx > range || dx < -range || dz > range || dz < -range) continue;
     const b = crowd.who[i], ahead = dx * c + dz * s;
+    // In the stand they stand closer than anybody rides, and the way in between them is found.
+    if (d.spot?.things && d.doing !== ON.ride && b.cyclist?.cycle && b.cyclist.doing === ON.away) continue;
     if (b === o || ahead < -26 || b.ownerOf === d.key || b.lift > 1.2) continue;
     // Those who come from behind matter if they are fast.
     if (ahead < -4 && (b.kind === 'walker' || b.vx * c + b.vz * s < v)) continue;

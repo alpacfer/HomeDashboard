@@ -2,11 +2,13 @@
 // still be had, when to put a foot down, and what to do where nothing moves.
 import type { StreetEvents } from '@/lib/street/events';
 import { now, type ObjectState } from '../body';
+import { isFree } from '../cars/manners';
 import type { Crowd } from '../cars/sight';
 import { chance, type Cyclist } from './rider';
 import { glide } from './glide';
 import { move as moves } from './motion';
 import { clearBehind, due, look } from './sight';
+import type { Light } from './tracks';
 
 // Somebody who rides without thinking of anything: up to the speed they like, and to the
 // one that the next bend allows.
@@ -53,7 +55,7 @@ function follow(d: Cyclist, gap: number, speed: number, wish: number) {
 
 // The light in front, or the line where the lights are out. How far it is to where the
 // front wheel has to stop, or Infinity.
-function light(d: Cyclist, events: StreetEvents) {
+function light(d: Cyclist, events: StreetEvents, crowd: Crowd) {
   const next = d.way.lights[d.light];
   if (!next) return Infinity;
   if (d.at > next.clear) {
@@ -64,6 +66,7 @@ function light(d: Cyclist, events: StreetEvents) {
   const left = next.line - d.at, v = Math.max(0, d.speed), { way } = next;
   if (left < -0.7) d.going = true;
   if (d.going || left > 45) return Infinity;
+  if (next.looks) return getsOver(d, next, left, crowd);
   if (!way.north && events.dark(next.side)) {
     // Up to the line, a look to both sides, and across when nobody comes.
     if (left < 1.2 && v < 1 && d.stood > 0.8 && !d.held && !d.full) d.going = true;
@@ -79,6 +82,16 @@ function light(d: Cyclist, events: StreetEvents) {
     return Infinity;
   }
   return left;
+}
+
+// Over a road by themselves: up to the kerb, a look at how everybody moves, and across when
+// nobody would be where they are by then. Where there is a light it has to be green as well.
+function getsOver(d: Cyclist, { way, clear }: Light, left: number, crowd: Crowd) {
+  if (left > 1.4 || (d.looks -= now.dt) > 0) return left;
+  d.looks = 0.25 + 0.2 * chance(d);
+  if (!way.open || d.full || !isFree(d, clear, crowd, way)) return left;
+  d.going = true;
+  return Infinity;
 }
 
 // Which way the way bends a little further on, for the arm that says so.
@@ -132,7 +145,7 @@ export function ride(o: ObjectState, d: Cyclist, crowd: Crowd, events: StreetEve
     move(o, d);
     return;
   }
-  d.line = light(d, events);
+  d.line = light(d, events, crowd);
   if (due(d)) {
     d.next = (0.1 + 0.16 * (1 - d.care) + 0.06 * chance(d)) * (o.watched ? 1 : SELDOM);
     look(o, d, crowd);
