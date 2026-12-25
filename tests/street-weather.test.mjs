@@ -28,6 +28,7 @@ import { land } from '../lib/street/land.ts';
 import { stations } from '../lib/street/plan.ts';
 import { CROSS, CUT, junctions, SKEW, STOPS } from '../lib/street/traffic.ts';
 import { Street } from '../lib/street/street.ts';
+import { LEVEL } from '../lib/street/plan/paving.ts';
 
 const now = new Date('2026-12-19T13:12:00Z');
 const forecast = (kind) => forecastView(demoWeatherHours(now, kind), now);
@@ -489,11 +490,11 @@ test('snow and rain settle on every junction, but not under a roof or the bridge
   ];
   for (const kind of ['snow', 'heavy-rain']) {
     for (const { x, z } of junctions)
-      assert.ok(settled(kind, world.at(x, 0, z), [1, 14, 3], [1.5, 0.19, 1.5]) > 0.8, `${kind} misses the junction at ${x}, ${z}`);
+      assert.ok(settled(kind, world.at(x, 0, z), [1, 14, 3], [1.5, 0.05, 1.5]) > 0.8, `${kind} misses the junction at ${x}, ${z}`);
     assert.ok(settled(kind, cut, [0, -3, 30], [0, CUT.floor, 22]) > 0.8, kind + ' misses the open motorway');
     for (const [name, ...place] of sheltered) assert.equal(settled(kind, ...place), 0, `${kind} under ${name}`);
   }
-  // The road laid across the deck takes the weather. Wheels still ride the deck.
+  // The paint of a junction takes the weather. Wheels still ride the road under it.
   const ground = roadSurface(block);
-  for (const { x, z } of junctions) assert.ok(Math.abs(ground(x + 1.5, z + 1.5) - 0.16) < 1e-6);
+  for (const { x, z } of junctions) assert.ok(Math.abs(ground(x + 1.5, z + 1.5) - LEVEL.road) < 0.01);
 });

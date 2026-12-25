@@ -45,7 +45,8 @@ function loose(services: Services, cast: Cast, seconds: number) {
       box.parentKey = worker.body.key;
       localPose(worker.body, HELD.ahead, 0, 0, box);
       const u = lifted(seconds - since), left = 1 - u;
-      box.y = 0.105 + u * HELD.up;
+      box.y = u * HELD.up;
+      box.stands = true;
       if (left) {
         // From where it lay, turned by as little as brings one of its sides to them.
         const askew = load.angle - box.angle;
@@ -78,7 +79,8 @@ function hand(cast: Cast, h: Hand, figures: readonly (readonly Mesh[])[], car: (
   a.mesh = figures[h.who % figures.length][
     h.does === DOES.work ? CREW.work + (Math.floor(seconds * 1.7) & 1)
       : walked !== undefined ? CREW.walk + (Math.floor(walked * 5.6) & 7) : CREW.stand];
-  a.y = 0.105 - stoop(h);
+  a.y = -stoop(h);
+  a.stands = true;
   cast.add(a);
 }
 const wear = { ambulance: medics, police: officers, tow: mechanics };

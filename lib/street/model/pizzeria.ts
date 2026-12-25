@@ -196,7 +196,8 @@ export function pizzaTraffic(cast: Cast, seconds: number, seed: number, opening 
       asWalker(a, person.who, person.step);
       a.x = person.x;
       a.z = person.z;
-      a.y = 0.16 - person.crouch;
+      a.y = -person.crouch;
+      a.stands = true;
       a.angle = person.angle;
       a.id = a.key = names[destination];
       // Whoever gets off is not in the way of what they came on.

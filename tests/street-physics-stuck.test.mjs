@@ -61,6 +61,17 @@ test('with the nose against a post they back, and go by it', () => {
   assert.ok(isFixed({ kind: 'pole' }) && isFixed({ kind: 'wall' }) && !isFixed({ kind: 'car' }) && !isFixed(undefined));
 });
 
+test('nobody stands before a post for good because it is too close to drive on, and not close enough to back', () => {
+  // Pulled over to the side for a siren, with a post in front of the corner of the bumper.
+  for (const nerve of [0.07, 0.5, 0.9]) for (let before = 2; before < 6; before += 0.35) {
+    const road = new Road(), d = road.add(straight({ lanes: 1 }), { at: 50, mood: { ...calm, nerve } });
+    d.off = d.aim = 1.4;
+    road.fixed.push(post(50 + d.nose + before, 2002.1));
+    assert.ok(road.run(30, () => d.at > 75), `nerve ${nerve}, post ${before.toFixed(2)} m ahead: still at ${d.at.toFixed(1)}`);
+    assert.ok(!d.state.shock);
+  }
+});
+
 // Beside a traffic island, off their lane, with a post right before the bonnet and perhaps
 // somebody close behind. Returns when they were by, and how often they pushed against it.
 function island({ off, aside, room = Infinity, before = 0.4, share = 0.5 }) {
@@ -251,4 +262,20 @@ test('whoever pulls in to a stop and gets a post before the nose backs, stops th
     cases++;
   }
   assert.ok(cases > 8, cases + ' of them');
+});
+
+test('whoever pushes against something at the corner of the bumper that they have not seen backs away from it', () => {
+  const points = [], radius = 7;
+  for (let x = 0; x < 60; x++) points.push([x, 2000]);
+  for (let a = 1 / radius; a < Math.PI / 2; a += 1 / radius) points.push([60 + radius * Math.sin(a), 2000 - radius * (1 - Math.cos(a))]);
+  for (let z = 0; z < 60; z++) points.push([60 + radius, 2000 - radius - z]);
+  // On the outside of a tight bend, where the bow goes wide.
+  const road = new Road(), d = road.add(lay(points, 8), { at: 40, seed: 3, mood: calm });
+  road.things.push(abandoned(65, 2001.5, 0, 1.2));
+  let shoves = 0, most = 0;
+  road.run(16, () => {
+    shoves = d.at > 45 && d.pull > 1 && Math.abs(d.speed) < 0.6 ? shoves + 1 / 30 : 0;
+    most = Math.max(most, shoves);
+  });
+  assert.ok(most < 2, `pushes for ${most.toFixed(1)} s`);
 });

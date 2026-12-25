@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chassis, drivePose, pedal, pedalStep, steer, spring } from '../lib/street/chassis.ts';
+import { chassis, drivePose, pedal, pedalStep, steer, spring, tread } from '../lib/street/chassis.ts';
 import { neighbourhood, traffic } from '../lib/street/model.ts';
+import { LEVEL } from '../lib/street/plan/paving.ts';
 import { roadSurface } from '../lib/street/render.ts';
 import { visitors } from '../lib/street/drives.ts';
 import { CUT } from '../lib/street/traffic.ts';
@@ -19,8 +20,8 @@ test('rear tyres follow a circular track and front tyres share its turn centre',
 });
 test('road contact follows the road mesh with a damped rebound', () => {
   const ground = roadSurface(neighbourhood(false));
-  assert.ok(Math.abs(ground(-30, -76) - 0.1) < 1e-6);
-  assert.ok(Math.abs(ground(-3, -48) - 0.105) < 1e-6);
+  assert.ok(Math.abs(ground(-30, -76) - 0.06) < 1e-6);
+  assert.ok(Math.abs(ground(-3, -48) - LEVEL.road) < 1e-6);
   const response = [0, 1, 2, 3, 4, 5].map((i) => spring(1, 1, (d) => Number(d <= i * 0.07)));
   assert.ok(response[0] > 0 && response[0] < response[1] && response[3] > 1);
   assert.ok(Math.abs(response[5] - 1) < 1e-6);
@@ -32,6 +33,23 @@ test('road contact follows the road mesh with a damped rebound', () => {
   }
   assert.ok(Math.abs(parts[4].angle - parts[0].angle) > 0.1);
 });
+test('a wheel goes up a kerb in a curve and not in a jump, and lies on level ground', () => {
+  const kerb = (x) => (x > 0 ? 0.13 : 0), radius = 0.31;
+  let last = tread(kerb, -1, 0, 1, 0, radius), most = 0;
+  assert.equal(last, 0);
+  for (let x = -1; x <= 1; x += 0.01) {
+    const y = tread(kerb, x, 0, 1, 0, radius);
+    assert.ok(y > last - 1e-3 && y >= kerb(x) - 1e-9, `${y.toFixed(3)} at ${x.toFixed(2)}`);
+    most = Math.max(most, y - last);
+    last = y;
+  }
+  assert.ok(Math.abs(last - 0.13) < 1e-9);
+  assert.ok(most < 0.05, `${most.toFixed(3)} m in a centimetre`);
+  // It touches the edge before it is there, but not from beside it.
+  assert.ok(tread(kerb, -0.1, 0, 1, 0, radius) > 0.02);
+  assert.equal(tread(kerb, -0.1, 0, 0, 1, radius), 0);
+});
+
 test('wheel travel stops with the owner away and changes sign in reverse', () => {
   const car = (t) => visitors(t).find((a) => a.destination === 'parking' && a.minute === 0);
   assert.deepEqual(car(39), car(46));

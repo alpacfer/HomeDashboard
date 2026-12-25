@@ -75,7 +75,7 @@ export function houses(m: Model, night: boolean, rng: () => number, assets?: Act
 
 export function schoolGrounds(east: Model) {
   const p = east.at(school.x, 0, school.z);
-  p.floor(-61, 0.032, -2, 173, 100, 0xbbb2a1, paving);
+  p.floor(-61, 0.045, -2, 173, 100, 0xbbb2a1, paving);
   p.floor(-39, 0.058, 1, 35, 25, 0x859645, lawn);
   for (const x of [-39, -21.5, -4]) p.floor(x, 0.07, 1, 0.19, 25, white);
   for (const z of [1, 26]) p.floor(-39, 0.07, z, 35, 0.19, white);

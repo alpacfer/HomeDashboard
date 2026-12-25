@@ -13,12 +13,12 @@ const surface = 0xa39a92, slab = 0xc3b69e, blue = 0x2f5fa3;
 
 function bays(m: Model) {
   const { west, east, south, north, bay } = lot;
-  for (let i = 0; i <= lot.bays; i++) m.floor(west + i * bay - 0.05, 0.123, south - 4.6, 0.1, 4.6, white);
+  for (let i = 0; i <= lot.bays; i++) m.floor(west + i * bay - 0.05, 0.066, south - 4.6, 0.1, 4.6, white);
   // The short row by the driveway. The last of it is for the disabled.
-  for (const x of [-41.2, -38.7, -36.2, -33.75]) m.floor(x - 0.05, 0.123, north + 0.1, 0.1, 4.4, white);
-  m.floor(-35.6, 0.123, -83.2, 1.2, 1.3, 0x3f6fb0);
-  m.floor(-35.35, 0.127, -82.95, 0.7, 0.8, white);
-  for (const z of [-80.35, -77.85, -75.35, -72.9]) m.floor(east - 5, 0.123, z, 5, 0.1, white);
+  for (const x of [-41.2, -38.7, -36.2, -33.75]) m.floor(x - 0.05, 0.066, north + 0.1, 0.1, 4.4, white);
+  m.floor(-35.6, 0.066, -83.2, 1.2, 1.3, 0x3f6fb0);
+  m.floor(-35.35, 0.07, -82.95, 0.7, 0.8, white);
+  for (const z of [-80.35, -77.85, -75.35, -72.9]) m.floor(east - 5, 0.066, z, 5, 0.1, white);
 }
 
 // Two posts for four cars, with the blue signs of the reserved bays.
@@ -82,22 +82,21 @@ function entranceSigns(m: Model, assets?: Actor[]) {
 
 export function carPark(m: Model, assets?: Actor[]) {
   const { west, east, south, north } = lot;
-  m.floor(west, 0.1, north, east - west, south - north, surface, asphalt);
-  // Setts where the driveway crosses the pavement.
-  m.floor(driveway.west, 0.17, driveway.kerb, driveway.east - driveway.west, north - driveway.kerb, 0x8f8a83, paving);
-  for (const x of [driveway.west - 0.15, driveway.east]) m.box(x, 0, -88.2, 0.15, 0.24, north + 88.2, 0xcac4b6);
+  m.floor(west, 0.06, north, east - west, south - north, surface, asphalt);
+  // Beside the setts of the driveway.
+  for (const x of [driveway.west - 0.15, driveway.east]) m.box(x, 0, -88.2, 0.15, 0.17, north + 88.2, 0xcac4b6);
   m.box(west, 0, south, east - west - 5, 0.22, 0.14, 0xcac4b6);
   bays(m);
   chargers(m, assets);
   const doors = entrances.parking.map((u) => fronts.parking.at(u).x);
   // The path along the wall, the grass beside it and a slab path to each door.
-  m.floor(-46, 0.12, -65.8, 36.2, 3.7, slab, paving);
-  for (const x of doors) m.floor(x - 0.8, 0.125, south, 1.6, 2.3, slab, paving);
-  m.at(-15.6, 0, -71.2, 0.55).floor(0, 0.128, -0.8, 8, 1.6, slab, paving);
+  m.floor(-46, 0.15, -65.8, 36.2, 3.7, slab, paving);
+  for (const x of doors) m.floor(x - 0.8, 0.13, south, 1.6, 2.3, slab, paving);
+  m.at(-15.6, 0, -71.2, 0.55).floor(0, 0.13, -0.8, 8, 1.6, slab, paving);
   fence(m, doors, assets);
   entranceSigns(m, assets);
   m.floor(-10.3, 0.09, -82, 2.4, 14, 0x86994a, lawn);
-  for (const [i, [x, z, angle]] of parked.entries()) parkedCar(assets, m.at(x, z < -90 ? 0.14 : 0.1, z, angle), i);
+  for (const [i, [x, z, angle]] of parked.entries()) parkedCar(assets, m.at(x, z < -90 ? 0.026 : 0.06, z, angle), i);
   // Lamps low on the wall over the path.
   for (const u of [4.6, 21.4]) {
     const { x, z } = fronts.parking.at(u);

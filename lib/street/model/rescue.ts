@@ -24,9 +24,6 @@ import { distantCars } from './vehicles';
 // it does.
 export type Unit = Pose & { paint?: number; key: string; ride?: Ride };
 
-// The road, where everything stands that is not asked for the ground under it.
-const ROAD = 0.105;
-
 // Every mesh here belongs to a make, and is made when somebody first needs it.
 const lazily = (build: (paint: number) => Mesh) => {
   const made: Mesh[] = [];
@@ -56,7 +53,7 @@ const assembleAboard: NonNullable<Actor['assemble']> = function (this: Actor, gr
 function aboard(cast: Cast, unit: Unit, mesh: Mesh, along = 0, lift = 0, incline = 0) {
   const a = cast.place();
   localPose(unit, along, 0, 0, a);
-  a.y = ROAD;
+  a.stands = true;
   a.mesh = mesh;
   a.parentKey = unit.key;
   a.ride = unit.ride;
@@ -144,7 +141,8 @@ export function winch(cast: Cast, unit: Unit, wreck: Pose & { paint?: number; le
   a.mesh = cables(Math.max(1, Math.ceil(long / STEP)));
   a.x = x;
   a.z = z;
-  a.y = ROAD + y;
+  a.y = y;
+  a.stands = true;
   a.angle = Math.atan2(dz, dx);
   a.pitch = (y - 0.42) / Math.max(STEP, long);
   a.pivot = 0;

@@ -1,7 +1,7 @@
 // The conductor: one step of the whole street, in order.
 import { StreetEvents } from '@/lib/street/events';
 import type { Pose } from '@/lib/street/traffic';
-import { now, type Body, type Impact, type ObjectState } from './body';
+import { level, now, type Body, type Impact, type ObjectState } from './body';
 import { bind, Fleet } from './cars/fleet';
 import { Cast } from './cast';
 import { collide } from './contact';
@@ -25,6 +25,8 @@ export class StreetPhysics {
   private cast = new Cast();
   private rested = new Cast();
   impact?: Impact;
+  // How high the ground is, over the land. Whoever has a block says so.
+  surface?: typeof level;
 
   // An empty cast for a new frame. The one before stays as it is until the next.
   stage() {
@@ -128,6 +130,7 @@ export class StreetPhysics {
     now.answer = 1 - Math.exp(-7 * dt);
     now.settle = Math.exp(-4 * dt);
     now.grip = grip;
+    now.surface = this.surface ?? level;
     for (let i = 0; i < bodies.length; i++) this.enter(bodies[i], i);
     this.fixed.length = fixtures.length;
     for (let i = 0; i < fixtures.length; i++) {

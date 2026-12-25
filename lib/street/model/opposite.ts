@@ -121,7 +121,7 @@ export function oppositeBlock(m: Model, night: boolean) {
   lowShop(shop, night);
   // The pavement along the flats, on the slope.
   const { wall, length } = edge(m, opposite.flats, 0);
-  wall.floor(-0.2, 0.117, -0.07, length + 0.46, 4.4, 0xbfb8a6, paving);
+  wall.floor(-0.2, 0.147, -0.07, length + 0.46, 4.4, 0xbfb8a6, paving);
   for (const [x, z] of [[-29, 26], [-26, 33], [-16.5, 34]]) {
     shop.box(x, 6.65, z, 1.25, 0.78, 1.38, 0x9a958e);
     shop.floor(x + 0.1, 7.44, z + 0.1, 1, 1.16, metal);

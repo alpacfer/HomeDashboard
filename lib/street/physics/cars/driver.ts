@@ -64,6 +64,14 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
     // for how long they have kept a gap open for one of those, and until when they have
     // done enough of that themselves.
     emerges: false, gave: 0, enough: -Infinity,
+    // Whether they wait for a gap in the lane beside, because this one is shut; and whom they
+    // let in themselves from one that is, for as long as that takes.
+    joins: false, zips: undefined as ObjectState | undefined,
+    // On the wrong side of the road, on the way back in; how far it is to somebody there
+    // who looks this way; and whether their own lane is taken from beside them back.
+    returns: false, faces: Infinity, hemmed: false,
+    // There is a way round it, and they wait until those beside them have gone by.
+    bides: false,
     leftAhead: nobody(), leftBehind: nobody(), rightAhead: nobody(), rightBehind: nobody(), behind: nobody(),
     // The end of the queue on the far side of the junction, how much of the room before it
     // is spoken for, who is the last in it, and whether there is too little left.
@@ -71,6 +79,12 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
     // How far to the side they get by whoever stands in the way, without leaving the lane.
     // And what that was at the last look.
     by: 0, on: 0,
+    // How far it is to where this lane is shut by something that stands there for good, and
+    // the ones to its left and right; and whether they would go round it over the kerb.
+    shut: Infinity, shutLeft: Infinity, shutRight: Infinity, climbs: false,
+    // Whether somebody is beside them in the lane that they are in, or on their way into;
+    // and how far they get straight on from here.
+    flanked: false, straight: Infinity,
     // Whether somebody crosses the junction where the lights are out.
     busy: false,
     // For whom they stop at `halt`, if it is for somebody, and whether that one waits for
@@ -100,6 +114,9 @@ export function createDriver(key: string, make: Make, way: Way, seed: number, pa
     // What the pedals ask for and what the car does about it.
     pace: 0, slowing: false, wish: 0, pull: 0, shift: 0, gear: 0, brakes: false,
     pitch: 0, dive: 0, roll: 0, sway: 0, rolled: 0,
+    // How high the wheels stand and which way the ground under them slopes, for as long as
+    // the car is beside the lanes; and how much harder it has to pull to get up a kerb.
+    wheels: undefined as { height: number; nose: number; side: number } | undefined, steep: 0,
     // The velocity it was given in the last frame, to see what a blow has changed.
     vx: 0, vz: 0, spun: 0,
     // Whether it will not go any more, how often it has been like that, and where on the

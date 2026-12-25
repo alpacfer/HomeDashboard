@@ -105,7 +105,7 @@ test('the ramps are down and the cable is out while a car is on its way, and not
     const gap = Math.min(...[-1, 1].map((k) => Math.hypot(end.x - wreck.x - k * half * Math.cos(angle), end.z - wreck.z - k * half * Math.sin(angle))));
     assert.ok(gap < 0.4, `the cable ends ${gap.toFixed(2)} m from the bumper`);
     assert.ok(cable.mesh.length === 1 && cable.parentKey === 'unit');
-    close(cable.y - 0.105 - cable.pitch * long, 0.42, 0.1, 'as low as a tow hook');
+    close(cable.y - cable.pitch * long, 0.42, 0.1, 'as low as a tow hook');
   }
 });
 

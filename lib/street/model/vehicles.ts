@@ -5,7 +5,7 @@
 // The number that picks a mesh is the car's paint, which is its place in the list of
 // lib/street/chassis/makes.ts. Trucks, ambulances and the police are in it as well.
 
-import { VAN, chassis, makes, steer, spring } from '@/lib/street/chassis';
+import { VAN, chassis, makes, steer, spring, tread } from '@/lib/street/chassis';
 import type { Mesh, Model } from '@/lib/street/render';
 import type { Pose } from '@/lib/street/traffic';
 import { PI } from './materials';
@@ -66,7 +66,7 @@ export function doorPanel(a: Actor, p: Pose, paint: number, opening: number) {
   a.x = p.x + hinge.x * c + hinge.z * s;
   a.z = p.z + hinge.x * s - hinge.z * c;
   a.angle = p.angle + opening;
-  a.y = 0.08;
+  a.stands = true;
 }
 
 // The indicators of each car: those on the left, all four, and those on the right.
@@ -100,8 +100,8 @@ const underbody = each((paint) => model((m) => {
 // The wheels of each, once one of them has been near.
 const wheels: ReturnType<typeof rims>[] = [];
 // What is under one wheel, and the way the car goes over it.
-const track = { x: 0, z: 0, c: 1, s: 0, ground: (() => 0) as Parameters<NonNullable<Actor['assemble']>>[0] };
-const under = (d: number) => track.ground(track.x - track.c * d, track.z - track.s * d);
+const track = { x: 0, z: 0, c: 1, s: 0, radius: 0.3, ground: (() => 0) as Parameters<NonNullable<Actor['assemble']>>[0] };
+const under = (d: number) => tread(track.ground, track.x - track.c * d, track.z - track.s * d, track.c, track.s, track.radius);
 
 // What a car is made of where it stands: a body on its springs over four wheels.
 // One function for every car, which reads all it needs from the car itself.
@@ -134,6 +134,7 @@ const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, groun
   track.c = c;
   track.s = s;
   track.ground = ground;
+  track.radius = radius;
   let sum = 0,
     longitudinal = 0,
     lateral = 0,
@@ -143,7 +144,9 @@ const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, groun
     const zOffset = half * side;
     const wheelX = x + c * axle - s * zOffset,
       wheelZ = z + s * axle + c * zOffset;
-    const h = ground(wheelX, wheelZ);
+    track.x = wheelX;
+    track.z = wheelZ;
+    const h = under(0);
     lowest = Math.min(lowest, h);
     const heading = angle + (side < 0 ? PI : 0) + (axle > 0 ? steer(ride, front + rear, zOffset) : 0);
     for (let i = 0; i < 2; i++) {
@@ -154,8 +157,6 @@ const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, groun
       part.angle = heading;
       if (i) part.spin = (-side * ride.distance) / radius;
     }
-    track.x = wheelX;
-    track.z = wheelZ;
     const sprung = spring(h, ride.speed, under);
     sum += sprung;
     longitudinal += axle > 0 ? sprung : -sprung;
@@ -182,7 +183,7 @@ const assembleCar: NonNullable<Actor['assemble']> = function (this: Actor, groun
 export function asCar(a: Actor, open = false, empty = false) {
   const paint = a.paint!;
   a.mesh = (open ? openCars : empty ? emptyCars : cars)[paint];
-  a.y = 0.105;
+  a.stands = true;
   a.kind = 'car';
   a.key ??= a.id ?? 'pizza-parked';
   a.length = makes[paint].length;
