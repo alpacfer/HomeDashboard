@@ -4,7 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { demoTransitData } from '../lib/data/transit-demo.ts';
+import { span } from '../lib/street/physics/body.ts';
 import { createState } from '../lib/street/physics/state.ts';
+import { walk } from '../lib/street/physics/walk.ts';
 import { Watch } from '../lib/street/physics/watch.ts';
 import { Street, streetDemo } from '../lib/street/street.ts';
 
@@ -150,6 +152,31 @@ test('whoever comes back into the picture is up to date in that frame, and jumps
     last = here;
   });
   assert.ok(back > 500, `${back} have come back`);
+});
+
+test('somebody a step behind on the way to a bench walks after it, also when the camera is there by then', () => {
+  // A quarter of a second in one step, and the next frame is the first that anybody sees.
+  const behind = (watched) => {
+    const o = Object.assign(somebody(0, 0), { guided: false, watched });
+    span(0.25);
+    walk(o);
+    Object.assign(o, { x: 0, z: 0, vx: 0, vz: 0, guided: true, watched: true });
+    span(1 / HZ);
+    const steps = [];
+    for (let i = 0; i < 9; i++) {
+      // The body hears of where the mind has got to a frame later.
+      if (i === 1) o.goal.x = 0.36;
+      walk(o);
+      o.x += o.vx / HZ;
+      steps.push(o.vx / HZ);
+    }
+    return { o, steps };
+  };
+  const late = behind(false);
+  assert.ok(Math.max(...late.steps) < 0.11, `${Math.max(...late.steps).toFixed(2)} m in a frame`);
+  assert.ok(Math.abs(late.o.x - 0.36) < 1e-9, 'they are there a moment later');
+  // Whoever has been in the picture all along is where their mind is.
+  assert.ok(Math.abs(behind(true).steps[1] - 0.36) < 1e-9);
 });
 
 test('a street plays the same again with the same camera, and another one with another', () => {

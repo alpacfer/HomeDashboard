@@ -149,6 +149,9 @@ export type ObjectState = State & {
   turned: number;
   slot: number;
   turns: boolean;
+  // For how many seconds yet it may be a step behind whoever moves it, for having had steps
+  // that nobody saw.
+  late: number;
   // How high the ground was where it had its last turn.
   floor: number;
 };
