@@ -46,6 +46,7 @@ Where to read before changing something:
 | The daily facts (kept, not on screen) | [docs/DAILY_FACTS.md](docs/DAILY_FACTS.md) |
 | The level at `/level`: what it shows, how it is generated | [docs/LEVEL.md](docs/LEVEL.md) |
 | The way to the Lidl: map data, tiles, heights | [docs/TOWN.md](docs/TOWN.md) |
+| The S-train and Vangede station | [docs/RAILWAY.md](docs/RAILWAY.md) |
 | How to see, measure or diagnose any of it | [docs/DEBUGGING.md](docs/DEBUGGING.md) |
 
 `npm run shot`, `audit` and `motion` open `/tv` unless given `--url`; for the
