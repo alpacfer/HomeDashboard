@@ -39,9 +39,10 @@ hand.
 
 `lib/street/pace.ts` runs the animation on the timestamps of the screen, easing it
 towards the wall clock and cutting when that was set or the device slept. It aims for
-30 frames per second, always a whole number of screen refreshes apart. When the
-pictures in hand run out, or making them takes too much of the time there is, it steps
-down, first to the smaller street and then to 20 or 15. A step back up that held for
+30 frames per second, always a whole number of screen refreshes apart. With only three
+pictures left in hand, and the usual one taking all the time there is, it goes over to the
+smaller street, before any picture is late. If they come late all the same it steps down
+to 20 or 15. A step back up that held for
 half a minute is tried again soon after the next slow spell; one that failed at once is
 tried ever more rarely. `StreetView` makes the smaller one beside
 the picture on screen, as it does the next still shot, so going over to it
@@ -278,7 +279,9 @@ needed. The camera is therefore asked where it will be, and a rig follows its
 subject to where they will be. The page itself only draws the actors into the
 plate. `Crew` hands out the work, shows each plate at its moment and leaves out one
 that comes late. When that happens too often plates go over to half the size, and
-if that does not help either there are only still shots for a while. Plates and
+if that does not help either there are only still shots for a while. While they are
+small, a worker with nothing to do makes a large one now and then that nobody sees: how
+long those take decides whether the large ones come back at the next cut. Plates and
 their memory go back and forth without being copied. Still shots are made of plates as
 well, which costs the page half of what drawing them by itself does. Only while the
 workers rest, or on a device that has none, does the page make a still shot, beside the

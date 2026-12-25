@@ -3,8 +3,10 @@
 // The street is painted for real, and what each frame and each plate cost is multiplied.
 // The page's own pacing (lib/street/pace.ts) and its own crew then live with that: which
 // refresh of the screen a frame makes, which plate is late, when the picture is made
-// smaller. Nothing waits, so a minute of the street takes ten seconds, and the same street
-// on the same device comes out nearly the same every time, however busy this computer is.
+// smaller. Nothing waits, so a minute of the street takes ten seconds. How often a picture
+// comes is nearly the same every time, however busy this computer is. How much of the time it
+// is large is not, on a device that can only just do it: one cut more or less is a fifth of a
+// minute. Ask with more than one `--seed` there, and with nothing else running.
 //
 // Left out is what a page shares its processors with. `browser` is a guess at that.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -170,7 +172,7 @@ function ahead(reel, projector, { seconds, refresh, browser, cadence, street, an
     if (on) {
       if (on.wide) pictures.push({ at: stamp, wide: on.wide, work: on.work });
       // The page hears of it as soon as it listens.
-      answers.push({ at: stamp, say: () => { reel.on(stamp); cadence.heard(projector.refresh); cadence.shown(stamp); } });
+      answers.push({ at: stamp, say: () => { reel.on(stamp); cadence.heard(projector.refresh); cadence.shown(stamp, false, reel.waiting); } });
     } else if (projector.dry) answers.push({ at: stamp, say: () => { starved = true; } });
   }
 }

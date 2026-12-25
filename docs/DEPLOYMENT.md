@@ -43,7 +43,7 @@ loop, or anything that runs on the server.
    the pictures, up to ten of which are made ahead, 0.9 MB each
    (`components/street-screen.worker.ts`). That is all of them: the stick has four
    cores. The larger picture is about 1.45 times the work of the smaller for the page,
-   and a larger plate 2.0 to 2.4 times that of a smaller one. Measure
+   and a larger plate 1.8 to 2.4 times that of a smaller one. Measure
    with `npm run bench -- --against HEAD`, `npm run street:device` for what a slower
    device would make of it, and `npm run bench:page` for the whole
    page in a slowed-down Chrome. Garbage counts as work: what a frame throws
