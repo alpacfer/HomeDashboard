@@ -25,12 +25,14 @@ const BESIDE = 1.3, ACROSS = 0.45;
 // lane passes into a way that has been looked for there is a jog of a foot or so, and nobody
 // swings the nose round for that.
 const here = { x: 0, z: 0, c: 1, s: 0, bend: 0 };
-function read({ step, count, gear, x, z, bend }: Way, at: number, half: number) {
+function read({ step, count, gear, x, z, c, s, bend, exact }: Way, at: number, half: number) {
   const f = Math.max(0, Math.min(count - 1.001, at / step)), i = Math.floor(f), t = f - i, n = Math.max(1, Math.round(half / step));
   const a = Math.max(0, i - n), b = Math.min(count - 2, i + n);
   here.x = x[i] + t * (x[i + 1] - x[i]);
   here.z = z[i] + t * (z[i + 1] - z[i]);
-  const u = x[b] + t * (x[b + 1] - x[b]) - x[a] - t * (x[a + 1] - x[a]), v = z[b] + t * (z[b + 1] - z[b]) - z[a] - t * (z[a + 1] - z[a]), size = gear / Math.sqrt(u * u + v * v);
+  // Or as it says itself, if it was laid for a car that has to stand just so.
+  const u = exact ? c[i] + t * (c[i + 1] - c[i]) : x[b] + t * (x[b + 1] - x[b]) - x[a] - t * (x[a + 1] - x[a]);
+  const v = exact ? s[i] + t * (s[i + 1] - s[i]) : z[b] + t * (z[b + 1] - z[b]) - z[a] - t * (z[a + 1] - z[a]), size = (exact ? 1 : gear) / Math.sqrt(u * u + v * v);
   here.c = u * size;
   here.s = v * size;
   here.bend = bend[i] + t * (bend[i + 1] - bend[i]);

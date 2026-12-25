@@ -28,7 +28,7 @@ const yields = ({ trip }: Driver, his: Driver | undefined) => !!trip && !!his?.t
 // Looks as far along the way as it takes to stop. Returns whether there is anybody, and
 // leaves in `touch` who it is and how far it is to them.
 export function outline(d: Driver, o: ObjectState, among: { count: number; who: readonly ObjectState[] }) {
-  const { way, make } = d, v = Math.abs(d.speed), far = 2.5 + 0.6 * v + (v * v) / 3.2, long = make.length / 2 + SPARE, wide = make.width / 2 + SPARE;
+  const { make } = d, v = Math.abs(d.speed), far = 2.5 + 0.6 * v + (v * v) / 3.2, long = make.length / 2 + SPARE, wide = make.width / 2 + SPARE;
   near.length = 0;
   for (let i = 0; i < among.count; i++) {
     const b = among.who[i];
@@ -39,6 +39,25 @@ export function outline(d: Driver, o: ObjectState, among: { count: number; who: 
     if (b.kind === 'parked' || b.driver?.visit?.stands || b.cyclist?.afoot) continue;
     if (Math.hypot(b.x - o.x, b.z - o.z) < o.radius + b.radius + far) near.push(b);
   }
+  return sweep(d, long, wide, far);
+}
+// The same for people who stand about beside a car that gets into a place in the town or out of
+// one: they have their friends to talk to, and no eyes for a corner that swings round. After a
+// while a hand's breadth has to do.
+const ROOM = 0.3, LEAST = 0.08, LONG = 8;
+export function bystanders(d: Driver, o: ObjectState, among: { count: number; who: readonly ObjectState[] }) {
+  const { make } = d, v = Math.abs(d.speed), far = 2 + 0.6 * v + (v * v) / 3.2, spare = d.stood > LONG ? LEAST : ROOM;
+  near.length = 0;
+  for (let i = 0; i < among.count; i++) {
+    const b = among.who[i];
+    if (b.kind === 'walker' && b.ownerOf !== d.key && Math.abs(b.vx) + Math.abs(b.vz) < STILL && Math.hypot(b.x - o.x, b.z - o.z) < o.radius + 0.4 + far) near.push(b);
+  }
+  return sweep(d, make.length / 2 + spare, make.width / 2 + spare, far);
+}
+
+// How far the car gets along its way until it meets one of those in `near`.
+function sweep(d: Driver, long: number, wide: number, far: number) {
+  const { way, make } = d;
   touch.gap = Infinity;
   touch.who = undefined;
   if (!near.length) return false;

@@ -196,7 +196,10 @@ export const aisles: readonly number[] = AISLES.flatMap(([x, from, to]) => {
 join(aisles[0], townNode('lidl'), 0.6);
 join(aisles[0], aisles[aisles.length / 2], 0.6);
 join(aisles[aisles.length / 2 - 1], aisles[aisles.length - 1], 0.3);
-join(aisles[aisles.length / 2], townNode('lidl'), 0.6);
+// Round the post in front of the shop.
+const byPost = node(-827.6, -637.8);
+join(aisles[aisles.length / 2], byPost, 0.6);
+join(byPost, townNode('lidl'), 0.6);
 
 // Where one waits for a bus: in a row back from its front door, on the kerb side of the track.
 export function waitingAt(stop: StopName, i: number) {

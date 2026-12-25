@@ -41,7 +41,7 @@ function watcher(kind) {
 
 test('somebody who drives by turns in to the Lidl, shops and drives on', () => {
   const look = watcher('from the road'), seen = [];
-  live(1, 500, (fleet, t, street) => {
+  live(1, 900, (fleet, t, street) => {
     const people = populationOf(street.physics);
     if (!people) return false;
     look(people, street, t);

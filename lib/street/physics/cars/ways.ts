@@ -47,6 +47,9 @@ export type Way = {
   // beside the lane; and where one drives on from its end: into the town, or back out of it
   // into the square.
   town: boolean; onward: 'town' | 'square' | undefined;
+  // Whether it points at each place exactly the way a car stands there (./arcs): nothing has to be
+  // smoothed for whoever goes along it, and at its end they stand as they were meant to.
+  exact: boolean;
 };
 // What a bend asks of the tyres at `pace`, in metres a second and second, and how
 // soon the brakes come on for it.
@@ -57,7 +60,7 @@ export const EASES = 1.7;
 export function unlaid(name: string, step: number, count: number, gear: 1 | -1): Way {
   const of = () => new Float32Array(count);
   return {
-    name, step, count, gear, x: of(), z: of(), c: of(), s: of(), bend: of(), pace: of(), left: of(), right: of(), over: of(), gates: [], zebras: [], town: false, onward: undefined,
+    name, step, count, gear, x: of(), z: of(), c: of(), s: of(), bend: of(), pace: of(), left: of(), right: of(), over: of(), gates: [], zebras: [], town: false, onward: undefined, exact: false,
   };
 }
 

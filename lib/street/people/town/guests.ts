@@ -28,6 +28,9 @@ const WORTH = 1.15, GOES = 1.2, WHIM = 0.4;
 // How long somebody is on the road beyond the edge of the map, from there to here, in seconds, and
 // how often they come by their own door in vain when there is nowhere to leave the car.
 const ROUND = [25, 60] as const, ROUNDS = 3;
+// How far from their door they would leave the car, and how much longer they keep away as long as
+// there is no place that near.
+const NEARBY = 75, LATER = 150;
 // How often one of those who come by thinks about it, in seconds, and how far they are then.
 const OFTEN = 0.8, EARLY = 130, ROOM = 45;
 // The longest that somebody gets into a bay, and the clothes of those who come from elsewhere.
@@ -48,8 +51,9 @@ type Guest = {
   // The end of the car that they go round.
   end: number; readonly way: Stroll;
 };
-// By which road one comes to the free bay that is nearest to a door.
-function roadTo({ x, z }: Place, { visits, crowd }: StreetPhysics['fleet']) {
+// By which road one comes to the free bay that is nearest to a door, or nothing if there is none:
+// `anyhow` they come all the same, and look for themselves.
+function roadTo({ x, z }: Place, { visits, crowd }: StreetPhysics['fleet'], anyhow: boolean) {
   let best = bays[0], least = Infinity;
   for (const bay of bays) {
     const far = Math.hypot(bay.footX - x, bay.footZ - z) + (visits.isFree(bay, crowd) ? 0 : 500);
@@ -57,7 +61,7 @@ function roadTo({ x, z }: Place, { visits, crowd }: StreetPhysics['fleet']) {
     least = far;
     best = bay;
   }
-  return best.yard.links[best.yard.links.length - 1].road;
+  return least < NEARBY || anyhow ? best.yard.links[best.yard.links.length - 1].road : undefined;
 }
 // What goes from one who is somebody to the next.
 function be(p: Person, o: Person) {
@@ -76,10 +80,13 @@ export class Guests implements Host {
   private turn = 0;
   private physics?: StreetPhysics;
 
-  // They are the last in the list of everybody.
+  // They are the last in the list of everybody, and nobody yet: who they are they get from whoever
+  // turns in. So they throw dice of their own, and those on the square start as they would without them.
   constructor(private readonly people: Person[], private readonly scene: Scene, private readonly outings: Outing[]) {
+    let thrown = 0.37;
+    const dice = () => (thrown = (thrown * 97.13 + 0.618) % 1);
     for (let i = 0; i < GUESTS; i++) {
-      const p = createPerson(people.length, STRANGERS, scene.random);
+      const p = createPerson(people.length, STRANGERS, dice);
       p.rides = true;
       p.host = this;
       p.state = DO.away;
@@ -250,9 +257,11 @@ export class Guests implements Host {
       const v = g.trip?.driver?.visit, held = (p.state === DO.dismount && !p.phase) || (p.state === DO.mount && p.phase > 0);
       if (v?.door && !held) v.door = Math.max(0, v.door - dt * 2);
     }
-    if ((this.wait -= dt) > 0 || !scene.trading) return;
+    if ((this.wait -= dt) > 0) return;
     this.wait = OFTEN;
-    this.invite(physics);
+    // Whoever wants to go home looks all the time, and in a jam as well.
+    for (let i = 0; i < list.length; i++) if (list[i].returns && list[i].visit && !list[i].visit!.bay) list[i].visit!.asked = 0;
+    if (scene.trading) this.invite(physics);
   }
   // When somebody who is off the map comes in again.
   private away() {
@@ -271,8 +280,7 @@ export class Guests implements Host {
           g.due = this.away();
         }
         if (time < g.due) return;
-        const v = fleet.enter(d.key, d.paint, d.luck, roadTo(places[p.home], fleet));
-        if (v) this.isBack(g, v);
+        this.comesIn(g, d, d.luck, fleet);
       } else if (gone) g.trip = trips.comes(d.key, d.paint, d.luck, 'north', this.away());
       else if (d.way.town && !d.legs && d.state) {
         g.trip = trips.adopt(d, 'avenue');
@@ -296,12 +304,16 @@ export class Guests implements Host {
       if (!p.outing || !g.back) return this.free(g);
       if (!g.due) g.due = this.away();
       if (time < g.due) return;
-      const v = fleet.enter(trip.key, trip.paint, trip.seed, roadTo(places[p.home], fleet));
-      if (v) this.isBack(g, v);
+      this.comesIn(g, trip, trip.seed, fleet);
     } else if (g.back && d?.state && !d.way.town && !d.legs) {
       if (p.outing) this.isBack(g, d.visit!);
       else this.free(g);
     }
+  }
+  // From the edge of the map, by the road that leads past a place for them.
+  private comesIn(g: Guest, { key, paint }: { key: string; paint: number }, seed: number, fleet: StreetPhysics['fleet']) {
+    const road = roadTo(places[g.p.home], fleet, this.scene.time > g.due + LATER), v = road && fleet.enter(key, paint, seed, road);
+    if (v) this.isBack(g, v);
   }
   // On the square, and looking for a place to stop near their own door.
   private isBack(g: Guest, v: Visit) {

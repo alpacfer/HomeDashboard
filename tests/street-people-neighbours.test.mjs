@@ -66,7 +66,7 @@ test('one gets to a car by the end of it that is nearer, and over the pavement i
 test('they drive to the Lidl and home again, get out there, walk, shop, and nobody is moved by anybody else', () => {
   const trips = new Map(), last = new Map(), cars = new Set();
   let shopped, returned, swung = 0, climbed = 0;
-  live(1, 900, (fleet, t, street) => {
+  live(1, 1200, (fleet, t, street) => {
     const people = populationOf(street.physics);
     if (!people) return false;
     const { road } = street.physics, say = (p, what) => assert.fail(`person ${p.index} ${what} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} after ${t.toFixed(1)} s`);

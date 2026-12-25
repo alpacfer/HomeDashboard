@@ -2,13 +2,14 @@
 // about everybody else on the way.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { makes } from '../lib/street/chassis.ts';
+import { chassis, makes } from '../lib/street/chassis.ts';
 import { populationOf } from '../lib/street/model.ts';
 import { townBlocks } from '../lib/street/people/town/blocks.ts';
-import { longOf } from '../lib/street/physics/cars/arcs.ts';
+import { lay, longOf } from '../lib/street/physics/cars/arcs.ts';
 import { lost, shut } from '../lib/street/physics/cars/chain.ts';
 import { crossable } from '../lib/street/physics/cars/ground.ts';
 import { courtesies, isFree, upTo, wait } from '../lib/street/physics/cars/manners.ts';
+import { bystanders, touch } from '../lib/street/physics/cars/outline.ts';
 import { between } from '../lib/street/physics/cars/parking.ts';
 import { Trips } from '../lib/street/physics/cars/trips.ts';
 import { read } from '../lib/street/physics/cars/ways.ts';
@@ -42,7 +43,8 @@ for (const watched of [true, false]) test(`from the drive to the Lidl and home a
       if (trip.doing !== 'rides' && trip.doing !== 'stands') assert.ok(!touching(o), `${trip.key} ${trip.doing} against something at ${o.x.toFixed(1)}, ${o.z.toFixed(1)}`);
       if (trip.doing !== 'stands' || t < 1) return false;
       if (stage) {
-        assert.ok(Math.hypot(o.x - place.x, o.z - place.z) < 0.4 && Math.cos(o.angle - place.angle) > 0.98, `${trip.key} beside its place`);
+        // Unseen it goes on rails, and those end exactly there.
+        assert.ok(Math.hypot(o.x - place.x, o.z - place.z) < (watched ? 0.4 : 0.05) && Math.cos(o.angle - place.angle) > (watched ? 0.98 : 0.9995), `${trip.key} beside its place`);
         spots.push([place.x - o.x, trip.at, o.x, o.z, o.angle]);
       }
       if (stage === 2) return true;
@@ -69,6 +71,24 @@ test('nobody backs over somebody on the pavement', () => {
     return went;
   });
   assert.ok(went > 30, `gone at ${went}`);
+});
+
+test('a driver sees who stands beside the car where its corner swings round', () => {
+  const make = chassis(paints[0]), way = lay('out', [[{ x: 0, z: 0, a: 0, gear: 1, bend: 1 / 5.5, length: 6 }]], 3);
+  const d = { way, make, at: 0, off: 0, speed: 0, stood: 0, key: 'own:1' }, o = { x: make.rear, z: 0, radius: Math.hypot(make.length, make.width) / 2 };
+  const standing = (x, z, more) => ({ kind: 'walker', x, z, c: 1, s: 0, vx: 0, vz: 0, length: 0.4, width: 0.5, radius: 0.32, ...more });
+  const nose = make.rear + make.length / 2, sees = (one) => bystanders(d, o, { count: 1, who: [one] });
+  // It goes to the right, and the front corner on the left goes round on a circle of its own, wider
+  // than the lane. Somebody `beyond` that is a good step from where the car seems to be going.
+  const round = Math.hypot(5.5 + make.width / 2, nose), from = Math.atan2(nose, 5.5 + make.width / 2) + 0.25;
+  const by = (beyond, more) => standing((round + beyond) * Math.sin(from), 5.5 - (round + beyond) * Math.cos(from), more);
+  assert.ok(sees(by(0.35)) && touch.gap > 0.3 && touch.gap < 2);
+  assert.ok(!sees(by(1.2)) && !sees(standing(-3, 0)));
+  // Not whoever walks on, nor whose car it is. And after a while they go by with less room.
+  assert.ok(!sees(by(0.35, { vx: 1.3 })) && !sees(by(0.35, { ownerOf: 'own:1' })));
+  assert.ok(sees(by(0.45)));
+  d.stood = 10;
+  assert.ok(!sees(by(0.45)));
 });
 
 test('whoever waits goes when nobody comes, and not before', () => {

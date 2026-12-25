@@ -11,7 +11,7 @@ import { ON } from '../bikes/rider';
 import { chance, nextGate, strays, type Driver, type Neighbour } from './driver';
 import { joins, joint, trails } from './joins';
 import { towards, veer } from './motion';
-import { outline, touch } from './outline';
+import { bystanders, outline, touch } from './outline';
 import { forget, lies, mounts, passages, solids } from './passage';
 import { LANE, locate, type Foe, type Gate } from './ways';
 import { free } from './yards';
@@ -183,6 +183,7 @@ export function look(o: ObjectState, d: Driver, crowd: Crowd, events: StreetEven
     seen.along = 0;
     nearer(d.ahead, touch.gap, touch.who!);
   }
+  if (d.trip && d.legs && bystanders(d, o, crowd)) halt(d, touch.gap, touch.who!);
   d.full = !!gate && !d.going && (still || d.beyond - d.taken < gate.clear + d.nose + d.tail + 0.6);
   d.ringed = d.stood > 2 && ring(d);
 }

@@ -53,6 +53,7 @@ const TURNS = 0.26, BEFORE = 0.9, AFTER = 1.2;
 export function lay(name: string, parts: readonly Part[], limit: number): Way {
   const length = parts.reduce((sum, part) => sum + lengthOf(part), 0), count = Math.max(4, Math.ceil(length / FINE) + 1), step = length / (count - 1);
   const first = parts[0], gear = isStretch(first) ? 1 : first[0].gear, way = unlaid(name, step, count, gear), top = new Float32Array(count), slow = new Float32Array(count).fill(Infinity);
+  way.exact = true;
   let begins = 0, i = 0;
   parts.forEach((part, k) => {
     const end = begins + lengthOf(part), last = k === parts.length - 1;
