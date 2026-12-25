@@ -7,16 +7,17 @@
 // fills in afresh on each call can stand beside it, once, for everybody.
 
 import { originX, originZ, spill } from '@/lib/street/events';
-import { Cast, Riders, castOf, copyActor, type Body, type StreetPhysics } from '@/lib/street/physics';
+import { Cast, Riders, castOf, copyActor, createActor, type Body, type StreetPhysics } from '@/lib/street/physics';
 import { People, stranger } from '@/lib/street/people';
 import { platform } from '@/lib/street/platform';
+import { Railway } from '@/lib/street/trains';
 import { branch, stream, motorway } from '@/lib/street/agents';
 import { windowPose, visits } from '@/lib/street/plan';
 import {
   CUT, EAST, JOIN, SKEW, northSignal, visit, SIGNAL_OFFSET, junctions, signals, type Bus, type Pose,
 } from '@/lib/street/traffic';
 import type { Mesh } from '@/lib/street/render';
-import { stationDoor } from '@/lib/street/people/town/net';
+import { stationDoor } from '@/lib/street/town/rail';
 import { lidl } from '@/lib/street/town/places';
 import { POSE } from '@/lib/street/who';
 import type { Actor } from './actor';
@@ -26,6 +27,7 @@ import { hoses } from './fuel';
 import { deadSignal, lamps, lightMesh, stump, crate } from './furniture';
 import { footing, groundOf } from './ground';
 import { asWalker, inStep } from './people';
+import { station, trains } from './trains';
 import { asBicycle, bikeBag, bikeOrder, carrier, left, seated } from './bicycles';
 import { asBus, lines } from './buses';
 import { motorwayCars, doorPanel, blinkers, asCar } from './vehicles';
@@ -241,6 +243,29 @@ function peopleOf(planner: StreetPhysics | undefined, seed: number) {
 
 export const populationOf = (planner: StreetPhysics) => populations.get(planner);
 
+// The S-train and its station, for as long as the planner lasts.
+const railways = new WeakMap<StreetPhysics, Railway>();
+export function railwayOf(planner: StreetPhysics, seed = 0) {
+  let railway = railways.get(planner);
+  if (!railway) railways.set(planner, (railway = new Railway(seed)));
+  return railway;
+}
+// Whoever goes in at the door of the station comes down to the platform, and whoever has come
+// up from a train walks out into the town. While as many are out there as there may be, the
+// next ones stay in the hall, where nobody sees them.
+function changeOver({ folk }: People, railway: Railway) {
+  folk.gone ??= (who) => void railway.enterStation(who);
+  const { out } = railway.station;
+  if (out.length && folk.bring('station', out[0])) railway.leaveStation();
+}
+// Once the camera of a frame is chosen: where the one on screen is, and where the next one
+// will be. Whoever is at the station when it cuts to there still joins this frame.
+type Place = { x: number; z: number };
+export function watched(planner: StreetPhysics, actors: Actor[], night: boolean, now: Place, next: Place) {
+  if (!railwayOf(planner).look(now.x, now.z, next.x, next.z)) return;
+  station({ place: () => (actors.push(createActor()), actors[actors.length - 1]) }, railwayOf(planner), night);
+}
+
 // The list belongs to the planner, and so do the actors in it. They are good for
 // this frame and the next. Without a planner everything is new.
 export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, now = seconds * 1000, planner?: StreetPhysics, wet = false) {
@@ -261,6 +286,12 @@ export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, 
   residents(cast, seconds, night);
   busActors(cast, trips, now, planner);
   crowd(cast, people);
+  if (planner) {
+    const railway = railwayOf(planner, seed);
+    railway.step(seconds, now, wet);
+    changeOver(people, railway);
+    trains(cast, railway, seconds, night);
+  }
   return cast.close();
 }
 

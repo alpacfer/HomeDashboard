@@ -6,12 +6,10 @@ import {
   along, arms, halfAt, haltOf, onArm, armHalf, lidl, nearest, roads, stops, TRACK, ZEBRA, zebras,
   type CrossingName, type Road, type RoadName, type StopName,
 } from '@/lib/street/town';
-import { shelters, station } from './blocks';
+import { stationDoor } from '@/lib/street/town/rail';
+import { shelters } from './blocks';
 
 export type TownLights = { crossing: CrossingName; road: RoadName };
-// The door of the station, in the middle of its glass front: where it is, and the way one
-// faces going out.
-export const stationDoor = { x: station.x + 17.4 * Math.cos(station.angle), z: station.z + 17.4 * Math.sin(station.angle), angle: station.angle - Math.PI / 2 };
 type Piece = { from: number; to: number; way: 'walk' | 'zebra' | 'road'; room: number; lights?: TownLights };
 export const townNodes: { x: number; z: number }[] = [];
 export const townPieces: Piece[] = [];

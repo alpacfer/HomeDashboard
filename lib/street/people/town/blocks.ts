@@ -3,11 +3,12 @@
 // the Lidl. ../ground files them. How it all looks is lib/street/model/town/.
 import { makes } from '@/lib/street/chassis';
 import { along, halfAt, lampsOf, LIDL, parked, parkedPose, poleOf, roads, stops, TRACK, zebras, type StopName } from '@/lib/street/town';
+import { house } from '@/lib/street/town/rail';
 import { townPosts } from '@/lib/street/traffic/lights';
 
 export type Standing = { x: number; z: number; angle: number; length: number; width: number };
 // The front of the station towards Vangedevej, from its left end on, and how deep it is.
-export const station = { x: -758.8, z: -652.8, angle: -0.487, long: 34.5, deep: 17.8 } as const;
+const station = house;
 // The stops with a shelter, and where that is as seen from the pole.
 export const shelters: readonly StopName[] = ['stationWest', 'lidl', 'stationEast'];
 export const SHELTER = { x: -5.5, z: 0.1 } as const;

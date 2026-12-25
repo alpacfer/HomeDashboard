@@ -11,7 +11,8 @@ import { CROSS, STOPS, roadPose, type Direction, type Halt } from '@/lib/street/
 import { POSE } from '@/lib/street/who';
 import { lidl, stops } from '@/lib/street/town';
 import { edges, nearest, nodes, nodeOf, townNodeOf, type Name } from './paths';
-import { stationDoor, waitingAt } from './town/net';
+import { stationDoor } from '@/lib/street/town/rail';
+import { waitingAt } from './town/net';
 
 export type Kind = 'door' | 'seat' | 'view' | 'rest' | 'table' | 'stop' | 'spill' | 'bike' | 'car' | 'edge';
 // What a visit is good for. Everybody runs short of each of these as time passes.

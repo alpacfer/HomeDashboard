@@ -7,9 +7,9 @@ import type { Light } from '@/lib/shared/light';
 import { LINES, BOARD_EXPIRED_MS, BOARD_STALE_MS, boardKey, type TransitData } from '@/lib/data/transit';
 import { Film, type Note } from './film';
 import { Services } from './services';
-import { neighbourhood, populationOf, traffic, responders, interact, type Actor } from './model';
+import { neighbourhood, populationOf, railwayOf, traffic, responders, interact, watched, type Actor } from './model';
 import { StreetPhysics } from './physics';
-import { alone, HEIGHT, PlateMaker, StreetView, WIDTH, type Crew, type Mesh } from './render';
+import { alone, HEIGHT, PlateMaker, StreetView, WIDTH, type Camera, type Crew, type Mesh } from './render';
 import { streetBuses, type Bus } from './traffic';
 
 type StreetState = {
@@ -248,7 +248,11 @@ export class Street {
     this.view.wanted = full ? 1 : 2;
   }
   private scene({ trips, now, light, weather }: StreetState, actors: Actor[], t: number) {
-    return { t, actors, impact: this.physics.impact, trips, now, light, block: this.block!, forecast: weather };
+    const { physics } = this, { impact } = physics;
+    return {
+      t, actors, impact, trips, now, light, block: this.block!, forecast: weather, outings: populationOf(physics)?.outings, rail: railwayOf(physics),
+      watch: (on: Camera, next: Camera) => watched(physics, actors, light === 'night', on, next),
+    };
   }
   // Simulate, choose the camera and draw what it sees, with nothing over it.
   private film(state: StreetState, reduced: boolean, simulated?: () => void) {

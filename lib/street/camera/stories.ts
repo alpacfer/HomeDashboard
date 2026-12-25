@@ -3,23 +3,9 @@
 import type { Actor } from '@/lib/street/model';
 import { CUT } from '@/lib/street/traffic';
 import { POSE, loadOf } from '@/lib/street/who';
+import { Abroad } from './abroad';
 import * as rigs from './rigs';
-import { clamp, Subject, type Rig, type Stage } from './stage';
-
-export type Offer = {
-  // The name of the shot and its family, as the rig has them.
-  rig: string;
-  family: Rig['family'];
-  // Whom or what it is about: the same one is not chosen twice in a row.
-  about: string;
-  // How much there is to see. An ordinary car is about 15, a crash 95.
-  heat: number;
-  // It will be over if the camera does not go there now.
-  hot?: boolean;
-  // It goes on with the same one from shot to shot.
-  story?: boolean;
-  make(salt: number): Rig;
-};
+import { clamp, Subject, type Offer, type Rig, type Stage } from './stage';
 
 type Trace = { x: number; z: number; t: number; vx: number; vz: number; since: number; actor: Actor };
 type Ridden = 'chase' | 'lead' | 'stroll' | 'portrait' | 'dash' | 'bars' | 'eyes' | 'seat' | 'overhead' | 'helicopter' | 'swoop' | 'soar' | 'fender' | 'roof' | 'trackside';
@@ -37,6 +23,8 @@ const inside = (x: number, z: number, vx: number, vz: number, seconds: number) =
 
 export class Scout {
   private readonly traces = new Map<string, Trace>();
+  // What goes on out in the town.
+  readonly abroad = new Abroad();
   private at = -Infinity;
 
   // Keep up with who is there and how fast they go. A few times a second will do, and
@@ -82,6 +70,7 @@ export class Scout {
     this.meet(stage);
     this.accidents(stage, offers);
     for (const trace of this.traces.values()) if (trace.actor.service && trace.actor.urgent) this.rescue(trace, offers);
+    this.abroad.urgent(stage, offers);
     return offers;
   }
 
@@ -92,8 +81,11 @@ export class Scout {
     for (const trace of this.traces.values()) this.people(trace, offers);
     this.motorway(stage, offers);
     this.air(stage, offers);
+    this.abroad.offers(stage, offers, this.paceOf);
     return offers;
   }
+  // How fast somebody goes, if they have been seen before.
+  readonly paceOf = (key: string) => this.traces.get(key);
 
   private follow(offers: Offer[], rig: Ridden, { actor, vx, vz }: Trace, heat: number, hot = false) {
     offers.push({

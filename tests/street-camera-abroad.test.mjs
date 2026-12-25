@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { StreetDirector } from '../lib/street/camera.ts';
+import { Abroad, waysideOf } from '../lib/street/camera/abroad.ts';
+import { outskirts } from '../lib/street/camera/viewpoints.ts';
+import { along, roads } from '../lib/street/town.ts';
+import { spotAt } from '../lib/street/town/rail.ts';
+import { createTrain, trackOff } from '../lib/street/trains/run.ts';
+
+const bus = (d, key = 'bus:164:west:1') => ({ kind: 'bus', key, y: 0, length: 12, width: 2.55, ...along(roads.avenue, d, 1.75) });
+const walker = (key, x, z) => ({ kind: 'walker', key, y: 0, x, z, angle: 0, look: 3, step: 2 });
+const outing = (key, leg, x = -400, z = -180, on) => ({ key, who: 1, leg, since: 0, bus: on, x, z });
+const stage = (more) => ({ t: 0, ahead: 0, actors: [], trips: [], now: 0, light: 'day', outings: [], ...more });
+const still = () => undefined;
+const listed = (abroad, at, paceOf = still) => {
+  const offers = [];
+  abroad.offers(at, offers, paceOf);
+  return offers;
+};
+
+test('the camera stays with one shopper, until another one has much more to tell', () => {
+  const abroad = new Abroad(), a = outing('person:1', 'waiting', 4, 2), b = outing('person:2', 'waiting', 5, 2);
+  const actors = [walker('person:1', 4, 2), walker('person:2', 5, 2), bus(200)];
+  const about = () => new Set(listed(abroad, stage({ actors, outings: [b, a] })).map((o) => o.about));
+  assert.deepEqual([...about()], ['person:2']);
+  // Both the same: nobody changes over for that.
+  a.leg = 'walking back';
+  assert.deepEqual([...about()], ['person:2']);
+  // This one sits in the bus already.
+  Object.assign(a, { leg: 'riding', bus: 'bus:164:west:1' });
+  assert.deepEqual([...about()], ['bus:164:west:1']);
+  b.leg = 'walking there';
+  assert.deepEqual([...about()], ['bus:164:west:1'], 'not left for one who is about as far');
+  a.leg = 'walking home';
+  assert.deepEqual([...about()], ['person:2']);
+});
+
+test('a 164 with nobody on it whom one knows is worth a look, but not a story', () => {
+  const trip = { line: '164', direction: 'west', town: { key: 'bus:164:west:1' }, x: -400, z: -180, angle: 0, due: 0 };
+  const offers = listed(new Abroad(), stage({ actors: [bus(300)], trips: [trip] }), () => ({ vx: -10, vz: 0 }));
+  assert.ok(offers.length > 4 && offers.every(({ story, heat }) => !story && heat < 40));
+  assert.equal(listed(new Abroad(), stage({ actors: [bus(300)], trips: [{ ...trip, x: 0 }] })).length, 0);
+});
+
+const train = Object.assign(createTrain({ id: 5, way: -1, at: 0, cars: 8 }), { d: 1050, speed: 14 });
+const front = { ...spotAt(1050, trackOff(-1, 1050)), key: 'train:city:0', length: 10, width: 3.6, y: 0 };
+const rail = { trains: [train], due: (way) => (way < 0 ? 25 : 400) };
+
+test('a train that comes in cuts in, once everything there is ready', () => {
+  const urgent = (more) => {
+    const offers = [];
+    new Abroad().urgent(stage({ actors: [front], rail, ...more }), offers);
+    return offers;
+  };
+  assert.ok(urgent({}).length && urgent({}).every(({ hot, about }) => hot && about === 'train:5'));
+  assert.equal(urgent({ near: () => false }).length, 0);
+  assert.equal(urgent({ rail: { ...rail, trains: [{ ...train, doing: 'leaving' }] } }).length, 0);
+  // Not for whoever is on the way to the shop with somebody.
+  assert.equal(urgent({ outings: [outing('person:1', 'riding')] }).length, 0);
+});
+
+test('the platform is got ready before a train comes, and not when it is, or for nothing', () => {
+  const abroad = new Abroad(), camera = abroad.soon(stage({ rail, near: () => false }));
+  assert.ok(Math.hypot(camera.x - spotAt(930, 0).x, camera.z - spotAt(930, 0).z) < 60);
+  assert.equal(abroad.soon(stage({ rail, near: () => true })), undefined);
+  assert.equal(abroad.soon(stage({ rail: { ...rail, due: () => 300 }, near: () => false })), undefined);
+  assert.equal(abroad.soon(stage({})), undefined);
+});
+
+test('a place by the way is ahead of whoever comes past, and beside whoever walks there', () => {
+  let found = 0;
+  for (let d = 60; d < roads.avenue.length - 60; d += 20) {
+    const p = along(roads.avenue, d, 0), v = { vx: 11 * Math.cos(p.angle), vz: 11 * Math.sin(p.angle) }, places = waysideOf({ x: p.x, z: p.z, ...v });
+    if (places.length) found++;
+    for (const i of places) {
+      const [, , , x, z] = outskirts[i], ahead = ((x - p.x) * v.vx + (z - p.z) * v.vz) / 11;
+      assert.ok(ahead > 10 && ahead < 150, String(ahead));
+    }
+  }
+  assert.ok(found > 12, 'there is one most of the way: ' + found);
+  assert.deepEqual(waysideOf({ x: 900, z: 900, vx: 0, vz: 0 }), []);
+  assert.ok(waysideOf({ x: -830, z: -645, vx: 1, vz: 0 }).includes(0), 'the doors of the Lidl');
+});
+
+test('nobody cuts to a place in the town that is not ready, and says which it is', () => {
+  // Everything stands open, so any shot will do.
+  const space = { ready: () => true, reach: () => 1, stands: () => false, roof: () => -Infinity }, director = new StreetDirector(3), asked = new Set();
+  let shown = 0;
+  for (const [from, ready] of [[0, false], [40, true]]) for (let i = 0; i < 1200; i++) {
+    const t = from + i / 30, one = bus(200 + t * 4), near = (x) => ready || x > -160;
+    const cue = director.frame(stage({ t, space, near, actors: [one], outings: [outing('person:1', 'riding', one.x, one.z, one.key)], trips: [] }), true);
+    if (cue.next) director.cut(t);
+    const { camera } = cue.moving ?? cue.next ?? {};
+    if (cue.soon) asked.add(Math.round(cue.soon.x));
+    if (!camera || camera.x > -160) continue;
+    assert.ok(ready, 'in the town after ' + t);
+    shown++;
+  }
+  assert.ok(asked.size > 1 && shown > 400, `${asked.size} asked for, ${shown} shown`);
+});

@@ -4,6 +4,8 @@ import type { ConditionKind } from '@/lib/data/weather';
 import type { Actor } from '@/lib/street/model';
 import type { Impact } from '@/lib/street/physics';
 import type { Bus } from '@/lib/street/traffic';
+import type { Outing } from '@/lib/street/people/town/shopping';
+import type { Railway, Train } from '@/lib/street/trains';
 import { land } from '@/lib/street/land';
 import { isChild, isSenior } from '@/lib/street/who';
 import type { Clearance } from './clearance';
@@ -21,6 +23,9 @@ export type Stage = {
   now: number;
   light: Light;
   weather?: ConditionKind;
+  // Who is on the way to the Lidl or back, and the trains.
+  outings?: readonly Outing[];
+  rail?: Pick<Railway, 'due'> & { readonly trains: readonly Train[] };
   // Whether a picture from a place can be had at once. In the town that takes a few seconds
   // of getting ready: name the place in `Cue.soon` until this says yes. Nobody to ask, and
   // it can.
@@ -165,6 +170,21 @@ export type Rig = {
   at(stage: Stage, age: number, dt: number): Framing | undefined;
   // Whether something is in the way just now.
   blind?(): boolean;
+};
+// A shot that suits what goes on just now. The director in ./director chooses among these.
+export type Offer = {
+  // The name of the shot and its family, as the rig has them.
+  rig: string;
+  family: Rig['family'];
+  // Whom or what it is about: the same one is not chosen twice in a row.
+  about: string;
+  // How much there is to see. An ordinary car is about 15, a crash 95.
+  heat: number;
+  // It will be over if the camera does not go there now.
+  hot?: boolean;
+  // It goes on with the same one from shot to shot.
+  story?: boolean;
+  make(salt: number): Rig;
 };
 // A number from 0 to 1 that is always the same for this take.
 export const part = (salt: number, n: number) => (hash(salt + n * 7919) % 4096) / 4095;
