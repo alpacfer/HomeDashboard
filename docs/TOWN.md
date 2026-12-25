@@ -14,7 +14,7 @@ The S-train and its station are in [RAILWAY.md](RAILWAY.md).
 | What stands where in the town | `lib/street/town/map.ts`, as text | 33 kB, 13 of them over the wire |
 | The town, in tiles of 128 m | `lib/street/model/town.ts` builds them | 40 to 3,800 faces each |
 | The roads, crossings, stops, the Lidl's door | `lib/street/town/`, by hand | read by the model and by whoever moves |
-| The houses that somebody comes out of | `lib/street/town/homes.ts`, by `npm run town:homes` | 26 of them |
+| The houses that somebody comes out of | `lib/street/town/homes.ts`, by `npm run town:homes` | 21 of them |
 | The car park of the Lidl | `lib/street/town/carpark.ts`, by hand | bays, lamps, hedges, the way round it |
 
 A tile is built from the text when a camera comes near and forgotten when it has gone. The
@@ -51,8 +51,9 @@ one a street away is ten.
 
 ## Who lives there
 
-Most of the houses are only to be looked at. In 26 of them somebody lives: along the four main
-roads, each with a drive that a car fits into and a front door that one can walk to from it.
+Most of the houses are only to be looked at. In 21 of them somebody lives: along the four main
+roads, each with a drive that a car fits into, a front door that one can walk to from it, and a doorstep
+that is neither under the lawn nor a storey above it.
 `npm run town:homes` finds them on the map and writes the table in `lib/street/town/homes.ts`,
 with the drive, the door and the way between the two. Run it after `town:build`, or after a
 change to where a door is (`lib/street/town/plots.ts`); a test says when it is out of date.

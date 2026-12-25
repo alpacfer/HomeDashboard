@@ -8,10 +8,12 @@ import { here, read } from '../cars/ways';
 import { BASE, REAR } from './tracks';
 import { ON, type Cyclist } from './rider';
 
-const G = 9.81, STEP = 1 / 45;
+export const G = 9.81;
+const STEP = 1 / 45;
 // The sharpest bend somebody rides, and pushes, as one part in so many metres; how far it
 // leans over at the most; and how quickly it comes over, and settles.
-const RIDES = 0.62, PUSHES = 1.1, OVER = 0.36, SWING = 6.6, DAMP = 0.95;
+export const RIDES = 0.62, PUSHES = 1.1, OVER = 0.36;
+const SWING = 6.6, DAMP = 0.95;
 // Under the first speed they steer round a bend, and over the second they lean into it.
 const SLOW = 1.3, FAST = 3;
 // How soon legs and hands take hold, and hands in a fright, in metres a second and second
@@ -26,7 +28,7 @@ const smooth = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 const legs = (d: Cyclist, v: number) => Math.min(0.75 + 0.22 * d.watts, d.watts / Math.max(0.9, v));
 
 // What legs and brakes do about what is wished.
-function pedals(d: Cyclist, dt: number) {
+export function pedals(d: Cyclist, dt: number) {
   const { grip } = now, v = d.speed, drag = ROLLS + AIR * v * v;
   let wish = d.wish;
   if (wish > 0) wish = Math.min(wish + drag, legs(d, v));
@@ -53,9 +55,9 @@ function pedals(d: Cyclist, dt: number) {
 // How sharply they mean to turn: along the way, and back to the line that they aim for.
 // It leans before it turns, so they go by where it will be heading by then.
 const LATE = 0.3;
-function bend(d: Cyclist, x: number, z: number, angle: number) {
+export function bend(d: Cyclist, x: number, z: number, angle: number, late = LATE) {
   const { way } = d, v = Math.abs(d.speed), dir = d.speed < -0.02 ? -1 : 1;
-  const next = read(way, d.at + way.gear * d.speed * LATE).bend;
+  const next = read(way, d.at + way.gear * d.speed * late).bend;
   read(way, d.at);
   d.at = Math.max(0, Math.min(way.count * way.step, d.at + clamp(way.gear * ((x - here.x) * here.c + (z - here.z) * here.s), 2)));
   read(way, d.at);
@@ -65,21 +67,22 @@ function bend(d: Cyclist, x: number, z: number, angle: number) {
   // How far on they are back on their line: near by when they crawl, and then they cut over
   // to it as sharply as ./sight reckons with.
   const crawl = Math.max(0, 1 - v / 2.2), reach = 1.15 + 0.62 * v - 0.7 * crawl;
-  const soon = d.askew + (d.turn - d.speed * here.bend) * LATE * smooth((v - 1) / 2);
+  const soon = d.askew + (d.turn - d.speed * here.bend) * late * smooth((v - 1) / 2);
   const back = clamp(((1 + 0.8 * crawl) * (d.off - d.aim)) / (reach * reach), (0.42 + 0.7 * crawl) / reach);
   const sharp = v < 1 || d.doing !== ON.ride ? PUSHES : RIDES;
   return clamp(curve - back - (dir * 1.9 * soon) / reach, sharp);
 }
 
 // Where on the track the front wheel is aimed: over to where they want to be, at a slant.
-function drift(d: Cyclist, dt: number) {
+export function drift(d: Cyclist, dt: number) {
   const v = Math.abs(d.speed), wander = 0.05 * Math.sin(d.rolled / 7 + d.gear * 9) * Math.min(1, v / 3);
   // Round something that they had to step back from they swing out wide.
   const wide = d.tries ? clamp(d.lane - d.off, 0.3) : 0;
   d.aim += clamp(d.lane + wander + wide - d.aim, Math.min(1.5, 0.1 + (0.42 + 0.4 * Math.max(0, 1 - v / 3)) * v) * dt);
 }
 
-// Move it on by one frame. The rider has already decided on `wish` and `lane`.
+// Move it on by one frame. The rider has already decided on `wish` and `lane`. For one that
+// nobody sees there is ./glide.
 export function move(o: ObjectState, d: Cyclist) {
   const { dt, grip } = now;
   if (!dt) return;
@@ -137,7 +140,10 @@ export function move(o: ObjectState, d: Cyclist) {
   o.vz = d.vz = (z + REAR * o.s - o.z) / dt;
   o.yaw = d.spun = d.turn;
   o.thrust = d.pull;
-  // A foot goes down as it comes to rest, and up again with the first push.
+  foot(d, dt);
+}
+// A foot goes down as it comes to rest, and up again with the first push.
+export function foot(d: Cyclist, dt: number) {
   const down = Math.abs(d.speed) < 0.45 && (d.wish <= 0.05 || d.back > 0) ? 1 : 0;
   d.stands += clamp(down - d.stands, (down ? 5 : 7) * dt);
   // The other one has its pedal up in front, for the first push.

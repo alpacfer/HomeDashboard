@@ -18,7 +18,7 @@ import { forecastView } from '../lib/data/forecast-view.ts';
 const { values } = parseArgs({ options: {
   seeds: { type: 'string', default: '0,8,177' }, seconds: { type: 'string', default: '300' },
   weather: { type: 'string', default: 'clear' }, examples: { type: 'string', default: '4' },
-  census: { type: 'boolean' }, time: { type: 'string', default: '15:30' }, save: { type: 'string' }, compare: { type: 'string' }, help: { type: 'boolean' },
+  census: { type: 'boolean' }, camera: { type: 'boolean' }, time: { type: 'string', default: '15:30' }, save: { type: 'string' }, compare: { type: 'string' }, help: { type: 'boolean' },
 } });
 if (values.help) {
   console.log(`npm run street:motion -- [options]
@@ -30,6 +30,9 @@ if (values.help) {
                      how long it lasted. Use --seconds 7200. Jams are part of the
                      street, and all of them must clear by themselves: exits 1 when
                      somebody has stood in one place for ten minutes.
+  --camera           only whoever the camera sees or has nearly in the picture, as on the
+                     television. Without it nobody films, and everybody has all of the
+                     physics on every frame (lib/street/physics/watch.ts)
   --time 15:30       when the run begins, in Copenhagen
   --save before.json     keep the counts
   --compare before.json  print the counts beside those kept
@@ -107,20 +110,22 @@ function look(a, p, seconds, seed) {
 }
 
 function play(seed) {
-  const street = new Street(seed), weather = forecastView(demoWeatherHours(new Date(epoch), values.weather), new Date(epoch));
+  // With a camera whoever is out of the picture moves in turns: a jam must clear like that too.
+  const street = new Street(seed, true, !values.camera && !values.census), weather = forecastView(demoWeatherHours(new Date(epoch), values.weather), new Date(epoch));
   const cars = [], traffic = watch();
   let transit, slot = -1, last = new Map();
   for (let i = 0; i < seconds * HZ; i++) {
     const t = i / HZ, now = epoch + t * 1000;
     if (slot !== Math.floor(t / 120)) transit = streetDemo(demoTransitData(epoch + (slot = Math.floor(t / 120)) * 120000));
     const { actors } = street.advance({ seconds: t, now, time: now, weather, transit, light: 'day' }), next = new Map();
+    const hidden = values.camera && new Set(street.physics.traffic.filter((o) => !o.watched).map((o) => o.key));
     if (values.census) {
       if (i % (600 * HZ) === 0 || i === seconds * HZ - 1) cars.push(actors.filter((a) => a.kind === 'car').length);
       if (i % HZ === 0) traffic.look(actors, t, parked(street));
       continue;
     }
     for (const a of actors) {
-      if (!a.key || !['walker', 'car', 'bus', 'bike'].includes(a.kind)) continue;
+      if (!a.key || !['walker', 'car', 'bus', 'bike'].includes(a.kind) || (hidden && hidden.has(a.key))) continue;
       const p = last.get(a.key);
       next.set(a.key, p ? look(a, p, t, seed) :
         { x: a.x, z: a.z, angle: a.angle, step: a.step, kind: a.kind, since: t, v: 0, turn: 0, still: 0, flips: 0, flipped: -9, push: 0 });

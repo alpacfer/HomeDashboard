@@ -2,7 +2,8 @@
 // How it is laid out is in lib/street/town/plots.ts.
 import { Model, solid, type Point } from '@/lib/street/render';
 import type { House } from '@/lib/street/town/tiles';
-import type { Plot } from '@/lib/street/town/plots';
+import { isHome } from '@/lib/street/town/homes';
+import { dropAt, type Plot } from '@/lib/street/town/plots';
 import { brick, dark, glass, metal, reflection, turn, white, windows } from '../../materials';
 import { climber, dormers, entrance, glimmer, pane, porthole, wallDormer, type Look } from './openings';
 import { boards, CHALK, INK, mansard, onRoof, pitched, PLINTH, shell, slab, STONE } from './shell';
@@ -68,7 +69,7 @@ export function likeness(p: Model, o: House, look: Look, plot: Plot) {
   // The front: the door, and the windows of every storey.
   const size = { bays, wide: Math.min(has.french ? 1.15 : pick([1.25, 1.55, 1.9]), (bw - 0.8) / bays - 0.35), high: has.french ? 2 : 1.35 };
   const door = plot.door?.bay ?? -1, levels = Math.max(1, Math.floor(storeys));
-  if (plot.door) entrance(front, plot.door.x + o.w / 2 - body.x, foot, look, has.porch ? 'porch' : has.arch ? 'arch' : undefined);
+  if (plot.door) entrance(front, plot.door.x + o.w / 2 - body.x, foot, look, dropAt(o, plot.door.x), isHome(o), has.porch ? 'porch' : has.arch ? 'arch' : undefined);
   if (has.shops) {
     front.wall(0.2, 0.35, 0.03, bw - 0.4, 2.3, look.evening() || glass, reflection);
     for (let x = 0.2; x < bw - 1; x += 3.4) front.wall(x, 0, 0.06, 0.4, 3, look.trim);

@@ -39,6 +39,7 @@ the frame before, in about five seconds.
 npm run street:motion                                   # counts, and a few cases of each fault
 npm run street:motion -- --save before.json             # then change something
 npm run street:motion -- --compare before.json
+npm run street:motion -- --camera                       # only whoever is in the picture, as on the television
 npm run street:motion -- --census --seconds 7200 --seeds 0,58,7 --time 06:30
 ```
 
@@ -81,6 +82,24 @@ npm run street:film                              # ten minutes, a picture every 
 npm run street:film -- --town --every 3          # only what is seen out in the town
 npm run street:film -- --shot cab --seconds 300  # one way of filming, whenever there is one
 npm run street:film -- --light night --time 21:10 --seed 4
+```
+
+The last lines say how long the shots were, how much of the time the camera was out in the
+town, and which way of filming had which share. Set them against those of the last commit
+before saying that the camera stays longer or roams further.
+
+## Seeing who goes where
+
+`npm run street:trips` counts everybody who is on the way to the Lidl, to work or home: by
+what, how many got back to their own door, how long it took, and whether cars stand as they
+like or all in the same places. `--list` has every trip part by part. It exits 1 when somebody
+has been on one part of their way for a quarter of an hour, or sits in a bus, a car or on a
+bicycle that is not there. Use it after any change to who goes where, to parking, or to buses.
+
+```sh
+npm run street:trips                              # half an hour of three streets, about a minute
+npm run street:trips -- --list --seeds 8          # one street, every trip in full
+npm run street:trips -- --weather rain            # fewer by bicycle
 ```
 
 ## Finding street simulation bugs

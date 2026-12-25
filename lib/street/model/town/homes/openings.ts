@@ -49,16 +49,19 @@ export function porthole(m: Model, x: number, y: number, w: number, h: number, l
   m.face(ring(0.09, 0.055).reverse(), look.evening() || glass);
 }
 
-// A front door whose sill is `foot` above the ground, with the steps up to it, and over it a
-// small roof, a porch on two posts, an arch or nothing.
-export function entrance(m: Model, x: number, foot: number, look: Look, over?: 'porch' | 'arch') {
+// A front door whose sill is `foot` above the level of the house, with the steps up to it from
+// the ground, which lies `drop` below that, and over it a small roof, a porch on two posts, an
+// arch or nothing. Where somebody goes in and out (`used`) there are as many steps as it takes:
+// lib/street/town/homes.ts knows how high they are.
+export function entrance(m: Model, x: number, foot: number, look: Look, drop: number, used: boolean, over?: 'porch' | 'arch') {
+  const low = Math.max(0, drop), down = used ? low : 0, deep = low + 0.5;
   look.note?.push({ kind: 'door', m, x, y: foot, w: 1.24, h: 2.2, z: 0, trim: look.trim, light: false });
   m.wall(x - 0.62, foot, 0.03, 1.24, 2.2, look.trim);
   m.wall(x - 0.5, foot + 0.04, 0.055, 1, 2.05, look.door);
   if (look.rng() < 0.6) m.wall(x - 0.28, foot + 1.35, 0.075, 0.56, 0.5, look.evening() || glass);
-  m.box(x - 0.9, -0.5, 0, 1.8, 0.5 + foot, 1.1, STONE);
+  m.box(x - 0.9, -deep, 0, 1.8, deep + foot, 1.1, STONE);
   // Down again, a step at a time.
-  for (let y = foot - 0.18, z = 1.1; y > 0.08; y -= 0.3, z += 0.55) m.box(x - 0.75, -0.5, z, 1.5, 0.5 + y, 0.55, STONE);
+  for (let y = foot - 0.18, z = 1.1; y > 0.08 - down; y -= 0.3, z += 0.55) if (z < 2.4) m.box(x - 0.75, -deep, z, 1.5, deep + y, 0.55, STONE);
   const kind = over ?? (look.rng() < 0.5 ? 'hood' : ''), top = foot + 2.3;
   if (kind === 'hood') m.box(x - 0.95, top, 0, 1.9, 0.12, 0.95, look.roof);
   else if (kind === 'arch') m.face([[x + 0.72, top - 0.1, 0.035], [x + 0.62, top + 0.3, 0.035], [x + 0.3, top + 0.58, 0.035], [x - 0.3, top + 0.58, 0.035], [x - 0.62, top + 0.3, 0.035], [x - 0.72, top - 0.1, 0.035]].reverse() as Point[], look.trim);

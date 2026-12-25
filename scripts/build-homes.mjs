@@ -6,7 +6,8 @@
 //   npm run town:homes      writes the table afresh, after the map or a front has changed
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fenceSize, frontOf } from '../lib/street/town/fronts.ts';
-import { chances, plotOf, seedOf } from '../lib/street/town/plots.ts';
+import { land } from '../lib/street/land.ts';
+import { chances, dropAt, plotOf, seedOf } from '../lib/street/town/plots.ts';
 import { stops } from '../lib/street/town/places.ts';
 import { halfAt, nearest, roads, TRACK, WALK } from '../lib/street/town/roads.ts';
 import { keys, tileOf } from '../lib/street/town/tiles.ts';
@@ -17,6 +18,8 @@ const CAR = 1.05;
 const SHORT = 5.4, FAR = 13;
 // How near to something one walks, and how far to the side of the middle of the drive.
 const SHY = 0.42, BESIDE = [1.85, 1.6, 1.25, 0.9];
+// How high a doorstep may be above the ground in front of it: one that is under it is no way in.
+const LOW = 0.04, HIGH = 1;
 // How far from where a bus halts, which would stand across it.
 const BUS = 20;
 // How many there are. More would be more to find a way between.
@@ -28,6 +31,9 @@ const outside = (o, x, z) => {
   const u = Math.abs(dx * c + dz * s) - o.w / 2, v = Math.abs(dz * c - dx * s) - o.d / 2;
   return u > 0 && v > 0 ? Math.hypot(u, v) : Math.max(u, v);
 };
+// Whether the walls of a house end above the ground at one of its corners, as they do on a slope.
+const WALLS = 0.68;
+const floats = (o) => [-o.w / 2, o.w / 2].some((u) => [-o.d / 2, o.d / 2].some((v) => land(o.x, o.z) - land(o.x + Math.cos(o.angle) * u - Math.sin(o.angle) * v, o.z + Math.sin(o.angle) * u + Math.cos(o.angle) * v) > WALLS));
 // How far a place is from the nearest wall, hedge or trunk.
 function gap({ houses, hedges, trees }, x, z) {
   let least = Infinity;
@@ -73,15 +79,15 @@ function lay(d, all) {
   for (const o of near.houses) {
     if (o.style === 'shed' || o.style === 'garage') continue;
     const { door, foot, like } = plotOf(o);
-    if (!door || ['garages', 'carport', 'hut', 'fuel'].includes(like.shape)) continue;
+    if (!door || floats(o) || ['garages', 'carport', 'hut', 'fuel'].includes(like.shape)) continue;
     const hc = Math.cos(o.angle), hs = Math.sin(o.angle), out = (v) => ({ x: o.x + hc * door.x - hs * v, z: o.z + hs * door.x + hc * v });
-    const front = o.d / 2, sill = out(front), before = out(front + 1.5 + 1.8 * foot), t = (before.x - d.x) * c + (before.z - d.z) * s, off = (before.z - d.z) * c - (before.x - d.x) * s;
-    if (Math.abs(off) >= least || t < 0.4 || t > length + 6) continue;
+    const front = o.d / 2, high = foot + dropAt(o, door.x), sill = out(front), before = out(front + 1.5 + 1.8 * Math.max(high, foot)), t = (before.x - d.x) * c + (before.z - d.z) * s, off = (before.z - d.z) * c - (before.x - d.x) * s;
+    if (Math.abs(off) >= least || t < 0.4 || t > length + 6 || high < LOW || high > HIGH) continue;
     const hand = off < 0 ? -1 : 1, turns = Math.max(1.6, Math.min(t, length));
     for (const aside of BESIDE) {
       const walk = [on(-0.3, hand * 0.8), on(1.4, hand * Math.min(aside, Math.abs(off))), on(turns, hand * Math.min(aside, Math.abs(off))), before].filter((p, i, list) => !i || Math.hypot(p.x - list[i - 1].x, p.z - list[i - 1].z) > 0.5);
       if (!walk.every((p, i) => !i || clear(near, walk[i - 1], p, SHY))) continue;
-      best = { house: o, ...where, drive: { x: d.x, z: d.z, angle: d.angle, length }, door: { ...sill, angle: o.angle + Math.PI / 2, foot }, walk };
+      best = { house: o, ...where, drive: { x: d.x, z: d.z, angle: d.angle, length }, door: { ...sill, angle: o.angle + Math.PI / 2, foot: high }, walk };
       least = Math.abs(off);
       break;
     }

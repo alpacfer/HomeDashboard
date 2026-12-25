@@ -149,7 +149,7 @@ test('nobody turns or reaches full pace at once', () => {
 });
 
 test('whoever waits for a car that never gets away looks for another way in the end', () => {
-  const people = new People(3), { scene } = people, physics = quiet();
+  const people = new People(3), { scene } = people, physics = { ...quiet(), traffic: [], turn: (_, dt) => dt };
   for (let i = 0; i < 600; i++) people.step(i / 15, [], (i / 15) * 1000, physics);
   const p = people.list.find((o) => o.state === DO.walk && o.leader < 0 && legOf(o)?.way === 'walk');
   const begin = scene.time, wait = () => {

@@ -41,7 +41,7 @@ export function lead(p: Pick<Person, 'x' | 'z' | 'facing' | 'speed'>, x: number,
 // A door slides or swings open for whoever comes near it, and closes behind them.
 export function doors(people: readonly Person[], { busy, first, openings, dt }: Scene) {
   first.fill(-1);
-  for (let i = 0; i < openings.length; i++) openings[i] = Math.max(0, openings[i] - dt * 1.9);
+  for (let i = 0; i < openings.length; i++) if (openings[i]) openings[i] = Math.max(0, openings[i] - dt * 1.9);
   for (let i = 0; i < people.length; i++) {
     const p = people[i];
     if (p.state !== DO.enter && p.state !== DO.leave && p.state !== DO.queue) continue;
@@ -54,6 +54,7 @@ export function doors(people: readonly Person[], { busy, first, openings, dt }: 
   }
   // Whoever has gone elsewhere does not keep a door.
   for (let i = 0; i < busy.length; i++) {
+    if (busy[i] < 0) continue;
     const p = people[busy[i]];
     if (p && (p.goal !== i || (p.state !== DO.enter && p.state !== DO.leave && p.state !== DO.queue))) busy[i] = -1;
   }
