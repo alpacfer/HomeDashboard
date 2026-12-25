@@ -2,17 +2,18 @@
 // see `Beyond` in lib/street/render/mesh.ts for who asks for them. What is where on a tile is
 // in lib/street/town/, and how it looks is in the files beside this one.
 import { land, COLUMNS, EDGE, GRID, NORTH, ROWS } from '@/lib/street/land';
-import { Model, texture, type Beyond, type Mesh } from '@/lib/street/render';
+import { Model, type Beyond, type Mesh } from '@/lib/street/render';
 import { floor } from '@/lib/street/town/crossings';
 import { SIDE, tileOf } from '@/lib/street/town/tiles';
 import { hedges, odds, woods } from './town/gardens';
-import { crossingGround, grass, mainRoads, railway, sideStreets, sleeperTexture } from './town/ground';
+import { crossingGround, grass, mainRoads, sideStreets } from './town/ground';
 import { home } from './town/homes';
 import { footZebras, kerbside } from './town/kerbside';
 import { lidlGround } from './town/lidl';
+import { railway } from './town/railway';
 import { station } from './town/station';
+import { footTunnel, gate, tunnel } from './town/tunnel';
 
-const sleepers = sleeperTexture(texture);
 const WEST = EDGE - GRID * (COLUMNS - 1), SOUTH = NORTH + GRID * (ROWS - 1);
 
 // Every step is a part of the work, and none takes long: whoever builds may leave off
@@ -29,7 +30,11 @@ export function* buildTile(i: number, j: number, night: boolean): Generator<void
   crossingGround(m, here);
   sideStreets(m, tile);
   yield;
-  railway(m, here, sleepers);
+  railway(m, here);
+  tunnel(m, here);
+  gate(m, here);
+  footTunnel(m, here);
+  yield;
   for (const [n, o] of tile.houses.entries()) {
     home(m, o, night);
     if (n % 4 === 3) yield;

@@ -1,19 +1,18 @@
 // What a tile of the town stands on: the grass, the roads with a cycle track and a pavement
 // on either side, the crossings, the side streets, the car parks and the drives. Where all
-// of it is comes from lib/street/town/.
+// of it is comes from lib/street/town/. The railway is in ./railway.
 import { Model, solid, type Point, type Texture } from '@/lib/street/render';
 import { without, type Corner } from '@/lib/street/plan/clip';
 import { LEVEL } from '@/lib/street/plan/paving';
 import { EDGE, GRID } from '@/lib/street/land';
 import { armGap, armHalf, arms, ISLAND, onArm, pieces, STOP, ZEBRA, ZEBRA_WIDTH } from '@/lib/street/town/crossings';
 import { along, LANE, NEXT, roads, TRACK, WALK } from '@/lib/street/town/roads';
-import { BED, BRINK, rail } from '@/lib/street/town/rail';
 import { SIDE, type Tile } from '@/lib/street/town/tiles';
 import { asphalt, lawn, paving, white } from '../materials';
+import { dug, type Here } from './railway';
 
 export const GRASS_GREEN = 0x7f954d, ROAD_GREY = 0x777078, TRACK_GREY = 0x6d686c, SLAB = 0xbdb7a5, STONE = 0xbdb7a8;
-// Whether a place is on the tile that is being built.
-export type Here = (x: number, z: number) => boolean;
+export type { Here };
 
 // A flat piece whose texture goes on from one piece into the next.
 export function lay(m: Model, corners: readonly Point[], colour: number, texture: Texture) {
@@ -37,21 +36,12 @@ export function step(m: Model, a: Spot, b: Spot, low: number, high: number, colo
 }
 const quad = (a: Spot, b: Spot, c: Spot, d: Spot, y: number): Point[] => [[a.x, y, a.z], [b.x, y, b.z], [c.x, y, c.z], [d.x, y, d.z]];
 
-// The strip of the railway, which has no grass over it: its edges, met at every bend.
-const sides = rail.map(([x, z], i) => {
-  const [a, b] = [rail[Math.max(0, i - 1)], rail[Math.min(rail.length - 1, i + 1)]], far = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  return { x, z, u: (b[0] - a[0]) / far, v: (b[1] - a[1]) / far };
-});
-const beside = (i: number, off: number): Spot => ({ x: sides[i].x - off * sides[i].v, z: sides[i].z + off * sides[i].u });
-const strip = sides.slice(1).map((_, i): Corner[] =>
-  [beside(i, -BRINK), beside(i + 1, -BRINK), beside(i + 1, BRINK), beside(i, BRINK)].map((p) => [p.x, 0, p.z]));
-
 // Square by square of the net that the land is: nothing of it has to be folded but once.
 export function grass(m: Model, i: number, j: number) {
   const x0 = i * SIDE, z0 = j * SIDE;
   for (let x = x0; x < Math.min(EDGE, x0 + SIDE); x += GRID) for (let z = z0; z < z0 + SIDE; z += GRID) {
     let parts: (readonly Corner[])[] = [[[x, 0, z], [x + GRID, 0, z], [x + GRID, 0, z + GRID], [x, 0, z + GRID]]];
-    for (const hole of strip) parts = parts.flatMap((part) => without(part, hole));
+    for (const hole of dug(x, z, GRID)) parts = parts.flatMap((part) => without(part, hole));
     for (const part of parts) lay(m, part as Point[], GRASS_GREEN, lawn);
   }
 }
@@ -146,41 +136,3 @@ export function sideStreets(m: Model, tile: Tile) {
     p.floor(0, 0.024, -1.4, o.length, 2.8, colour, texture);
   }
 }
-
-// The railway: a bed of stones with two tracks, and the slope up from it on either side.
-const ballast = 0x7b6f66;
-export function railway(m: Model, here: Here, sleepers: Texture) {
-  const { land } = m.mesh, deep = m.at(0, 0, 0).level(0), LONG = 14;
-  for (let i = 1; i < rail.length; i++) {
-    const n = Math.max(1, Math.round(Math.hypot(rail[i][0] - rail[i - 1][0], rail[i][1] - rail[i - 1][1]) / LONG));
-    for (let k = 0; k < n; k++) {
-      const place = (f: number, off: number) => {
-        const [a, b] = [beside(i - 1, off), beside(i, off)];
-        return { x: a.x + f * (b.x - a.x), z: a.z + f * (b.z - a.z) };
-      };
-      const [f, g] = [k / n, (k + 1) / n], middle = place((f + g) / 2, 0);
-      if (!here(middle.x, middle.z)) continue;
-      const height = (h: number) => rail[i - 1][2] + h * (rail[i][2] - rail[i - 1][2]) - 0.25;
-      const flat = (from: number, to: number, up: number, colour: number, texture: Texture, fit = false) => {
-        const [a, b, c, d] = [place(f, from), place(g, from), place(g, to), place(f, to)];
-        deep.face([[a.x, height(f) + up, a.z], [b.x, height(g) + up, b.z], [c.x, height(g) + up, c.z], [d.x, height(f) + up, d.z]], colour, texture, 1, fit);
-      };
-      flat(-BED, BED, 0, ballast, solid);
-      for (const off of [-4.7, 2.3]) flat(off, off + 2.4, 0.14, 0x9a8d80, sleepers);
-      for (const side of [-1, 1]) {
-        const [a, b, c, d] = [place(f, side * BED), place(g, side * BED), place(g, side * (BRINK + 0.4)), place(f, side * (BRINK + 0.4))];
-        const top = (p: Spot) => (land?.(p.x, p.z) ?? 0) - 0.015;
-        deep.face([[a.x, height(f), a.z], [b.x, height(g), b.z], [c.x, top(c), c.z], [d.x, top(d), d.z]], 0x6d7f42, lawn, side > 0 ? 0.9 : 0.8);
-      }
-      // What carries the wires.
-      if (k % 3 === 0) {
-        const p = place(f, BED - 0.4), y = height(f), w = place(f, -0.5);
-        const mast = deep.at(p.x, y, p.z, Math.atan2(w.z - p.z, w.x - p.x));
-        mast.box(-0.12, 0, -0.12, 0.24, 7, 0.24, 0x7d828a);
-        mast.box(0, 6.1, -0.05, 7.6, 0.12, 0.1, 0x7d828a);
-      }
-    }
-  }
-}
-export const sleeperTexture = (make: (size: number, sample: (x: number, y: number) => number) => Texture) =>
-  make(2.4, (x, y) => (Math.abs(y - 26) < 4 || Math.abs(y - 102) < 4 ? 24 : x % 32 < 12 && y > 8 && y < 120 ? 15 : 9));
