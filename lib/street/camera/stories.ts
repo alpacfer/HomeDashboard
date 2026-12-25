@@ -16,6 +16,8 @@ export type Offer = {
   heat: number;
   // It will be over if the camera does not go there now.
   hot?: boolean;
+  // It goes on with the same one from shot to shot.
+  story?: boolean;
   make(salt: number): Rig;
 };
 

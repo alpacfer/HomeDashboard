@@ -46,7 +46,8 @@ const masts = [
   [-640, -562, 7.4], [-672, -620, 8], [-722, -716, 8.4], [-744, -669, 7.6], [-780, -683, 10], [-806, -664, 7.4], [-796, -627, 8], [-826, -688, 7.6],
 ] as const;
 // The one that they come past next, from far enough away to see them come.
-function nextMast(subject: Subject) {
+type Heading = { x: number; z: number; angle: number };
+function nextMast(subject: Heading) {
   const c = Math.cos(subject.angle), s = Math.sin(subject.angle);
   let best: (typeof masts)[number] | undefined, least = Infinity;
   for (const mast of masts) {
@@ -56,7 +57,7 @@ function nextMast(subject: Subject) {
   }
   return best;
 }
-export const hasMast = (subject: Subject) => !!nextMast(subject);
+export const hasMast = (subject: Heading) => !!nextMast(subject);
 
 // One of them, which turns after somebody and zooms: they come up the road, go past
 // underneath and away.

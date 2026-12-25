@@ -48,11 +48,7 @@ for (const [name, make] of Object.entries({ escort, drone, mast })) test(name + 
 
 test('almost all along the avenue there is a mast to come', () => {
   const without = [];
-  for (let d = 10; d < 780; d += 10) {
-    const subject = new Subject({ ...at(d) });
-    subject.follow({ t: 0, ahead: 0, actors: [] });
-    if (!hasMast(subject)) without.push(d);
-  }
+  for (let d = 10; d < 780; d += 10) if (!hasMast(at(d))) without.push(d);
   assert.ok(without.length < 6, without.join(', '));
 });
 
