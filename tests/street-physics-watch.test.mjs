@@ -57,6 +57,27 @@ test('in the picture, beside it or close to a camera somebody counts as seen, an
   assert.equal(seen(), 'ahead behind');
 });
 
+test('a camera that whips round counts somebody as seen before they are in the picture, and one that cuts does not', () => {
+  const look = (angle) => ({ x: 0, z: 0, height: 6, c: Math.cos(angle), s: Math.sin(angle), pitch: 0 }), half = Math.atan(640 / 772);
+  // Two hundred metres off, and the camera turns by two radians a second.
+  const watch = new Watch(), who = [somebody(200, 0)];
+  let seen = Infinity, inside = Infinity;
+  for (let frame = 0; frame < 60; frame++) {
+    const angle = -frame * 2 / HZ;
+    watch.look(look(angle), look(angle));
+    watch.call(frame / HZ, 1 / HZ, frame, who);
+    if (who[0].watched) seen = Math.min(seen, frame);
+    if (-angle > Math.PI / 2 - half) inside = Math.min(inside, frame);
+  }
+  assert.ok(seen + 6 <= inside && seen + 14 > inside, `seen from frame ${seen}, and in the picture from ${inside}`);
+  const cut = new Watch(), aside = [somebody(180, -100, 1)];
+  for (const [frame, angle] of [0, 0, Math.PI, 0].entries()) {
+    cut.look(look(angle), look(angle));
+    cut.call(frame / HZ, 1 / HZ, frame, aside);
+    assert.ok(!aside[0].watched);
+  }
+});
+
 test('nobody who has said nothing about a camera has anybody rest', () => {
   const watch = new Watch(), all = [somebody(0, 0), somebody(500, 500, 1)];
   for (let frame = 0; frame < 20; frame++) {
