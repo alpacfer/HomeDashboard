@@ -178,6 +178,8 @@ export const outOf = (over: Wish, b: Wish, u: number): Wish => {
   const k = soft(2.2 * u), wish = between(over, b, u);
   return { ...wish, far: mix(over.far, b.far, soft(1.3 * u)), ahead: mix(over.ahead, 0, k) + b.ahead * soft(u), over: mix(over.over, b.over, k) };
 };
+// And the same the other way: it keeps an eye on them until it is right above them.
+export const into = (a: Wish, over: Wish, u: number) => outOf(over, a, 1 - u);
 // Whether it may go over from the one to the other: not across somebody's bonnet, and into
 // their eyes and out again only from behind them, where that is what they see too.
 export function goes(from: Angle, a: Wish, to: Angle, b: Wish) {

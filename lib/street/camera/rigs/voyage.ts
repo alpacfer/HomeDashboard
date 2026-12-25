@@ -6,7 +6,7 @@
 //
 // It may also turn to somebody else who comes by, and it lets go of them in the end: they go
 // in at a door, or on down the road.
-import { angleOf, between, crown, goes, names, outOf, soft, timeFor, wishOf, type Angle, type AngleName, type Wish } from '../angles';
+import { angleOf, between, crown, goes, into, names, outOf, soft, timeFor, wishOf, type Angle, type AngleName, type Wish } from '../angles';
 import { gaitOf, kindOf, type Focus } from '../focus';
 import { ends } from '../ways';
 import { clamp, frame, look, mix, part, toward, turn, type Eye, type Rig, type Stage, type Subject } from '../stage';
@@ -104,7 +104,7 @@ export function voyage(focus: Focus, salt: number, { opening, length, unseen = (
     if (angle.own) {
       const over = crown(focus, 0), sinks = (t - (takes - SINKS)) / SINKS;
       if (sinks > 0) return { wish: between(over, wish, sinks), close: 1, own: true, seated: sinks > 0.86, rate: angle.rate };
-      return { wish: between(from, over, t / (takes - SINKS)), close: soft(t / (takes - SINKS)), own: false, seated: false, rate };
+      return { wish: into(from, over, t / (takes - SINKS)), close: soft(t / (takes - SINKS)), own: false, seated: false, rate };
     }
     if (before.angle.own) {
       const over = crown(focus, 0), rises = t / SINKS;

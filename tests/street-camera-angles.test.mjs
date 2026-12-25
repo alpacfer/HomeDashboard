@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { angleOf, between, by, crown, goes, kept, names, outOf, soft, timeFor, wishOf } from '../lib/street/camera/angles.ts';
+import { angleOf, between, by, crown, goes, into, kept, names, outOf, soft, timeFor, wishOf } from '../lib/street/camera/angles.ts';
 
 const people = {
   foot: { length: 0.44, width: 0.5, high: 1.8, tall: 1 }, bike: { length: 1.8, width: 0.6, high: 1.8, tall: 1 },
@@ -61,6 +61,9 @@ test('out of the eyes of somebody it looks for them before it is on its way', ()
   assert.ok(outOf(over, to, 0.5).ahead < 2);
   const there = outOf(over, to, 1);
   for (const [key, value] of Object.entries(between(over, to, 1))) assert.ok(Math.abs(there[key] - value) < 1e-9, key);
+  // The same on the way in, until it is right above them.
+  assert.ok(into(to, over, 0.5).ahead < 2);
+  assert.ok(Math.abs(into(to, over, 1).ahead - over.ahead) < 1e-9 && Math.abs(into(to, over, 0).up - to.up) < 1e-9);
   // And from in front of them nobody gets into their eyes.
   const eyes = angleOf('eyes'), face = angleOf('face'), at = wishOf(face, people.car, 1, 1);
   assert.equal(goes(face, at, eyes, wishOf(eyes, people.car, 0, 1)), false);

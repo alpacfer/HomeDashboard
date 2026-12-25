@@ -45,9 +45,13 @@ function* go(actor, points, top, { back = 0, soft = 3, pull = 2.2 } = {}) {
 }
 function* wait(seconds) { for (let i = 0; i < seconds * 30; i++) yield; }
 
+// Whoever lives nearest to so far down a road.
+const at = (name, d) => homes.filter(({ road }) => road === roads[name]).reduce((best, one) => (Math.abs(one.at - d) < Math.abs(best.at - d) ? one : best));
+const trips = { car: at('avenue', 750), bike: at('allé', 173), foot: at('south', 88), bus: at('allé', 191) };
+
 // One frame on at each call: who is there, and what is told of it. Nothing once they are home.
-function trip({ by, home: index, bay = 22, inside = 9 }) {
-  const home = homes[index], door = lidl.door, kerb = kerbOf(home), mark = markOf(kerb);
+function trip({ by, home = trips[by], bay = 22, inside = 9 }) {
+  const door = lidl.door, kerb = kerbOf(home), mark = markOf(kerb);
   const one = (kind, key, { x, z, angle }) => ({ y: 0, lift: 0, mesh: [], key, kind, x, z, angle, length: SHAPES[kind][0], width: SHAPES[kind][1] });
   const me = one('walker', 'person:1000', home.door), kind = by === 'foot' ? undefined : by, { drive } = home, bus = by === 'bus';
   const inDrive = { x: drive.x + 0.55 * drive.length * Math.cos(drive.angle), z: drive.z + 0.55 * drive.length * Math.sin(drive.angle), angle: drive.angle };
@@ -155,11 +159,9 @@ function shows(focus, at, { x, z, height, s, c, pitch, tele = 1 }, high) {
   return deep > 0.3 && Math.abs((386 * tele * (c * dx - s * dz)) / deep) < 320 && Math.abs((386 * tele * (Math.sin(pitch) * f + Math.cos(pitch) * dy)) / deep) < 180;
 }
 
-const trips = { car: 16, bike: 23, foot: 20, bus: 21 };
-
 test('one long take after another is with somebody from door to door, whatever they go by', () => {
-  for (const [by, home] of Object.entries(trips)) {
-    const next = trip({ by, home }), told = new Set(), known = new Map(), legs = new Set(), openings = ['along', 'aloft', 'close'];
+  for (const by of Object.keys(trips)) {
+    const next = trip({ by }), told = new Set(), known = new Map(), legs = new Set(), openings = ['along', 'aloft', 'close'];
     const who = whoIs('person:1000'), sum = { there: 0, with: 0, lost: 0, solid: 0, fast: 0, takes: 0, own: 0, inside: 0 };
     let rig, focus, began = 0, last, run = 0, longest = 0, inside = false;
     for (let stage = next(); stage; stage = next()) {
@@ -169,7 +171,7 @@ test('one long take after another is with somebody from door to door, whatever t
       else inside = true;
       if (!rig && actor) {
         focus = new Focus(new Subject(actor), who);
-        rig = voyage(focus, 31 * sum.takes + home, { opening: openings[sum.takes++ % 3], length: 34, unseen: (angle) => t - (known.get(angle) ?? -999), seen: (angle) => known.set(angle, t), holds: true });
+        rig = voyage(focus, 31 * sum.takes + 16, { opening: openings[sum.takes++ % 3], length: 34, unseen: (angle) => t - (known.get(angle) ?? -999), seen: (angle) => known.set(angle, t), holds: true });
         [began, last] = [t, undefined];
       }
       const picture = rig && t - began < 34 ? rig.at(stage, t - began, last ? 1 / 30 : 0) : undefined;
@@ -187,7 +189,8 @@ test('one long take after another is with somebody from door to door, whatever t
         sum.lost += off;
         longest = Math.max(longest, (run = off ? run + 1 / 30 : 0));
       }
-      sum.solid += space.stands(camera.x, camera.z, camera.height);
+      // Nobody has planned this trip, and it may lead through a tree. The camera is with them.
+      sum.solid += space.stands(camera.x, camera.z, camera.height) && !(actor && [0.5, 1.5].some((high) => space.stands(actor.x, actor.z, land(actor.x, actor.z) + high)));
       sum.inside += !hide && vehicle(stage.actors, camera.x, camera.z, 0) + land(camera.x, camera.z) > camera.height;
       if (last) sum.fast = Math.max(sum.fast, pace(last, camera).speed);
       last = { ...camera };
@@ -206,7 +209,7 @@ test('one long take after another is with somebody from door to door, whatever t
 });
 
 test('one take goes on with them from the front door into the car and down the drive', () => {
-  const next = trip({ by: 'car', home: 16 }), who = whoIs('person:1000'), kinds = new Set();
+  const next = trip({ by: 'car' }), who = whoIs('person:1000'), kinds = new Set();
   let rig, focus, stage, began;
   while ((stage = next())) {
     const actor = who(stage);
@@ -223,8 +226,8 @@ test('one take goes on with them from the front door into the car and down the d
 });
 
 test('in every part of a trip there are several ways to film it, and all of them show who it is about', () => {
-  for (const [by, home] of Object.entries(trips)) {
-    const next = trip({ by, home }), last = new Map(), running = [], tried = new Map(), known = new Shown();
+  for (const by of Object.keys(trips)) {
+    const next = trip({ by }), last = new Map(), running = [], tried = new Map(), known = new Shown();
     let leg, since = 0;
     for (let stage = next(); stage; stage = next()) {
       const { t, actors, outings: [one] } = stage, paceOf = (key) => last.get(key)?.pace;
@@ -239,7 +242,7 @@ test('in every part of a trip there are several ways to film it, and all of them
         assert.ok(offers.length >= (leg.startsWith('waiting') ? 1 : 3), `${by}, ${leg}: ${offers.length}`);
         for (const offer of offers) {
           assert.ok(offer.story && offer.about === one.key && offer.where, offer.rig);
-          running.push({ name: `${by}, ${leg}: ${offer.rig}`, short: offer.rig, rig: offer.make(home * 7 + running.length), began: t, frames: 0, lost: 0 });
+          running.push({ name: `${by}, ${leg}: ${offer.rig}`, short: offer.rig, rig: offer.make(112 + running.length), began: t, frames: 0, lost: 0 });
         }
       } else if (!whoIs(one.key)(stage)) assert.equal(tripOffers(stage, one, paceOf, known).length, 0, leg);
       for (const take of running) if (!take.over) {
@@ -267,8 +270,8 @@ test('what one must not miss of a trip is worth more than the way in between', (
 });
 
 test('the star stays the star until they are home, and the next one is somebody else', () => {
-  const abroad = new Abroad(), next = trip({ by: 'car', home: 16 }), others = [['person:7', 'bike'], ['person:8', 'car']].map(([key, by], i) => ({
-    key, who: 7 + i, by, to: 'lidl', leg: 'getting in', since: 0, ride: undefined, own: undefined, x: homes[8].door.x, z: homes[8].door.z, home: homes[8].door,
+  const abroad = new Abroad(), next = trip({ by: 'car' }), others = [['person:7', 'bike'], ['person:8', 'car']].map(([key, by], i) => ({
+    key, who: 7 + i, by, to: 'lidl', leg: 'getting in', since: 0, ride: undefined, own: undefined, x: trips.foot.door.x, z: trips.foot.door.z, home: trips.foot.door,
   }));
   const extras = others.map(({ key, x, z }) => ({ key, kind: 'walker', x, z, angle: 0, length: 0.44, width: 0.5, mesh: [], y: 0, lift: 0 }));
   const about = (stage) => {
@@ -290,7 +293,7 @@ test('the star stays the star until they are home, and the next one is somebody 
 });
 
 test('the director stays with a trip, and comes back to it after a siren', () => {
-  const director = new StreetDirector(4), next = trip({ by: 'car', home: 6, inside: 4 }), about = [];
+  const director = new StreetDirector(4), next = trip({ by: 'car', home: at('avenue', 600), inside: 4 }), about = [];
   const police = { key: 'police:1', kind: 'car', service: 'police', signal: true, x: -100, z: 0, angle: 0, length: 5, width: 2, mesh: [], y: 0, lift: 0 };
   let total = 0, theirs = 0;
   for (let stage = next(); stage; stage = next()) {

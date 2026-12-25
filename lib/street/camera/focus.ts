@@ -61,7 +61,7 @@ export class Focus {
         const to = new Subject(now);
         if (first) this.subject = to;
         // Out of a coat and into a bus: that is another size of picture, and takes longer.
-        else this.change(to, t, clamp(INTO + 0.12 * Math.abs(to.length - this.length) + 0.05 * Math.hypot(to.x - this.x, to.z - this.z), INTO, 3));
+        else this.change(to, t, clamp(INTO + 0.17 * Math.abs(to.length - this.length) + 0.05 * Math.hypot(to.x - this.x, to.z - this.z), INTO, 3.6));
       }
     }
     const { subject: s } = this;
@@ -81,7 +81,8 @@ export class Focus {
     this.y = mix(from.y, s.y, k);
     this.angle = from.angle + turn(s.angle - from.angle) * k;
     this.speed = mix(from.speed, s.speed, k);
-    this.length = mix(from.length, s.length, k);
+    // From a person to a car is as far as from a car to three buses in a row.
+    this.length = from.length && s.length ? from.length * (s.length / from.length) ** k : mix(from.length, s.length, k);
     this.width = mix(from.width, s.width, k);
     this.high = mix(from.high, high, k);
     this.tall = mix(from.tall, s.tall, k);

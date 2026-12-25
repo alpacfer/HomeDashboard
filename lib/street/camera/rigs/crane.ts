@@ -9,7 +9,7 @@ import { Over } from './above';
 
 // Up to so high above the ground it is drawn in where a wall would be in between, and from so
 // high on it goes over whatever is there.
-const DOWN = 5.5, UP = 9;
+const DOWN = 3.8, UP = 7;
 // How far ahead it looks for a roof, in seconds of its way.
 const SOON = [0, 0.7, 1.4] as const;
 // How fast it turns at the most, in radians a second, and how fast it gets to that.
@@ -29,6 +29,7 @@ export class Crane {
   private vx = 0;
   private vz = 0;
   private more = 0;
+  private free?: number;
   // For how long there has been nothing to see of whom it is about.
   hidden = 0;
 
@@ -39,7 +40,7 @@ export class Crane {
     const c = Math.cos(heading), s = Math.sin(heading), aside = { x: -off * s, z: off * c };
     const from = focus.place(-far, 0, heading + round), eye = { x: from.x + aside.x, z: from.z + aside.z, y: focus.up(up) };
     const to = focus.place(ahead, 0, heading), aim = { x: to.x + aside.x, z: to.z + aside.z, y: focus.up(over) };
-    const pivot = { x: focus.x, z: focus.z, y: focus.up(0.78 * focus.high) }, high = eye.y - land(eye.x, eye.z), free = Math.max(close, clamp((high - DOWN) / (UP - DOWN)));
+    const pivot = { x: focus.x, z: focus.z, y: focus.up(0.78 * focus.high) }, high = eye.y - land(eye.x, eye.z), free = Math.max(close, this.freed(stage, dt, eye, high));
     const at: Place = { ...eye };
     if (free < 1) {
       // What is close to them is not in the way: the car that somebody gets out of.
@@ -66,6 +67,14 @@ export class Crane {
     this.watch(stage, dt, pivot, { x, z, y: height }, free, close, actor);
     // Looked at from where it is, now that it has been drawn in and lifted.
     return this.head.follow(look({ x, z, y: height }, aim, tele), dt);
+  }
+
+  // How much of the arm nothing is in the way of: all of it where it is above whatever stands
+  // there, and none of it down among the hedges and the walls.
+  private freed({ space }: Stage, dt: number, { x, z, y }: Place, high: number) {
+    const over = clamp((high - DOWN) / 1.5) * clamp((y - space.roof(x, z, 1)) / 1.2), now = Math.max(over, clamp((high - UP) / 3));
+    this.free = this.free === undefined || !dt ? now : this.free + (now - this.free) * toward(now > this.free ? 2 : 4, dt);
+    return this.free > 0.995 ? 1 : this.free;
   }
 
   // Whether there is anything to see of them from where it is.
