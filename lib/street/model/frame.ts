@@ -31,6 +31,7 @@ import { asBicycle, bikeBag, bikeOrder, carrier, left, seated } from './bicycles
 import { asBus, lines } from './buses';
 import { motorwayCars, doorPanel, blinkers, asCar } from './vehicles';
 import { pizzaDoors } from './pizzeria';
+import { houseDoors } from './town/leaves';
 import { townLights } from './town/signals';
 
 type Events = StreetPhysics['events'];
@@ -260,6 +261,7 @@ export function traffic(seconds: number, trips: Bus[], night = false, seed = 0, 
   people.step(seconds, trips, now, planner, night, wet);
   pizzaDoors(cast, people.opening('pizza'));
   townDoors(cast, people);
+  houseDoors(cast, (home) => people.ajar(home));
   passing(cast, t, seed, trips, cold, planner);
   lights(cast, t, events);
   townLights(cast, t);

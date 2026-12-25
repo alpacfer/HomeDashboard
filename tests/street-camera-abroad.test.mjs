@@ -55,6 +55,40 @@ test('whoever gets nowhere for long is left alone', () => {
   assert.deepEqual(about(155), ['person:2']);
 });
 
+test('whoever sets off home from the shop is told to the end, before anybody who only rides about', () => {
+  const abroad = new Abroad(), a = { ...outing('person:1', 'getting in'), by: 'car' }, b = { ...outing('person:2', 'riding', -300, -170, 'own:2'), by: 'car' }, c = { ...outing('person:3', 'waiting', 5, 2), by: 'bus' };
+  const actors = [walker('person:1', -400, -180), { ...bus(300, 'own:2'), kind: 'car' }, walker('person:3', 5, 2)], outings = [a, b, c];
+  const about = () => [...new Set(listed(abroad, stage({ actors, outings }), () => ({ vx: 1, vz: 0 })).map((o) => o.about))];
+  assert.deepEqual(about(), ['person:1']);
+  // In the shop there is nothing to see of them, and somebody else is on the way.
+  a.leg = 'inside';
+  assert.deepEqual(about(), ['person:2']);
+  // Out they come with a bag, and this one goes in: back to who was left there.
+  a.leg = 'walking back';
+  b.leg = 'inside';
+  assert.deepEqual(about(), ['person:1']);
+  // Told to the end now. Next time it is somebody else.
+  a.leg = 'walking home';
+  assert.deepEqual(about(), ['person:1']);
+  outings.splice(0, 1);
+  b.leg = 'waiting there';
+  assert.deepEqual(about(), ['person:2']);
+  outings.push({ ...outing('person:1', 'riding', -400, -180, 'own:2'), by: 'bike' });
+  b.leg = 'walking back';
+  assert.deepEqual(about(), ['person:2']);
+});
+
+test('somebody who has another name after the ride into the town is still the star', () => {
+  const abroad = new Abroad(), a = { ...outing('person:1', 'riding', -200, -150, 'own:1'), by: 'car' }, b = { ...outing('person:2', 'getting in'), by: 'bike' };
+  const actors = [{ ...bus(300, 'own:1'), kind: 'car' }, walker('person:2', -400, -180)];
+  const about = () => [...new Set(listed(abroad, stage({ actors, outings: [b, a] }), () => ({ vx: 1, vz: 0 })).map((o) => o.about))];
+  b.leg = 'waiting';
+  assert.deepEqual(about(), ['person:1']);
+  b.leg = 'getting in';
+  a.key = 'person:50';
+  assert.deepEqual(about(), ['person:50']);
+});
+
 test('whatever somebody goes by and however far they are, the camera knows what to make of it', () => {
   for (const by of means) for (const leg of legs) {
     const one = { ...outing('person:1', leg, -400, -180, 'bus:164:west:1'), by }, offers = listed(new Abroad(), stage({ actors: [walker('person:1', -400, -180), bus(300)], outings: [one] }), () => ({ vx: -10, vz: 0 }));

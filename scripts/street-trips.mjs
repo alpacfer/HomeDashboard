@@ -24,7 +24,8 @@ const { values } = parseArgs({ options: {
   weather: { type: 'string', default: 'clear' }, list: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
 } });
 if (values.help) { await printHelp(import.meta.url); process.exit(0); }
-const FOR_EVER = 900, seconds = Number(values.seconds), seeds = values.seeds.split(',').map(Number);
+// Nobody rides, waits or shops for so long, and it is no further than this on foot, for an old one.
+const FOR_EVER = 900, ON_FOOT = 1200, seconds = Number(values.seconds), seeds = values.seeds.split(',').map(Number);
 if (!seeds.every(Number.isSafeInteger) || !(seconds > 0) || !/^\d\d:\d\d$/.test(values.time)) throw Error('Invalid seeds, seconds or time. See --help.');
 
 async function play(seed) {
@@ -63,7 +64,7 @@ const cars = results.flatMap((r) => r.trips).filter((trip) => trip.by === 'car')
 if (spots) console.log(`Their cars stood in ${spots} places, ${apart} of them like no other.`);
 results.forEach(({ trips, odd }, i) => {
   for (const line of odd) console.log(`  ODD seed ${seeds[i]} ${line}`);
-  for (const { key, by, legs } of trips) for (const l of legs) if (l.until - l.from >= FOR_EVER) {
+  for (const { key, by, legs } of trips) for (const l of legs) if (l.until - l.from >= (l.leg.startsWith('walking') ? ON_FOOT : FOR_EVER)) {
     console.log(`  STUCK seed ${seeds[i]} ${key} by ${by}: '${l.leg}' for ${Math.round(l.until - l.from)} s from ${clock(l.from)}`);
     faults++;
   }

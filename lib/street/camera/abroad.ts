@@ -7,7 +7,7 @@
 // The shots for a star are listed in ./trips, some more for those in a bus in ./outing, and
 // those for a train in ./rigs/rail.
 import type { Actor } from '@/lib/street/model';
-import type { Leg as Part, Means } from '@/lib/street/people/town/outing';
+import type { Leg as Part, Means, Outing } from '@/lib/street/people/town/outing';
 import { EDGE } from '@/lib/street/land';
 import { edgeAt, PLATFORM, spotAt } from '@/lib/street/town/rail';
 import type { Train, Way } from '@/lib/street/trains';
@@ -23,17 +23,21 @@ import { outskirts } from './viewpoints';
 const parts: Partial<Record<Part, Leg>> = {
   waiting: 'waiting', riding: 'riding', 'walking there': 'arriving', inside: 'shopping', 'walking back': 'leaving', 'waiting there': 'waiting', 'riding home': 'returning',
 };
-// How good each part is to begin with somebody: the earlier the better, for the whole of it is
-// to be told. Nobody is chosen who is as good as home.
+// How good each part is to begin with somebody: at the door, for the whole of it is to be told,
+// or on the way home, which ends in front of a house with somebody getting out and going in.
+// Nobody is chosen who is as good as home.
 const begins: Record<Part, number> = {
-  'getting in': 9, riding: 7, parking: 6, 'walking there': 5, 'riding home': 4.5, 'walking back': 4, 'to the stop': 3.5, waiting: 3, 'parking at home': 3, inside: 2, 'waiting there': 2,
+  'getting in': 9, 'riding home': 8, 'walking back': 7.5, riding: 7, parking: 6, 'parking at home': 5.5, 'walking there': 5, 'to the stop': 3.5, waiting: 3, inside: 2, 'waiting there': 2,
   'walking home': 0,
 };
+// The last parts of it. Whoever was the star until then has been told to the end.
+const ending: ReadonlySet<Part> = new Set(['parking at home', 'walking home']);
 // While they only wait or are inside, somebody else may take over who is this much better to
 // begin with. Else one stays with them until they are home.
 const dull: ReadonlySet<Part> = new Set(['to the stop', 'waiting', 'waiting there', 'inside']), LOYAL = 2.5;
 // What somebody loses who was the star not long ago, and who goes by what the last one went by.
-const KNOWN = 4, ALIKE = 2.5;
+// And what somebody has over the others who was left in the shop: how do they get home?
+const KNOWN = 4, ALIKE = 2.5, OPEN = 1;
 // How long somebody on the way may be in one place, in seconds: longer than at any light.
 const STUCK = 75;
 // What the shots of a bus are worth next to the long takes.
@@ -56,38 +60,52 @@ export type Star = { x: number; z: number; vx: number; vz: number };
 
 export class Abroad {
   private star?: string;
+  // Their trip. They have another name after a ride between the square and the town, and it is
+  // the same trip.
+  private trip?: Outing;
   // Since when they have been where they are.
   private stands?: { x: number; z: number; t: number };
-  // Who were it before, and what they went by.
-  private readonly told: { key: string; by: Means }[] = [];
+  // Who were it before, what they went by, and whether there is no more to tell of them.
+  private readonly told: { trip: Outing; key: string; by: Means; done: boolean }[] = [];
 
   constructor(private readonly shown = new Shown()) {}
 
   forget() {
-    this.star = this.stands = undefined;
+    this.star = this.trip = this.stands = undefined;
     this.told.length = 0;
   }
 
   // The trip that is told, if there is any.
   private errand({ outings, t }: Stage) {
-    const { told, stands } = this, star = outings?.find(({ key }) => key === this.star);
+    const { told, stands } = this, star = outings?.find((one) => one === this.trip) ?? outings?.find(({ key }) => key === this.star);
     if (star && (!stands || dull.has(star.leg) || Math.hypot(star.x - stands.x, star.z - stands.z) > 3 || t < stands.t)) this.stands = { x: star.x, z: star.z, t };
     // Whoever gets nowhere may do that without a camera.
-    const now = star && t - this.stands!.t < STUCK ? star : undefined;
+    const now = star && t - this.stands!.t < STUCK ? star : undefined, latest = told[told.length - 1];
+    if (star) {
+      this.star = star.key;
+      this.trip = star;
+      if (latest) {
+        latest.key = star.key;
+        latest.done ||= !now || ending.has(star.leg);
+      }
+    }
     if (now && !dull.has(now.leg)) return now;
     let best = now, most = now ? begins[now.leg] + LOYAL : 0;
     if (outings) for (const one of outings) {
       if (one === star && !now) continue;
-      const before = told.findIndex(({ key }) => key === one.key), last = told[told.length - 1];
-      const worth = begins[one.leg] && begins[one.leg] - (one !== now && before >= 0 ? KNOWN : 0) - (one !== now && last?.by === one.by ? ALIKE : 0) + (hash(one.who) % 100) / 400;
+      const before = told.find(({ trip, key }) => trip === one || key === one.key), open = !!before && !before.done;
+      const worth = begins[one.leg] && begins[one.leg] + (one === now || !before ? 0 : open ? OPEN : -KNOWN) - (one !== now && !open && latest?.by === one.by ? ALIKE : 0) + (hash(one.who) % 100) / 400;
       if (one !== now && worth > most) [best, most] = [one, worth];
     }
-    if (best && best.key !== this.star) {
-      told.push({ key: best.key, by: best.by });
+    if (best && best !== star) {
+      const again = told.findIndex(({ trip }) => trip === best);
+      if (again >= 0) told.splice(again, 1);
+      told.push({ trip: best, key: best.key, by: best.by, done: false });
       if (told.length > 5) told.shift();
     }
     if (best !== star) this.stands = undefined;
     this.star = best?.key;
+    this.trip = best;
     return best;
   }
 

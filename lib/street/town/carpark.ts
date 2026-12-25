@@ -41,7 +41,7 @@ export const round: readonly Corner[] = [
 // What stands on it: the lamps, and the clipped hedges along the road by the middle of each.
 export const lamps: readonly Corner[] = [[-822.6, -632], [-822.6, -610], [-834, -596.5]];
 export const clipped = [
-  { x: -808.4, z: -643.2, w: 8, d: 0.8 }, { x: -804.4, z: -616.5, w: 0.8, d: 47 }, { x: -822, z: -593.15, w: 32, d: 0.9 },
+  { x: -809.5, z: -643.2, w: 5.8, d: 0.8 }, { x: -805.6, z: -613.2, w: 0.6, d: 40.2 }, { x: -822, z: -593.15, w: 32, d: 0.9 },
 ] as const;
 
 // The stand for bicycles, by the way in: seven places side by side. `stays` is one that is

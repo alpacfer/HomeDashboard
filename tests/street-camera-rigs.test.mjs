@@ -54,7 +54,8 @@ test('every way of filming finds something to film on the real street', () => {
 test('no camera is under the ground, and hardly ever one in a wall or a car', () => {
   for (const reel of reels) for (const { name, frames, walls, vehicles, buried } of reel) {
     assert.equal(buried, 0, name);
-    assert.ok(walls <= frames * 0.04, name + ' in a wall ' + walls + ' of ' + frames);
+    // The one on the handlebars is, for a moment, when somebody leans their bicycle against a house.
+    assert.ok(walls <= frames * 0.05, name + ' in a wall ' + walls + ' of ' + frames);
     assert.ok(vehicles <= frames * 0.03, name + ' in a car ' + vehicles + ' of ' + frames);
   }
 });

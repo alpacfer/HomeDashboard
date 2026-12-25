@@ -15,10 +15,6 @@ const station = house;
 export const shelters: readonly StopName[] = ['stationWest', 'lidl', 'stationEast'];
 export const SHELTER = { x: -5.5, z: 0.1 } as const;
 
-// Two of the clipped hedges of the Lidl are drawn across the pavement along the road south. Until
-// they stand behind it, nobody goes round them there: these are the places where there is room.
-const hedges = [{ x: -809.5, z: -643.2, w: 5.8, d: 0.8 }, { x: -805.6, z: -613.2, w: 0.6, d: 40.2 }] as const;
-
 export const townBlocks: readonly Standing[] = (() => {
   const list: Standing[] = [];
   const put = (at: { x: number; z: number; angle: number }, u: number, v: number, length: number, width: number) => {
@@ -47,10 +43,7 @@ export const townBlocks: readonly Standing[] = (() => {
   // bicycles that nobody takes away.
   for (const bay of lidlBays) if (bay.make !== undefined) put(bay, 0, 0, makes[bay.make].length, makes[bay.make].width);
   for (const [x, z] of lamps) put({ x, z, angle: 0 }, 0, 0, 0.36, 0.36);
-  for (const [i, { x, z, w, d }] of clipped.entries()) {
-    const { x: u, z: v, w: wide, d: deep } = hedges[i] ?? { x, z, w, d };
-    put({ x: u, z: v, angle: 0 }, 0, 0, wide, deep);
-  }
+  for (const { x, z, w, d } of clipped) put({ x, z, angle: 0 }, 0, 0, w, d);
   for (const rack of racks) if (rack.stays) put(rack, 0, 0, 1.8, 0.5);
   // The station, with the bicycles in front of it.
   put(station, station.long / 2, station.deep / 2, station.long, station.deep);
