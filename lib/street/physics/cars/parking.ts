@@ -104,6 +104,25 @@ export function roomAt(ground: Ground, make: Make, { x, z, angle }: { x: number;
   return room;
 }
 
+// Whether somebody on wheels who goes faster than `least` is at a place, or will be in a moment.
+const SOON = 2.1, coming: Box = { x: 0, z: 0, angle: 0, length: 0, width: 0 };
+export function soonAt(place: Box, o: ObjectState, among: readonly ObjectState[], least: number) {
+  for (const q of among) {
+    if (q === o || q.kind === 'walker' || Math.abs(q.x - o.x) > 30 || Math.abs(q.z - o.z) > 30 || Math.hypot(q.vx, q.vz) < least) continue;
+    coming.angle = q.angle;
+    coming.length = q.length;
+    coming.width = q.width;
+    for (let after = 0; after <= SOON; after += SOON / 3) {
+      coming.x = q.x + after * q.vx;
+      coming.z = q.z + after * q.vz;
+      if (between(place, coming) < 0) return true;
+    }
+  }
+  return false;
+}
+// The same all along the side of a car that stands, where its driver gets out.
+export const comesPast = (o: ObjectState, among: readonly ObjectState[]) => soonAt(walk(o), o, among, 0.4);
+
 // How far along the way one next comes by a place after `from`, no further from it than
 // `reach`, or Infinity. A way may come by more than once.
 export function comesBy(way: Way, x: number, z: number, from: number, reach: number) {

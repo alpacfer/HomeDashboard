@@ -302,7 +302,7 @@ export class Neighbours implements Host {
   dismount(p: Person) {
     const n = this.of.get(p)!, { time, dt } = this.scene;
     if (p.outing?.by === 'bike') return leave(p, n.cycle!, time, dt) && !goOver(p, n.cycle!, n.way, false, n.drive, time);
-    if (!getOut(p, n.trip!, n.end, this.scene.dt)) return false;
+    if (!getOut(p, n.trip!, n, this.scene, this.physics!.traffic)) return false;
     p.car = undefined;
     p.goal = -1;
     // It may stand at the kerb, and then it is over to the pavement first.

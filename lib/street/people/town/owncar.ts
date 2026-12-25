@@ -1,6 +1,7 @@
 // To a car of one's own and into it, wherever its owner has left it and however it stands, and
 // out of it again: from the net of ways across the ground to its nearer end, along its side, and
 // through the door. The car itself is a trip of lib/street/physics/cars/trips.ts.
+import { comesPast, soonAt } from '@/lib/street/physics/cars/parking';
 import type { Trip } from '@/lib/street/physics/cars/trips';
 import type { ObjectState } from '@/lib/street/physics';
 import { along, halfAt, nearest, TRACK } from '@/lib/street/town';
@@ -107,18 +108,32 @@ export function roam(p: Person, way: Stroll, scene: Scene) {
   return ++way.next >= way.count;
 }
 
-// Out: the door first, then they, and along it past the end. Returns whether they are clear of it.
-export function getOut(p: Person, trip: Trip, end: number, dt: number) {
+// Whether somebody on wheels stands where one gets to at that end of it, or will.
+const body = { x: 0, z: 0, angle: 0, length: 0.6, width: 0.6 };
+function full(trip: Trip, end: number, among: readonly ObjectState[]) {
+  const { x, z } = tip(trip, end);
+  body.x = x;
+  body.z = z;
+  return soonAt(body, trip.driver!.state!, among, 0);
+}
+
+// Out: the door first, then they, and along it past the end. They look round before they open it,
+// and at the kerb they go round the front if somebody has stopped right behind. Returns whether
+// they are clear of it.
+export function getOut(p: Person, trip: Trip, to: { end: number; home?: Home }, { time, dt }: Scene, among: readonly ObjectState[]) {
   const { driver } = trip, o = driver?.state, v = driver?.visit;
   if (!o || !v) return true;
   if (!p.phase) {
+    if (!v.door && time - p.since < PATIENT && comesPast(o, among)) return false;
     v.door = Math.min(1, v.door + 2.6 * dt);
     if (v.door < 0.8) return false;
     const { x, z } = at(o, SILL, beside(trip));
-    if (lead(p, x, z, 0.85, dt)) p.phase = 1;
+    if (!lead(p, x, z, 0.85, dt)) return false;
+    p.phase = 1;
+    if (byKerb(trip, to.home) && full(trip, to.end, among) && !full(trip, -to.end, among)) to.end = -to.end;
     return false;
   }
-  const { x, z } = tip(trip, end);
+  const { x, z } = tip(trip, to.end);
   return lead(p, x, z, 1.2, dt);
 }
 // In, the same the other way about. Returns whether they sit at the wheel.

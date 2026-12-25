@@ -390,7 +390,7 @@ export class Guests implements Host {
   dismount(p: Person) {
     const g = this.of.get(p)!, { time, dt } = this.scene;
     if (g.cycle) return leave(p, g.cycle, time, dt) && !goOver(p, g.cycle, g.way, false, byStand, time);
-    if (!getOut(p, g.trip!, g.end, dt)) return false;
+    if (!getOut(p, g.trip!, g, this.scene, this.physics!.traffic)) return false;
     p.car = undefined;
     return true;
   }

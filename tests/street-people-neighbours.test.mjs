@@ -10,7 +10,7 @@ import { bother, choose } from '../lib/street/people/town/means.ts';
 import { NEIGHBOURS } from '../lib/street/people/town/neighbours.ts';
 import { legs } from '../lib/street/people/town/outing.ts';
 import { goOver, waits } from '../lib/street/people/town/ownbike.ts';
-import { byKerb, cross, endOf, stroll } from '../lib/street/people/town/owncar.ts';
+import { byKerb, cross, endOf, getOut, stroll } from '../lib/street/people/town/owncar.ts';
 import { between } from '../lib/street/physics/cars/parking.ts';
 import { crossable } from '../lib/street/physics/cars/ground.ts';
 import { along, halfAt, nearest, TRACK } from '../lib/street/town.ts';
@@ -61,6 +61,34 @@ test('one gets to a car by the end of it that is nearer, and over the pavement i
   assert.ok(Math.abs(nearest(road, way.by[2].x, way.by[2].z).off) < halfAt(road, at) - 1);
   assert.ok(cross(me, kerb, home, way, false, 0) && way.count === 1);
   assert.ok(!cross(me, deep, home, way, false, 0), 'from a drive one walks straight on');
+});
+
+test('nobody opens their door before somebody who comes past, nor walks into one who has stopped behind', () => {
+  const home = homes.find((one) => one.road.name === 'avenue' && one.side > 0 && crossable(one)), { road, at, side } = home, p = along(road, at + 14, side * (halfAt(road, at) - 1));
+  const box = (u, v, speed, kind = 'car') => {
+    const c = Math.cos(p.angle), s = Math.sin(p.angle);
+    return { kind, x: p.x + u * c - v * s, z: p.z + u * s + v * c, angle: p.angle, c, s, length: 4.4, width: 1.8, vx: speed * c, vz: speed * s };
+  };
+  const out = (others) => {
+    const mine = box(0, 0, 0), trip = { at: 'home', driver: { make: { length: 4.4, width: 1.8 }, state: mine, visit: { door: 0 } } }, me = { x: p.x, z: p.z, facing: p.angle, phase: 0, since: 0, speed: 0 }, to = { end: -1, home };
+    let time = 0, waited = 0;
+    for (; time < 60 && !getOut(me, trip, to, { time, dt: 1 / 30 }, [mine, ...others]); time += 1 / 30) {
+      if (!trip.driver.visit.door) waited = time;
+      for (const o of others) {
+        o.x += o.vx / 30;
+        o.z += o.vz / 30;
+      }
+    }
+    return { end: to.end, waited, time };
+  };
+  const alone = out([]);
+  assert.ok(alone.end === -1 && alone.waited < 0.1 && alone.time < 12, JSON.stringify(alone));
+  // Somebody fast on the side of the wheel first, and somebody slow for as long as that takes.
+  assert.ok(out([box(-14, -2.4, 9)]).waited > 1);
+  assert.ok(out([box(-14, 6, 9)]).waited < 0.1);
+  // One who stands beside it for good does not keep anybody in.
+  assert.ok(out([box(0, -3, 0)]).time < 12);
+  assert.equal(out([box(-4.8, -0.9, 0)]).end, 1);
 });
 
 test('they drive to the Lidl and home again, get out there, walk, shop, and nobody is moved by anybody else', () => {
