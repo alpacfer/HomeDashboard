@@ -4,7 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { demoTransitData } from '../lib/data/transit-demo.ts';
+import { span } from '../lib/street/physics/body.ts';
 import { createState } from '../lib/street/physics/state.ts';
+import { walk } from '../lib/street/physics/walk.ts';
 import { Watch } from '../lib/street/physics/watch.ts';
 import { Street, streetDemo } from '../lib/street/street.ts';
 
@@ -55,6 +57,27 @@ test('in the picture, beside it or close to a camera somebody counts as seen, an
   watch.look({ ...camera, tele: 4 }, { ...camera, tele: 4 });
   watch.call(9, 1 / HZ, 5, all);
   assert.equal(seen(), 'ahead behind');
+});
+
+test('a camera that whips round counts somebody as seen before they are in the picture, and one that cuts does not', () => {
+  const look = (angle) => ({ x: 0, z: 0, height: 6, c: Math.cos(angle), s: Math.sin(angle), pitch: 0 }), half = Math.atan(640 / 772);
+  // Two hundred metres off, and the camera turns by two radians a second.
+  const watch = new Watch(), who = [somebody(200, 0)];
+  let seen = Infinity, inside = Infinity;
+  for (let frame = 0; frame < 60; frame++) {
+    const angle = -frame * 2 / HZ;
+    watch.look(look(angle), look(angle));
+    watch.call(frame / HZ, 1 / HZ, frame, who);
+    if (who[0].watched) seen = Math.min(seen, frame);
+    if (-angle > Math.PI / 2 - half) inside = Math.min(inside, frame);
+  }
+  assert.ok(seen + 6 <= inside && seen + 14 > inside, `seen from frame ${seen}, and in the picture from ${inside}`);
+  const cut = new Watch(), aside = [somebody(180, -100, 1)];
+  for (const [frame, angle] of [0, 0, Math.PI, 0].entries()) {
+    cut.look(look(angle), look(angle));
+    cut.call(frame / HZ, 1 / HZ, frame, aside);
+    assert.ok(!aside[0].watched);
+  }
 });
 
 test('nobody who has said nothing about a camera has anybody rest', () => {
@@ -129,6 +152,31 @@ test('whoever comes back into the picture is up to date in that frame, and jumps
     last = here;
   });
   assert.ok(back > 500, `${back} have come back`);
+});
+
+test('somebody a step behind on the way to a bench walks after it, also when the camera is there by then', () => {
+  // A quarter of a second in one step, and the next frame is the first that anybody sees.
+  const behind = (watched) => {
+    const o = Object.assign(somebody(0, 0), { guided: false, watched });
+    span(0.25);
+    walk(o);
+    Object.assign(o, { x: 0, z: 0, vx: 0, vz: 0, guided: true, watched: true });
+    span(1 / HZ);
+    const steps = [];
+    for (let i = 0; i < 9; i++) {
+      // The body hears of where the mind has got to a frame later.
+      if (i === 1) o.goal.x = 0.36;
+      walk(o);
+      o.x += o.vx / HZ;
+      steps.push(o.vx / HZ);
+    }
+    return { o, steps };
+  };
+  const late = behind(false);
+  assert.ok(Math.max(...late.steps) < 0.11, `${Math.max(...late.steps).toFixed(2)} m in a frame`);
+  assert.ok(Math.abs(late.o.x - 0.36) < 1e-9, 'they are there a moment later');
+  // Whoever has been in the picture all along is where their mind is.
+  assert.ok(Math.abs(behind(true).steps[1] - 0.36) < 1e-9);
 });
 
 test('a street plays the same again with the same camera, and another one with another', () => {

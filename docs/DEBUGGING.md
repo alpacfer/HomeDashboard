@@ -94,6 +94,11 @@ near, far and turned, at the size the page draws it, and writes one PNG. `views 
 numbers. Take one by day and one with `--light night`: a post that is right near
 by can be under a pixel wide where the camera usually is.
 
+`levels` is for what is drawn in a simpler form from some distance on: above as it is near
+by, below as it is from there on, at the distance where the one takes the place of the
+other and enlarged until single pixels show. A row that does not look like the one above it
+is seen to change on the street.
+
 `bicycles` are the riders and what they ride. `riding` shows them pushing, coasting,
 leaning into a bend and with a foot down, and a bicycle that leans on its stand.
 
@@ -546,13 +551,14 @@ how much of a function's time belongs to small ones that V8 has built into it. T
 change, and ask the bench. Most ideas that look good here turn out to save nothing.
 
 What has paid off so far is not doing the work at all, and finding that out for many pixels
-at once. Each of these leaves every pixel as it was:
+at once. Each of these leaves every pixel as it was, but for the one that says so:
 
 | Left out | How it is known | Where |
 | --- | --- | --- |
 | A group of faces, or one face, behind what is there | the farthest thing in every 8 x 8 pixels | `lib/street/render/plates/groups.ts`, `behind` in `lib/street/render/plates/spans.ts` |
 | Light on pixels that have theirs | the marks of two pixels read as one number | `lib/street/render/plates/light.ts` |
 | Light on pixels between two actors | the marks of four read as one | `ANY` in `lib/street/render/raster.ts` |
+| Where a pixel is, the second time | lamps and wet ground in one pass on a rainy night; a pixel in a hundred is a step lighter or darker | `lib/street/render/plates/rain.ts` |
 | Sky where there is none | the same 8 x 8 squares | `lib/street/render/sky.ts` |
 | The sum for a colour in full shade | a channel has 32 steps, so a list of 96 | `inShade` in `lib/street/render/shadows.ts` |
 

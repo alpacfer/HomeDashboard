@@ -19,10 +19,10 @@
 export { atmosphere, type Air } from './weather/air';
 export { GroundWeather, type Climate } from './weather/climate';
 export {
-  FOLIAGE, GRASS, MAP_SIZE, PAVEMENT, ROAD, ROOF, SHELTER_SCALE, type WeatherBuffer,
+  FOLIAGE, GRASS, MAP_SIZE, overhead, PAVEMENT, ROAD, ROOF, SHELTER_SCALE, type WeatherBuffer,
 } from './weather/surface';
-export { mapCell, SurfaceMaps } from './weather/maps';
+export { mapCell, pools, SurfaceMaps } from './weather/maps';
 export { Exposed, lampReflections, paintGround, paintRipples, paintSurfaces } from './weather/ground';
-export { paintMoving } from './weather/moving';
+export { paintMoving, RIPPLE, WET_NIGHT } from './weather/moving';
 export { APART, Rounds } from './weather/rounds';
 export { precipitation } from './weather/falling';

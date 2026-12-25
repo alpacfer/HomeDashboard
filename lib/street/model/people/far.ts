@@ -10,7 +10,7 @@ import { BAND, BOTTOM, GEAR, HAIR, HAT, PANEL, SHIN, SKIN, SLEEVE, TOP, UMBRELLA
 import { SEAT, hips, type Build, type Legs } from './stance';
 
 // Two rectangles through each other, one to see from the side and one from ahead.
-function blade(m: Model, [x, y, z]: Point, [u, v, w]: Point, r: number, colour: number) {
+export function blade(m: Model, [x, y, z]: Point, [u, v, w]: Point, r: number, colour: number) {
   const length = Math.hypot(u - x, v - y) || 1, a = (-(v - y) / length) * r, b = ((u - x) / length) * r;
   m.face([[x - a, y - b, z], [x + a, y + b, z], [u + a, v + b, w], [u - a, v - b, w]], colour, undefined, 0.9);
   m.face([[x, y, z - r], [x, y, z + r], [u, v, w + r], [u, v, w - r]], colour, undefined, 0.94);

@@ -39,9 +39,10 @@ hand.
 
 `lib/street/pace.ts` runs the animation on the timestamps of the screen, easing it
 towards the wall clock and cutting when that was set or the device slept. It aims for
-30 frames per second, always a whole number of screen refreshes apart. When the
-pictures in hand run out, or making them takes too much of the time there is, it steps
-down, first to the smaller street and then to 20 or 15. A step back up that held for
+30 frames per second, always a whole number of screen refreshes apart. With only three
+pictures left in hand, and the usual one taking all the time there is, it goes over to the
+smaller street, before any picture is late. If they come late all the same it steps down
+to 20 or 15. A step back up that held for
 half a minute is tried again soon after the next slow spell; one that failed at once is
 tried ever more rarely. `StreetView` makes the smaller one beside
 the picture on screen, as it does the next still shot, so going over to it
@@ -175,6 +176,7 @@ never are. Once a frame is drawn, `watched` in `lib/street/model/frame.ts` tells
 where the camera on screen is and where the next cut goes (`StreetPhysics.look`), and for the
 frame after it `lib/street/physics/watch.ts` says who counts as seen: whoever is in either view
 or up to fourteen metres beside it, or within twenty of a camera, and for half a second more.
+While a camera turns, the view counts as wider by what it turns in the next eight frames.
 They move and think on every frame, with all of the physics. The others take turns, spread
 evenly over the frames by a number each was given on arrival: every fourth frame within eighty
 metres of the camera, every eighth beyond that. On their turn they do everything for the whole
@@ -183,11 +185,16 @@ time since the last one, and until the next they go on as fast as they went.
 - Nobody works from the time of a frame but from `now.dt` in `lib/street/physics/body.ts`, which
   is set for each of them to the seconds since their last turn (`span`), and `scene.dt` for
   those on foot.
-- Cars, buses and bicycles have the same driver, pedals and steering out there, with the same
-  limits on how hard they brake, pull and corner, and leave out springs, tyres and kerbs: `glide.ts` in
-  `cars/` and in `bikes/`. Whatever is out of the ordinary, such as a blow, a slide, a rope or
-  reversing, still gets the whole of `motion.ts`. So do those who are sent for, and anybody who has been
-  hit takes no turns until that is over.
+- Cars, buses and bicycles run on rails out there: `rails.ts` in `cars/` and in `bikes/`. The driver
+  decides what they always decide, and the same engine and brakes take the car on along its way,
+  but where it is and how it points is read from the way. There is no steering, no tyre, no spring and
+  no kerb. The steering of `motion.ts` brings a car back to its line as a damped spring would, and
+  `slide` works out at once what is left of that after so many metres: so a car that leaves the
+  picture eases onto its line, and one that comes into it is as the full motion would have left it.
+  Into a bay or a drive it goes to the end of the way, to the centimetre.
+- Whatever is out of the ordinary, such as a blow, a slide, a rope, shunting to get out of a tight
+  place, or being too far off the line, still gets the whole of `motion.ts`. So do those who
+  are sent for, and anybody who has been hit takes no turns until that is over.
 - Two who both rest are not looked at together. On the turn of either they are, and nobody
   gets as far as they are long before that.
 - What is the same for the whole street stays on every frame: lights, timetable, who comes and goes,
@@ -322,7 +329,9 @@ needed. The camera is therefore asked where it will be, and a rig follows its
 subject to where they will be. The page itself only draws the actors into the
 plate. `Crew` hands out the work, shows each plate at its moment and leaves out one
 that comes late. When that happens too often plates go over to half the size, and
-if that does not help either there are only still shots for a while. Plates and
+if that does not help either there are only still shots for a while. While they are
+small, a worker with nothing to do makes a large one now and then that nobody sees: how
+long those take decides whether the large ones come back at the next cut. Plates and
 their memory go back and forth without being copied. Still shots are made of plates as
 well, which costs the page half of what drawing them by itself does. Only while the
 workers rest, or on a device that has none, does the page make a still shot, beside the
@@ -564,6 +573,7 @@ names the place that was forgotten.
 | Something a person carries or does | its name in `POSE`, `lib/street/who.ts`; the arms and what they hold in `lib/street/model/people/stance.ts`, drawn in `lib/street/model/people/carry.ts` | a place that asks for it in `lib/street/people/places.ts` |
 | Somewhere people go, or something they do there | a `put` in `lib/street/people/places.ts`: where, which needs it serves, for how long, in which pose | nothing else; whoever needs it will come. A new pavement is a line in `lib/street/people/paths.ts` |
 | Another face or outfit | a row in `lib/street/model/people/looks.ts`; for a rider, in `lib/street/model/people/cyclists.ts` | `npm run street:models -- people` shows them side by side |
+| A simpler form of something that moves, for when it is far off | `levels(near, metres, far)` in `lib/street/model/shapes.ts`: the far one takes over where the near one has parts thinner than a pixel, and keeps its height, its outline and its colours. A bicycle, which is put together of parts, is one mesh from across the square: `lib/street/model/bicycles/far.ts` | a line in the `levels` sheet of `scripts/street-models.mjs`, which draws the two over each other, and in `tests/street-model-levels.test.mjs`. Only what the page places itself gains by it: the square behind it spends its time on pixels, not on faces |
 | Something else that moves or can be run into | its name in `Kind`, `lib/street/physics/body.ts`, and its weight in `weights`, `state.ts` beside it | whether it can be pushed and how high it is, in `solid` and `collide` in `contact.ts`; what a driver makes of it in `lib/street/physics/cars/sight.ts`, and somebody on foot or on a bicycle in `notice.ts`; how high it is to a camera, in `tallness` in `lib/street/camera/stage.ts`; and who puts it on the street, in `lib/street/model/frame.ts` |
 | A way riders and people react | a field in `lib/street/physics/body.ts`, its first value and its fading in `state.ts` | set it in `notice.ts` and act on it in `heed` in `walk.ts` (people); a rider sees it in `look` in `lib/street/physics/bikes/sight.ts` and acts on it in `lib/street/physics/bikes/pilot.ts` |
 | Somewhere to leave a car | a bay in `lib/street/physics/cars/yards.ts`: where it is, which way a car stands in it, and where its driver walks to | nothing else; whoever wants to stop near it finds the way. `tests/street-physics-visits.test.mjs` drives in and out of every one |

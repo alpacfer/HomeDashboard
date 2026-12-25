@@ -9,7 +9,10 @@ import { fractions, grainOf, kept, mapCell, pools, reach, snowLevel, type Surfac
 import { FOLIAGE, overhead, PAVEMENT, ROAD, ROOF, type WeatherBuffer } from './surface';
 
 // Two pixels are of one piece when they are nearly as far away.
-const ALIKE = 0.015, RIPPLE = 44;
+const ALIKE = 0.015;
+// What a ring adds to the water it is in, and the colour of wet ground. A plate of a rainy
+// night has a loop of its own, with the same: see ../render/plates/rain.
+export const RIPPLE = 44, WET_DAY = [24, 38, 61], WET_NIGHT = [13, 20, 40];
 
 export function paintMoving(b: WeatherBuffer, maps: SurfaceMaps, step: 1 | 2) {
   const { pixels, depth, material, width, height, focal, cp, sp, camera, climate, sky, shelter, afar, land = flat, sideRay } = b;
@@ -20,7 +23,7 @@ export function paintMoving(b: WeatherBuffer, maps: SurfaceMaps, step: 1 | 2) {
   const [climb, fall, top, crease, none, edge] = slope(land);
   const night = sky.night, road = ROAD, pavement = PAVEMENT, roof = ROOF, foliage = FOLIAGE, holds = pools;
   const [skyR, skyG, skyB] = sky.horizon;
-  const wetR = night ? 13 : 24, wetG = night ? 20 : 38, wetB = night ? 40 : 61;
+  const [wetR, wetG, wetB] = night ? WET_NIGHT : WET_DAY;
   const frostR = night ? 122 : 224, frostG = night ? 151 : 237, frostB = night ? 192 : 248;
   const snowR = night ? 47 : 177, snowG = night ? 72 : 192, snowB = night ? 112 : 211;
   const strength = clamp(cover * 4), pulse = Math.floor(seconds * 9), drops = rain && wet ? Math.ceil(rain * 9) : 0;

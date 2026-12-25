@@ -32,7 +32,7 @@ function play(pace, { seconds, work, other = 3, hertz = 60, from = 0, random = n
     if (!screen.turn(stamp)) continue;
     reel.on(stamp);
     pace.heard(screen.refresh);
-    pace.shown(stamp);
+    pace.shown(stamp, false, reel.waiting);
     if (free === Infinity) free = stamp;
     stamps.push(stamp);
     if (rates.at(-1) !== Math.round(pace.rate)) rates.push(Math.round(pace.rate));
@@ -99,6 +99,22 @@ test('a device that cannot draw the full picture keeps its 30 frames a second an
   const tries = sizes.filter(({ sharp }) => sharp).length;
   assert.ok(tries > 2 && tries < 14, tries + ' tries in an hour');
   assert.ok(gaps.filter((gap) => gap !== 2).length < gaps.length / 100);
+});
+
+test('the size is given up before a picture is late, and not for a hitch or for want of a plate', () => {
+  // The usual full picture takes a little too long from the twentieth second on.
+  const dear = (stamp, random, sharp) => (stamp < 20_000 ? 18 : sharp ? 34 : 17) + 2 * random();
+  const { gaps, rates, sizes } = play(new StreetCadence(), { seconds: 40, work: dear, cut: 15 });
+  assert.deepEqual(rates, [30]);
+  assert.ok(sizes[1].stamp > 21_000 && sizes[1].stamp < 25_000 && !sizes[1].sharp, 'small after ' + sizes[1]?.stamp + ' ms');
+  assert.deepEqual(settled(gaps, 0.1), new Set([2]), 'some were late all the same');
+  // Few in hand, but each is made in no time: a smaller one would not help.
+  const pace = new StreetCadence();
+  for (let i = 0; i < 900; i++) {
+    pace.record(i % 100 ? 15 : 90);
+    pace.shown((i * 1000) / 30, false, 1);
+  }
+  assert.equal(pace.full, true);
 });
 
 test('the full picture comes back at a cut once the rain has stopped, and stays', () => {

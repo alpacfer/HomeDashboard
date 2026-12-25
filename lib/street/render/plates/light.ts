@@ -206,7 +206,7 @@ export function lampsOver({ lens, pixels, depth, materials }: Raster, pools: Uin
         if ((a & b & pair) === pair) {
           const near = depth[first], most = near * (1 + ALIKE), least = near * (1 - ALIKE);
           const right = depth[first + 1], below = depth[first + width], across = depth[first + width + 1];
-          whole = near >= DIM && right >= DIM && below >= DIM && across >= DIM && right <= most && right >= least &&
+          whole = near >= DIM && right <= most && right >= least &&
             below <= most && below >= least && across <= most && across >= least;
           if (whole) {
             pairs[upper] = a ^ pair;
@@ -220,9 +220,9 @@ export function lampsOver({ lens, pixels, depth, materials }: Raster, pools: Uin
           if (materials[i] < mixed) continue;
           materials[i] -= mixed;
         }
-        const near = depth[i];
+        const near = whole && n ? known : depth[i];
         if (near < DIM) continue;
-        if (known < 0 || near > known * (1 + ALIKE) || near < known * (1 - ALIKE)) {
+        if (known < 0 || (!whole && (near > known * (1 + ALIKE) || near < known * (1 - ALIKE)))) {
           known = near;
           k = 0;
           const d = 1 / near, side = sideRay[col];
