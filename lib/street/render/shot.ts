@@ -13,10 +13,14 @@ import { flat } from '@/lib/street/land';
 import {
   Exposed, paintGround, paintRipples, type Air, type Climate, type SurfaceMaps, type WeatherBuffer,
 } from '@/lib/street/weather';
+import type { Afar } from './afar';
 import { drawBlock, GROUP, Tiles, type Bound } from './block';
 import { findGlows, lampGlows, lampPools, type Glow, type Lamps } from './lamps';
 import { Lens, type Camera } from './lens';
-import type { Mesh } from './mesh';
+import type { Mesh, Point } from './mesh';
+import { blockEnd, hazeEnd, hazeStart } from './needs';
+import { drawPart } from './paint';
+import type { Part } from './parts';
 import { Raster, type Shades } from './raster';
 import { sunlight, type HeightMap } from './shadows';
 import type { Sky } from './sky';
@@ -34,10 +38,13 @@ export type Scene = {
   // The ground as the sun sees it, and as the rain does.
   shadows: HeightMap;
   shelter: HeightMap;
+  // The town around, with maps of its own.
+  readonly afar: Afar;
 };
 
 // In how many parts the block is drawn, and then the rows are lit. The dearest
-// of them is about a third of an ordinary frame, from every viewpoint.
+// of them is about a third of an ordinary frame, from every viewpoint. What is in view of
+// the town comes after the block, in strokes of as many faces.
 const DRAWN = 8, LIT = 6;
 
 // Whether there is water or snow on the ground.
@@ -45,16 +52,14 @@ export const settled = ({ wet, cover }: Climate) => wet > 0 || cover > 0;
 
 const nowhere = new Float32Array(0);
 
-// Keep detail immediately below a high camera above the fog layer.
-export const hazeStart = (camera: Camera, { start, cloud }: Air) => start + Math.max(0, camera.height - 8) * cloud * 0.78;
-
 // A raster as the weather wants it. In a dry street nothing asks for shelter.
-export function weatherBuffer(raster: Raster, { mesh, air, climate, shelter }: Scene): WeatherBuffer {
+export function weatherBuffer(raster: Raster, { mesh, air, climate, shelter, afar }: Scene): WeatherBuffer {
   const { lens, pixels, depth, materials, hazeStart } = raster;
   const { width, height, focal, sideRay, zoom, camera, cp, sp } = lens;
   return {
     pixels, depth, material: materials, width, height, focal, sideRay, zoom, camera, cp, sp, climate, land: mesh.land,
     sky: { ...air, start: hazeStart }, shelter: settled(climate) || climate.rain || climate.snow ? shelter.whole : nowhere,
+    afar: afar.parts && afar.shelter,
   };
 }
 
@@ -75,6 +80,9 @@ export class Shot {
   private faces = 0;
   private rows = 0;
   private drawn = false;
+  // What it shows of the town, and how many of those parts have been drawn.
+  private parts: readonly Part[] = [];
+  private placed = 0;
 
   constructor(zoom: 1 | 2, shades: Shades) {
     const lens = new Lens(zoom), size = lens.width * lens.height;
@@ -108,7 +116,8 @@ export class Shot {
     this.bare.lens.aim(this.camera);
     this.bare.hazeStart = hazeStart(camera, air);
     this.exposed?.forget();
-    this.faces = 0;
+    this.faces = this.placed = 0;
+    this.parts = [];
     this.drawn = false;
     this.relight();
   }
@@ -140,7 +149,7 @@ export class Shot {
   finish(scene: Scene, origin: number) {
     if (this.done) return false;
     const { height } = this.bare.lens;
-    if (!this.drawn) this.draw(scene, scene.mesh.length);
+    if (!this.drawn) this.draw(scene, Infinity);
     this.look(scene, origin);
     this.tiles.read(this.bare.depth);
     this.shine(scene);
@@ -149,28 +158,48 @@ export class Shot {
     return true;
   }
 
-  private draw({ mesh, bounds }: Scene, to: number) {
-    const end = Math.min(mesh.length, to);
-    drawBlock(this.bare, mesh, bounds, this.faces, end);
-    this.faces = end;
-    this.drawn = end === mesh.length;
+  private draw({ mesh, bounds, afar, air }: Scene, to: number) {
+    const { camera, bare } = this, far = hazeEnd(camera!, air), end = Math.min(mesh.length, to);
+    if (this.faces < end || !mesh.length) {
+      drawBlock(bare, mesh, bounds, this.faces, end, blockEnd(camera!, far));
+      this.faces = end;
+      if (end === mesh.length) this.parts = afar.seen(bare.lens, far);
+      this.drawn = end === mesh.length && !this.parts.length;
+      if (this.drawn || to < Infinity) return;
+    }
+    const { parts } = this;
+    for (let left = to === Infinity ? to : GROUP * Math.ceil(bounds.length / DRAWN); left > 0 && this.placed < parts.length; ) {
+      const { pack, layer } = parts[this.placed++];
+      drawPart(bare, pack, far, layer.reach);
+      left -= pack.faces;
+    }
+    this.drawn = this.placed === parts.length;
+  }
+
+  // Every lamp of the town that it may show, in the air or in a wet road.
+  private get lights(): Point[] {
+    return this.parts.flatMap(({ lights }) => lights);
   }
 
   // What can be seen of the lamps, and of the sky.
   private look({ light, air, lamps }: Scene, origin: number) {
     this.origin = origin;
-    this.glows = light === 'night' ? findGlows(this.bare.lens, this.bare.depth, lamps.active, air.kind === 'fog') : [];
+    this.glows = [];
+    if (light !== 'night') return;
+    const { bare: { lens, depth }, camera } = this, far = hazeEnd(camera!, air), fog = air.kind === 'fog';
+    findGlows(lens, depth, lamps.active, fog, blockEnd(camera!, far), this.glows);
+    findGlows(lens, depth, this.lights, fog, far, this.glows);
   }
 
   // Put the sky and the light on some rows of the block, or on all of them.
-  shine({ mesh, light, air, sky, lamps, shadows }: Scene, from = 0, to = this.bare.lens.height) {
-    const { lit } = this, { lens, pixels, depth } = this.bare, { width } = lens;
+  shine({ mesh, light, air, sky, lamps, shadows, afar }: Scene, from = 0, to = this.bare.lens.height) {
+    const { lit } = this, { lens, pixels, depth } = this.bare, { width } = lens, town = afar.parts && afar;
     lit.set(pixels.subarray(from * width, to * width), from * width);
     sky.paint(lit, depth, air, light, this.origin, from, to, lens);
     if (light === 'night') {
-      lampPools(lens, lit, depth, lamps.pools, mesh.land ?? flat, undefined, from, to);
+      lampPools(lens, lit, depth, lamps.pools, mesh.land ?? flat, undefined, from, to, town?.pools);
       lampGlows(lens, lit, depth, this.glows, undefined, from, to);
-    } else if (air.sun > 0) sunlight(lens, lit, depth, shadows.whole, air.sun, undefined, from, to);
+    } else if (air.sun > 0) sunlight(lens, lit, depth, shadows.whole, air.sun, undefined, from, to, town?.sun);
   }
 
   // Put the water and snow of the moment on some rows, over what the light left.
@@ -184,7 +213,7 @@ export class Shot {
         for (let i = row * width, end = i + width; i < end; i++) pixels[i] = lit[i];
     const buffer = weatherBuffer(this.bare, scene);
     buffer.pixels = pixels;
-    paintGround(buffer, maps, this.exposed, light === 'night' ? lamps.active : [], from, to, step);
+    paintGround(buffer, maps, this.exposed, light === 'night' ? [...lamps.active, ...this.lights] : [], from, to, step);
   }
 
   // Let the drops of the moment ruffle the puddles on some rows, over ground that

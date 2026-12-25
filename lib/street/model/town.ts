@@ -9,52 +9,80 @@ import { hedges, odds, woods } from './town/gardens';
 import { crossingGround, grass, mainRoads, sideStreets } from './town/ground';
 import { home } from './town/homes';
 import { footZebras, kerbside } from './town/kerbside';
-import { lidlGround } from './town/lidl';
+import { carPark, corner, lidlGround, shop } from './town/lidl';
 import { railway } from './town/railway';
 import { station } from './town/station';
 import { footTunnel, gate, tunnel } from './town/tunnel';
 
 const WEST = EDGE - GRID * (COLUMNS - 1), SOUTH = NORTH + GRID * (ROWS - 1);
 
+// So many houses, hedges or trees are built in one step.
+const HOUSES = 3, HEDGES = 8, TREES = 20;
+const few = <T>(list: readonly T[], n: number) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
+
 // Every step is a part of the work, and none takes long: whoever builds may leave off
-// between any two of them. The mesh is complete when it is handed over at the end.
-export function* buildTile(i: number, j: number, night: boolean): Generator<void, Mesh> {
+// between any two of them, and is told how many faces there are by then. The mesh is
+// complete when it is handed over at the end. A step of more than some 400 faces is one
+// that is seen on the television: tests/street-render-parts.test.mjs counts them.
+export function* buildTile(i: number, j: number, night: boolean): Generator<number, Mesh> {
   const mesh: Mesh = [];
   mesh.land = land;
   const m = new Model(mesh), tile = tileOf(i + ',' + j);
   const here = (x: number, z: number) => Math.floor(x / SIDE) === i && Math.floor(z / SIDE) === j;
+  // What stands along the roads is asked for by the piece of a tile, of 4 x 4.
+  const pieces = Array.from({ length: 16 }, (_, n) => (x: number, z: number) => Math.floor((4 * x) / SIDE) === 4 * i + (n & 3) && Math.floor((4 * z) / SIDE) === 4 * j + (n >> 2));
+  // One of them after the other, with a rest after each that had anything to build.
+  function* bit(build: (piece: (x: number, z: number) => boolean) => void) {
+    for (const piece of pieces) {
+      const before = mesh.length;
+      build(piece);
+      if (mesh.length > before) yield mesh.length;
+    }
+  }
   grass(m, i, j);
-  yield;
-  mainRoads(m, here);
-  yield;
+  yield mesh.length;
+  yield* bit((piece) => mainRoads(m, piece));
   crossingGround(m, here);
   sideStreets(m, tile);
-  yield;
-  railway(m, here);
-  tunnel(m, here, night);
-  gate(m, here);
-  footTunnel(m, here);
-  yield;
-  for (const [n, o] of tile.houses.entries()) {
-    home(m, o, night);
-    if (n % 4 === 3) yield;
+  yield mesh.length;
+  yield* bit((piece) => {
+    railway(m, piece);
+    tunnel(m, piece, night);
+    gate(m, piece);
+    footTunnel(m, piece);
+  });
+  for (const some of few(tile.houses, HOUSES)) {
+    for (const o of some) home(m, o, night);
+    yield mesh.length;
   }
-  hedges(m, tile.hedges);
-  yield;
-  woods(m, tile.trees);
-  yield;
-  kerbside(m, here, night);
-  footZebras(m, here, night);
-  yield;
-  station(m, here, night);
-  yield;
-  lidlGround(m, here, night);
+  for (const some of few(tile.hedges, HEDGES)) {
+    hedges(m, some);
+    yield mesh.length;
+  }
+  for (const some of few(tile.trees, TREES)) {
+    woods(m, some);
+    yield mesh.length;
+  }
+  yield* bit((piece) => {
+    kerbside(m, piece, night);
+    footZebras(m, piece, night);
+  });
+  yield* bit((piece) => station(m, piece, night));
+  // The cars at the Lidl, and then the rest of it in two steps.
+  yield* bit((piece) => lidlGround(m, (x, z) => piece(x, z) && (x !== corner.x || z !== corner.z), night));
+  if (here(corner.x, corner.z)) {
+    carPark(m, night);
+    yield mesh.length;
+    shop(m, night);
+  }
   odds(m, tile);
   return mesh;
 }
 
 export const town = (night: boolean): Beyond => ({
   side: SIDE,
+  // The lawn between two roads, or a roof along the railway.
+  over: 75,
   edge: EDGE,
   floor,
   holds: (i, j) => i * SIDE < EDGE && (i + 1) * SIDE > WEST && (j + 1) * SIDE > NORTH && j * SIDE < SOUTH,

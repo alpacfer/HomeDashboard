@@ -1,13 +1,15 @@
 // What headlights light up at night: a short fan on the road ahead of each
 // vehicle, over the finished picture. Only the rows and columns that the fan
 // covers are looked at, and it falls on whatever stands in it.
-import { CLIMB, CREASE, FALL, TOP, flat, type Land } from '@/lib/street/land';
+import { CLIMB, CREASE, EDGE, FALL, TOP, flat, type Land } from '@/lib/street/land';
 import { NEAR, type Lens } from './lens';
 import type { Instance } from './mesh';
 
 // How far the light reaches, half its width at the lamps, how much wider it is
 // for every metre, and how far away a vehicle still has any.
 const REACH = 11, LAMPS = 0.85, SPREAD = 0.2, AWAY = 95;
+// How far to either side of a vehicle the slope that it is on is measured.
+const SPAN = 4;
 // Less light than this is too little to see.
 const FAINT = 0.03;
 // The corners of the fan, seen from the camera: to the right, up and ahead. Two
@@ -60,6 +62,11 @@ export function headlights(
     road.y = y + land(x, z);
     road.x = land !== flat && x < CREASE ? FALL : 0;
     road.z = land !== flat && z < TOP ? CLIMB : 0;
+    if (land !== flat && x < EDGE) {
+      // Out in the town it is another slope every so many metres.
+      road.x = (land(x + SPAN, z) - land(x - SPAN, z)) / (2 * SPAN);
+      road.z = (land(x, z + SPAN) - land(x, z - SPAN)) / (2 * SPAN);
+    }
     // It goes no further than there is light to see. The last two metres of every fan
     // are too faint, and of a car that comes this way they fill most of the screen.
     const strength = Math.min(1, (AWAY - ahead) / 40);

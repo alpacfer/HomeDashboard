@@ -16,6 +16,15 @@
 //   shot.ts      the block from one camera, in layers: on screen, or for the next cut
 //   view.ts      StreetView, which runs all of these in order
 //
+// The square is one mesh and always there. For the town beyond it:
+//
+//   afar.ts      which parts of it a picture needs, and having them ready in time
+//   parts.ts     those parts: built and packed in small steps, and forgotten again
+//   pages.ts     maps of its shadows, its shelter and its lamps, as far as somebody looks
+//   sight.ts     what a camera takes in
+//   needs.ts     how far one can see, and what a picture from somewhere needs
+//   paint.ts     a part of it into a still shot
+//
 // and, for a camera that moves, where nothing can be kept from the frame before, in
 // ./render/plates/:
 //
@@ -23,14 +32,19 @@
 //   packed.ts    the block in typed arrays, front to back, as the makers want it
 //   groups.ts    which faces of it are in the picture and not hidden
 //   spans.ts     one face onto the pixels, sixteen of them at a time
+//   batches.ts   the square and the parts of the town that a plate is painted from
 //   light.ts     the sun and the lamps on it, face by face where that will do
 //   over.ts      the actors in front of a plate
 //   crew.ts      plates made ahead, side by side, and shown when they are due
 //
 // Rain, snow and wet ground are lib/street/weather.ts.
 export { WIDTH, HEIGHT, FOCAL, orbit, type Camera } from './render/lens';
-export { Model, solid, texture, type Beyond, type Face, type Ground, type Instance, type Mesh, type Point, type Texture, type Vertex } from './render/mesh';
+export { Model, solid, texture, type Beyond, type Face, type Ground, type Instance, type Layer, type Mesh, type Point, type Texture, type Vertex } from './render/mesh';
 export { roadSurface } from './render/block';
+export { Afar, outskirts } from './render/afar';
+export { FINE, NOTHING, ORIGIN, PAGE, Pages } from './render/pages';
+export { Parts } from './render/parts';
+export type { Packed } from './render/plates/packed';
 export { StreetView } from './render/view';
-export { PlateMaker, type Order } from './render/plates/plate';
+export { PlateMaker, type Order, type Soon } from './render/plates/plate';
 export { alone, Crew, type Hand } from './render/plates/crew';

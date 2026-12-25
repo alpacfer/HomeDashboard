@@ -5,6 +5,7 @@
 //   climate.ts  how wet and how white the street is, from forecast to forecast
 //   surface.ts  what weather settles on, and what a pass over the picture gets
 //   maps.ts     where water gathers and where snow drifts
+//   lanes.ts    where the wheels go on the roads of the town
 //   terrain.ts  the lie of the land those two are read from
 //   ground.ts   water, ripples and snow on the block, and the lamps in the wet road
 //   moving.ts   the same ground under a camera that moves, afresh in every frame

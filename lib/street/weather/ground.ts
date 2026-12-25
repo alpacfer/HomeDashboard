@@ -92,7 +92,7 @@ export class Exposed {
   // As far down as the row `to`, going on from where it was left. Painting asks
   // for the rows it needs, so finding ahead of it is only to spread the work.
   find(b: WeatherBuffer, maps: SurfaceMaps, to = b.height) {
-    const { depth, material, width, height, focal, cp, sp, camera, climate, sky, shelter, land = flat } = b;
+    const { depth, material, width, height, focal, cp, sp, camera, climate, sky, shelter, afar, land = flat } = b;
     const { x, z, c, s } = camera;
     const { wet, cover } = climate;
     // Read only the maps this weather needs, since each is made on first use.
@@ -132,7 +132,7 @@ export class Exposed {
         const side = b.sideRay ? b.sideRay[col] : (col + 0.5 - width / 2) / focal;
         const wx = x + d * (side * c - forward * s),
           wz = z - d * (side * s + forward * c);
-        if (surface !== foliage && overhead(shelter, wx, wz) > y + 0.42) continue;
+        if (surface !== foliage && overhead(shelter, wx, wz, afar) > y + 0.42) continue;
         const cell = mapCell(wx, wz);
         at[n] = i;
         cells[n] = cell;
@@ -173,7 +173,7 @@ export class Exposed {
 // `step`th of them, which must be as the light left them. Finds the ones `exposed`
 // has not come to yet.
 export function paintGround(
-  buffer: WeatherBuffer, maps: SurfaceMaps, exposed: Exposed, lamps: Point[] = [],
+  buffer: WeatherBuffer, maps: SurfaceMaps, exposed: Exposed, lamps: readonly Point[] = [],
   from = 0, to = buffer.height, step = 1,
 ) {
   const { pixels, climate } = buffer, raining = climate.rain > 0 && climate.wet > 0;
@@ -283,10 +283,10 @@ export function paintSurfaces(
 // highlight toward the camera. Only open, visible road pixels receive it.
 // Goes over the same rows as paintSurfaces, after it.
 export function lampReflections(
-  b: WeatherBuffer, maps: SurfaceMaps, lamps: Point[], from = 0, to = b.height, step = 1, ruffled?: Uint32Array,
+  b: WeatherBuffer, maps: SurfaceMaps, lamps: readonly Point[], from = 0, to = b.height, step = 1, ruffled?: Uint32Array,
 ) {
   const zoom = b.zoom ?? 1;
-  const { pixels, width, height, depth, material, camera, cp, sp, focal, climate, shelter, land = flat } = b;
+  const { pixels, width, height, depth, material, camera, cp, sp, focal, climate, shelter, afar, land = flat } = b;
   const { x, z, c, s } = camera, road = ROAD, pavement = PAVEMENT;
   const { wet } = climate, { puddles } = maps, levels = maps.prepareWater(wet);
   // By number: taking each lamp apart in the head of the loop puts all of it
@@ -324,7 +324,7 @@ export function lampReflections(
           wz = z - dist * (side * s + forward * c);
         const ground = land(wx, wz);
         if (Math.abs(camera.height + dist * up - ground - 0.14) > 0.22) continue;
-        if (overhead(shelter, wx, wz) > ground + 0.58) continue;
+        if (overhead(shelter, wx, wz, afar) > ground + 0.58) continue;
         const water = levels[puddles[mapCell(wx, wz)] + (material[i] === road ? 0 : 256)];
         const k =
           clamp(1 - Math.abs(col - mid) / w) * fall * fall * wet * (0.25 + 0.72 * water) * (1 - f / 115);

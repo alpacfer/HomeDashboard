@@ -23,14 +23,33 @@ export function readTiles(depth: Float32Array, width: number, height: number, fa
   }
 }
 
+// One of the packs that a picture is made of: the square, or a part of the town.
+export type Batch = {
+  pack: Packed;
+  // What light can fall on each face: see ./light.
+  lit: Uint8Array;
+  // Nothing of it is drawn that is farther ahead than this, or farther away.
+  far: number;
+  reach?: number;
+  // A face that is in the shade all over is so only if it is nearer than this: further
+  // off the shade is lighter, and each pixel is asked.
+  sure: number;
+  // Light or shade may also come from elsewhere on what lies west of this, in metres on the
+  // ground or, with a `lean`, where the sun throws it.
+  doubt: number;
+  lean: number;
+};
+
 // What covers less than this many pixels, on a street that is moving, is not missed.
 const SPECK = 0.7;
 // How much of the list is drawn before the first look at what it hides, and
 // between that and the second.
 const LOOKS = [0.22, 0.5];
+// The number of a group and that of its batch go into the fraction of a key.
+const GROUPS = 4096, BATCHES = 256, KEYS = GROUPS * BATCHES;
 
 export class Groups {
-  // Of the groups in view: how near, with the number of the group in the fraction.
+  // Of the groups in view: how near, with its number in the fraction.
   private keys = new Float64Array(0);
   private readonly farthest: Float32Array;
   private readonly tiles: number;
@@ -42,11 +61,10 @@ export class Groups {
     this.farthest = new Float32Array(this.tiles * Math.ceil(lens.height / 8));
   }
 
-  // The whole block, over a raster that has been cleared.
-  // `lit` says of every face what light can fall on it: see ./light.
-  draw(raster: Raster, pack: Packed, lit: Uint8Array, dark: (ink: number) => Uint32Array) {
+  // The whole block with what there is of the town, over a raster that has been cleared.
+  draw(raster: Raster, batches: readonly Batch[], dark: (ink: number) => Uint32Array) {
     const { lens } = this, { width, height } = lens;
-    const count = this.sort(pack);
+    const count = this.sort(batches), { keys } = this;
     brush.pixels = raster.pixels;
     brush.depth = raster.depth;
     brush.marks = raster.materials;
@@ -64,26 +82,31 @@ export class Groups {
         hides = true;
         look++;
       }
-      const key = this.keys[k], group = Math.round((key - Math.floor(key)) * 4096);
-      if (hides && this.hidden(pack.spheres, group * 4)) continue;
-      this.group(raster, pack, group, lit, dark);
+      const key = keys[k], number = Math.round((key - Math.floor(key)) * KEYS), batch = batches[number >> 12], group = number & (GROUPS - 1);
+      if (hides && this.hidden(batch.pack.spheres, group * 4)) continue;
+      this.group(raster, batch, group, dark);
     }
   }
 
-  private sort({ spheres, groups }: Packed) {
+  private sort(batches: readonly Batch[]) {
     const { camera, cp, sp, halfX, halfY, planeX, planeY, focal } = this.lens, { x, z, height, c, s } = camera;
-    if (this.keys.length < groups) this.keys = new Float64Array(groups);
+    let count = 0, most = 0;
+    for (const { pack } of batches) most += pack.groups;
+    if (this.keys.length < most) this.keys = new Float64Array(most);
     const { keys } = this;
-    let count = 0;
-    for (let group = 0; group < groups; group++) {
-      const at = group * 4, radius = spheres[at + 3];
-      const dx = spheres[at] - x, dy = spheres[at + 1] - height, dz = spheres[at + 2] - z;
-      const forward = -s * dx - c * dz, d = cp * forward - sp * dy;
-      if (d + radius < NEAR || d * halfX - Math.abs(c * dx - s * dz) < -radius * planeX ||
-          d * halfY - Math.abs(sp * forward + cp * dy) < -radius * planeY || radius * 2 * focal < SPECK * d) continue;
-      // A group is as near as its middle, but the ground that everything stands on
-      // is large and goes last: it is what the rest hides.
-      keys[count++] = Math.floor(Math.max(0, d + radius) * 8) + group / 4096;
+    for (let n = 0; n < batches.length; n++) {
+      const { pack: { spheres, groups }, far, reach = Infinity } = batches[n];
+      for (let group = 0; group < groups; group++) {
+        const at = group * 4, radius = spheres[at + 3];
+        const dx = spheres[at] - x, dy = spheres[at + 1] - height, dz = spheres[at + 2] - z;
+        const forward = -s * dx - c * dz, d = cp * forward - sp * dy;
+        if (d + radius < NEAR || d - radius > far || d * halfX - Math.abs(c * dx - s * dz) < -radius * planeX ||
+            d * halfY - Math.abs(sp * forward + cp * dy) < -radius * planeY || radius * 2 * focal < SPECK * d) continue;
+        if (reach < Infinity && dx * dx + dy * dy + dz * dz > reach * reach) continue;
+        // A group is as near as its middle, but the ground that everything stands on
+        // is large and goes last: it is what the rest hides.
+        keys[count++] = Math.floor(Math.max(0, d + radius) * 8) + (n * GROUPS + group) / KEYS;
+      }
     }
     keys.subarray(0, count).sort();
     return count;
@@ -105,10 +128,12 @@ export class Groups {
     return true;
   }
 
-  private group(raster: Raster, pack: Packed, group: number, lit: Uint8Array, dark: (ink: number) => Uint32Array) {
+  private group(raster: Raster, { pack, lit, sure, doubt, lean }: Batch, group: number, dark: (ink: number) => Uint32Array) {
     const { lens } = this, { camera, cp, sp, halfX, halfY } = lens, { x, z, height, c, s } = camera, { shades } = raster;
     const { corners, starts, kinds, inks, surfaces, sizes, skins, textures } = pack, half = lens.zoom === 2;
-    const speck = SPECK / lens.focal;
+    const speck = SPECK / lens.focal, { spheres } = pack, ball = group * 4, up = spheres[ball + 1], radius = spheres[ball + 3];
+    const shaded = cp * (-s * (spheres[ball] - x) - c * (spheres[ball + 2] - z)) - sp * (up - height) + radius < sure;
+    const open = spheres[ball] + lean * up - radius * (1 + lean) >= doubt;
     for (let face = group * GROUP, end = Math.min(pack.faces, face + GROUP); face < end; face++) {
       const from = starts[face] * 5, count = starts[face + 1] - starts[face], kind = kinds[face];
       if (kind & OUTWARD && height >= corners[from + 11] &&
@@ -128,9 +153,9 @@ export class Groups {
       }
       if (outside || (count === 2 && near)) continue;
       this.drawn++;
-      const light = lit[face], ramp = light === 1 ? dark(inks[face]) : shades.of(inks[face]);
+      const light = lit[face], all = light === 1 && shaded, ramp = all ? dark(inks[face]) : shades.of(inks[face]);
       // The pixels that still have to be looked at for light carry a mark.
-      const mark = surfaces[face] | (light === 2 ? MIXED : 0);
+      const mark = surfaces[face] | (!all && (light || !open) ? MIXED : 0);
       if (count === 2) {
         wire(raster, ramp, mark);
         continue;

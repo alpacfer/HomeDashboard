@@ -9,6 +9,7 @@
 // camera before it goes on.
 import { land } from '@/lib/street/land';
 import type { Actor } from '@/lib/street/model';
+import type { Camera } from '@/lib/street/render';
 import { aim, hash, type Framing } from './framing';
 import { between } from './rigs';
 import { ease, frame, turn, vehicle, type Eye, type Rig, type Stage } from './stage';
@@ -22,6 +23,9 @@ export type Cue = {
   fresh?: boolean;
   // The still shot to get ready for.
   next?: Framing;
+  // Where a shot that moves may begin before long, out in the town: see `Stage.near`. What
+  // is on goes on in the meantime.
+  soon?: Camera;
   // What is on, for the tools.
   shot: string;
 };
@@ -36,6 +40,10 @@ const PATIENCE = 5, QUIET = 30, HASTE = 2.5, SPECTACLE = 85, ENOUGH = 60;
 // What a shot loses for being of the same family as the last, or about the same one,
 // and gains for not having been seen for a while.
 const ALIKE = 45, AGAIN = 40, MISSED = 30;
+const beside = ({ x, z }: Actor) => aim(x + 8, z + 8, 3, x, z, 1.5);
+// How many seconds a place in the town is kept ready for a cut to it, and how far whoever is
+// there may go before it is another place.
+const WISHED = 25, STRAYED = 25;
 // How far apart two shots may be for the camera to go over from one to the other.
 const NEAR = 42, GLIDE = 2.1;
 
@@ -63,6 +71,9 @@ export class StreetDirector {
   private readonly seen = new Map<string, number>();
   private readonly scout = new Scout();
   private shot = '';
+  // Who was worth a shot but too far off to cut to at once, a camera beside them, and until
+  // when that holds.
+  private wish?: { key?: string; camera: Camera; until: number };
 
   // `only` names a shot to stay with, for the tools.
   constructor(private readonly seed = 0, private readonly only?: string) {}
@@ -77,7 +88,8 @@ export class StreetDirector {
     const picture = take && this.film(take, stage, jumped ? 0 : dt);
     if (picture) this.held = picture;
     // The camera of the last take goes on until the next picture is there.
-    const cue = (more: Partial<Cue> = {}): Cue => ({ moving: take && (picture ?? this.held), next: this.next, shot: this.shot, ...more });
+    this.hope(stage);
+    const cue = (more: Partial<Cue> = {}): Cue => ({ moving: take && (picture ?? this.held), next: this.next, shot: this.shot, soon: this.wish?.camera, ...more });
     if (this.next) return cue();
 
     const goesOn = (take ? picture && moves : still) && t < (still && moves ? this.brief : this.end) && !this.stuck(dt);
@@ -85,7 +97,7 @@ export class StreetDirector {
     if (goesOn && !hot) return cue();
     if (moves && (hot || this.only || this.rest > 0 || !this.held)) {
       const first = this.start(stage, hot || undefined, !!picture);
-      if (first) return { moving: first, fresh: true, shot: this.shot };
+      if (first) return cue({ moving: first, fresh: true, shot: this.shot });
     }
     this.next = this.stand(stage);
     return cue();
@@ -108,7 +120,7 @@ export class StreetDirector {
   }
 
   private forget() {
-    this.take = this.held = this.still = this.next = this.family = undefined;
+    this.take = this.held = this.still = this.next = this.family = this.wish = undefined;
     this.stood.length = this.told.length = 0;
     this.seen.clear();
     this.alarm = -Infinity;
@@ -167,7 +179,12 @@ export class StreetDirector {
       };
     }).sort((a, b) => b.score - a.score);
     for (const { offer } of worth.slice(0, 12)) {
-      const rig = offer.make(this.salt(1)), take: Take = { rig, began: t }, { take: before } = this;
+      const rig = offer.make(this.salt(1)), take: Take = { rig, began: t }, { take: before } = this, about = rig.subject?.actor;
+      if (about && stage.near && !stage.near(about.x, about.z)) {
+        // Get ready for it, and see next time whether it is still worth it.
+        this.wish ??= { key: about.key, camera: beside(about), until: t + WISHED };
+        continue;
+      }
       const first = rig.at(stage, 0, 0);
       if (!first || !sound(stage, rig, first)) continue;
       if (alive && before && !before.from && this.held && this.joins(stage, before.rig, rig, this.held, first)) take.from = { ...before, last: this.held };
@@ -185,6 +202,15 @@ export class StreetDirector {
       this.shot = rig.name;
       return (this.held = this.film(take, stage, 0) ?? first);
     }
+  }
+
+  // They do not wait for the camera. What it takes for the next place is mostly there by then.
+  private hope({ t, actors }: Stage) {
+    const { wish } = this;
+    if (!wish) return;
+    const who = actors.find(({ key }) => key === wish.key);
+    if (!who || t > wish.until) this.wish = undefined;
+    else if (Math.hypot(who.x - wish.camera.x, who.z - wish.camera.z) > STRAYED) wish.camera = beside(who);
   }
 
   // Whether the camera goes over from one shot to the next without a cut. Never into or

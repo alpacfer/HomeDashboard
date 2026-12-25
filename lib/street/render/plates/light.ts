@@ -4,10 +4,12 @@
 // and no lamp reaches a roof. Those are painted in the right colour to begin with.
 // Of the rest, four pixels that lie together share one answer.
 import { MAP_SIZE } from '@/lib/street/weather';
-import { flat, slope, type Land } from '@/lib/street/land';
+import { flat, found, sink, slope, type Land } from '@/lib/street/land';
 import type { Point } from '../mesh';
-import { SUN_SCALE } from '../shadows';
-import { POOLS, POOL_SCALE } from '../lamps';
+import { SHADE_END, SHADE_FULL, shading } from '../needs';
+import { FINE, type Pages } from '../pages';
+import { CORNER, fades, SUN_SCALE } from '../shadows';
+import { CORNER as LAMPS_CORNER, LAMPS_SEAM, POOLS, POOL_SCALE } from '../lamps';
 import type { Raster, Shades } from '../raster';
 import { MIXED } from './groups';
 import type { Packed } from './packed';
@@ -53,8 +55,9 @@ export class DarkShades {
 }
 
 // Look at every cell of the shadow map under a face, corner to corner, a cell apart.
-// `faces` at a time, because all of them take a second on the stick.
-export function sunOn(pack: Packed, shadows: Float32Array, lit: Uint8Array, from: number, to: number) {
+// `faces` at a time, because all of them take a second on the stick. `afar` is given for
+// what is in the town, once it has all the pages under these.
+export function sunOn(pack: Packed, shadows: Float32Array, lit: Uint8Array, from: number, to: number, afar?: Pages) {
   const { corners, starts } = pack, size = MAP_SIZE, scale = SUN_SCALE;
   for (let face = from; face < to; face++) {
     const at = starts[face] * 5, count = starts[face + 1] - starts[face];
@@ -71,7 +74,10 @@ export function sunOn(pack: Packed, shadows: Float32Array, lit: Uint8Array, from
           const s = Math.min(k / m, 1 - j / n), t = j / n, u = u0 + s * pu + t * qu, v = v0 + s * pv + t * qv;
           // Beyond the map nothing is dark. It is far from any camera.
           const y = corners[at + 1] + s * py + t * qy;
-          if (u < 0 || u >= size || v < 0 || v >= size || shadows[(v | 0) * size + (u | 0)] < y + 0.48) open = true;
+          if (u < 0 && afar) {
+            if (afar.at((u + CORNER) | 0, (v + CORNER) | 0) < (y + 0.48) * FINE) open = true;
+            else dark = true;
+          } else if (u < 0 || u >= size || v < 0 || v >= size || shadows[(v | 0) * size + (u | 0)] < y + 0.48) open = true;
           else dark = true;
           if (open && dark) break;
         }
@@ -95,14 +101,33 @@ export function lampsOn(pack: Packed, lamps: Point[], lit: Uint8Array) {
   }
 }
 
+// The same for some faces of the town, once all the pages under them are there. Everything
+// near the seam depends, because there a lamp of the square may be run over.
+export function poolsOn({ corners, starts }: Packed, afar: Pages, lit: Uint8Array, from: number, to: number) {
+  const cell = (v: number) => (v * POOL_SCALE + POOLS / 2 + 0.5 + LAMPS_CORNER) | 0;
+  for (let face = from; face < to; face++) {
+    let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity;
+    for (let at = starts[face] * 5; at < starts[face + 1] * 5; at += 5) {
+      west = Math.min(west, corners[at]);
+      east = Math.max(east, corners[at]);
+      north = Math.min(north, corners[at + 2]);
+      south = Math.max(south, corners[at + 2]);
+    }
+    let any = 0;
+    for (let v = cell(north), end = cell(south); v <= end && !any; v++) for (let u = cell(west), last = cell(east); u <= last && !any; u++) any = afar.at(u, v);
+    lit[face] = any ? DEPENDS : OPEN;
+  }
+}
+
 // How the light of one pixel is handed to its neighbours: they lie on the same
 // surface if they are nearly as far away.
 const ALIKE = 0.02;
 
 // The sun on the pixels that still depend, `step` at a time across and down.
-export function sunOver({ lens, pixels, depth, materials }: Raster, shadows: Float32Array, sun: number, step: 1 | 2) {
+export function sunOver({ lens, pixels, depth, materials }: Raster, shadows: Float32Array, sun: number, step: 1 | 2, afar?: Pages) {
   const { width, height, focal, sideRay, camera, cp, sp } = lens, { x, z, c, s } = camera, eye = camera.height;
   const size = MAP_SIZE, scale = SUN_SCALE, [kr, kg, kb, r0, g0, b0] = shadeOf(sun), mixed = MIXED;
+  const share = afar ? shading(camera) : 0;
   const ends = step === 2 ? [0, 1, width, width + 1] : [0];
   for (let row = 0; row < height; row += step) {
     const vy = (row + step / 2 - height / 2) / focal, forward = cp - sp * vy, up = -sp - cp * vy;
@@ -110,7 +135,7 @@ export function sunOver({ lens, pixels, depth, materials }: Raster, shadows: Flo
     const ux = c, u0 = -forward * s + 1.25 * up, vx = -s, v0 = -forward * c + 0.43 * up;
     const ax = (x + 1.25 * eye) * scale + size / 2, az = (z + 0.43 * eye) * scale + size / 2;
     for (let col = 0, first = row * width; col < width; col += step, first += step) {
-      let known = -1, dark = false;
+      let known = -1, dark = 0;
       for (let k = 0; k < ends.length; k++) {
         const i = first + ends[k];
         if (materials[i] < mixed) continue;
@@ -121,11 +146,17 @@ export function sunOver({ lens, pixels, depth, materials }: Raster, shadows: Flo
           known = near;
           const d = 1 / near, side = sideRay[col], y = eye + d * up;
           const u = ax + d * (side * ux + u0) * scale, v = az + d * (side * vx + v0) * scale;
-          dark = !(u < 0 || u >= size || v < 0 || v >= size || shadows[(v | 0) * size + (u | 0)] < y + 0.48);
+          if (u < 0) {
+            // The shadows of the town fade out in the distance.
+            dark = !share || afar!.at((u + CORNER) | 0, (v + CORNER) | 0) < (y + 0.48) * FINE ? 0 : d > SHADE_FULL ? share * (SHADE_END - d) * fades : share;
+          } else dark = u >= size || v < 0 || v >= size || shadows[(v | 0) * size + (u | 0)] < y + 0.48 ? 0 : 1;
         }
-        if (!dark) continue;
+        if (dark <= 0) continue;
         const p = pixels[i] | 0;
-        pixels[i] = 0xff000000 | ((((p >> 16) & 255) * kb + b0) & 248) << 16 | ((((p >> 8) & 255) * kg + g0) & 248) << 8 | (((p & 255) * kr + r0) & 248);
+        if (dark < 1) {
+          const r = p & 255, g = (p >> 8) & 255, b = (p >> 16) & 255;
+          pixels[i] = 0xff000000 | ((b + (b * (kb - 1) + b0 - 4) * dark + 4) & 248) << 16 | ((g + (g * (kg - 1) + g0 - 4) * dark + 4) & 248) << 8 | ((r + (r * (kr - 1) + r0 - 4) * dark + 4) & 248);
+        } else pixels[i] = 0xff000000 | ((((p >> 16) & 255) * kb + b0) & 248) << 16 | ((((p >> 8) & 255) * kg + g0) & 248) << 8 | (((p & 255) * kr + r0) & 248);
       }
     }
   }
@@ -133,9 +164,9 @@ export function sunOver({ lens, pixels, depth, materials }: Raster, shadows: Flo
 
 // The pools under the lamps on the pixels that depend: see `lampPools`.
 const share = Float64Array.from({ length: 256 }, (_, i) => i / 255);
-export function lampsOver({ lens, pixels, depth, materials }: Raster, pools: Uint8Array, land: Land = flat, step: 1 | 2) {
+export function lampsOver({ lens, pixels, depth, materials }: Raster, pools: Uint8Array, land: Land = flat, step: 1 | 2, afar?: Pages) {
   const { width, height, focal, sideRay, camera, cp, sp } = lens, { x, z, c, s } = camera, eye = camera.height;
-  const [climb, fall, top, crease, none] = slope(land), mixed = MIXED;
+  const [climb, fall, top, crease, none, edge] = slope(land), mixed = MIXED, seam = afar ? LAMPS_SEAM : -Infinity;
   const ends = step === 2 ? [0, 1, width, width + 1] : [0];
   for (let row = 0; row < height; row += step) {
     const vy = (row + step / 2 - height / 2) / focal, forward = cp - sp * vy, up = -sp - cp * vy;
@@ -153,9 +184,13 @@ export function lampsOver({ lens, pixels, depth, materials }: Raster, pools: Uin
           const d = 1 / near, side = sideRay[col];
           const wx = x + d * (side * c - forward * s), wz = z - d * (side * s + forward * c);
           const u = wx * POOL_SCALE + 512.5, v = wz * POOL_SCALE + 512.5;
-          const strength = u < 0 || v < 0 || u >= POOLS || v >= POOLS ? 0 : pools[(v | 0) * POOLS + (u | 0)];
+          const strength = u < seam ? afar!.at((u + LAMPS_CORNER) | 0, (v + LAMPS_CORNER) | 0) : u < 0 || v < 0 || u >= POOLS || v >= POOLS ? 0 : pools[(v | 0) * POOLS + (u | 0)];
           if (strength) {
-            const y = eye + d * up - climb * (wz < top ? wz : top) - (wx < crease ? fall * (wx - crease) : none);
+            let y = eye + d * up;
+            if (wx < edge) {
+              sink(wx, wz);
+              y -= found[0];
+            } else y = y - climb * (wz < top ? wz : top) - (wx < crease ? fall * (wx - crease) : none);
             if (y >= -0.1 && y <= 6) k = share[strength] * (y > 0 ? 1 - y / 6 : 1) * (d > 85 ? (170 - d) / 85 : 1);
           }
         }

@@ -151,7 +151,7 @@ test('most of the block is left out of a picture that does not show it', () => {
   const raster = new Raster(lens, new Uint32Array(640 * 360), shades), groups = new Groups(lens);
   lens.aim(orbit(6));
   raster.depth.fill(0);
-  groups.draw(raster, pack, new Uint8Array(pack.faces), new DarkShades().under(shades));
+  groups.draw(raster, [{ pack, lit: new Uint8Array(pack.faces), far: Infinity, sure: Infinity, doubt: -Infinity, lean: 0 }], new DarkShades().under(shades));
   assert.ok(groups.drawn > 500 && groups.drawn < pack.faces / 2, groups.drawn + ' of ' + pack.faces);
   // Whoever is hidden need not be drawn: that is what the plate keeps them for.
   assert.equal(typeof new Foreground(shades).hidden, 'function');

@@ -9,13 +9,16 @@
 // Pure. What a hand is, and how a plate gets there and back, is up to whoever makes
 // the crew: components/street-crew.ts for the page, `alone` below for the tools.
 import type { Light } from '@/lib/shared/light';
-import { plateBytes, plateOf, type Order, type Plate, type PlateMaker } from './plate';
+import { plateBytes, plateOf, type Order, type Plate, type PlateMaker, type Soon } from './plate';
 
 export type Hand = {
   // Get ready for the plates of this light, and call `ready` once it is.
   warm(light: Light): void;
   // Make this plate in this memory, and call `delivered` with it.
   make(order: Order, buffer: ArrayBuffer): void;
+  // Get a little further with a place that will be cut to, and call `prepared` with this
+  // number and whether that was all.
+  soon?(place: Soon, number: number): void;
 };
 // A plate on order, for the moment `time`, and what `note` says about it.
 type Job<Note> = { order: Order; time: number; note: Note; hand: number; plate?: Plate };
@@ -58,11 +61,19 @@ export class Crew<Note> {
   private restingTo = -Infinity;
   // When a larger plate may be tried again.
   private again = -Infinity;
+  // Where will be cut to, with a number for every other place, which hands have been asked
+  // to do some more for it, and which have all of it.
+  private place?: Soon;
+  private number = 0;
+  private readonly busy: boolean[];
+  private readonly there: boolean[];
 
   constructor(private readonly hands: readonly Hand[], private readonly lead = LEAD) {
     this.load = hands.map(() => 0);
     this.warm = hands.map(() => false);
     this.alive = hands.map(() => true);
+    this.busy = hands.map(() => false);
+    this.there = hands.map(() => false);
   }
 
   // How many seconds after its order a plate will be on screen.
@@ -77,6 +88,7 @@ export class Crew<Note> {
     if (this.night !== night) {
       this.night = night;
       this.warm.fill(false);
+      this.place = undefined;
       this.forgive();
       this.hands.forEach((hand, i) => this.alive[i] && hand.warm(light));
     }
@@ -98,6 +110,37 @@ export class Crew<Note> {
     this.alive[hand] = false;
     for (let i = this.queue.length - 1; i >= 0; i--)
       if (this.queue[i].hand === hand && !this.queue[i].plate) this.queue.splice(i, 1);
+  }
+
+  // Have the hands get ready for a cut to a place that may be far off, a little on each call,
+  // and say whether they all are. Between two calls they make the plates that are on order.
+  soon(place: Soon) {
+    const { camera, light, climate: { kind, wet, cover } } = place, { place: last, busy, there, warm, alive } = this;
+    if (!last || last.camera.x !== camera.x || last.camera.z !== camera.z || last.camera.angle !== camera.angle || last.camera.height !== camera.height ||
+        last.light !== light || last.climate.kind !== kind || !last.climate.wet !== !wet || !last.climate.cover !== !cover) {
+      this.place = { ...place, camera: { ...camera } };
+      this.number++;
+      there.fill(false);
+    }
+    this.hands.forEach((hand, i) => {
+      if (!alive[i] || !warm[i] || there[i] || busy[i]) return;
+      if (!hand.soon) return void (there[i] = true);
+      busy[i] = true;
+      hand.soon(this.place!, this.number);
+    });
+    return this.hands.every((_, i) => there[i] || !alive[i] || !warm[i]);
+  }
+
+  // What a hand says to that.
+  prepared(hand: number, number: number, all: boolean) {
+    this.busy[hand] = false;
+    if (number === this.number) this.there[hand] = all;
+  }
+
+  // The next plates will be late, and that says nothing about how fast the hands are: there
+  // was a cut to a place that they were not told about.
+  excuse() {
+    this.forgive(PATIENCE);
   }
 
   // Order the plate for the moment `time`. A larger size waits for `cut`, the first
@@ -232,6 +275,7 @@ export function alone<Note>(maker: () => PlateMaker) {
     make(order, buffer) {
       crew.delivered(0, order.id, (own ??= maker()).make(order, buffer).buffer, 0);
     },
+    soon: (place, number) => crew.prepared(0, number, (own ??= maker()).prepare(place)),
   }], 0);
   return crew;
 }
