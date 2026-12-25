@@ -10,9 +10,9 @@ import { land } from '@/lib/street/land';
 import { CROSS, STOPS, roadPose, type Direction, type Halt } from '@/lib/street/traffic';
 import { POSE } from '@/lib/street/who';
 import { lidl, stops } from '@/lib/street/town';
-import { edges, nearest, nodes, nodeOf, townNodeOf, type Name } from './paths';
+import { edges, names as joints, nearest, nodes, nodeOf, townNodeOf, type Name } from './paths';
 import { stationDoor } from '@/lib/street/town/rail';
-import { waitingAt } from './town/net';
+import { aisles, paths, townNodes, waitingAt } from './town/net';
 
 export type Kind = 'door' | 'seat' | 'view' | 'rest' | 'table' | 'stop' | 'spill' | 'bike' | 'car' | 'edge';
 // What a visit is good for. Everybody runs short of each of these as time passes.
@@ -48,6 +48,8 @@ export type Place = {
   // the stop.
   stop?: Direction;
   halt?: Halt;
+  // The house out in the town that it belongs to, by its number in lib/street/town/homes.ts.
+  house?: number;
 };
 
 export const places: Place[] = [];
@@ -166,6 +168,21 @@ for (const { x, z, footX, footZ } of spots)
 // Beside the driver's door in each bay and at each pump.
 for (const { x, z, footX, footZ } of bays)
   put('car', 'car', { x: footX, z: footZ, angle: Math.atan2(z - footZ, x - footX) }, {}, [0, 0]);
+
+// The houses out in the town whose people come and go: the front door, further out than its leaf
+// swings, and where the path passes the car in the drive. And where one gets to a car on the car
+// park of the Lidl, all along its aisles.
+export type Dwelling = { house: number; door: number; drive: number };
+export const dwellings: readonly Dwelling[] = paths.map(({ home: { index: house, door: { x, z, angle }, walk }, nodes: way }) => {
+  const door0 = places.length, last = joints.length + way[way.length - 1], beside = Math.min(1, walk.length - 1);
+  door('house', { x, z, angle: angle - Math.PI / 2 }, 1.35, {}, [40, 200], { house, node: last, room: 1 });
+  put('drive', 'car', { ...walk[beside], angle: 0 }, {}, [0, 0], { house, node: joints.length + way[beside], room: 9 });
+  return { house, door: door0, drive: door0 + 1 };
+});
+export const lot: readonly number[] = aisles.map((node) => {
+  put('lot', 'car', { ...townNodes[node], angle: 0 }, {}, [0, 0], { node: joints.length + node, room: 9 });
+  return places.length - 1;
+});
 
 // Out in the town: the two doors, where the 164 halts, and the far ends of the roads. From
 // the square nobody goes there on foot, since it is half a mile (./town/shopping).

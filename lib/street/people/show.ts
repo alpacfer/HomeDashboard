@@ -22,7 +22,7 @@ export function show(p: Person, scene: Scene, low: number, lifted: boolean) {
   }
   body.pitch = body.roll = body.pivot = undefined;
   body.guided = led;
-  const moves = !led && (p.state === DO.walk || p.state === DO.kerb || p.state === DO.queue || p.state === DO.aside || p.state === DO.fetch || p.state === DO.hurt || p.state === DO.board || p.state === DO.chat) && p.speed > 0;
+  const moves = !led && (p.state === DO.walk || p.state === DO.kerb || p.state === DO.queue || p.state === DO.aside || p.state === DO.fetch || p.state === DO.hurt || p.state === DO.board || p.state === DO.chat || p.state === DO.roam) && p.speed > 0;
   body.x = p.x + (moves ? p.aimX * p.speed * dt : 0);
   body.z = p.z + (moves ? p.aimZ * p.speed * dt : 0);
   body.angle = led || !moves ? p.facing : Math.atan2(p.aimZ, p.aimX);

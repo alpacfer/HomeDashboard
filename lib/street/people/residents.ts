@@ -7,12 +7,14 @@ import { accompany } from './along';
 import { census, choose } from './errands';
 import { edges, nodes } from './paths';
 import { DO, createPerson, type Person } from './person';
-import { homes, places, type Place } from './places';
+import { dwellings, homes, places, type Place } from './places';
 import type { Scene } from './scene';
 import { legOf, setOut } from './way';
 
 export const ADULTS = 32;
 const SENIORS = 4, CHILDREN = 4;
+// So many places there are on the square: those of the town come after them.
+const SQUARE = dwellings[0].door;
 const looks = [
   ...Array.from({ length: ADULTS }, (_, i) => i),
   ...Array.from({ length: SENIORS }, (_, i) => 48 + i),
@@ -70,7 +72,7 @@ export function scatter(list: readonly Person[], scene: Scene, quota: number, ar
     const p = list[(i * 17) % list.length];
     if (p.leader >= 0 || p.rides) continue;
     census(list, scene);
-    const place = places[choose(p, scene, p.follower < 0 ? 1 : 2)], from = places[Math.floor(random() * places.length)];
+    const place = places[choose(p, scene, p.follower < 0 ? 1 : 2)], from = places[Math.floor(random() * SQUARE)];
     if (place.kind === 'edge' || !setOut(p, place.index, scene, from.node)) continue;
     out++;
     // At a bench, a window or a stop one can be there already.

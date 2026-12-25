@@ -8,6 +8,7 @@ import type { Loose } from './fetch';
 import { wants } from './places';
 import { APART, type Stepper } from './steer';
 import type { Outing } from './town/outing';
+import type { Home } from '@/lib/street/town/homes';
 
 // What somebody is about at the moment.
 export const DO = {
@@ -33,6 +34,8 @@ export const DO = {
   fetch: 16,
   // Knocked over by a car, and waiting at the kerb for somebody to see to them.
   hurt: 17,
+  // Off the net, across a garden or the car park, to a car or a bicycle of their own.
+  roam: 22,
 } as const;
 
 export type Person = Stepper & {
@@ -105,6 +108,8 @@ export type Person = Stepper & {
   // Whether they are one of those out in the town (./town/folk), where they take the bus to,
   // and how far they are if they are on the way to the Lidl or back.
   town: boolean;
+  // The house out there that is theirs, if they are one of ./town/neighbours.
+  house?: Home;
   fare?: Fare;
   outing?: Outing;
 };
@@ -130,7 +135,7 @@ export function createPerson(index: number, who: number, random: () => number): 
     lane: 0.2 + random() * 0.75, nerve: random(), taste: random() * 9, need, rate, load: POSE.walk, pose: POSE.stand,
     aimX: 1, aimZ: 0, speed: 0, facing: 0, thinkAt: 0, stuck: 0, tries: 0, slim: 0, turnAt: 0, near: Infinity, nearAt: 0, waited: 0, held: false, sociable: random() * 40, level: 0.15,
     task: undefined, phase: 0, shy: 0, rides: false, bike: undefined, car: undefined,
-    town: false, fare: undefined, outing: undefined,
+    town: false, house: undefined, fare: undefined, outing: undefined,
   };
 }
 
