@@ -125,6 +125,23 @@ test('a rider stays behind a slower one where there is no room, and passes on th
   assert.ok(!lane.physics.impact && Math.abs(second.speed - first.speed) < 0.4);
 });
 
+test('a wheel against the one in front is a reason to step back and ride round them, not to push them along', () => {
+  const road = new Road(), way = track();
+  const first = road.ride(way, { at: 42, off: -0.4, mood: { ...calm, dazed: 60 } }), second = road.ride(way, { at: 40.2, off: 0.05, mood: calm });
+  road.run(1);
+  const { x } = first.state;
+  assert.ok(road.run(25, () => second.at > first.at + 3), 'gets by');
+  assert.ok(first.state.x < x + 0.1, `pushed on by ${first.state.x - x}`);
+});
+
+test('a rider who is pushed along while they stand knows where they have got to', () => {
+  const road = new Road(), d = road.ride(track(), { at: 40, mood: { ...calm, dazed: 60 } });
+  road.run(1);
+  d.state.x += 1.5;
+  road.run(1);
+  assert.ok(Math.abs(d.at - 41.5) < 0.1, `at ${d.at}`);
+});
+
 test('a rider lets somebody cross, and does not wait for whoever is over already', () => {
   for (const [name, walks] of Object.entries({ over: 1.3, away: -1.3 })) {
     const road = new Road(), d = road.ride(track(), { speed: 5, mood: calm });

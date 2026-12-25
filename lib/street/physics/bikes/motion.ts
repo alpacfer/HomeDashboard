@@ -95,7 +95,9 @@ export function move(o: ObjectState, d: Cyclist) {
   for (let k = 0; k < steps; k++) {
     pedals(d, h);
     drift(d, h);
-    const v = Math.abs(d.speed), dir = d.speed < 0 ? -1 : 1, wants = v < 0.05 && !d.back ? 0 : bend(d, x, z, angle);
+    const v = Math.abs(d.speed), dir = d.speed < 0 ? -1 : 1;
+    // Whoever stands does not steer, but looks where they are: they may have been pushed.
+    const steer = bend(d, x, z, angle), wants = v < 0.05 && !d.back ? 0 : steer;
     // Over with it, as far as that bend needs, and as far as the tyres hold.
     const most = Math.min(OVER, Math.atan((0.8 * hold) / G)), steers = smooth((v - SLOW) / (FAST - SLOW));
     const over = v < 0.3 ? 0 : clamp(Math.atan((d.speed * d.speed * wants) / G), most);

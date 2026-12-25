@@ -180,7 +180,8 @@ const bends = [1, -1].flatMap((side) => [false, true].flatMap((north) => [-1, 1]
 
 const corners = mouths.flatMap(({ side, x, z, c, s }) => [-1, 1].flatMap((hand) => {
   const edge = kerbside(side) - side * trackWidth;
-  return rounded(edge, z + ((edge - x) * s) / c + (hand * HALFWAY) / Math.abs(c), [c, s], [0, hand]);
+  // The track goes over them, since it may turn aside there for a bus stop.
+  return rounded(edge, z + ((edge - x) * s) / c + (hand * HALFWAY) / Math.abs(c), [c, s], [0, hand]).map((o): Area => ({ ...o, kind: 'street', rank: 3 }));
 }));
 
 const lanes = streets.map(([x, z, u, v]): Area => {

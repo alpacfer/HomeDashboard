@@ -153,10 +153,13 @@ export function ride(o: ObjectState, d: Cyclist, crowd: Crowd, events: StreetEve
   // no room for that they ask those behind them, and so it goes on to the last one.
   // On the way to a place for it ./errand sees to that.
   d.vain = Math.abs(d.speed) < 0.2 && wish > 0.4 && !d.legs ? d.vain + dt : 0;
-  const wedged = stands && !d.back && (d.vain > 1 || (d.stuck > 7 && d.room < 2) || (d.room < 1.6 && !!d.who?.cyclist?.pleads));
+  // Somebody who drives has stood before their front wheel for a while, and waits for just them.
+  const his = d.room < 3 ? d.who?.driver : undefined, bars = !!his && his.ahead.who === o && his.stood > 8;
+  const asked = bars || (d.room < 1.6 && !!d.who?.cyclist?.pleads), wedged = stands && !d.back && (d.vain > 1 || (d.stuck > 7 && d.room < 2) || asked);
   // Whoever has gone back here twice already and stands before the same thing again needs
-  // the others to move. If they do not hear it in a while, it is back once more.
-  if (Math.abs(d.at - d.tried) > 6 || d.stuck > 13) d.tries = 0;
+  // the others to move. If they do not hear it in a while, it is back once more, also for
+  // those who have been waiting all that time.
+  if (Math.abs(d.at - d.tried) > 6 || d.stuck > 13 || d.stood > 15) d.tries = 0;
   const clear = wedged && d.tries < 2 && clearBehind(o, d, crowd);
   d.pleads = wedged && !clear;
   if (clear) {
@@ -165,6 +168,8 @@ export function ride(o: ObjectState, d: Cyclist, crowd: Crowd, events: StreetEve
     d.back = 0.9 + 0.6 * chance(d);
     d.stuck = 4.5;
     d.vain = 0;
+    // The room is for somebody else, who has to get there first.
+    if (asked) d.lets = 4 + 2 * d.care;
   }
   if (d.back > 0) {
     d.back = clearBehind(o, d, crowd) ? d.back : 0;
@@ -172,6 +177,10 @@ export function ride(o: ObjectState, d: Cyclist, crowd: Crowd, events: StreetEve
   }
   // Knocked back, and not pushing it back: hands on the brakes before anything else.
   if (d.speed < -0.15 && !d.back) wish = -3.4;
+  if (d.lets > 0 && !d.back) {
+    d.lets -= dt;
+    wish = Math.min(wish, -1);
+  }
   d.wish = wish;
   if (wish < -2 && v > 1) a.reaction = 'brake';
   else if (Math.abs(d.lane - d.aim) > 0.5 && v > 2) a.reaction = 'dodge';
