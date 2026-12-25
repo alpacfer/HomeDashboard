@@ -74,6 +74,8 @@ test('riders and drivers get off, go about their errand on foot, and take the sa
   live(8, 130, (fleet, t, street) => {
     const { riders } = street.physics;
     for (const p of populationOf(street.physics).list) {
+      // Those with a car of their own are in street-people-neighbours.test.mjs.
+      if (p.house) continue;
       const thing = p.bike ?? p.car, was = left.get(p.index);
       if (thing) {
         said[p.bike ? 'bike' : 'car'].add(thing.key);

@@ -86,7 +86,7 @@ test('there are fewer about at night and in the rain, and nobody sits out in it'
     for (const { t, list } of alone(240, options)) {
       if (t < 120) continue;
       frames++;
-      sum += list.filter((p) => outdoors(p) && !p.town).length;
+      sum += list.filter((p) => outdoors(p) && !p.town && !p.house).length;
       sitting += list.filter((p) => p.state === DO.visit && places[p.goal].kind === 'seat').length;
     }
     return { count: sum / frames, sitting };

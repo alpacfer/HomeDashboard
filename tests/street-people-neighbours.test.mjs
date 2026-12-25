@@ -1,0 +1,117 @@
+// Those who live in the houses out in the town: how they choose what to go by, and whole trips
+// of theirs in the traffic of the whole street, from their own front door and back to it.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { populationOf } from '../lib/street/model.ts';
+import { DO, outdoors } from '../lib/street/people/person.ts';
+import { places } from '../lib/street/people/places.ts';
+import { bother, choose } from '../lib/street/people/town/means.ts';
+import { NEIGHBOURS } from '../lib/street/people/town/neighbours.ts';
+import { legs } from '../lib/street/people/town/outing.ts';
+import { byKerb, cross, endOf, stroll } from '../lib/street/people/town/owncar.ts';
+import { between } from '../lib/street/physics/cars/parking.ts';
+import { crossable } from '../lib/street/physics/cars/ground.ts';
+import { along, halfAt, nearest, TRACK } from '../lib/street/town.ts';
+import { homes, riseAt } from '../lib/street/town/homes.ts';
+import { live } from './helpers/road.mjs';
+
+const lots = (seed) => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+const like = { foot: 1, bike: 1, bus: 1, car: 1 };
+
+test('somebody goes by what suits them there and then, and not always by the same', () => {
+  const all = { far: 520, load: true, wet: false, night: false, car: true, bike: true, bus: 90, walk: 60, ride: 400 }, random = lots(3);
+  const count = (choice, liking = like) => {
+    const seen = {};
+    for (let i = 0; i < 300; i++) {
+      const by = choose(choice, liking, random);
+      seen[by] = (seen[by] ?? 0) + 1;
+    }
+    return seen;
+  };
+  // Round the corner one walks, and a long way one does not if there is anything else.
+  assert.ok(count({ ...all, far: 60, bus: Infinity }).foot > 200);
+  assert.ok(!count({ ...all, far: 900 }).foot);
+  assert.ok(Object.keys(count({ ...all, bike: false })).length > 1, JSON.stringify(count({ ...all, bike: false })));
+  assert.ok(bother('bike', all) < bother('car', all) && bother('bike', { ...all, wet: true }) > bother('car', { ...all, wet: true }));
+  // What is not there cannot be taken, and nobody runs for a bus that they do not get.
+  assert.equal(bother('car', { ...all, car: false }), Infinity);
+  assert.equal(bother('bus', { ...all, bus: 20 }), Infinity);
+  assert.deepEqual(Object.keys(count({ ...all, car: false, bike: false, bus: Infinity })), ['foot']);
+  // Whoever cannot stand the car goes by something else.
+  assert.ok(!count({ ...all, bike: false }, { ...like, car: 4 }).car);
+});
+
+test('one gets to a car by the end of it that is nearer, and over the pavement if it is at the kerb', () => {
+  const home = homes.find((one) => one.road.name === 'avenue' && one.side > 0 && crossable(one)), { drive, road, at, side } = home;
+  const car = (x, z, angle, where) => ({ at: where, driver: { make: { length: 4.4, width: 1.8 }, state: { x, z, angle, c: Math.cos(angle), s: Math.sin(angle), length: 4.4, width: 1.8 } } });
+  const c = Math.cos(drive.angle), s = Math.sin(drive.angle), deep = car(drive.x + (drive.length - 2.3) * c, drive.z + (drive.length - 2.3) * s, drive.angle, 'home');
+  // At the back of the drive there is a wall, however near one is to that end.
+  assert.equal(endOf(deep, home, drive.x + 20 * c, drive.z + 20 * s), -1);
+  assert.ok(!byKerb(deep, home));
+  const p = along(road, at + 14, side * (halfAt(road, at) - 1)), kerb = car(p.x, p.z, p.angle, 'home');
+  assert.ok(byKerb(kerb, home));
+  const way = stroll(), me = { x: home.walk[0].x, z: home.walk[0].z, state: DO.walk };
+  assert.ok(cross(me, kerb, home, way, true, 0));
+  assert.equal(me.state, DO.roam);
+  assert.equal(way.count, 3);
+  // Along the pavement first, behind the track, and round it to the side of the wheel.
+  for (const { x, z } of way.by.slice(0, 2)) assert.ok(Math.abs(nearest(road, x, z).off) > halfAt(road, at) + TRACK);
+  assert.ok(Math.abs(nearest(road, way.by[2].x, way.by[2].z).off) < halfAt(road, at) - 1);
+  assert.ok(cross(me, kerb, home, way, false, 0) && way.count === 1);
+  assert.ok(!cross(me, deep, home, way, false, 0), 'from a drive one walks straight on');
+});
+
+test('they drive to the Lidl and home again, get out there, walk, shop, and nobody is moved by anybody else', () => {
+  const trips = new Map(), last = new Map(), cars = new Set();
+  let shopped, returned, swung = 0, climbed = 0;
+  live(1, 900, (fleet, t, street) => {
+    const people = populationOf(street.physics);
+    if (!people) return false;
+    const { road } = street.physics, say = (p, what) => assert.fail(`person ${p.index} ${what} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} after ${t.toFixed(1)} s`);
+    const those = people.list.filter((p) => p.house);
+    assert.equal(those.length, NEIGHBOURS);
+    for (const p of those) {
+      const here = outdoors(p), was = last.get(p), o = p.outing, body = here && road.find((a) => a.key === p.body.key), own = fleet.trips.list.find((trip) => trip.key === 'own:' + p.house.index)?.driver?.state;
+      if (own) cars.add(own.key);
+      const { x, z } = body || p;
+      if (here && was && Math.hypot(x - was.x, z - was.z) > 0.25) say(p, 'jumps');
+      if (last.size && here !== !!was && t > 0.1) {
+        // By a door that opens for them, or in and out of their own car.
+        const at = here ? p : was, near = (q, far) => q && Math.hypot(q.x - at.x, q.z - at.z) < far;
+        if (!places.some((q) => q.kind === 'door' && near({ x: q.inX, z: q.inZ }, 0.4)) && !near(own, 0.9) && !(o?.by === 'bus')) say(p, here ? 'comes from nowhere' : 'is gone');
+      }
+      if (here) last.set(p, { x, z });
+      else last.delete(p);
+      if (body && p.state !== DO.mount && p.state !== DO.dismount) for (const car of road) {
+        if ((car.kind === 'car' || car.kind === 'parked') && Math.abs(car.x - x) < 6 && Math.abs(car.z - z) < 6 && between({ x, z, angle: 0, length: 0.3, width: 0.3 }, car) < 0) say(p, 'walks through ' + car.key);
+      }
+      if ((p.state === DO.leave || p.state === DO.enter) && places[p.goal].house === p.house.index) {
+        // The door is open for them, and they stand as high as the step under their feet.
+        swung = Math.max(swung, people.ajar(p.house.index));
+        const { door } = p.house, out = (p.x - door.x) * Math.cos(door.angle) + (p.z - door.z) * Math.sin(door.angle);
+        if (body.watched && p.speed < 0.1 && out < 1) assert.ok(Math.abs(p.body.y - riseAt(p.house, out)) < 0.05, `${p.body.y} at ${out}`);
+        climbed++;
+      }
+      if (!o) continue;
+      let trip = trips.get(o);
+      if (!trip) trips.set(o, (trip = { p, by: o.by, to: o.to, legs: [] }));
+      if (trip.legs.at(-1) !== o.leg) trip.legs.push(o.leg);
+      if (o.by !== 'car') continue;
+      assert.equal(o.own, 'own:' + p.house.index);
+      if (o.ride && (o.ride !== o.own || !own || Math.hypot(own.x - o.x, own.z - o.z) > 1)) say(p, 'is not in the car they are said to be in');
+      if (['riding', 'riding home'].includes(o.leg) && !o.ride && own) say(p, 'drives in nothing');
+    }
+    for (const [o, { p, to, by, legs: seen }] of trips) {
+      if (people.outings.includes(o) || by !== 'car') continue;
+      if (to === 'lidl' && seen.length === 9) shopped ??= seen;
+      if (to === 'home' && p.state === DO.inside) returned ??= seen;
+    }
+    return shopped && returned;
+  });
+  const order = (list) => list.map((leg) => legs.indexOf(leg));
+  assert.ok(shopped && returned, JSON.stringify([...trips.values()].map((trip) => trip.legs)));
+  assert.deepEqual(order(shopped), order(shopped).toSorted((a, b) => a - b));
+  assert.deepEqual(shopped.filter((leg) => leg.includes('parking')), ['parking', 'parking at home']);
+  assert.deepEqual(returned, ['riding home', 'parking at home', 'walking home']);
+  assert.ok(swung > 0.9 && climbed > 10 && cars.size > 3);
+});

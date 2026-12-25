@@ -244,6 +244,11 @@ test('five minutes of traffic in the town', () => {
     for (const o of street.physics.road) {
       // The road over the motorway to the north goes on for a bit there too.
       if (o.x > -170 || (o.x > -260 && o.z < -130) || (o.kind !== 'car' && o.kind !== 'bus' && o.kind !== 'bike')) continue;
+      // Somebody's own car, in front of their house or at the Lidl, stands as long as they like.
+      if (o.driver?.visit?.stands) {
+        last.set(o.key, { key: o.key, x: o.x, z: o.z, still: 0, i });
+        continue;
+      }
       if (o.kind === 'car') out++;
       let was = last.get(o.key);
       if (!was) {

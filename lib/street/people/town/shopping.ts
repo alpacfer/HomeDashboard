@@ -38,14 +38,17 @@ function spare(list: readonly number[], scene: Scene) {
 
 // Whether somebody who wonders what to do next goes to the Lidl. `list` is who does already.
 export function tempted(p: Person, scene: Scene, list: readonly Outing[]) {
-  if (p.rides || p.load || p.leader >= 0 || p.follower >= 0 || list.length >= MOST || !scene.trading) return false;
+  if (p.rides || p.load || p.leader >= 0 || p.follower >= 0 || !scene.trading) return false;
+  let out = 0;
+  for (let i = 0; i < list.length; i++) if (list[i].from === 'square') out++;
+  if (out >= MOST) return false;
   const walk = (ROUND * Math.hypot(p.x - STOPS.west.x, p.z - STOPS.west.z)) / p.pace, left = scene.expected - walk;
   if (left < EARLY || left > SOON) return false;
-  return 1.1 * p.need[GOODS] + 0.7 * p.need[FOOD] + WHIM * scene.random() > WORTH + EACH * list.length;
+  return 1.1 * p.need[GOODS] + 0.7 * p.need[FOOD] + WHIM * scene.random() > WORTH + EACH * out;
 }
 export function begin(p: Person, scene: Scene, list: Outing[]) {
   const { inX: x, inZ: z, angle } = places[p.home];
-  p.outing = { key: p.body.key, who: p.who, by: 'bus', to: 'lidl', leg: 'to the stop', since: scene.time, ride: undefined, own: undefined, x: p.x, z: p.z, home: { x, z, angle } };
+  p.outing = { key: p.body.key, who: p.who, by: 'bus', to: 'lidl', from: 'square', leg: 'to the stop', since: scene.time, ride: undefined, own: undefined, x: p.x, z: p.z, home: { x, z, angle } };
   list.push(p.outing);
 }
 export function end(p: Person, list: Outing[]) {

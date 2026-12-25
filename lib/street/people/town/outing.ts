@@ -22,6 +22,8 @@ export type Outing = {
   by: Means;
   // For the shopping, home from somewhere off the map, or off to there.
   to: 'lidl' | 'home' | 'away';
+  // Whether they live by the square, or in one of the houses out there.
+  readonly from: 'square' | 'town';
   leg: Leg;
   // Since when, in seconds.
   since: number;

@@ -116,7 +116,7 @@ function byHouse(n: number, d: Driver, home: Home, way: Way, crowd: Crowd, claim
   const { make } = d, { drive, road, at, side } = home, own = habitsOf(d), ground = groundOf(home), c = Math.cos(drive.angle), s = Math.sin(drive.angle);
   const door = home.door;
   let worse = 0;
-  if (n > 10 && road.count > 300) {
+  if (n > (own.kerb === 1 ? 6 : 10) && road.count > 300) {
     // At the kerb of Ellegårdsvej, between those who always stand there: on the side that one
     // comes by, and not before a drive, a zebra or a stop.
     const place = at + pick(d, -26, 26), dir = locate(way, along(road, place, 0).x, along(road, place, 0).z, d.at + 40).at > 0 && facing(way, road, place) > 0 ? 1 : -1;
@@ -140,7 +140,7 @@ function byHouse(n: number, d: Driver, home: Home, way: Way, crowd: Crowd, claim
     worse = 0.35 * Math.abs(u - (first + (last - first) * own.deep)) + (back ? 1.8 - 3.4 * own.backs : 0);
   }
   if (!judge(out, d, ground, crowd, claimed)) return undefined;
-  out.worse = worse + (room.door ? 0 : 1.5) + 0.05 * Math.hypot(out.x - door.x, out.z - door.z) + 0.8 * chance(d);
+  out.worse = worse + (room.door ? 0 : 4) + 0.05 * Math.hypot(out.x - door.x, out.z - door.z) + 0.8 * chance(d);
   out.at = d.at;
   return out;
 }

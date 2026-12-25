@@ -89,7 +89,7 @@ test('a child goes over the road with whoever it is with, and is not left in a d
     assert.equal(goesAlong(adult, list), false, 'the other way round');
   }
   // The doorway by hand: whether that happens is up to them.
-  Object.assign(child, { state: DO.leave, x: adult.x + 2, z: adult.z });
+  Object.assign(child, { state: DO.leave, goal: -1, x: adult.x + 2, z: adult.z });
   Object.assign(adult, { state: DO.walk });
   assert.equal(waitsFor(adult, list, last), true, 'gone without it');
   child.x += 30;

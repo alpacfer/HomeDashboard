@@ -27,10 +27,14 @@ test('somebody goes to the Lidl with the 164 and comes home with a bag, a step a
     const buses = fleet.buses.running.map(({ trip }) => trip);
     for (const o of people.outings) {
       let seen = trips.get(o);
-      if (!seen) trips.set(o, (seen = { legs: [], buses: [], bag: false }));
+      // Those who live out there have trips of their own: tests/street-people-neighbours.test.mjs.
+      if (!seen) trips.set(o, (seen = { legs: [], buses: [], bag: false, house: people.list.find((q) => q.outing === o).house }));
       if (seen.legs.at(-1) !== o.leg) seen.legs.push(o.leg);
       const p = people.list.find((q) => q.outing === o), body = street.physics.road.find((a) => a.key === o.key);
-      if (o.leg === 'riding' || o.leg === 'riding home') {
+      if (o.by === 'car' && o.ride) {
+        const car = street.physics.road.find((a) => a.key === o.ride);
+        if (!car || car.key !== o.own || Math.hypot(car.x - o.x, car.z - o.z) > 2) say(p, 'is not in their car', t);
+      } else if (o.by === 'bus' && (o.leg === 'riding' || o.leg === 'riding home')) {
         const bus = buses.find((b) => b.town && b.town.key === o.ride);
         if (!bus) say(p, 'rides on no bus', t);
         if (Math.hypot(bus.x - o.x, bus.z - o.z) > 7) say(p, 'is not where the bus is', t);
@@ -56,14 +60,14 @@ test('somebody goes to the Lidl with the 164 and comes home with a bag, a step a
         }
       } else if (here !== !!was && last.size) {
         // Into the picture and out of it by a door, by a bus or at the end of a road.
-        const at = here ? p : was;
-        const by = places.some((o) => (o.kind === 'door' && Math.hypot(o.inX - at.x, o.inZ - at.z) < 0.8) || (o.kind === 'edge' && Math.hypot(o.x - at.x, o.z - at.z) < 2.5)) || buses.some((o) => Math.hypot(o.x - at.x, o.z - at.z) < 7);
+        const at = here ? { x, z } : was;
+        const by = places.some((o) => (o.kind === 'door' && Math.hypot(o.inX - at.x, o.inZ - at.z) < 0.8) || (o.kind === 'edge' && Math.hypot(o.x - at.x, o.z - at.z) < 2.5)) || buses.some((o) => Math.hypot(o.x - at.x, o.z - at.z) < 7) || (p.house && fleet.trips.list.some(({ driver }) => driver?.state && Math.hypot(driver.state.x - at.x, driver.state.z - at.z) < 1));
         if (!by && frames > 3) say(p, here ? 'comes from nowhere' : 'is gone', t);
       }
       if (here) last.set(p, { x, z });
       else last.delete(p);
     }
-    for (const [o, seen] of trips) if (!people.outings.includes(o) && seen.legs.length === LEGS.length) done ??= seen;
+    for (const [o, seen] of trips) if (!seen.house && !people.outings.includes(o) && seen.legs.length === LEGS.length) done ??= seen;
     return !!done;
   }, FROM);
   assert.ok(done, 'nobody has got home: ' + [...trips.values()].map((s) => s.legs.at(-1)));
