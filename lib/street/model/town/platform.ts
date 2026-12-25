@@ -7,7 +7,7 @@ import { Model, solid, texture, type Point } from '@/lib/street/render';
 import { CAGE, benches, BENCH, bins, boards, checks, flights, HALL, lamps, posts, ROOF, screenAt, stairAt } from '@/lib/street/trains/places';
 import { DECK, edgeAt, FLOOR, halfAt, LIFT, PLATFORM, railAt, spotAt, STAIRS, TUNNEL } from '@/lib/street/town/rail';
 import { dark, letters, metal, paving, PI, white } from '../materials';
-import { beside, sea, STONES, type Here } from './railway';
+import { beside, sea, STONES, underLamps, type Here } from './railway';
 import { steps } from './tunnel';
 
 const SLAB = 0xa9a59b, LIT = 0x18e8468, WOOD = 0x9a6a42, BLUE = 0x23408c, FRAME = 0x3f434b;
@@ -195,12 +195,13 @@ export function platform(m: Model, here: Here, night: boolean) {
   const deep = sea(m), [x, , z] = beside((STAIRS.from + STAIRS.to) / 2, 0, 0);
   deck(deep, here, night);
   roof(deep, here, night);
-  things(deep, here, night);
-  if (here(x, z)) {
+  underLamps(deep, night, () => {
+    things(deep, here, night);
+    if (!here(x, z)) return;
     stairs(deep, night);
     cage(deep, night);
     hall(deep, night);
-  }
+  });
   signals(deep, here);
 }
 

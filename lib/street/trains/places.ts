@@ -40,7 +40,10 @@ export const flights = [
   { from: STAIRS.to - flight, to: STAIRS.to, low: (foot + FLOOR) / 2, high: FLOOR },
 ] as const;
 export function stairAt(d: number) {
-  for (const { from, to, low, high } of flights) if (d < to) return low + Math.max(0, Math.min(1, (d - from) / (to - from))) * (high - low);
+  for (let i = 0; i < flights.length; i++) {
+    const { from, to, low, high } = flights[i];
+    if (d < to) return low + Math.max(0, Math.min(1, (d - from) / (to - from))) * (high - low);
+  }
   return FLOOR;
 }
 // Who goes up keeps to the right, and so does who comes down.

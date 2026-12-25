@@ -19,6 +19,9 @@ export const seatCount = benches.length * 6;
 
 const { from: foot, off: middle, half } = STAIRS;
 const wall = middle + half + 0.16;
+// What is in the way, with room for whoever goes round it: four numbers each in one row, for
+// it is gone through many times a frame.
+const solid = Float64Array.from(blocks.flatMap(([d, off, long, wide]) => [d, off, long + ROOM, wide + ROOM]));
 // Whether one can be there, of all those on foot in the same part of the station.
 export function allowed(p: Rider, d: number, off: number, edges: Edges) {
   switch (p.zone) {
@@ -29,9 +32,8 @@ export function allowed(p: Rider, d: number, off: number, edges: Edges) {
     case 'platform': {
       const open = off > 0 ? edges.right : edges.left;
       if (d < PLATFORM.from + 0.5 || d > foot - 0.32 || Math.abs(off) > edgeAt(d) - (open ? 0.32 : LINE)) return false;
-      for (let i = 0; i < blocks.length; i++) {
-        const [x, z, long, wide] = blocks[i], u = Math.abs(d - x), v = Math.abs(off - z);
-        if (u < long + ROOM && v < wide + ROOM) return false;
+      for (let i = 0; i < solid.length; i += 4) {
+        if (Math.abs(d - solid[i]) < solid[i + 2] && Math.abs(off - solid[i + 1]) < solid[i + 3]) return false;
       }
       return true;
     }
@@ -68,7 +70,7 @@ function bumps(p: Rider, all: readonly Rider[], d: number, off: number) {
 const TURNS = [0, 0.45, 0.9, 1.35, 1.8, 2.2];
 // One step towards (toD, toOff). It says how far it still is.
 export function walk(p: Rider, dt: number, toD: number, toOff: number, all: readonly Rider[], edges: Edges, pace = p.pace) {
-  const x = toD - p.d, z = toOff - p.off, rest = Math.hypot(x, z);
+  const x = toD - p.d, z = toOff - p.off, rest = Math.sqrt(x * x + z * z);
   if (rest < 0.03) {
     p.speed = 0;
     return rest;
@@ -110,8 +112,10 @@ export function walk(p: Rider, dt: number, toD: number, toOff: number, all: read
   // Along the edge of what is in the way, if not straight on.
   const lost = !allowed(p, p.d, p.off, edges);
   if (go > 0 && bumps(p, all, d, off)) p.speed = 0;
-  else if (go > 0 && (lost || allowed(p, d, off, edges))) [p.d, p.off] = [d, off];
-  else if (go > 0 && allowed(p, d, p.off, edges)) p.d = d;
+  else if (go > 0 && (lost || allowed(p, d, off, edges))) {
+    p.d = d;
+    p.off = off;
+  } else if (go > 0 && allowed(p, d, p.off, edges)) p.d = d;
   else if (go > 0 && allowed(p, p.d, off, edges)) p.off = off;
   else p.speed = 0;
   if (p.speed) p.walked += go;
@@ -129,7 +133,7 @@ export function face(p: Rider, angle: number, dt: number, rate = 5) {
 
 // Straight on, whatever is there: through a door, in the train, onto a seat.
 export function stride(p: Rider, dt: number, toD: number, toOff: number, pace = p.pace) {
-  const x = toD - p.d, z = toOff - p.off, rest = Math.hypot(x, z);
+  const x = toD - p.d, z = toOff - p.off, rest = Math.sqrt(x * x + z * z);
   if (rest < 0.02) {
     p.speed = 0;
     return 0;
@@ -153,9 +157,9 @@ export function part(all: readonly Rider[], dt: number, edges: Edges) {
     for (let k = i + 1; k < all.length; k++) {
       const q = all[k];
       if (!loose(q)) continue;
-      const x = q.d - p.d, z = q.off - p.off, away = Math.hypot(x, z);
-      if (away >= TOUCH) continue;
-      const u = away > 0.01 ? x / away : 1, v = away > 0.01 ? z / away : 0, by = Math.min(TOUCH - away, 1.2 * dt);
+      const x = q.d - p.d, z = q.off - p.off, square = x * x + z * z;
+      if (square >= TOUCH * TOUCH) continue;
+      const away = Math.sqrt(square), u = away > 0.01 ? x / away : 1, v = away > 0.01 ? z / away : 0, by = Math.min(TOUCH - away, 1.2 * dt);
       const fixed = p.sits || q.sits ? 1 : 0.5;
       if (!p.sits && allowed(p, p.d - u * by * fixed, p.off - v * by * fixed, edges)) {
         p.d -= u * by * fixed;

@@ -89,6 +89,8 @@ function slope(deep: Model, a: Point, b: Point, c: Point, d: Point, shade: numbe
   cut(c[2], d[2], down);
   cut(c[0] - c[2], d[0] - d[2], slant);
   cuts.sort((p, q) => p - q);
+  // Two that are almost one are one, and the ends stay where they are.
+  for (let i = cuts.length - 2; i > 0; i--) if (cuts[i + 1] - cuts[i] < 0.02 || cuts[i] < 0.02) cuts.splice(i, 1);
   const low = (f: number): Point => [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2])];
   const high = (f: number): Point => {
     const x = c[0] + f * (d[0] - c[0]), z = c[2] + f * (d[2] - c[2]);
@@ -96,7 +98,7 @@ function slope(deep: Model, a: Point, b: Point, c: Point, d: Point, shade: numbe
   };
   for (let i = 1; i < cuts.length; i++) {
     const [f, g] = [cuts[i - 1], cuts[i]];
-    if (g - f > 0.02) deep.face([low(f), low(g), high(g), high(f)], 0x6d7f42, lawn, shade);
+    deep.face([low(f), low(g), high(g), high(f)], 0x6d7f42, lawn, shade);
   }
 }
 
@@ -123,5 +125,19 @@ export function railway(m: Model, here: Here) {
       arm(high[0] + 0.35, high[0] + sag[0]);
       arm(high[0] + 0.35, high[0] + 0.05);
     }
+  }
+}
+
+// By night the lamps of the platform shine on what stands under them. It lies too deep for
+// the pools of light that the renderer lays on the streets, and so it says so itself.
+export function underLamps(m: Model, night: boolean, draw: () => void) {
+  const from = m.mesh.length;
+  draw();
+  if (!night) return;
+  for (let i = from; i < m.mesh.length; i++) {
+    const face = m.mesh[i];
+    if (face.colour > 0xffffff) continue;
+    face.colour |= 0x1000000;
+    face.shade *= 0.5;
   }
 }

@@ -143,6 +143,11 @@ export function locate(x: number, z: number) {
   const dx = x - line.x[best], dz = z - line.z[best], c = line.c[best], s = line.s[best];
   return { d: best * STEP + dx * c + dz * s, off: dz * c - dx * s };
 }
+// The same with the way it runs there, for a camera beside it.
+export const trackAt = (x: number, z: number) => {
+  const { d, off } = locate(x, z), i = Math.max(0, Math.min(line.count - 1, Math.round(d / STEP)));
+  return { d, off, angle: Math.atan2(line.s[i], line.c[i]) };
+};
 // How far from the line the ground beside it begins: on the right, 1, or on the left, -1.
 // Where the rails are deep the slope up to it is wide, and nowhere is it over BRINK.
 export function brinkAt(d: number, side: 1 | -1) {

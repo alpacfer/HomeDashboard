@@ -31,7 +31,7 @@ export function* buildTile(i: number, j: number, night: boolean): Generator<void
   sideStreets(m, tile);
   yield;
   railway(m, here);
-  tunnel(m, here);
+  tunnel(m, here, night);
   gate(m, here);
   footTunnel(m, here);
   yield;

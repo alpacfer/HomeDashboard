@@ -5,7 +5,7 @@ import { Model, solid, type Point } from '@/lib/street/render';
 import { land } from '@/lib/street/land';
 import { BED, brinkAt, DECK, edgeAt, FLOOR, GATE, halfAt, LENGTH, LIFT, STAIRS, TUNNEL, underpass } from '@/lib/street/town/rail';
 import { asphalt, brick, lawn } from '../materials';
-import { beside, daylight, pieces, sea, STONES, type Here } from './railway';
+import { beside, daylight, pieces, sea, STONES, underLamps, type Here } from './railway';
 
 const CONCRETE = 0xa39e94, INSIDE = 0x8f8a82, CEILING = 0x77736d, BULB = 0x1fff2c8, GLOW = 0x17a6748;
 
@@ -29,7 +29,27 @@ function portal(m: Model, d: number, top: (off: number) => number, over: number,
   }
 }
 
-export function tunnel(m: Model, here: Here) {
+// At the station: the opening for each track, and between them what the stairs and the lift
+// stand on.
+function pier(deep: Model) {
+  const high = TUNNEL.high, d = TUNNEL.from, end = edgeAt(d), sides = [STAIRS.off - STAIRS.half - 0.2, end] as const, back = d + 3;
+  const south = halfAt(d) + BED;
+  portal(deep, d + 0.03, () => 6.2, FLOOR, [[-south, sides[0]], [STAIRS.off + STAIRS.half + 0.2, south]]);
+  // With the doorway of the lift in it.
+  const { off, half } = LIFT, lintel = DECK + 2.12;
+  wall(deep, d, sides[0], d, off - half, -STONES, high, INSIDE, 0.96);
+  wall(deep, d, off + half, d, sides[1], -STONES, high, INSIDE, 0.96);
+  wall(deep, d, off - half, d, off + half, lintel, high, INSIDE, 0.96);
+  for (const side of [-1, 1]) wall(deep, d - 0.03, off + side * half, d - 0.03, off + side * (half + 0.14), DECK, lintel + 0.14, 0x5b6067);
+  wall(deep, d - 0.03, off - half, d - 0.03, off + half, lintel, lintel + 0.14, 0x5b6067);
+  wall(deep, d - 0.04, off - 0.24, d - 0.04, off + 0.24, lintel + 0.25, lintel + 0.6, 0x1e8e2d0);
+  wall(deep, d, sides[0], back, sides[0], -STONES, high, INSIDE, 0.5);
+  // The track beside it closes in already.
+  wall(deep, d, sides[1], back, edgeAt(back), -STONES, high, INSIDE, 0.5);
+  wall(deep, back, sides[0], back, edgeAt(back), -STONES, high, INSIDE, 0.35);
+}
+
+export function tunnel(m: Model, here: Here, night: boolean) {
   const deep = sea(m), [x, , z] = beside((TUNNEL.from + TUNNEL.to) / 2, 0, 0);
   if (!here(x, z)) return;
   const high = TUNNEL.high;
@@ -52,22 +72,7 @@ export function tunnel(m: Model, here: Here) {
       for (let i = n; i < m.mesh.length; i++) m.mesh[i].shade *= shade;
     }
   }
-  // At the station: the opening for each track, and between them what the stairs and the
-  // lift stand on.
-  const d = TUNNEL.from, end = edgeAt(d), pier = [STAIRS.off - STAIRS.half - 0.2, end + 0.05] as const, back = d + 3;
-  const south = halfAt(d) + BED;
-  portal(deep, d + 0.03, () => 6.2, FLOOR, [[-south, pier[0]], [STAIRS.off + STAIRS.half + 0.2, south]]);
-  // With the doorway of the lift in it.
-  const { off, half } = LIFT, lintel = DECK + 2.12;
-  wall(deep, d, pier[0], d, off - half, -STONES, high, INSIDE, 0.96);
-  wall(deep, d, off + half, d, pier[1], -STONES, high, INSIDE, 0.96);
-  wall(deep, d, off - half, d, off + half, lintel, high, INSIDE, 0.96);
-  for (const side of [-1, 1]) wall(deep, d - 0.03, off + side * half, d - 0.03, off + side * (half + 0.14), DECK, lintel + 0.14, 0x5b6067);
-  wall(deep, d - 0.03, off - half, d - 0.03, off + half, lintel, lintel + 0.14, 0x5b6067);
-  wall(deep, d - 0.04, off - 0.24, d - 0.04, off + 0.24, lintel + 0.25, lintel + 0.6, 0x1e8e2d0);
-  wall(deep, d, pier[0], back, pier[0], -STONES, high, INSIDE, 0.5);
-  wall(deep, d, pier[1], back, pier[1], -STONES, high, INSIDE, 0.5);
-  wall(deep, back, pier[0], back, pier[1], -STONES, high, INSIDE, 0.35);
+  underLamps(deep, night, () => pier(deep));
   // And on the other side of the road.
   portal(deep, TUNNEL.to + 0.1, (at) => {
     const p = beside(TUNNEL.to, at, 0);

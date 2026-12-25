@@ -65,8 +65,8 @@ export function comers(way: Way, minute: number, day: number) {
   const hour = minute / 60, work = day < 5;
   if (hour < 5) return 0.12;
   if (hour < 6.5) return way < 0 ? 0.5 : 0.2;
-  if (work && hour < 9.2) return way < 0 ? 1.5 : 0.6;
-  if (work && hour >= 14.8 && hour < 18) return way < 0 ? 0.7 : 0.9;
+  if (work && hour < 9.2) return way < 0 ? 1.1 : 0.5;
+  if (work && hour >= 14.8 && hour < 18) return way < 0 ? 0.6 : 0.8;
   if (hour < 20) return way < 0 ? 0.6 : 0.45;
   return 0.22;
 }

@@ -78,12 +78,14 @@ export class Railway {
     return Math.floor(this.due(way) / 60);
   }
 
-  // Where the camera is. Whether that has filled the station: then who draws this same
-  // frame has to place it once more, or everybody would turn up a frame late.
-  look(x: number, z: number) {
+  // Where the camera of the picture on screen is, and where that of the next one will be, if
+  // it is known: people come for the one and stay until neither can see them. Whether that has
+  // filled the station: then who draws this same frame has to place it once more, or everybody
+  // would turn up a frame late.
+  look(x: number, z: number, nextX = x, nextZ = z) {
     this.eyeX = x;
     this.eyeZ = z;
-    const away = from(x, z);
+    const away = Math.min(from(x, z), from(nextX, nextZ));
     if (this.awake) {
       if (away > FAR) {
         this.awake = false;
