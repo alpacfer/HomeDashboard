@@ -455,7 +455,7 @@ export class Guests implements Host {
     const comes = g.returns ? (g.visit ? g.visit.doing === CAR.come && !!g.visit.driver.legs : g.rider!.doing === ON.arrive || g.rider!.doing === ON.park)
       : g.trip ? !g.back && (g.trip.doing === 'parks' || g.trip.doing === 'looks') : !!g.cycle && !g.back && comesTo(g.cycle);
     if (comes) this.leg(p, g.returns ? 'parking at home' : 'parking');
-    else if (g.returns ? o.leg !== 'parking at home' : g.back || o.leg !== 'parking') this.leg(p, g.back ? 'riding home' : 'riding');
+    else if (g.returns ? o.leg !== 'parking at home' : g.back || g.trip?.doing === 'rides' || o.leg !== 'parking') this.leg(p, g.back ? 'riding home' : 'riding');
     return true;
   }
 }

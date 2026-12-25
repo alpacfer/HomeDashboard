@@ -469,7 +469,8 @@ export class Neighbours implements Host {
         o.z = p.z = d.state.z;
       }
       if (doing === 'parks' || (doing === 'looks' && !n.back)) this.leg(p, n.back ? 'parking at home' : 'parking');
-      else if (Trips.moves(trip!) && !(o.leg === 'parking' && !n.back) && o.leg !== 'parking at home') this.leg(p, n.back ? 'riding home' : 'riding');
+      // Whoever turns the car round and tries again is still at it, until they have driven on.
+      else if (Trips.moves(trip!) && (doing === 'rides' || !(o.leg === 'parking' && !n.back) && o.leg !== 'parking at home')) this.leg(p, n.back ? 'riding home' : 'riding');
       return true;
     }
     if (n.on) {
