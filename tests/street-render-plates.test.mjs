@@ -2,16 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { neighbourhood } from '../lib/street/model.ts';
 import { Model, PlateMaker, StreetView, orbit, solid } from '../lib/street/render.ts';
-import { atmosphere } from '../lib/street/weather.ts';
+import { atmosphere, paintMoving, SurfaceMaps } from '../lib/street/weather.ts';
 import { Raster, Shades } from '../lib/street/render/raster.ts';
 import { Lens } from '../lib/street/render/lens.ts';
 import { HeightMap } from '../lib/street/render/shadows.ts';
 import { Sky } from '../lib/street/render/sky.ts';
 import { packed, HOLES, OUTWARD, PLAIN, WHOLE } from '../lib/street/render/plates/packed.ts';
 import { across, ahead, brush, down, fill, lay, project } from '../lib/street/render/plates/spans.ts';
-import { Groups, readTiles } from '../lib/street/render/plates/groups.ts';
-import { DARK, DEPENDS, DarkShades, lampsOn, OPEN, sunOn } from '../lib/street/render/plates/light.ts';
+import { Groups, MIXED, readTiles } from '../lib/street/render/plates/groups.ts';
+import { DARK, DEPENDS, DarkShades, lampsOn, lampsOver, OPEN, sunOn } from '../lib/street/render/plates/light.ts';
 import { Foreground } from '../lib/street/render/plates/over.ts';
+import { lampsInRain } from '../lib/street/render/plates/rain.ts';
 import { plateBytes, plateOf } from '../lib/street/render/plates/plate.ts';
 import { forecastView } from '../lib/data/forecast-view.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
@@ -42,6 +43,30 @@ test('a moving camera sees the picture that a still one has, at either size, in 
       assert.ok(share(moving, still, 24) < 0.04, name + ' ' + share(moving, still, 24));
       assert.ok(share(moving, still, 90) < 0.004, name + ' ' + share(moving, still, 90));
     }
+});
+
+test('lamps and rain in one go are the lamps first and then the rain', () => {
+  const maps = new SurfaceMaps(), shelter = new HeightMap(night, true).whole, { view } = plated({ light: 'night', kind: 'heavy-rain' });
+  const { lamps } = view.scene, land = night.land;
+  for (const zoom of [1, 2]) for (const angle of [6, 70, 200]) {
+    const { plate } = plated({ light: 'night', zoom, camera: orbit(angle) }), step = zoom === 1 ? 2 : 1, lens = new Lens(zoom), air = atmosphere('rain', 'night');
+    lens.aim(orbit(angle));
+    // One upright stripe in four has its light from elsewhere.
+    const surfaces = plate.marks.map((mark, i) => (i % 64 < 48 ? mark | MIXED : mark)), climate = { ...view.scene.climate, wet: 1, cover: 0, rain: 1, seconds: 3 };
+    const canvas = () => {
+      const pixels = plate.pixels.slice(), materials = surfaces.slice(), { width, height, focal, sideRay, camera, cp, sp } = lens;
+      const raster = { lens, pixels, depth: plate.depth, materials };
+      return { raster, buffer: { pixels, depth: plate.depth, material: materials, width, height, focal, sideRay, zoom, camera, cp, sp, climate, land, sky: { ...air, start: 30 }, shelter } };
+    };
+    const one = canvas(), two = canvas(), name = zoom + ' ' + angle;
+    lampsInRain(one.buffer, maps, lamps.pools, step);
+    lampsOver(two.raster, lamps.pools, land, step);
+    paintMoving(two.buffer, maps, step);
+    assert.deepEqual(one.raster.materials, two.raster.materials, name);
+    assert.ok(share(one.buffer.pixels, plate.pixels) > 0.05, name + ' nothing was wet');
+    assert.ok(share(one.buffer.pixels, two.buffer.pixels) < 0.03, name + ' ' + share(one.buffer.pixels, two.buffer.pixels));
+    assert.ok(share(one.buffer.pixels, two.buffer.pixels, 16) < 0.001, name + ' ' + share(one.buffer.pixels, two.buffer.pixels, 16));
+  }
 });
 
 test('a plate is the same whoever makes it, and whatever they made before', () => {

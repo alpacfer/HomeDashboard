@@ -57,7 +57,7 @@ export default function StreetDashboard() {
         const stamp = news.on - performance.timeOrigin;
         reel.on(stamp);
         cadence.heard(news.refresh);
-        cadence.shown(stamp, latest.current.reduced);
+        cadence.shown(stamp, latest.current.reduced, reel.waiting);
         perf?.shown(stamp);
       }
       wake();

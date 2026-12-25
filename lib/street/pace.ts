@@ -57,6 +57,9 @@ const HELD_MS = 30_000;
 // How much of a frame the work may fill for a faster rate to be tried, and for
 // the full picture: that is half as much work again as the small one.
 const FASTER = 0.9, SHARPER = 0.65;
+// With no more pictures in hand than this, and the usual one taking all of its time, they are
+// about to run out. The smaller size takes a few pictures to come: these are for that.
+const FEW = 3;
 
 // `rate` is a place in RATES.
 type Step = { rate: number; full: boolean };
@@ -69,7 +72,8 @@ type Step = { rate: number; full: boolean };
 // whole number of the screen's own refreshes, and the test of a step is whether
 // its pictures come on in time. That counts what the script cannot see: compositing,
 // the graphics driver, a data refresh. A few are made ahead, so a single slow one is
-// not late: they are when the usual one takes too long. A better step is tried again
+// not late: they are when the usual one takes too long. The size goes before any is late,
+// when there are only a few left in hand and those that are made do not keep up. A better step is tried again
 // when the work would fit, after a wait of its own that doubles each time the try
 // fails, so a device on the edge of two steps settles on the lower.
 export class StreetCadence {
@@ -111,8 +115,9 @@ export class StreetCadence {
     this.every = this.refreshes(this.steps[this.level].rate);
   }
 
-  // A picture has come on. `reduced` is whether they are only wanted once a second.
-  shown(stamp: number, reduced = false) {
+  // A picture has come on. `reduced` is whether they are only wanted once a second, and
+  // `left` how many are in hand after it.
+  shown(stamp: number, reduced = false, left = Infinity) {
     const gap = stamp - this.painted, resumed = reduced !== this.frozen || gap > 2000;
     this.painted = stamp;
     this.frozen = reduced;
@@ -120,7 +125,7 @@ export class StreetCadence {
       this.since = stamp;
       this.judging = stamp + (gap === Infinity ? COLD_MS : WARM_MS);
       this.late = 0;
-    } else if (!reduced && stamp > this.judging) this.judge(stamp, gap);
+    } else if (!reduced && stamp > this.judging) this.judge(stamp, gap, left);
   }
 
   // What a frame cost, and whether it was the full picture.
@@ -132,14 +137,15 @@ export class StreetCadence {
     this.settle(this.painted);
   }
 
-  private judge(stamp: number, gap: number) {
+  private judge(stamp: number, gap: number, left: number) {
     // The smaller picture is on its way.
     if (this.waiting && !this.full) return;
     // Six late frames in a row, or one in twenty for some seconds: work a little
     // over the limit slips by a refresh only now and then, and that shows.
     this.late += (Number(gap > (this.every + 0.5) * this.refresh) - this.late) / 150;
-    const { level, steps, waits } = this;
-    if (this.late > 0.039 && level < steps.length - 1) {
+    const { level, steps, waits } = this, smaller = steps[level + 1]?.rate === steps[level].rate;
+    const short = smaller && left <= FEW && this.work > FASTER * this.every * this.refresh;
+    if ((this.late > 0.039 || short) && level < steps.length - 1) {
       // A try that was still waiting for its cut has not failed.
       if (this.tried && !this.waiting)
         waits[level] = stamp - this.since > HELD_MS ? FIRST_TRY_MS : Math.min(LAST_TRY_MS, waits[level] * 2);
