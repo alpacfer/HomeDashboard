@@ -7,7 +7,7 @@ import { Model, solid, texture, type Point } from '@/lib/street/render';
 import { CAGE, benches, BENCH, bins, boards, checks, flights, HALL, lamps, posts, ROOF, screenAt, stairAt } from '@/lib/street/trains/places';
 import { DECK, edgeAt, FLOOR, halfAt, LIFT, PLATFORM, railAt, spotAt, STAIRS, TUNNEL } from '@/lib/street/town/rail';
 import { dark, letters, metal, paving, PI, white } from '../materials';
-import { beside, sea, STONES, underLamps, type Here } from './railway';
+import { beside, sea, STONES, underLamps, type Here, type Work } from './railway';
 import { steps } from './tunnel';
 
 const SLAB = 0xa9a59b, LIT = 0x18e8468, WOOD = 0x9a6a42, BLUE = 0x23408c, FRAME = 0x3f434b;
@@ -191,19 +191,18 @@ function hall(m: Model, night: boolean) {
   m.face([at(back - 0.03, STAIRS.off - 1.6, 2.2), at(back - 0.03, STAIRS.off + 1.6, 2.2), at(back - 0.03, STAIRS.off + 1.6, 0.7), at(back - 0.03, STAIRS.off - 1.6, 0.7)], night ? 0x1f6d68c : 0x8fa3ad);
 }
 
-export function platform(m: Model, here: Here, night: boolean) {
-  const deep = sea(m), [x, , z] = beside((STAIRS.from + STAIRS.to) / 2, 0, 0);
-  deck(deep, here, night);
-  roof(deep, here, night);
-  underLamps(deep, night, () => {
-    things(deep, here, night);
-    if (!here(x, z)) return;
-    stairs(deep, night);
-    cage(deep, night);
-    hall(deep, night);
-  });
-  signals(deep, here);
-}
+// In pieces that are built one after the other, so that none of them holds up a picture.
+const [x, , z] = beside((STAIRS.from + STAIRS.to) / 2, 0, 0);
+const inside = (draw: (m: Model, night: boolean) => void): Work => (m, here, night) => {
+  if (here(x, z)) underLamps(sea(m), night, () => draw(sea(m), night));
+};
+export const platform: readonly Work[] = [
+  (m, here, night) => deck(sea(m), here, night),
+  (m, here, night) => roof(sea(m), here, night),
+  (m, here, night) => underLamps(sea(m), night, () => things(sea(m), here, night)),
+  inside(stairs), inside(cage), inside(hall),
+  (m, here) => signals(sea(m), here),
+];
 
 // At either end of the platform a signal for who goes on from there, on the side of its
 // track that is away from the other. What it shows is lib/street/model/trains.ts.

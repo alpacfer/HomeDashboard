@@ -1,6 +1,6 @@
 // What stands or moves in front of the block: who is in view, and the drawing of
 // one part of them. What has stood still for a while is kept in ./still.
-import type { Land } from '@/lib/street/land';
+import { EDGE, type Land } from '@/lib/street/land';
 import { NEAR, type Lens } from './lens';
 import type { Face, Ground, Instance, Mesh } from './mesh';
 import type { Tiles } from './block';
@@ -52,7 +52,9 @@ export type Stage = {
 export function gather(stage: Stage, actors: Instance[], cast: Cast) {
   const { width: WIDTH, focal: FOCAL, zoom, tele, camera, cp, sp, halfX, halfY, planeX, planeY } = stage.lens;
   const { parts, owners, meshes, packs } = cast, whole = actors.length;
-  const near = ((42 * tele) / zoom) ** 2, far = (36 * tele) ** 2, { land } = stage;
+  const near = ((42 * tele) / zoom) ** 2, far = (36 * tele) ** 2, { land, raster } = stage;
+  // Who is out in the town is not seen through the haze, and the longest of them is a bus.
+  const lost = raster.hazeStart + 31 / raster.shades.air.hazeRate + 12;
   let made = 0, count = 0;
   for (let i = 0; i < whole + made; i++) {
     const item = i < whole ? actors[i] : parts[i - whole];
@@ -61,7 +63,7 @@ export function gather(stage: Stage, actors: Instance[], cast: Cast) {
       rz = camera.z - z;
     const ahead = camera.s * rx + camera.c * rz, aside = Math.abs(camera.c * rx - camera.s * rz);
     const distance = ahead * cp + (camera.height - y) * sp;
-    if (distance < -8 || aside > (distance * WIDTH) / (2 * FOCAL) + 11) continue;
+    if (distance < -8 || (x < EDGE && distance > lost) || aside > (distance * WIDTH) / (2 * FOCAL) + 11) continue;
     if (item.assemble) {
       const own = item.assemble(stage.ground, rx * rx + rz * rz < near);
       for (let j = 0; j < own.length; j++) {

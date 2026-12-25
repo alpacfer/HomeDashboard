@@ -22,10 +22,12 @@ export function openCrew(): StreetCrew | null {
   const crew = new Crew<Note>(workers.map((worker): Hand => ({
     warm: (light) => worker.postMessage({ warm: light } satisfies Ask),
     make: (order, buffer) => worker.postMessage({ order, buffer } satisfies Ask, [buffer]),
+    soon: (soon, number) => worker.postMessage({ soon, number } satisfies Ask),
   })));
   for (const [i, worker] of workers.entries()) {
     worker.onmessage = ({ data }: MessageEvent<Answer>) => {
       if ('warm' in data) crew.ready(i, data.warm);
+      else if ('soon' in data) crew.prepared(i, data.number, data.soon);
       else crew.delivered(i, data.id, data.buffer, data.took);
     };
     // A worker that fails is let go. With none left there are only still shots.

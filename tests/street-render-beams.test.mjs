@@ -84,3 +84,35 @@ test('every pixel of a sloping road gets the light of the plain sum, worked out 
   }
   assert.ok(most > 5000, most + ' pixels lit at most');
 });
+
+test('on a steep road of the town the light lies in front of the car', () => {
+  const lens = new Lens(2), { width, height } = lens, x = -566, z = -442, up = land(x, z);
+  const car = [{ mesh: { beams: 2.1 }, x, y: 0, z, angle: 0.5 }], camera = { ...look(18, 14, 8, 8, 4) };
+  camera.x += x;
+  camera.z += z;
+  camera.height += up;
+  lens.aim(camera);
+  // The road itself, as deep in the picture as it is there.
+  const fall = [(land(x + 4, z) - land(x - 4, z)) / 8, (land(x, z + 4) - land(x, z - 4)) / 8], depth = new Float32Array(width * height), pixels = new Uint32Array(depth.length).fill(0xff382820);
+  for (let i = 0; i < depth.length; i++) {
+    const side = lens.sideRay[i % width], vy = (Math.floor(i / width) + 0.5 - height / 2) / lens.focal, forward = lens.cp - lens.sp * vy, rise = -lens.sp - lens.cp * vy;
+    const dx = side * camera.c - forward * camera.s, dz = -(side * camera.s + forward * camera.c);
+    const d = (up + fall[0] * (camera.x - x) + fall[1] * (camera.z - z) - camera.height) / (rise - fall[0] * dx - fall[1] * dz);
+    if (d > 0) depth[i] = 1 / d;
+  }
+  assert.ok(Math.hypot(...fall) > 0.06, 'it is flat there');
+  headlights(lens, pixels, depth, car, land);
+  // As wide on the road as on any other: a fan that grows by so much for every metre ahead.
+  let lit = 0, beside = 0, far = 0;
+  pixels.forEach((p, i) => {
+    if (p === 0xff382820) return;
+    const side = lens.sideRay[i % width], vy = (Math.floor(i / width) + 0.5 - height / 2) / lens.focal, forward = lens.cp - lens.sp * vy, d = 1 / depth[i];
+    const dx = camera.x + d * (side * camera.c - forward * camera.s) - x, dz = camera.z - d * (side * camera.s + forward * camera.c) - z;
+    const ahead = dx * Math.cos(0.5) + dz * Math.sin(0.5) - 2.1, across = dz * Math.cos(0.5) - dx * Math.sin(0.5);
+    far = Math.max(far, ahead);
+    lit++;
+    beside = Math.max(beside, Math.abs(across) / (1 + Math.max(0, ahead)));
+    if (ahead < -0.3) beside = Infinity;
+  });
+  assert.ok(lit > 300 && beside < 1 && far > 6, `${lit} pixels, ${far} m ahead, ${beside} wide`);
+});

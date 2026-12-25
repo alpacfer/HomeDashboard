@@ -3,7 +3,7 @@
 // view. So this looks once for every four pixels that lie together on one surface, and
 // keeps nothing. The colours are those of `paintSurfaces`, so that nobody sees the
 // weather change at a cut.
-import { flat, slope } from '@/lib/street/land';
+import { flat, found, sink, slope } from '@/lib/street/land';
 import { clamp } from './colour';
 import { fractions, grainOf, kept, mapCell, pools, reach, snowLevel, type SurfaceMaps } from './maps';
 import { FOLIAGE, overhead, PAVEMENT, ROAD, ROOF, type WeatherBuffer } from './surface';
@@ -12,12 +12,12 @@ import { FOLIAGE, overhead, PAVEMENT, ROAD, ROOF, type WeatherBuffer } from './s
 const ALIKE = 0.015, RIPPLE = 44;
 
 export function paintMoving(b: WeatherBuffer, maps: SurfaceMaps, step: 1 | 2) {
-  const { pixels, depth, material, width, height, focal, cp, sp, camera, climate, sky, shelter, land = flat, sideRay } = b;
+  const { pixels, depth, material, width, height, focal, cp, sp, camera, climate, sky, shelter, afar, land = flat, sideRay } = b;
   const { x, z, c, s } = camera, { wet, cover, rain, seconds } = climate;
   if (!wet && !cover) return;
   const snow = cover ? maps.snow : undefined, puddles = wet ? maps.puddles : undefined, levels = maps.prepareWater(wet);
   const last = cover ? FOLIAGE : PAVEMENT, minDepth = Math.max(0.006, 1 / (sky.start + 31 / sky.hazeRate + 0.001));
-  const [climb, fall, top, crease, none] = slope(land);
+  const [climb, fall, top, crease, none, edge] = slope(land);
   const night = sky.night, road = ROAD, pavement = PAVEMENT, roof = ROOF, foliage = FOLIAGE, holds = pools;
   const [skyR, skyG, skyB] = sky.horizon;
   const wetR = night ? 13 : 24, wetG = night ? 20 : 38, wetB = night ? 40 : 61;
@@ -46,7 +46,7 @@ export function paintMoving(b: WeatherBuffer, maps: SurfaceMaps, step: 1 | 2) {
           if (seen) {
             const side = sideRay ? sideRay[col] : (col + 0.5 - width / 2) / focal;
             const wx = x + d * (side * c - forward * s), wz = z - d * (side * s + forward * c);
-            if (surface !== foliage && overhead(shelter, wx, wz) > y + 0.42) seen = 0;
+            if (surface !== foliage && overhead(shelter, wx, wz, afar) > y + 0.42) seen = 0;
             else {
               const cell = mapCell(wx, wz);
               if (puddles && surface <= pavement) {
@@ -60,7 +60,12 @@ export function paintMoving(b: WeatherBuffer, maps: SurfaceMaps, step: 1 | 2) {
               if (snow) {
                 drift = snow[cell];
                 const grain = fractions[grainOf(cell)];
-                white = snowLevel(cover * reach[surface], fractions[drift], grain, kept(surface, wx, wz, y - (climb * (wz < top ? wz : top) + (wx < crease ? fall * (wx - crease) : none)), fractions[drift], grain)) * strength * seen;
+                let above = y;
+                if (wx < edge) {
+                  sink(wx, wz);
+                  above -= found[0];
+                } else above -= climb * (wz < top ? wz : top) + (wx < crease ? fall * (wx - crease) : none);
+                white = snowLevel(cover * reach[surface], fractions[drift], grain, kept(surface, wx, wz, above, fractions[drift], grain)) * strength * seen;
               }
             }
           }

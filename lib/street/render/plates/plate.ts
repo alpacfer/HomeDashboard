@@ -10,13 +10,15 @@ import type { Light } from '@/lib/shared/light';
 import type { Frame } from '@/lib/shared/pixel';
 import { flat } from '@/lib/street/land';
 import { atmosphere, GroundWeather, lampReflections, paintMoving, SurfaceMaps, type Air, type Climate, type WeatherBuffer } from '@/lib/street/weather';
+import { Afar } from '../afar';
 import { HEIGHT, Lens, orbit, WIDTH, type Camera } from '../lens';
 import { Lamps } from '../lamps';
-import type { Mesh } from '../mesh';
+import type { Mesh, Point } from '../mesh';
+import { hazeEnd, hazeStart, needsOf } from '../needs';
 import { Raster, Shades } from '../raster';
 import { HeightMap, sameShape } from '../shadows';
-import { hazeStart } from '../shot';
 import { Sky } from '../sky';
+import { batchesOf, settle } from './batches';
 import { Groups, readTiles } from './groups';
 import { DarkShades, DEPENDS, lampsOn, lampsOver, sunOn, sunOver } from './light';
 import { packed, type Packed } from './packed';
@@ -33,6 +35,8 @@ export type Order = {
   // The street lamps that are out, as `Lamps` lists them.
   outages: string;
 };
+// A place that a camera is going to cut to.
+export type Soon = Pick<Order, 'camera' | 'light' | 'climate'>;
 export type Plate = {
   order: Order;
   buffer: ArrayBuffer;
@@ -66,6 +70,12 @@ export function plateOf(order: Order, buffer: ArrayBuffer): Plate {
 const SETTLED = 700;
 // Plates to get warm with.
 const TRIES = 8;
+// What is done for later plates in each, in faces of the town built (see ../parts): about
+// four milliseconds on the stick, of the 66 that there are. And for a place that somebody
+// will cut to, each time one is asked.
+const TENDED = 300, PREPARED = 400;
+// How far around the camera all of the town is ready, in case it turns, in metres.
+const AROUND = 110;
 
 export class PlateMaker {
   private readonly lenses = { 1: new Lens(1), 2: new Lens(2) };
@@ -85,6 +95,8 @@ export class PlateMaker {
   private lit = new Uint8Array(0);
   private settled = 0;
   private none = new Uint8Array(0);
+  // The town, as far as this one needs it.
+  readonly afar = new Afar();
 
   // `build` gives the block by night or by day.
   constructor(private readonly build: (night: boolean) => Mesh) {}
@@ -112,32 +124,46 @@ export class PlateMaker {
     const { zoom, camera, light, climate, origin, outages } = order, plate = plateOf(order, buffer);
     const night = light === 'night', lens = this.lenses[zoom];
     this.stand(night);
-    const { mesh, sky, lamps, shadows } = this, pack = this.pack!, air = this.under(light, climate.kind), shades = this.shades!;
-    if (night) lamps.light(mesh, outages);
+    const { mesh, sky, lamps, shadows, afar } = this, pack = this.pack!, air = this.under(light, climate.kind), shades = this.shades!;
+    if (night) {
+      lamps.light(mesh, outages);
+      afar.light(lamps.active);
+    }
     lens.aim(camera);
+    const far = hazeEnd(camera, air), parts = afar.seen(lens, far);
     const raster = new Raster(lens, plate.pixels, shades, undefined, plate.depth, plate.marks);
     raster.hazeStart = hazeStart(camera, air);
     raster.depth.fill(0);
     raster.materials.fill(0);
     const shining = night || air.sun > 0, step = zoom === 1 ? 2 : 1;
     if (!night && shining) this.settle(pack, shadows.whole);
-    this.groups[zoom].draw(raster, pack, shining ? this.lit : this.none, this.dark.under(shades));
-    if (night) lampsOver(raster, lamps.pools, mesh.land ?? flat, step);
-    else if (shining) sunOver(raster, shadows.whole, air.sun, step);
+    if (shining) settle(parts, afar, camera, night ? undefined : shadows.whole);
+    this.groups[zoom].draw(raster, batchesOf(pack, shining ? this.lit : this.none, parts, camera, far, night ? 'lamps' : shining ? 'sun' : 'none'), this.dark.under(shades));
+    const town = afar.parts && afar;
+    if (night) lampsOver(raster, lamps.pools, mesh.land ?? flat, step, town?.pools);
+    else if (shining) sunOver(raster, shadows.whole, air.sun, step, town?.sun);
     readTiles(raster.depth, lens.width, lens.height, plate.farthest);
     sky.paint(raster.pixels, raster.depth, air, light, origin, 0, lens.height, lens);
-    if (climate.wet || climate.cover) this.weather(raster, air, climate, night, step);
+    if (climate.wet || climate.cover) this.weather(raster, air, climate, night ? [...lamps.active, ...parts.flatMap(({ lights }) => lights)] : [], step);
+    afar.tend(camera, needsOf(camera, air, climate, false, AROUND), order.id, TENDED);
     return plate;
   }
 
-  private weather({ lens, pixels, depth, materials, hazeStart }: Raster, air: Air, climate: Climate, night: boolean, step: 1 | 2) {
+  // Get a little further with the town around a place that a camera will cut to, and say
+  // whether it is all there.
+  prepare({ camera, light, climate }: Soon) {
+    this.stand(light === 'night');
+    return this.afar.prepare(camera, needsOf(camera, this.under(light, climate.kind), climate, false, Infinity), PREPARED);
+  }
+
+  private weather({ lens, pixels, depth, materials, hazeStart }: Raster, air: Air, climate: Climate, lamps: readonly Point[], step: 1 | 2) {
     const { width, height, focal, sideRay, zoom, camera, cp, sp } = lens;
     const buffer: WeatherBuffer = {
       pixels, depth, material: materials, width, height, focal, sideRay, zoom, camera, cp, sp, climate, land: this.mesh.land,
-      sky: { ...air, start: hazeStart }, shelter: this.shelter.whole,
+      sky: { ...air, start: hazeStart }, shelter: this.shelter.whole, afar: this.afar.parts && this.afar.shelter,
     };
     paintMoving(buffer, this.maps, step);
-    if (night && climate.wet) lampReflections(buffer, this.maps, this.lamps.active);
+    if (lamps.length && climate.wet) lampReflections(buffer, this.maps, lamps);
   }
 
   private stand(night: boolean) {
@@ -150,6 +176,7 @@ export class PlateMaker {
       this.shelter = new HeightMap(mesh, true);
     }
     this.mesh = mesh;
+    this.afar.follow(mesh);
     this.pack = packed(mesh);
     this.none = new Uint8Array(this.pack.faces);
     // Until it is known what a face gets, every pixel of it is asked.

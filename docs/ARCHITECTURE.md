@@ -268,6 +268,19 @@ drawn every frame. What has stood still for a second goes into a layer of its ow
 (`lib/street/render/still.ts`), and leaves it in the frame it moves. Solid faces
 skip texture sampling, and constant-depth spans share fog calculations.
 
+The square is one mesh and always there. The town past its western edge is far too
+large for that ([TOWN.md](TOWN.md)), so it is made of parts that come and go with the
+camera. `lib/street/render/parts.ts` builds them a few faces at a time, the nearest
+first, keeps each as packed lists of numbers and forgets the ones that nobody has
+looked at for longest: some fifty of them, in seven megabytes. Its shadows, shelter and
+lamplight are pages of 64 x 64 cells (`lib/street/render/pages.ts`), filled in once
+every part that touches them is there, so that forgetting one costs time and never
+another picture. `lib/street/render/afar.ts` works ahead of a camera that moves and gets
+ready for a place that will be cut to: the director names it in `Cue.soon`, and cuts when
+`Stage.near` says that it is there. A view and each worker have a town of their own. What
+a part is built from is a `Layer` (`lib/street/render/mesh.ts`); one with a `reach` is
+only there for a camera that near.
+
 No frame may cost much more than the one before it, so large jobs are spread
 out. The view has two shots: one on screen, and one for the next cut that is made
 over some fourteen frames (`StreetView.ready`). A cut is immediate only when

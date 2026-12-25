@@ -56,5 +56,15 @@ back by the stop at the station and Ellemosevej.
 
 `npm run town:view -- "[x, z, height, look x, look z, look height]"` draws it from any place,
 several at once, with `--light night` or `--weather snow`; `--count` lists the tiles with their
-faces. It lays the tiles round the camera into one block, so it shows the models and not how
-they are loaded.
+faces and how many steps it takes to build them. It draws through the loader of the page, as
+a camera that stands still sees it, or one that moves with `--plate`. `--train` puts the trains
+and passengers of a moment at the station.
+
+## How it comes and goes
+
+A tile is built when a camera comes near and forgotten when there is no more room: see
+`lib/street/render/parts.ts`, and [ARCHITECTURE.md](ARCHITECTURE.md) for the whole of it. The
+budget is counted in faces built, so that it is the same on every computer. One step of
+`buildTile` in `lib/street/model/town.ts` cannot be split any further, so it must stay under
+700 faces: `tests/street-render-parts.test.mjs` counts them, and drives a camera to the Lidl
+and back.

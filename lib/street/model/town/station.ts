@@ -12,6 +12,7 @@ import { asphalt, brick, dark, glass, lamp, letters, metal, paving, PI, reflecti
 import type { Tree } from '@/lib/street/town/tiles';
 import { woods } from './gardens';
 import { lay, type Here } from './ground';
+import type { Work } from './railway';
 import { put } from './kerbside';
 import { platform } from './platform';
 
@@ -95,10 +96,10 @@ function offices(m: Model, night: boolean) {
   p.box(-0.05, 0, -deep - 0.06, 8, 3, 0.08, night ? lamp : glass, reflection);
 }
 
-// The two sides of the bridge: what carries it, and a railing of blue-grey steel.
-function bridge(m: Model) {
+// One side of the bridge: what carries it, and a railing of blue-grey steel.
+const bridge = (side: 1 | -1) => (m: Model) => {
   const road = roads.bridge;
-  for (const side of [-1, 1]) for (let d = 22; d < 78; d += 7) {
+  for (let d = 22; d < 78; d += 7) {
     const [a, b] = [d, d + 7].map((at) => along(road, at, side * (halfAt(road, at) + TRACK + WALK + 0.1)));
     const p = m.at(a.x, 0, a.z, Math.atan2(b.z - a.z, b.x - a.x)), long = Math.hypot(b.x - a.x, b.z - a.z);
     p.box(0, -1.3, -0.15, long, 1.45, 0.3, 0x9b978f);
@@ -106,7 +107,7 @@ function bridge(m: Model) {
     p.box(0, 0.6, -0.03, long, 0.05, 0.06, 0x6f8494);
     for (let u = 0; u < long; u += 1.75) p.box(u, 0.15, -0.04, 0.08, 1, 0.08, 0x6f8494);
   }
-}
+};
 
 // The old pines on the corner across from the Lidl, and the mast that stands among them.
 const pines: Tree[] = [[-787, -689, 15], [-781, -696, 17], [-776, -688.5, 14], [-790, -699, 16], [-770, -694, 12], [-795, -708, 13], [-764, -701, 11], [-783, -706, 14]]
@@ -119,15 +120,13 @@ function corner(m: Model) {
   for (const [i, y] of [22.5, 22.5, 22.5, 18.6].entries()) mast.at(0, 0, 0, i * 2.1).box(-0.16, y, 0.4, 0.32, 2.3, 0.16, 0xe3e2dc);
 }
 
-export function station(m: Model, here: Here, night: boolean) {
-  // Each with the tile that its middle is on.
-  parkedThere(m, here, false);
-  if (here(-780, -698)) corner(m);
-  if (here(-752, -600)) yard(m);
-  platform(m, here, night);
-  if (here(-690, -645)) offices(m, night);
-  if (!here(house.x, house.z)) return;
-  slabs(m);
-  bridge(m);
-  building(m, night);
-}
+// All of it, in pieces that are built one after the other, each with the place that its middle
+// is on.
+const at = (x: number, z: number, draw: (m: Model, night: boolean) => void): Work => (m, here, night) => {
+  if (here(x, z)) draw(m, night);
+};
+export const station: readonly Work[] = [
+  (m, here) => parkedThere(m, here, false),
+  at(-780, -698, corner), at(-752, -600, yard), ...platform, at(-690, -645, offices),
+  at(house.x, house.z, slabs), at(house.x, house.z, bridge(-1)), at(house.x, house.z, bridge(1)), at(house.x, house.z, building),
+];
