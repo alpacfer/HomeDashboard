@@ -22,7 +22,8 @@ const NONE = -80, ALL = -110;
 export const shading = ({ x }: Camera) => (x >= NONE ? 0 : x <= ALL ? 1 : (NONE - x) / (NONE - ALL));
 // The same for wet and white ground and for the pools of the lamps, and for the rain in the
 // air round a camera.
-const GROUND_END = 166.7, LAMPS_END = 166.7, AIR_END = 24;
+const GROUND_END = 166.7, AIR_END = 24;
+export const LAMPS_END = 166.7;
 
 // So many metres ahead of a camera, each of these has to be there. Nought is not at all.
 export type Needs = {

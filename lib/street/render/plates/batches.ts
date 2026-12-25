@@ -3,7 +3,7 @@
 import type { Afar } from '../afar';
 import type { Camera } from '../lens';
 import { LAMPS_WEST } from '../lamps';
-import { blockEnd, SHADE_END, SHADE_FULL, shading } from '../needs';
+import { blockEnd, LAMPS_END, SHADE_END, SHADE_FULL, shading } from '../needs';
 import { ORIGIN, PAGE, type Pages } from '../pages';
 import type { Part } from '../parts';
 import { LEAN_X, LEAN_Z, SHADE_WEST } from '../shadows';
@@ -31,10 +31,12 @@ const SETTLED = 500;
 // Look up what light the faces of these parts get, wherever all the pages it takes are
 // there. The rest is asked pixel by pixel until they are: the picture is the same.
 export function settle(parts: readonly Part[], afar: Afar, { x: eyeX, z: eyeZ }: Camera, shadows: Float32Array | undefined) {
+  const { made } = shadows ? afar.sun : afar.pools, end = shadows ? SHADE_END : LAMPS_END;
   let left = SETTLED;
   for (const part of parts) {
-    // Of what is farther away than the shadows go there are no pages.
-    if (!part.unknown || (shadows && afar.parts!.away(part.key, eyeX, eyeZ) > SHADE_END)) continue;
+    // Of what is farther away than the light goes there are no pages, and where some were
+    // missing the last time there has to be a new one before it is worth another look.
+    if (!part.unknown || part.looked === made || afar.parts!.away(part.key, eyeX, eyeZ) > end) continue;
     const { pack: { spheres, groups, faces }, known } = part;
     for (let group = 0; group < groups && left > 0; group++) {
       if (known[group]) continue;
@@ -59,6 +61,7 @@ export function settle(parts: readonly Part[], afar: Afar, { x: eyeX, z: eyeZ }:
       part.unknown--;
     }
     if (left <= 0) return;
+    part.looked = made;
   }
 }
 

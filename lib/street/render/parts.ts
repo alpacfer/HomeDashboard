@@ -22,8 +22,10 @@ export type Part = {
   // them that has been looked up.
   readonly lit: Uint8Array;
   readonly known: Uint8Array;
-  // How many groups it has not been.
+  // How many groups it has not been, and how many pages of the light there were when that
+  // was last tried.
   unknown: number;
+  looked: number;
   readonly box: Box;
   used: number;
 };
@@ -177,7 +179,7 @@ export class Parts {
     }
     this.there.set(key, {
       // Until it is known what light a face gets, every pixel of it is asked: that is a 2.
-      key, layer, pack, lights: mesh.lights ?? [], lit: new Uint8Array(pack.faces).fill(2), known: new Uint8Array(pack.groups), unknown: pack.groups, box, used: this.turns,
+      key, layer, pack, lights: mesh.lights ?? [], lit: new Uint8Array(pack.faces).fill(2), known: new Uint8Array(pack.groups), unknown: pack.groups, looked: -1, box, used: this.turns,
     });
     this.faces += pack.faces;
     // Those that nobody has asked for the longest go first.
