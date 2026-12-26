@@ -33,11 +33,11 @@ driveway in Kongelysvej, park in a free bay, reverse out and leave the same
 way. Others stop at the Circle K and Shell pumps before
 rejoining Kildegårdsvej.
 
-The camera is never long in one place. It rides along at the wheel, on a
-saddle or in a seat of the bus, follows people from behind, looks straight
-down, circles like a news helicopter, flies behind a gull over the roofs and
-dives under the motorway bridges. When somebody crashes or a siren comes by, it cuts
-there. Each session is filmed differently. The map credit collapses to a
+It is all one take: the camera never cuts. It stays in one part of town for a minute
+or two and then goes next door, along the road or over the roofs. It looks from a hundred
+places chosen for their view, travels along the street, rides at the wheel, on a saddle,
+in the bus or in the S-train, follows people home, and stays with those who talk until
+the last word. When somebody crashes nearby, it goes there. Each session is filmed differently. The map credit collapses to a
 linked information icon beside the board after five seconds.
 The street and the instruments are drawn at 640 × 360, 30 frames per second.
 A device that cannot keep up gets the street at 320 × 180, and only then

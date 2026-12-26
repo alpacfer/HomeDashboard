@@ -292,9 +292,9 @@ export function trees(elements, houses, streets, parking, hedges, drives) {
   }
   // The tall pines across from the Lidl, and what hides the ground at the back.
   for (const [x, z, height] of [[-790, -688, 15], [-784, -694, 16], [-779, -688, 14], [-774, -693, 13], [-797, -700, 12], [-768, -700, 10], [-803, -712, 11], [-790, -702, 9]]) plant(x, z, 'pine', height, 0.6);
-  for (let i = 0; i < 900; i++) {
-    const x = EDGE - 2 - 800 * chance(i, 1, 31), z = -960 + 1180 * chance(i, 2, 32), { edge } = road(x, z);
-    if (edge > 40 && edge < 150) plant(x, z, chance(i, 3, 33) < 0.6 ? 'round' : 'birch', 6 + 6 * chance(i, 4, 34), 4);
+  for (let i = 0; i < 1500; i++) {
+    const x = EDGE - 2 - 860 * chance(i, 1, 31), z = -960 + 1180 * chance(i, 2, 32), { edge } = road(x, z);
+    if (edge > 40 && edge < 250) plant(x, z, chance(i, 3, 33) < 0.6 ? 'round' : 'birch', 6 + 6 * chance(i, 4, 34), 4);
   }
   return list;
 }

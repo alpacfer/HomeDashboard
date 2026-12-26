@@ -43,7 +43,7 @@ test('the way from one angle to another starts and ends at rest, and does not cr
     if (from === to || a.own || b.own || !a.who.includes(kind) || !b.who.includes(kind)) continue;
     const p = wishOf(a, who, 1, 1), q = wishOf(b, who, 0, 1), takes = timeFor(p, q);
     if (!goes(a, p, b, q)) continue;
-    assert.ok(takes >= 2.4 && takes <= 7.5);
+    assert.ok(takes >= 3 && takes <= 9);
     let last;
     for (let u = 0; u <= 1; u += 0.02) {
       const wish = between(p, q, u), { x, z } = place(wish);

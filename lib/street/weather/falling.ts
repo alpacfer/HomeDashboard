@@ -13,6 +13,8 @@ const columns = new Columns();
 const SWAY = 0.34;
 // The motorway where it is deepest, at the north end of the slope.
 const LOWEST = -11.5;
+// How far off a window mostly is for somebody inside. Nothing falls nearer than that.
+const PANE = 2.4;
 
 export function precipitation(b: WeatherBuffer, maps: SurfaceMaps) {
   const { rain, snow } = b.climate, zoom = b.zoom ?? 1;
@@ -29,11 +31,11 @@ export function precipitation(b: WeatherBuffer, maps: SurfaceMaps) {
 
 function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, flake: boolean) {
   const zoom = b.zoom ?? 1;
-  const { climate, camera, depth, pixels, width, height, focal, cp, sp, shelter, afar, material, sky, land = flat } = b;
+  const { climate, camera, depth, pixels, width, height, focal, cp, sp, shelter, afar, material, sky, land = flat, indoors = -1 } = b;
   const { seconds, wx, wz, wet } = climate;
   const { x, z, c, s } = camera;
   const { x: startX, y: startY, z: startZ, speed, gleam, number, starts } = swarm;
-  const { low, high } = columns, road = ROAD, pavement = PAVEMENT, nearest = NEAREST, furthest = FURTHEST;
+  const { low, high } = columns, road = ROAD, pavement = PAVEMENT, nearest = indoors < 0 ? NEAREST : PANE, furthest = FURTHEST;
   const centreX = x - 9 * s * cp,
     centreZ = z - 9 * c * cp,
     centreY = camera.height - 9 * sp,
@@ -110,7 +112,7 @@ function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, 
         for (let j = 0; j < size; j++)
           for (let k = 0; k < size; k++) {
             const n = at + j * width + k;
-            if (depth[n] * d <= 1) pixels[n] = tint(pixels[n] | 0, 244, 249, 255, alpha * (j === k ? 1 : 0.75));
+            if (depth[n] * d <= 1 && material[n] !== indoors) pixels[n] = tint(pixels[n] | 0, 244, 249, 255, alpha * (j === k ? 1 : 0.75));
           }
       } else {
         const lateral = lateralSpeed * scale * 0.024;
@@ -124,7 +126,7 @@ function fall(b: WeatherBuffer, maps: SurfaceMaps, swarm: Swarm, count: number, 
             py = row - Math.round(t * drop);
           if (px < 0 || py < 0 || px >= width || py >= height) break;
           const n = py * width + px;
-          if (depth[n] * d <= 1)
+          if (depth[n] * d <= 1 && material[n] !== indoors)
             pixels[n] = tint(pixels[n] | 0, 173, 206, 239, alpha * (1 - t * 0.72) * strength);
         }
       }

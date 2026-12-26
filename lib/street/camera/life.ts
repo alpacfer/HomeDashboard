@@ -1,10 +1,10 @@
 // Everybody else, on the square and out in the town: whoever drives, cycles or walks by, who
 // parks or backs out of a drive, who stands at a front door and who crosses the road. They are
-// followed for as long as they go on, and on the way the camera may turn to somebody else.
+// followed for as long as they go on.
 import { EDGE } from '@/lib/street/land';
 import type { Actor } from '@/lib/street/model';
 import { centres, roads, zebras } from '@/lib/street/town';
-import { flights, garden, homeAt, meeting, startFor } from './flights';
+import { garden, homeAt } from './flights';
 import { Focus } from './focus';
 import { hash } from './framing';
 import type { Pace } from './outing';
@@ -13,6 +13,7 @@ import { perch, type Post } from './rigs/perch';
 import { voyage, type Opening } from './rigs/voyage';
 import type { Shown } from './shown';
 import { sightOffers } from './sights';
+import { vistaOffers } from './vistas';
 import { clamp, mix, part, Subject, type Offer, type Rig, type Stage } from './stage';
 import { at, markOf, staysOn, type Near } from './ways';
 
@@ -21,7 +22,9 @@ type PaceOf = (key: string) => Pace | undefined;
 
 const families: Record<Opening, Rig['family']> = { along: 'behind', aloft: 'above', close: 'low' };
 // How long a take of them is, at least and at most.
-const LASTS = [22, 38] as const;
+const LASTS = [30, 46] as const;
+// And of whoever goes where the film wants to go: all the way, if they do.
+const RIDES = 85;
 // What it is worth that they are out with somebody, and talk. Then how much there is to see in
 // somebody who only goes by, in somebody who parks or backs out,
 // and in somebody at their own front door.
@@ -37,25 +40,8 @@ const offRoad = ({ away, road }: Near) => away > roads[road].half[0] + 0.6;
 // Of all who are far from the camera only every so manieth is looked at, others each time.
 const SOME = 3, OTHERS = 20;
 
-// Somebody near whom the camera is with, who goes the same way: whom they pass, or who passes them.
-export const passer = (paceOf: PaceOf) => (stage: Stage, focus: Focus): Subject | undefined => {
-  let best: Actor | undefined, least = 15;
-  for (const actor of stage.actors) {
-    const { key, kind, x, z, queued, guided } = actor;
-    if (!key || key === focus.subject.actor.key || queued || guided || (kind !== 'car' && kind !== 'bike' && kind !== 'walker' && kind !== 'bus')) continue;
-    const far = Math.hypot(x - focus.x, z - focus.z), pace = far < least ? paceOf(key) : undefined, speed = pace && Math.hypot(pace.vx, pace.vz);
-    // Not one just like them: that would be no change.
-    if (!pace || !speed || kind === focus.subject.actor.kind || speed < (kind === 'walker' ? 0.8 : 2.5)) continue;
-    if ((pace.vx * Math.cos(focus.angle) + pace.vz * Math.sin(focus.angle)) / speed < 0.6 || !staysOn({ x, z, ...pace }, STAYS)) continue;
-    if (stage.space.reach(focus.x, focus.z, focus.up(1), x, z, focus.up(1)) < 1) continue;
-    [best, least] = [actor, far];
-  }
-  const pace = best && paceOf(best.key!);
-  return best && new Subject(best, pace!.vx, pace!.vz);
-};
-
 export function lifeOffers(stage: Stage, traces: Iterable<Trace>, offers: Offer[], paceOf: PaceOf, shown: Shown) {
-  const other = passer(paceOf), { near } = stage, turn = Math.floor(stage.t / OTHERS);
+  const { near } = stage, turn = Math.floor(stage.t / OTHERS);
   for (const trace of traces) {
     const { actor, x, z, vx, vz } = trace, { kind, key = '', queued, guided, parentKey } = actor, speed = Math.hypot(vx, vz), town = x < EDGE;
     if (parentKey || queued || (town && near && !near(x, z) && (hash(turn) + key.charCodeAt(key.length - 1)) % SOME)) continue;
@@ -63,7 +49,7 @@ export function lifeOffers(stage: Stage, traces: Iterable<Trace>, offers: Offer[
     const foot = kind === 'walker', slow = kind === 'car' && speed < 3.6, where = town ? { x, z } : undefined;
     const add = (rig: string, family: Rig['family'], heat: number, make: (salt: number) => Rig) => offers.push({ rig, family, about: key, heat, where, make });
     const focus = () => new Focus(new Subject(actor, vx, vz)), long = (opening: Opening, heat: number) => add(opening, families[opening], heat, (salt) =>
-      voyage(focus(), salt, { opening, length: mix(...LASTS, part(salt, 41)), unseen: shown.unseen, seen: shown.seen, other }));
+      voyage(focus(), salt, { opening, length: stage.rides && town && speed > 3 ? RIDES : mix(...LASTS, part(salt, 41)), unseen: shown.unseen, seen: shown.seen }));
     const post = (name: Post['name'], family: Rig['family'], heat: number, find: (salt: number) => Post | undefined) => add(name, family, heat, (salt) => {
       const place = find(salt);
       return place ? perch(place, focus(), salt) : none;
@@ -93,10 +79,7 @@ export function lifeOffers(stage: Stage, traces: Iterable<Trace>, offers: Offer[
     if (foot) continue;
     post('lens', 'tripod', PLAIN - 7 + more, (salt) => longLens(trace, salt));
     post('ridge', 'tripod', PLAIN - 8 + more, (salt) => ridge(trace, salt, stage.space));
-    // It begins where the camera is just now, or where it is expected.
-    const from = startFor(trace, turn, near, mark), start = from && at(from);
-    if (start) offers.push({ rig: 'meet', family: 'flight', about: key, heat: PLAIN - 5 + more, where: start, make: (salt) => meeting(actor, trace, from, salt, shown) });
   }
   // And what one flies past, whoever is there.
-  offers.push(...flights, ...sightOffers);
+  offers.push(...sightOffers, ...vistaOffers);
 }

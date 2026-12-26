@@ -14,7 +14,7 @@ const DOWN = 3.8, UP = 7;
 // How far ahead it looks for a roof, in seconds of its way.
 const SOON = [0, 0.7, 1.4] as const;
 // How fast it turns at the most, in radians a second, and how fast it gets to that.
-const TURNS = 1.6, STARTS = 7, TILTS = 1.2;
+const TURNS = 0.8, STARTS = 3, TILTS = 0.8;
 // How fast the arm is drawn in and let out again, in metres a second.
 const DRAWN = 10;
 // How far it goes up to look over what is in the way, and how fast, in metres a second.

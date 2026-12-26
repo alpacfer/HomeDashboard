@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { land } from '../lib/street/land.ts';
 import { homes } from '../lib/street/town.ts';
-import { flights, flightFrom, garden, meeting, route, routeNames, startFor } from '../lib/street/camera/flights.ts';
+import { flightFrom, garden, meeting, startFor } from '../lib/street/camera/flights.ts';
 import { sight, sightNames, sightOffers } from '../lib/street/camera/sights.ts';
 import { at } from '../lib/street/camera/ways.ts';
 import { pace, space } from './helpers/street-stage.mjs';
@@ -34,14 +34,6 @@ function play(rig, name, move, walls = 0) {
   return { seconds: frames * FRAME, top, spin, last };
 }
 
-test('the long ways along the roads are flown slowly enough for the town to be built ahead', () => {
-  for (const name of routeNames) for (const salt of [1, 8]) {
-    const { seconds, top, spin } = play(route(name, salt), name);
-    assert.ok(seconds > 18, name + ' lasts ' + seconds.toFixed(1));
-    assert.ok(top < 15 && spin < 0.95, name + ' ' + top.toFixed(1) + ' m/s ' + spin.toFixed(2) + ' rad/s');
-  }
-});
-
 test('the moves at places in the town keep clear of everything there', () => {
   for (const name of sightNames) for (const salt of [2, 5, 9]) {
     const { seconds, top, spin } = play(sight(name, salt), name);
@@ -52,8 +44,9 @@ test('the moves at places in the town keep clear of everything there', () => {
 
 test('up out of nearly every garden, and down into it', () => {
   let whole = 0;
+  // Through a twig, for a moment: the guard lifts it over that.
   for (const home of homes) for (const down of [false, true]) {
-    const { seconds, top, spin } = play(garden(home, home.index, down), 'garden ' + home.index);
+    const { seconds, top, spin } = play(garden(home, home.index, down), 'garden ' + home.index, undefined, 2);
     whole += seconds > 14;
     assert.ok(top < 9 && spin < 0.95, 'garden ' + home.index + ' ' + top.toFixed(1) + ' m/s ' + spin.toFixed(2) + ' rad/s');
   }
@@ -61,7 +54,7 @@ test('up out of nearly every garden, and down into it', () => {
 });
 
 test('each of them says where it begins, for the tiles there to be ready', () => {
-  for (const offer of [...flights, ...sightOffers]) {
+  for (const offer of sightOffers) {
     assert.ok(offer.where.x < 0 && offer.heat < 35);
     const { camera } = offer.make(4).at(stage(0), 0, 0);
     assert.ok(Math.hypot(camera.x - offer.where.x, camera.z - offer.where.z) < 45, offer.rig);

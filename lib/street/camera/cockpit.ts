@@ -1,32 +1,24 @@
 // What is drawn over the street from inside a view: the dashboard and wheel, the
-// handlebars, and the frame of a camera on a wall or in a helicopter. The inside of a bus
-// is ./cabin.
+// handlebars, and the boot of a car. The inside of a bus is ./cabin.
 
-import { drawLine, drawText, fillEllipse, fillPolygon, fillRect, FONT_TEXT, type Frame } from '@/lib/shared/pixel';
+import { drawLine, fillEllipse, fillPolygon, fillRect, type Frame } from '@/lib/shared/pixel';
 import { PALETTE as P } from '@/lib/shared/tv-art';
 import { drawCabin } from './cabin';
 import type { Framing } from './framing';
 
-// How far the handlebars have swung, in pixels. Nothing else here moves, and only then is
-// any of it drawn again.
+// Which arrows are lit on the dashboard: the left one, the right one or both.
+export type Blinks = -1 | 0 | 1;
+// How far the handlebars have swung, in pixels. Nothing else here moves but the arrows, and
+// only then is any of it drawn again.
 export const barSway = (seconds: number) => Math.round(2 * Math.sin(seconds * 5));
-export const overlayMoves = (overlay: Framing['overlay'], seconds: number) => (overlay === 'bars' ? barSway(seconds) : 0);
+export const overlayMoves = (overlay: Framing['overlay'], seconds: number, blinks?: Blinks) =>
+  overlay === 'bars' ? barSway(seconds) : overlay === 'wheel' && blinks !== undefined ? 2 + blinks : 0;
 // Draw foreground details in screen space, clear of the timetable. The
 // camera is inside the subject, so its exterior mesh is omitted for this cut.
-export function cameraDetails(f: Frame, overlay: Framing['overlay'], seconds: number, night: boolean) {
+export function cameraDetails(f: Frame, overlay: Framing['overlay'], seconds: number, night: boolean, blinks?: Blinks) {
   if (!overlay) return;
   if (overlay === 'seatLeft' || overlay === 'seatRight') return drawCabin(f, night, overlay === 'seatLeft');
   if (overlay === 'boot') return drawBoot(f, night);
-  if (overlay === 'cam1' || overlay === 'cam2' || overlay === 'sky') {
-    fillRect(f, 14, 13, overlay === 'sky' ? 70 : 64, 28, P.ink);
-    fillRect(f, 19, 18, 24, 23, P.red);
-    drawText(f, FONT_TEXT, overlay === 'cam1' ? 'CAM 01' : overlay === 'cam2' ? 'CAM 02' : 'SKY CAM', 27, 17, P.white);
-    for (const x of [14, 625]) {
-      fillRect(f, x, 247, x + 1, 258, P.white);
-      fillRect(f, x === 14 ? 14 : 610, 257, x === 14 ? 30 : 626, 258, P.white);
-    }
-    return;
-  }
   if (overlay === 'wheel') {
     for (const side of [-1, 1]) {
       const x = (u: number) => (side < 0 ? u : 640 - u);
@@ -86,6 +78,11 @@ export function cameraDetails(f: Frame, overlay: Framing['overlay'], seconds: nu
         drawLine(f, x + 19 * Math.cos(a), 282 - 19 * Math.sin(a), x + 22 * Math.cos(a), 282 - 22 * Math.sin(a), P.ice);
       }
       drawLine(f, x, 281, x - 11, 265, P.red);
+    }
+    // Above and between the two dials, where no spoke is in front of them.
+    if (blinks !== undefined) for (const side of [-1, 1]) if (side !== -blinks) {
+      const x = (u: number) => 264 + side * u;
+      fillPolygon(f, [[x(3), 260], [x(8), 260], [x(8), 256], [x(15), 263], [x(8), 270], [x(8), 266], [x(3), 266]], P.lime);
     }
     for (let i = 0; i <= 28; i++) {
       const angle = (Math.PI * i) / 28,

@@ -2,14 +2,14 @@
 // and white doors in its middle. Its sides swell a little and lean in towards the roof.
 //
 // There are three of each. One has holes for its windows, and a floor and seats behind them
-// (./inside): that is for a camera right beside it. One has panes that shine. And one is a
+// (./cabin): that is for a camera right beside it. One has panes that shine. And one is a
 // dozen faces, for far away. +x is the way it goes, and the platform is always on its left,
 // where -z is. Heights count from the top of the rails.
 import { Model, solid, type Point } from '@/lib/street/render';
 import { dark, PI, reflection } from '../materials';
 import { glint, shaded, steel } from '../cars/panel';
 import { nose } from './nose';
-import { BAND, DOOR, DOORS, FLOOR, HALF, RED, RINGS, ROOF, SKIRT, type Detail, type End } from './shape';
+import { BAND, DOOR, DOORS, FLOOR, HALF, PEEP, RED, RINGS, ROOF, SKIRT, type Detail, type End } from './shape';
 
 const [SKIRTS, STEP, SILL, HEAD, EAVES, TOP] = RINGS.map(([, y]) => y);
 const wide = (y: number) => {
@@ -60,6 +60,15 @@ export function body(m: Model, end: End, detail: Detail, night: boolean) {
     // The doors on the side that has no platform stay shut. The others are parts of their own.
     if (hand > 0) for (const half of [-1, 1]) {
       const [a, b] = half < 0 ? [-DOORS, -0.015] : [0.015, DOORS];
+      if (detail === 'close') {
+        // One sees through these too.
+        const [c, d] = half < 0 ? [-PEEP.to, -PEEP.from] : [PEEP.from, PEEP.to];
+        side(m, hand, a, b, STEP, PEEP.low, DOOR, gain, 0.02);
+        side(m, hand, a, b, PEEP.high, HEAD, DOOR, gain, 0.02);
+        side(m, hand, a, c, PEEP.low, PEEP.high, DOOR, gain, 0.02);
+        side(m, hand, d, b, PEEP.low, PEEP.high, DOOR, gain, 0.02);
+        continue;
+      }
       side(m, hand, a, b, STEP, HEAD, DOOR, gain, 0.02);
       side(m, hand, a + 0.2, b - 0.2, SILL - 0.1, HEAD - 0.2, pane, gain, 0.035, night ? solid : reflection);
     }

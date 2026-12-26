@@ -89,7 +89,7 @@ export class StreetCadence {
   private judging = 0;
   private tried = false;
   private frozen = false;
-  // The size asked for is not on screen yet. A larger one waits for a cut.
+  // The size asked for is not on screen yet. A larger one waits until the camera moves.
   private waiting = false;
 
   // `quality` holds the picture at one size, and only the rate gives way.
@@ -146,7 +146,7 @@ export class StreetCadence {
     const { level, steps, waits } = this, smaller = steps[level + 1]?.rate === steps[level].rate;
     const short = smaller && left <= FEW && this.work > FASTER * this.every * this.refresh;
     if ((this.late > 0.039 || short) && level < steps.length - 1) {
-      // A try that was still waiting for its cut has not failed.
+      // A try that was still waiting for that has not failed.
       if (this.tried && !this.waiting)
         waits[level] = stamp - this.since > HELD_MS ? FIRST_TRY_MS : Math.min(LAST_TRY_MS, waits[level] * 2);
       this.change(stamp, level + 1);

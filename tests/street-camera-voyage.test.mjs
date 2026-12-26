@@ -65,7 +65,8 @@ test('a long take stays with somebody and goes from angle to angle', () => {
   assert.ok(done.filter((one) => one.length > 20).length > done.length * 0.55, done.map((one) => one.length.toFixed(0)).join(' '));
   const whole = done.filter((one) => one.length > 31);
   for (const { views } of whole) assert.ok(views.size >= 2, [...views].join(' '));
-  assert.ok(whole.filter(({ views }) => views.size > 2).length > 0.7 * whole.length);
+  // It makes up its mind: two or three of them in half a minute, and not one after another.
+  assert.ok(whole.every(({ views }) => views.size <= 4), whole.map(({ views }) => views.size).join(' '));
   assert.ok(seen.size > 11, [...seen.keys()].join(' '));
   // And of more than one family.
   assert.ok(new Set([...seen.keys()].map((name) => angleOf(name).family)).size >= 5);

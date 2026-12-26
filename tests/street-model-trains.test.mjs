@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { land } from '../lib/street/land.ts';
 import { neighbourhood } from '../lib/street/model.ts';
-import { insideOf, bodyOf, lightAt, trains } from '../lib/street/model/trains.ts';
+import { bodyOf, cabinOf, crowdOf, lightAt, trains } from '../lib/street/model/trains.ts';
 import { under } from '../lib/street/model/trains/light.ts';
 import { createActor } from '../lib/street/physics/cast.ts';
 import { GATE, halfAt, locate, PLATFORM, railAt, spotAt, TUNNEL } from '../lib/street/town/rail.ts';
@@ -33,9 +33,10 @@ test('a car is as long, wide and high as it is, and never as wide as the gap to 
     assert.ok(high[1] < 3.9 && low[1] >= -0.02, `${end} ${detail}: ${low[1]} to ${high[1]} high`);
     assert.ok(high[0] < 5.7 && low[0] > -5.7, `${end} ${detail}: ${low[0]} to ${high[0]} long`);
   }
-  for (let fill = 0; fill < 6; fill++) {
-    const [low, high] = box(insideOf(0, fill));
-    assert.ok(high[2] < 1.72 && low[2] > -1.72 && low[1] >= 1.1, 'the inside is inside');
+  // But for the doors, what is in there stays behind the sides.
+  for (const end of [-1, 0, 1]) for (const mesh of [cabinOf(end, true), cabinOf(end, false), ...[0, 1, 2, 3, 4, 5].map((fill) => crowdOf(end, fill))]) {
+    const [low, high] = box(mesh);
+    assert.ok(high[2] < 1.76 && low[2] > -1.76 && low[1] >= 1.07 && high[1] < 3.4, 'the inside is inside');
   }
 });
 

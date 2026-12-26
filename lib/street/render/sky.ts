@@ -3,6 +3,7 @@ import { streetColour } from '@/lib/shared/tv-art';
 import type { Light } from '@/lib/shared/light';
 import type { Air } from '@/lib/street/weather';
 import type { Lens } from './lens';
+import { skyline as horizonLine } from './skyline';
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
@@ -119,6 +120,7 @@ export class Sky {
         }
       }
     }
+    horizonLine(pixels, depth, air, from, to, lens, column);
     const sunX = WIDTH / 2 + FOCAL * Math.sin(camera.angle - 1.61);
     const sunY = skyline - (light === 'day' ? 98 : 47) / zoom;
     const glow = 96 / zoom;

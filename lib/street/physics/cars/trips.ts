@@ -311,8 +311,9 @@ export class Trips {
     if (!plan) return this.refuse(trip, time);
     const groups = byGear(plan.arcs), last = groups[groups.length - 1], run = { way: road, from: plan.at, to: Math.min(longOf(road), plan.at + RUN) };
     const legs = groups.map((arcs, i) => this.leg('out', arcs, i === groups.length - 1 && arcs[0].gear > 0 ? [arcs, run] : [arcs]));
-    if (last[0].gear < 0) legs.push(this.leg('out', undefined, [run]));
-    trip.joint = last[0].gear > 0 ? lengthOf(last) : 0;
+    // Whoever stands right on the line of the road already has nothing to steer first.
+    if (!last || last[0].gear < 0) legs.push(this.leg('out', undefined, [run]));
+    trip.joint = last?.[0].gear > 0 ? lengthOf(last) : 0;
     // To the left or to the right, for whoever sees them come out.
     const at = read(road, plan.at), o = d.state!, turn = (at.x - o.x) * -at.s + (at.z - o.z) * at.c > 0 ? 1 : -1;
     groups.forEach((arcs, i) => {

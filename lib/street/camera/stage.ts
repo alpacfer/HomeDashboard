@@ -35,9 +35,15 @@ export type Stage = {
   chats?: readonly Chat[];
   company?: ReadonlySet<string>;
   talking?: boolean;
-  // Whether a picture from a place can be had at once. In the town that takes a few seconds
-  // of getting ready: name the place in `Cue.soon` until this says yes. Nobody to ask, and
-  // it can.
+  // Where the camera is, and whether somewhere is near enough for it to go there. Nobody to
+  // ask, and everywhere is.
+  eye?: Eye;
+  // Whether something is due to be said as soon as the camera has come to somebody.
+  eager?: boolean;
+  // How many metres somebody on foot has to go before they are indoors, if that is known.
+  left?(key: string): number | undefined;
+  // Whether the film wants to go on from here, along with somebody.
+  rides?: boolean;
   near?(x: number, z: number): boolean;
 };
 
@@ -178,8 +184,16 @@ export type Rig = {
   at(stage: Stage, age: number, dt: number): Framing | undefined;
   // Whether something is in the way just now.
   blind?(): boolean;
+  // Whether it is fixed to somebody just now, and goes where they go.
+  held?(): boolean;
+  // Whether it goes where there seems to be no room just now, and knows the way by itself: in
+  // at a door, or along with a train. Nobody takes the camera from it there.
+  through?(): boolean;
   // It knows by itself what to do when they stand and wait.
   patient?: boolean;
+  // Whether it stays as it is now for as long as somebody has something to say. Without this it
+  // is so for all but those who stand somewhere and see them go by.
+  steady?(): boolean;
   // What it does at the moment, for the tools.
   view?(): string;
 };
@@ -198,6 +212,14 @@ export type Offer = {
   story?: boolean;
   // Where it is, if that is out in the town.
   where?: { x: number; z: number };
+  // It ends somewhere else, further on: that is as good a way to go on as any.
+  goes?: boolean;
+  // It is with somebody who goes where the film wants to go: the director says so. And what it
+  // was worth before it was tried out.
+  rides?: boolean;
+  score?: number;
+  // Only for whoever asks for it by name.
+  rare?: boolean;
   make(salt: number): Rig;
 };
 // A number from 0 to 1 that is always the same for this take.
@@ -276,4 +298,12 @@ export class Boom {
     }
     return false;
   }
+}
+
+// Whether there is nothing over somebody, here and where they are a little later: only from
+// above does one get into their head, or out of it again.
+const RISES = [0.8, 1.7, 2.8, 4.2] as const;
+export function openAbove(space: Clearance, x: number, z: number, y: number, vx = 0, vz = 0, soon = 2) {
+  for (let t = 0; t <= soon; t += 0.5) for (const up of RISES) if (!space.free(x + vx * t, z + vz * t, y + up, 0.4)) return false;
+  return true;
 }

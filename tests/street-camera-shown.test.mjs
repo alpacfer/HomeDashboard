@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { Shown } from '../lib/street/camera/shown.ts';
 
 const offer = (rig, family, about, more) => ({ rig, family, about, heat: 0, make: () => undefined, ...more });
-const run = (shown, from, to, x = 0) => {
-  for (let t = from; t < to; t += 0.1) shown.tick(t, 0.1, x);
+const run = (shown, from, to) => {
+  for (let t = from; t < to; t += 0.1) shown.tick(t);
 };
 
 test('what was on a moment ago counts against whatever is like it, and less with every take', () => {
@@ -16,9 +16,6 @@ test('what was on a moment ago counts against whatever is like it, and less with
   assert.ok(lost[0] > lost[1] && lost[1] > 20 && lost[2] === 0, lost.join(' '));
   shown.begin(other);
   assert.ok(shown.bias(kin) > after[1]);
-  // A long take may end as something else than it began.
-  shown.now('behind');
-  assert.ok(shown.bias(kin) < after[1] + 1);
 });
 
 test('a story goes on with the same one, and anybody else is not seen again so soon', () => {
@@ -46,22 +43,6 @@ test('a flight that was on is stale for some minutes', () => {
   assert.ok(Math.abs(shown.bias(roofs) - shown.bias(hill)) < 1);
 });
 
-test('the square and the town share the time', () => {
-  const shown = new Shown(), here = offer('along', 'behind', 'car:1'), there = offer('along', 'behind', 'car:2', { where: { x: -500, z: -300 } });
-  run(shown, 0, 5);
-  const even = shown.bias(here) - shown.bias(there);
-  run(shown, 5, 125, -500);
-  assert.ok(shown.square < 0.35);
-  assert.ok(shown.bias(here) - shown.bias(there) > even + 10);
-  run(shown, 125, 500, 0);
-  assert.ok(shown.square > 0.7);
-  assert.ok(shown.bias(here) - shown.bias(there) < even - 20);
-  // Whoever is on a trip is not left for that so easily.
-  assert.ok(shown.bias({ ...there, story: true }) < shown.bias(there));
-  shown.forget();
-  assert.equal(shown.square, new Shown().square);
-});
-
 test('it knows when an angle was on last, in whichever take', () => {
   const shown = new Shown();
   run(shown, 0, 10);
@@ -83,15 +64,4 @@ test('two flights over the same roofs are alike, whoever they lead to', () => {
   for (const about of ['car:7', 'car:6', 'car:5', 'car:4']) shown.begin(offer('along', 'behind', about));
   run(shown, 90, 620);
   assert.ok(Math.abs(shown.bias(meet('car:2', -340)) - shown.bias(meet('car:3', -700))) < 1);
-});
-
-test('the station and the Lidl draw the camera, but not away from what cannot wait', () => {
-  const shown = new Shown(), at = (x, z, more) => offer('along', 'behind', 'car:' + x, { where: { x, z }, ...more });
-  run(shown, 0, 200, 0);
-  const there = shown.bias(at(-772, -646)), between = shown.bias(at(-400, -200));
-  assert.ok(there > between + 20);
-  // Two who talk on the square are heard as well as two at the station.
-  const square = shown.bias(offer('gossip', 'tripod', 'chat:1', { hot: true })), station = shown.bias(offer('gossip', 'tripod', 'chat:2', { hot: true, where: { x: -772, z: -646 } }));
-  assert.equal(square, station);
-  assert.ok(square > 20);
 });

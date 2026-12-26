@@ -71,9 +71,11 @@ export type Framing = {
   hide?: Actor;
   // Whom the shot is with, by name. Only they are heard: see lib/street/talk.ts.
   about?: string;
+  // Whether the camera has come to them and will stay: nobody says anything before that.
+  ready?: boolean;
   // Who is only there for this picture, and nobody the street knows of.
   cast?: Actor[];
-  overlay?: 'wheel' | 'bars' | 'cam1' | 'cam2' | 'seatLeft' | 'seatRight' | 'sky' | 'boot';
+  overlay?: 'wheel' | 'bars' | 'seatLeft' | 'seatRight' | 'boot';
 };
 // Hold a single view of a substantial impact and the following traffic.
 export function impactCamera(event: Impact | undefined, seconds: number): Framing | undefined {

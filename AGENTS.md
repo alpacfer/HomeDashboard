@@ -141,6 +141,8 @@ npm run street:profile                 # where a frame's time goes, by function;
 npm run street:look -- --at 42 --pixel 312,205   # what is there and which line of code made it; also --who, --ask; no server
 npm run street:motion                  # how people and cars move: trembling, sliding, sudden stops; seconds, no server
 npm run street:film -- --town --every 3 # what the camera tells in ten minutes: every shot, and pictures of it; no server
+npm run street:take                    # is the camera still one take: cuts, knocks, walls gone through, empty pictures, lines not read; no server
+npm run street:views -- crossing       # finds places worth looking from, the best on one sheet; --vistas for those there are; no server
 npm run street:trips                   # who goes to the Lidl and home again, by what, and where they park; about a minute, no server
 npm run street:models -- signals       # the street's models near, far and turned, as one PNG; no server
 npm run street:device                  # would a device 10 to 30 times slower keep 30 a second, and how sharp; no server
@@ -173,6 +175,7 @@ index and the two rules that are not negotiable.
 | `npm run street:profile` | **Before making the street faster**: which functions and lines the time goes to, `--worst 0.05` for the slowest frames alone, `--garbage` for who throws memory away. |
 | `npm run street:device` | **After making the street faster, to see whether a viewer gets anything of it.** Pictures a second and the share of the time at 640 x 360, on devices 10 to 30 times slower than this computer; `--against HEAD` for before and after. Plays the page's own pacing in Node. A minute or more: run it alone. |
 | `npm run street:look` | **Something on the street looks wrong, or somebody does.** Stops at a second: who is in the picture, what is at a `--pixel` and which line built it, all that is known of `--who`, any `--ask`. About 3 s, no server. |
+| `npm run street:take` | **After any change to the camera, or to what stands or drives in its way.** Seven streets of twenty minutes: whether it cut, jerked or went through anything, how often there was nothing to see, and whether every line could be read. About a minute, no server; `--against HEAD` for before and after. Exits 1 on a cut or a wall. |
 | `npm run same` | **After moving code about, and after any change that should not be seen.** Plays the three pages in Node and sets them against `HEAD`, or `--against <ref>`: names the first frame that differs, and writes how it was, how it is and which pixels changed to `screenshots/same/`. About 20 s; `--only street` for one page. Exits 1 on a difference. |
 | `npm run strip` | **After any change to how the fox moves or how anything in the level is drawn.** Consecutive frames of one move as a PNG, played in Node: `--pose vault`, `--feature wall`, `--sprites`; `--gallery` for every asset stood on flat ground, `--full` for whole frames. Needs no server. |
 | `npm run shot` | The picture, once the two above are clean. `--scene` and `--time` to fix the moment; `--then` for several states in one browser (about 5 s each, not 35). |

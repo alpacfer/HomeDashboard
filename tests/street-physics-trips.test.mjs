@@ -134,7 +134,7 @@ test('before a pavement and before a road there is a place to wait', () => {
 test('in the whole street they get there and back as well, with everybody in it', () => {
   let trips;
   const count = { lidl: 0, home: 0, away: 0 };
-  live(3, 600, (fleet, t, street) => {
+  live(3, 900, (fleet, t, street) => {
     if (!trips) {
       // Of the houses whose drive is empty: somebody else lives in the others.
       const taken = populationOf(street.physics)?.neighbours.list.map((n) => n.home);

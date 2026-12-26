@@ -33,7 +33,8 @@ function reel(seed, weather) {
     film.frames++;
     assert.ok([x, z, height, camera.c, camera.s, camera.pitch].every(Number.isFinite), film.name);
     film.walls += space.stands(x, z, height);
-    film.vehicles += !families.inside.includes(film.name) && vehicle(stage.actors, x, z, 0) + land(x, z) > height;
+    // Of a car that it is right in there is nothing to see.
+    film.vehicles += !cue.moving.hide && !families.inside.includes(film.name) && vehicle(stage.actors, x, z, 0) + land(x, z) > height;
     film.buried += height < land(x, z) + (inCut ? CUT.floor : 0) + 0.2;
     if (film.last && !cue.fresh) {
       const { speed, turn } = pace(film.last, camera);

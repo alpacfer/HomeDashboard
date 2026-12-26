@@ -42,6 +42,11 @@ as if somebody had looked into them. Then a full stop.
 (`lib/street/camera/chats.ts`). After another 25 seconds (`THINKS`) whoever it is with thinks of
 something. To have more or less of it, change those two.
 
+- **Nobody begins before the camera has settled on them**, with their face in the picture: `ready`
+  on a frame says so (`Framing`, `lib/street/camera/director.ts`).
+- **What has been begun is heard to the end.** The camera stays until the last word has been up long
+  enough to be read, whatever else goes on, and the bubble as a whole stays inside the picture
+  (`lib/street/talk/place.ts`). `npm run street:take` counts the lines that were not.
 - Nobody further than about 21 metres away says anything: they would be smaller than their words.
 - A pile of lines is gone through before any comes again (`lib/street/talk/decks.ts`).
 - Two who have stopped stay until the last word (`Scene.talk`), move their hands when it is their

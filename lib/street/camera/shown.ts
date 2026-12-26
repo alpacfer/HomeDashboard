@@ -1,10 +1,8 @@
 // What has been on lately. Whatever was shown a moment ago, who it was about, where that was
 // and from which angle counts against showing it again, and whatever has not been seen for a
-// while counts for it. It also keeps the time shared between the square, where the display
-// hangs, and the town, and has the station and the Lidl at the end of it seen often.
-import { EDGE } from '@/lib/street/land';
+// while counts for it. Where the film is and for how long is up to ./journey.
 import type { AngleName } from './angles';
-import { clamp, type Offer, type Rig } from './stage';
+import { clamp, turn, type Eye, type Offer, type Rig } from './stage';
 
 // What a shot loses for being of the same family as the last one or the one before that, for
 // being the very same kind, and for being about the same one, unless it is a story.
@@ -14,22 +12,24 @@ const MISSED = 21, EVERY = 13;
 // How long a flight or a place stays stale, in seconds, and what it loses. Another police car
 // is not the same one, but it is one more: that wears off sooner.
 const STALE = 420, OLD = 34, SORT = 150, MORE = 14;
+// What a look through somebody's own eyes gains once there has been none for so many seconds:
+// nobody is to be seen in such a picture, so by itself it would lose to nearly any other.
+const WITHIN = 46, HEADS = [60, 240] as const;
 // How near two places are the same one, and what that costs.
 const NEAR = 60, HERE = 9;
 // From how near a flight goes over the same roofs as another, whoever it is to.
 const ROOFS = 150;
-// How much of the time the square has by right, over how many seconds that is counted, and how
-// much a shot may gain or lose for it.
-const SQUARE = 0.27, OVER = 210, TILT = 24;
-
 // The end of the way: the station, the Lidl and what lies between them.
 const VANGEDE = { x: -772, z: -646, reach: 118 } as const;
 export const atVangede = (x: number, z: number) => Math.hypot(x - VANGEDE.x, z - VANGEDE.z) < VANGEDE.reach;
-// How much of all the time is spent there, if there is anything to see, and what a shot from
-// there gains at the most while it is less. On the way between the two a shot loses half of that.
-const THERE = 0.65, DRAW = 30;
 
 type Take = { family: Rig['family']; rig: string; about: string; where?: { x: number; z: number } };
+
+// From how many places it remembers to have looked, for how long, and what one of them loses.
+const PLACES = 90, FORGETS = 1500, STOOD = 5;
+// How much two places are the same, from 1 to nothing.
+const alike = (a: Pick<Eye, 'x' | 'z' | 'height' | 'angle'>, b: Pick<Eye, 'x' | 'z' | 'height' | 'angle'>) =>
+  clamp(1.25 - Math.hypot(a.x - b.x, a.z - b.z, 1.5 * (a.height - b.height)) / 16) * clamp(1.3 - Math.abs(turn(a.angle - b.angle)) / 1.4);
 
 const sortOf = (about: string) => about.split(':', 1)[0];
 
@@ -41,8 +41,10 @@ export class Shown {
   private readonly angles = new Map<AngleName, number>();
   // Where the last flights began.
   private readonly flown: { x: number; z: number; t: number }[] = [];
-  private share = SQUARE;
-  private there = THERE;
+  // Where the camera has stood, from the first shot on.
+  private readonly stood: { eye: Eye; t: number }[] = [];
+  // When it last had somebody's eyes.
+  private within = -Infinity;
   private t = 0;
 
   forget() {
@@ -52,20 +54,11 @@ export class Shown {
     this.sorts.clear();
     this.angles.clear();
     this.flown.length = 0;
-    this.share = SQUARE;
-    this.there = THERE;
+    this.within = -Infinity;
   }
 
-  // The camera is here, for so long.
-  tick(t: number, dt: number, x: number, z = 0) {
-    const part = Math.min(1, dt / OVER);
+  tick(t: number) {
     this.t = t;
-    this.share += (Number(x > EDGE) - this.share) * part;
-    this.there += (Number(atVangede(x, z)) - this.there) * part;
-  }
-  // How much of the last minutes was on the square.
-  get square() {
-    return this.share;
   }
 
   begin({ rig, family, about, where }: Offer) {
@@ -73,6 +66,7 @@ export class Shown {
     takes.push({ rig, family, about, where });
     if (takes.length > 6) takes.shift();
     this.rigs.set(rig, t);
+    if (family === 'inside') this.within = t;
     this.abouts.delete(about);
     this.abouts.set(about, t);
     this.sorts.set(sortOf(about), t);
@@ -83,17 +77,16 @@ export class Shown {
     // Those who drive by are a different one each time.
     if (this.abouts.size > 60) this.abouts.delete(this.abouts.keys().next().value!);
   }
-  // What a take has come to since it began: a long one ends in another way than it begins.
-  now(family: Rig['family']) {
-    const last = this.takes[this.takes.length - 1];
-    if (last) last.family = family;
+  // It has looked from here, and how much that takes from another look from about there.
+  stands(eye: Eye) {
+    this.stood.push({ eye: { ...eye }, t: this.t });
+    if (this.stood.length > PLACES) this.stood.shift();
   }
-  // A shot that stands still: nothing is like it.
-  rest() {
-    this.takes.push({ family: 'tripod', rig: 'still', about: 'still' });
-    if (this.takes.length > 6) this.takes.shift();
+  stale(eye: Eye) {
+    let most = 0;
+    for (const one of this.stood) most = Math.max(most, alike(one.eye, eye) * clamp(1 - (this.t - one.t) / FORGETS));
+    return STOOD * most;
   }
-
   // For how many seconds a kind of shot, or somebody, has not been seen.
   since = (rig: string) => this.t - (this.rigs.get(rig) ?? -Infinity);
   told = (about: string) => this.takes.slice(-4).some((take) => take.about === about);
@@ -101,12 +94,14 @@ export class Shown {
   readonly unseen = (angle: AngleName) => this.t - (this.angles.get(angle) ?? -Infinity);
   readonly seen = (angle: AngleName) => {
     this.angles.set(angle, this.t);
+    if (angle === 'eyes') this.within = this.t;
   };
 
   // What an offer gains or loses for all this.
-  bias({ rig, family, about, story, where, hot }: Offer) {
+  bias({ rig, family, about, story, where }: Offer) {
     const { takes, t } = this, last = takes[takes.length - 1], before = takes[takes.length - 2];
     let sum = Math.min(MISSED, this.since(rig) / EVERY);
+    if (family === 'inside') sum += WITHIN * clamp((t - this.within - HEADS[0]) / (HEADS[1] - HEADS[0]));
     if (last?.family === family) sum -= ALIKE;
     else if (before?.family === family) sum -= NEARLY;
     if (last?.rig === rig) sum -= SAME;
@@ -122,10 +117,6 @@ export class Shown {
       for (const one of this.flown) if (Math.hypot(one.x - where.x, one.z - where.z) < ROOFS) stale = Math.max(stale, 1 - (t - one.t) / STALE);
       sum -= OLD * stale;
     }
-    const tilt = clamp((SQUARE - this.share) * 90, -TILT, TILT), pull = clamp((THERE - this.there) * 100, 0, DRAW);
-    // What cannot wait, like two who talk, is worth as much wherever it is.
-    if (hot && !story) return sum + pull;
-    if (where) sum += pull * (atVangede(where.x, where.z) ? 1 : -0.5);
-    return sum + (where ? -tilt * (story ? 0.4 : 1) : tilt);
+    return sum;
   }
 }

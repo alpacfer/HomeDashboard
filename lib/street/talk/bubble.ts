@@ -25,17 +25,15 @@ type Kept = { line: Line; kind: Speech['kind']; k: number; art: Frame; plan: Lay
 export class Bubble {
   private kept?: Kept;
   private at?: { x: number; y: number; t: number };
+  // Where the bubble that is on belongs: it stays there if whoever it is about is gone.
+  private box?: Box;
   private count = 0;
 
   // `own` is whether the camera has the eyes of whoever speaks. The picture is 640 or 320 wide.
   draw(frame: Frame, camera: Camera, speech: Speech, speaker: Actor | undefined, own: boolean, t: number) {
-    if (!speaker) return;
     const k = frame.width / W, { line, kind } = speech, think = kind === 'think', kept = this.prepare(line, kind, k);
-    const head = own ? undefined : headOf(speaker, camera), box = placed(kept.width, kept.height, head, think, camera.tele);
-    if (!box) {
-      this.at = undefined;
-      return;
-    }
+    const box = speaker || own || !this.box ? placed(kept.width, kept.height, own || !speaker ? undefined : headOf(speaker, camera), think) : this.box;
+    this.box = box;
     const { at } = this, near = at && t > at.t && t - at.t < 0.5 && Math.hypot(box.x - at.x, box.y - at.y) < JUMPS, u = near ? 1 - Math.exp(-FOLLOWS * (t - at.t)) : 1;
     const now = (this.at = { x: near ? at.x + (box.x - at.x) * u : box.x, y: near ? at.y + (box.y - at.y) * u : box.y, t });
     this.speak(kept, spoken(line, speech.age));
@@ -49,7 +47,7 @@ export class Bubble {
     const { kept } = this;
     if (kept && kept.line === line && kept.k === k) return kept;
     if (kept?.line !== line) {
-      this.at = undefined;
+      this.at = this.box = undefined;
       this.count++;
     }
     const plan = layout(line), [across, down] = AROUND[kind], width = plan.width + 2 * across, height = plan.rows * ROW - 2 + 2 * down;

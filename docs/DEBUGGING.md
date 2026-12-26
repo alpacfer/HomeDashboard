@@ -119,11 +119,41 @@ npm run street:film                              # ten minutes, a picture every 
 npm run street:film -- --town --every 3          # only what is seen out in the town
 npm run street:film -- --shot cab --seconds 300  # one way of filming, whenever there is one
 npm run street:film -- --light night --time 21:10 --seed 4
+
+npm run street:film -- --until aboard --every 2  # from where that shot is on for the first time
+npm run street:film -- --after 900 --seconds 960 # one minute of a session, without drawing the rest
 ```
 
 The last lines say how long the shots were, how much of the time the camera was out in the
 town, and which way of filming had which share. Set them against those of the last commit
 before saying that the camera stays longer or roams further.
+
+## Is it still one take?
+
+`npm run street:take` plays twenty minutes each of seven streets, draws nothing, and says where the
+camera broke its promises. **Run it after any change to the camera, or to what stands or drives in
+the street.** It takes about a minute, and exits 1 when there was a cut or something was gone
+through.
+
+```sh
+npm run street:take                              # seven streets, side by side
+npm run street:take -- --seeds 3 --list          # one of them, with every place and every fault
+npm run street:take -- --against HEAD            # and how it was at a commit
+```
+
+`cuts`, `jerks`, `through`, `close`, `inside` and `buried` are about how it moves, measured on the
+faces that are drawn (`scripts/lib/street-walls.mjs`) and not on the coarse map that the camera
+itself goes by. The rest is about what one sees (`scripts/lib/street-seen.mjs`): how much of the
+time the picture is `empty`, how much of it it turns and how fast, how long an angle stays, and
+how many lines could be read from the first word to the last. In December 2026 that was, in all
+140 minutes: no cuts, nothing gone through, about three jerks in twenty minutes, empty for 6 to
+14 % of the time, and every line readable. The camera before that cut 442
+times and went through something 106 times. A single street differs from run to run of the code far more than all seven
+do, so go by all of them.
+
+`npm run street:views -- crossing` finds places to look from: it tries thousands in one part of the
+street against where everybody goes, and puts the best on a sheet. Choose with your own eyes and add
+the numbers to `lib/street/camera/vistas.ts`; `--vistas` shows all that are there, begin and end.
 
 ## Seeing who goes where
 
@@ -223,7 +253,7 @@ the signal phase and visiting cars. Use `--then --street-frame` and a new
 
 The street starts at 640 × 360. When frames come late it goes over to
 320 × 180, in a second or two and without a pause, and tries the larger
-picture again later, at a camera cut. The instruments are 640 × 360 either way.
+picture again later, while the camera is on the move. The instruments are 640 × 360 either way.
 Use `/?quality=half` to look at the smaller street on purpose, and
 `/?quality=full` to hold the larger one on a slow device. Direct captures are
 at the larger size and also accept `--url "/?quality=half"`.

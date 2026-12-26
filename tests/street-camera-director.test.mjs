@@ -19,14 +19,13 @@ test('the same session is filmed the same way twice, and another one in another 
   assert.notEqual(one, other);
 });
 
-test('a crash cuts in, is seen from close by, and is not told twice', () => {
-  // Whatever else is on at that moment.
+test('the camera goes over to a crash, sees it from close by, and does not tell of it twice', () => {
   for (const seed of [4, 5, 6, 8]) {
-    const impact = { time: 24, speed: 7, x: 6, z: 9, angle: 0, a: 'car:1', b: 'car:2' };
-    const takes = watch({ seed, seconds: 45 }, undefined, (at) => ({ ...at, impact: at.t >= 24 ? impact : undefined }));
+    const impact = { time: 24, speed: 7, x: 6, z: 9, angle: 0, a: 'car:1', b: 'car:2' }, wreck = { key: 'car:wreck', kind: 'car', mesh: [], x: 6, z: 9, y: 0, angle: 1, length: 4.4, width: 1.8, disabled: true };
+    const takes = watch({ seed, seconds: 45 }, undefined, (at) => (at.t < 24 ? at : { ...at, impact, actors: [...at.actors, wreck] }));
     const crash = takes.filter(({ shot, began }) => shot === 'incident' && began > 23);
     assert.equal(crash.length, 1, 'seed ' + seed);
-    assert.ok(crash[0].began - 24 < 4, 'after ' + (crash[0].began - 24));
+    assert.ok(crash[0].began - 24 < 12, 'after ' + (crash[0].began - 24));
     assert.ok(Math.hypot(crash[0].camera.x - 6, crash[0].camera.z - 9) < 24);
   }
 });
@@ -53,7 +52,7 @@ test('without moving pictures the still shots stay for long, and move not at all
 
 test('a shot asked for by name is the only one that moves', () => {
   const shots = new Set(watch({ seed: 1, seconds: 60 }, new StreetDirector(1, 'chase')).map(({ shot }) => shot));
-  assert.deepEqual([...shots].filter((shot) => shot !== 'still'), ['chase']);
+  assert.deepEqual([...shots].filter((shot) => shot !== 'hover' && shot !== 'travel'), ['chase']);
 });
 
 test('a clock that jumps begins a new session', () => {

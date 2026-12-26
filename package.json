@@ -44,6 +44,8 @@
     "street:motion": "node --import tsx scripts/street-motion.mjs",
     "street:trips": "node --import tsx scripts/street-trips.mjs",
     "street:film": "node --import tsx scripts/street-film.mjs",
+    "street:take": "node --import ./scripts/lib/line-by-line.mjs scripts/street-take.mjs",
+    "street:views": "node --import ./scripts/lib/line-by-line.mjs scripts/street-views.mjs",
     "street:models": "node --import tsx scripts/street-models.mjs",
     "street:details": "node --import tsx scripts/street-details.mjs"
   },

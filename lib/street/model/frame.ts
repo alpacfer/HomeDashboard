@@ -243,7 +243,7 @@ type Place = { x: number; z: number } & Partial<View>;
 const looks = (place: Place): place is View => place.c !== undefined;
 export function watched(planner: StreetPhysics, actors: Actor[], night: boolean, now: Place, next: Place) {
   if (looks(now) && looks(next)) planner.look(now, next);
-  if (!railwayOf(planner).look(now.x, now.z, next.x, next.z)) return;
+  if (!railwayOf(planner).look(now.x, now.z, next.x, next.z, now.height)) return;
   station({ place: () => (actors.push(createActor()), actors[actors.length - 1]) }, railwayOf(planner), night);
 }
 
@@ -302,6 +302,13 @@ const attachments: { part: Actor; car: Pose; x: number; z: number; angle: number
 
 // Whether a car that is going to turn right off the service road says so: from forty
 // metres before the junction, until it has come round the corner.
+// Which of its lamps blink, while they are lit: those on the left, those on the right, or all of
+// them. A driver sees the same on the dashboard, at the same moment.
+export function blinksOf(a: Actor, seconds: number): -1 | 0 | 1 | undefined {
+  if (Math.floor(seconds * 3) % 2 === 0 || (a.kind !== 'car' && a.kind !== 'parked' && a.kind !== 'bus')) return;
+  if (a.disabled || (a.shock ?? 0) > 0.025) return 0;
+  return a.signal || (a.turning && turnsOff(a) ? 1 : undefined);
+}
 function turnsOff({ x, z, angle }: Pose) {
   const side = x < EAST / 2 ? 1 : -1, left = side * ((side > 0 ? 0 : EAST * SKEW) - z);
   return left < 40 && left > -14 && side * Math.sin(angle) > 0.8;
@@ -356,7 +363,6 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
     if (o) o.floor = floor;
     a.y += floor;
   }
-  const blink = Math.floor(seconds * 3) % 2;
   for (let i = 0; i < bodies.length; i++) {
     const a = bodies[i];
     if (a.kind === 'wall') continue;
@@ -367,9 +373,7 @@ export function interact(physics: StreetPhysics, seconds: number, actors: Actor[
     // Nobody sees which leg they have in front, nor whether their lights blink.
     if (i < moving.length && !physics.at(i)!.watched) continue;
     if (a.look !== undefined) inStep(a);
-    if (!blink || (a.kind !== 'car' && a.kind !== 'parked' && a.kind !== 'bus')) continue;
-    const warns = a.disabled || (a.shock ?? 0) > 0.025;
-    const side = warns ? 0 : a.signal || (a.turning && turnsOff(a) ? 1 : undefined);
+    const side = blinksOf(a, seconds);
     if (side !== undefined) {
       const lights = cast.place();
       lights.mesh = blinkers(a, side);

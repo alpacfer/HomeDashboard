@@ -93,13 +93,13 @@ export class StreetView implements Stage {
   }
 
   // Make the shot from `camera` ready beside the one on screen, a part of it on
-  // each call, and say whether it is time to cut to it. Until then go on drawing
+  // each call, and say whether it is time to go over to it. Until then go on drawing
   // the old one. At once when there is no picture to go on from: at the start, and
   // for a device that slept or a tool that skips ahead.
   //
   // Another size is another shot. A smaller one is for a device that is falling
-  // behind, so it is made for the camera on screen too. A larger one waits for the
-  // next cut, where nobody sees it change.
+  // behind, so it is made for the camera on screen too. A larger one comes
+  // while the camera is on the move, where nobody sees it change.
   ready(camera: Camera, seconds: number) {
     const { shot, scene, wanted, moving } = this;
     if (!this.live(seconds) || (!moving && (!shot.camera || (shot.from(camera) && shot.zoom >= wanted)))) return true;
@@ -232,7 +232,8 @@ export class StreetView implements Stage {
     for (let i = 0; i < cast.count; i++) {
       const at = cast.order[i];
       if (still.holds(at)) continue;
-      const plain = night ? unlit(cast, at, lens, scene.lamps, town?.pools) : !sun || sunny(cast, at, lens, scene.shadows, town?.sun);
+      if (cast.meshes[at].indoors) buffer.indoors = PLAIN;
+      const plain = cast.meshes[at].indoors || (night ? unlit(cast, at, lens, scene.lamps, town?.pools) : !sun || sunny(cast, at, lens, scene.shadows, town?.sun));
       drawActor(this, raster, cast, at, plain ? PLAIN : ACTOR);
     }
     const halos = light === 'night' ? glowsChanged(shot.glows, depth, lens.height) : undefined;

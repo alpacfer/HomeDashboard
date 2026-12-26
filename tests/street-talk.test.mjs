@@ -2,12 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DO } from '../lib/street/people/person.ts';
 import { Talks } from '../lib/street/talk.ts';
-import { StreetDirector } from '../lib/street/camera.ts';
-import { populationOf } from '../lib/street/model.ts';
-import { Street, streetDemo } from '../lib/street/street.ts';
-import { demoTransitData } from '../lib/data/transit-demo.ts';
-import { POSE } from '../lib/street/who.ts';
-import { space } from './helpers/street-stage.mjs';
+import { lasts } from '../lib/street/talk/words.ts';
+import { FPS, openStreet } from '../scripts/lib/street-play.mjs';
 
 const person = (index, more) => ({ index, who: 0, circle: 1, x: index, z: 0, state: DO.walk, leader: -1, follower: -1, friend: -1, since: 0, until: 0, body: { key: 'person:' + index }, ...more });
 
@@ -23,34 +19,19 @@ test('nobody is looked for while there is nothing to be heard', () => {
   assert.deepEqual([...talks.company(people)], ['person:2', 'person:3']);
 });
 
-// A session in which two of them stop to talk while the camera is free: not every one has that.
-test('on the real street a camera goes to two who talk, and stays until they have finished', () => {
-  const START = Date.parse('2026-12-19T14:30:25Z'), street = new Street(4, true, true), director = new StreetDirector(4), talks = new Talks(4), shots = new Set();
+// The film as it is on the page, without the pictures.
+test('on the real street whatever is said is said to a camera that has come for it, and to the end', async () => {
+  const play = await openStreet({ seed: 4, light: 'day', weather: 'clear' }), { street: { talks } } = play, lines = [];
+  let was;
   talks.voices.often = true;
-  let transit, whole = 0, cut = 0, was;
-  for (let i = 0; i < 170 * 30; i++) {
-    const t = i / 30, now = START + t * 1000;
-    if (!transit || now - transit.generatedAt > 110000) transit = streetDemo(demoTransitData(now));
-    const { actors } = street.advance({ seconds: t, now, time: now, weather: null, transit, light: 'day' }), population = populationOf(street.physics), { list, scene } = population;
-    const cue = director.frame({ t, ahead: 1 / 6, actors, space, impact: street.physics.impact, trips: street.trips, now, light: 'day', weather: 'clear', chats: talks.chats(list), company: talks.company(list), talking: talks.talking }, true);
-    if (cue.next) director.cut(t);
-    const { about, camera } = cue.moving ?? cue.next ?? {};
-    talks.step({ t, actors, about, night: false, weather: 'clear' }, camera, population);
-    const { talk } = scene;
-    if (talk) {
-      shots.add(cue.shot);
-      // Whoever has the word is with the other one, and moves their hands.
-      const [a, b] = [list[talk.speaker], list[talk.listener]];
-      assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 6.5);
-      // They hear of it a moment later.
-      if (was?.speaker === talk.speaker && a.state === DO.chat && b.state === DO.chat && t < talk.until - 1.5 && t - a.since > 0.2) assert.ok(a.pose === POSE.tell && b.pose === POSE.listen, `${a.pose} and ${b.pose} at ${t}`);
-    }
-    if (was && !talk) {
-      if (was.last) whole++;
-      else cut++;
-    }
-    was = talk && { ...talk };
+  for (let i = 0; i < 240 * FPS; i++) {
+    play.advance(i / FPS);
+    const { speech } = talks.voices;
+    if (speech && speech.line !== was?.line) lines.push({ line: speech.line, age: 0 });
+    if (speech) lines.at(-1).age = speech.age;
+    was = speech;
   }
-  assert.ok(whole >= 1 && !cut, `${whole} whole and ${cut} cut short`);
-  assert.ok(shots.has('gossip') || shots.has('confidant'), [...shots].join(' '));
+  assert.ok(lines.length > 6, 'only ' + lines.length);
+  // All but the one that is on when we stop looking.
+  for (const { line, age } of lines.slice(0, -1)) assert.ok(age > lasts(line, true) - 0.2, `${age.toFixed(1)} of ${lasts(line, true).toFixed(1)}`);
 });

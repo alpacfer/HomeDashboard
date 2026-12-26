@@ -1,15 +1,15 @@
 // Where a camera with nobody to hold it may go on its own: over the roofs along the avenue to
-// somebody who comes the other way, up out of a garden, down into the car park. Planned from
+// somebody who comes the other way, or up out of a garden. Planned from
 // what goes on just now and from what is there, never from a list of what comes when.
 //
 // How such a camera flies is rigs/glide.ts, and along which roads ./ways.
 import { land } from '@/lib/street/land';
-import { along, centres, halfAt, homes, lidl, roads, type Home, type RoadName } from '@/lib/street/town';
+import { along, halfAt, homes, roads, type Home, type RoadName } from '@/lib/street/town';
 import type { AngleName } from './angles';
 import { Focus } from './focus';
 import { chain, course, glide, type Move } from './rigs/glide';
 import { voyage } from './rigs/voyage';
-import { either, mix, part, Subject, type Offer, type Place, type Rig } from './stage';
+import { either, mix, part, Subject, type Place, type Rig } from './stage';
 import { Airway, at, markOf, SQUARE, way, type Mark, type Spot } from './ways';
 
 // Somebody in the town, or on the way there: who, where, and how fast they go.
@@ -50,35 +50,6 @@ export function meeting(actor: Subject['actor'], to: Mover, from: From, salt: nu
   const route = flightFrom(from, salt), focus = new Focus(new Subject(actor, to.vx, to.vz)), flight = glide({ name: 'meet', way: route, to: focus, near: 34, seconds: 24 });
   return chain('meet', flight, voyage(focus, salt, { opening: 'aloft', length: 20 + 8 * part(salt, 23), from: flight.here, ...seen }), 7);
 }
-
-// Long ways along the roads, by where they begin and end, and where one looks in the end.
-type Route = { name: string; from: Mark; to: Mark; aim?: Place };
-const crossing = (name: keyof typeof centres): Place => ({ x: centres[name].x, z: centres[name].z, y: land(centres[name].x, centres[name].z) });
-const door: Place = { x: lidl.door.x, z: lidl.door.z, y: land(lidl.door.x, lidl.door.z) + 1.5 };
-const routes: readonly Route[] = [
-  // Off the square, along the first houses.
-  { name: 'out', from: { road: 'avenue', d: -120 }, to: { road: 'avenue', d: 215 } },
-  { name: 'back', from: { road: 'avenue', d: 190 }, to: { road: 'avenue', d: -130 }, aim: { x: 2, z: 4, y: 1 } },
-  { name: 'hill', from: { road: 'avenue', d: 210 }, to: { road: 'avenue', d: 545 } },
-  { name: 'roofs', from: { road: 'avenue', d: 790 }, to: { road: 'avenue', d: 460 } },
-  { name: 'over', from: { road: 'avenue', d: 640 }, to: { road: 'bridge', d: 40 }, aim: crossing('station') },
-  // Over the railway to the Lidl, and in over the car park.
-  { name: 'shop', from: { road: 'avenue', d: 800 }, to: { road: 'south', d: 24 }, aim: door },
-  { name: 'allé', from: { road: 'allé', d: 285 }, to: { road: 'south', d: 14 }, aim: door },
-  { name: 'south', from: { road: 'south', d: 280 }, to: { road: 'bridge', d: 90 }, aim: crossing('lidl') },
-  { name: 'north', from: { road: 'north', d: 235 }, to: { road: 'avenue', d: 860 }, aim: crossing('station') },
-];
-export const routeNames = routes.map(({ name }) => name);
-export function route(name: string, salt: number): Rig {
-  const { from, to, aim } = routes.find((one) => one.name === name)!, path = new Airway(way(from, to), heights(salt));
-  return glide({ name, way: path, aim, near: 26, seconds: Math.min(34, path.length / 12 + 5) });
-}
-// Where one of them begins, and how much there is to see there.
-const HEAT = 17;
-export const flights: readonly Offer[] = routes.map(({ name, from }) => {
-  const { x, z } = at(from);
-  return { rig: 'flight', family: 'flight', about: 'flight:' + name, heat: HEAT, where: { x, z }, make: (salt) => route(name, salt) };
-});
 
 // Up out of the front garden of a house, over its roof, until the whole road is there to see.
 // Or down from there to the door, for somebody who comes home.

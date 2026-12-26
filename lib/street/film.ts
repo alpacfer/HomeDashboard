@@ -2,39 +2,41 @@
 // of a camera that stands still too: the view alone needs twice as long for such a picture
 // as for the people in front of a plate, and half a second's work before the first.
 //
-// The view makes still shots alone when there is no crew, or while it is not fit to work:
+// The view makes still pictures alone when there is no crew, or while it is not fit to work:
 //
 //   to a plate         what is on stays until the first plate is there
-//   plates -> still    the camera goes on while the still shot is made, over half a second
+//   plates -> still    the camera slows down and stands while that is made, over half a second
 //
-// Out in the town a picture also takes the houses around it, which are only there where a
-// camera has been, and those take a few seconds. The director says where a shot may go
-// before long (`Cue.soon`), asks whether that is ready (`Stage.near`), and cuts when it is.
-import { EDGE } from '@/lib/street/land';
+// The camera never cuts, so whatever is drawn next is close to what is drawn now. Out in the town
+// the houses are built as it comes near them, by those who paint and by the view.
 import type { ForecastView } from '@/lib/data/forecast-view';
 import type { Light } from '@/lib/shared/light';
 import type { Frame } from '@/lib/shared/pixel';
-import { Clearance, type Framing, type Stage, type StreetDirector } from './camera';
-import type { Actor } from './model';
+import { Clearance, type Blinks, type Framing, type Stage, type StreetDirector } from './camera';
+import { blinksOf, type Actor } from './model';
 import type { Camera, Crew, Mesh, StreetView } from './render';
 
 // What goes with a plate, for when it is shown: whom the camera is inside of, by name
 // since the actor will be somebody else by then, who is in this picture only, and what is
 // drawn over it.
-export type Note = { hide?: string; about?: string; cast?: Actor[]; overlay: Framing['overlay'] };
+export type Note = { hide?: string; about?: string; ready?: boolean; cast?: Actor[]; overlay: Framing['overlay'] };
 // And what is on screen: whom the shot is with, whether the camera has their eyes, and where it is.
-export type Shown = { picture?: Frame; overlay: Framing['overlay']; about?: string; own?: boolean; camera?: Camera };
-export type Scene = Omit<Stage, 'space' | 'ahead' | 'weather' | 'near'> & { block: Mesh; forecast: ForecastView | null; light: Light; actors: Actor[];
+export type Shown = { picture?: Frame; overlay: Framing['overlay']; about?: string; ready?: boolean; own?: boolean; camera?: Camera; blinks?: Blinks };
+export type Scene = Omit<Stage, 'space' | 'ahead' | 'weather' | 'near' | 'eye'> & { block: Mesh; forecast: ForecastView | null; light: Light; actors: Actor[];
   // Told in every frame where the camera on screen is and where the next one will be, before
   // anything is drawn: whoever is only there for a camera may still join in.
   watch?(now: Camera, next: Camera): void;
 };
 
-// How far from a place that is ready another one still counts as that.
-const NEAR = 60;
+// From so far off a place is another one, to which nobody has built the way: time has jumped.
+const FAR_OFF = 60;
 // How much further ahead than usual a camera may be asked where it will be. After a pause the
 // street is behind the clock for one picture, and whoever is followed brakes or turns meanwhile.
 const FAR = 1.5;
+// How many metres from one picture to the next are a camera on the move.
+const MOVES = 0.06;
+// For where it will be so many pictures later one gets ready what it must not run into.
+const TENDS = 45;
 
 export class Film {
   private space?: Clearance;
@@ -45,18 +47,21 @@ export class Film {
   // The camera of the picture on screen.
   private seen?: Camera;
   private overlay: Framing['overlay'];
+  private blinks?: Blinks;
   private about?: string;
+  private ready = false;
   private own = false;
   private last = -Infinity;
   // The moment that the street was last worked out for, and how far the next one is behind the
   // clock: see `moment`.
   private played = -Infinity;
   private behind = 0;
-  // Where the camera was last, and the place in the town that everybody is ready for.
+  // Where the camera was last.
   private at?: Camera;
+  // And how far it goes from one picture to the next.
+  private pace = { x: 0, z: 0 };
+  // The place that everybody is ready for.
   private there?: Camera;
-  // Where that is true: at dusk everybody starts again with other houses.
-  private block?: Mesh;
   // How much had been made of the town by the last frame.
   private work = 0;
 
@@ -84,8 +89,6 @@ export class Film {
     }
     this.last = clock;
     this.played = t;
-    if (this.block !== block) this.at = this.there = undefined;
-    this.block = block;
     view.follow(light, block, actors, forecast, t);
     const open = !!crew?.open(light, clock), lead = crew?.ahead ?? 0, shownAt = clock + lead, ahead = behind + lead;
     const cue = director.frame(this.stage({ block, forecast, ...scene, t: clock, moment: t }, ahead), open);
@@ -102,15 +105,15 @@ export class Film {
       director.cut(clock);
     } else if (cue.moving) {
       if (cue.fresh || !crew || ahead <= FAR * lead) this.order(cue.moving, shownAt, cue.fresh);
+      if (cue.soon && open) this.approach(cue.soon);
     } else if (this.still && open) this.order(this.still, shownAt);
     // The crew has given up in the middle of a still shot.
     else if (this.still && this.rolling && !cue.next && view.ready(this.still.camera, t)) {
       this.rolling = false;
       crew?.clear();
     }
-    if (cue.soon && !cue.next) this.approach(cue.soon, open);
     // Not in a frame that follows one with work on the town in it.
-    if (this.at && view.afar.work === this.work) this.space!.tend(this.at.x, this.at.z);
+    if (this.at && view.afar.work === this.work) this.space!.tend(this.at.x + TENDS * this.pace.x, this.at.z + TENDS * this.pace.z);
     this.work = view.afar.work;
 
     const due = crew?.due(clock);
@@ -122,12 +125,14 @@ export class Film {
       this.rolling = true;
       this.overlay = note.overlay;
       this.about = note.about;
+      this.ready = !!note.ready;
       this.own = !!note.about && note.hide === note.about;
-      const seen = without(actors, note.hide);
-      return { picture: view.show(plate, note.cast?.length ? [...seen, ...note.cast] : seen, actors), overlay: this.overlay, about: this.about, own: this.own, camera: plate.order.camera };
+      const seen = without(actors, note.hide), driver = note.overlay === 'wheel' ? actors.find(({ key }) => key === note.hide) : undefined;
+      this.blinks = driver && blinksOf(driver, t);
+      return { picture: view.show(plate, note.cast?.length ? [...seen, ...note.cast] : seen, actors), overlay: this.overlay, about: this.about, ready: this.ready, own: this.own, camera: plate.order.camera, blinks: this.blinks };
     }
     // What is said goes on, also while the picture stays.
-    if (this.rolling || !this.still) return { overlay: this.overlay, about: this.rolling ? this.about : undefined, own: this.own };
+    if (this.rolling || !this.still) return { overlay: this.overlay, about: this.rolling ? this.about : undefined, ready: this.ready, own: this.own, blinks: this.blinks };
     const { camera, overlay } = this.still;
     this.overlay = overlay;
     return { picture: view.film(camera, actors), overlay };
@@ -141,8 +146,9 @@ export class Film {
   // The same without a picture, for the tools that only need to have been there. Gives
   // the shot and its camera.
   skip(scene: Scene) {
-    // Nobody has to draw it, so every place is as good as ready.
-    const cue = this.director.frame({ ...this.stage(scene, 0), near: undefined });
+    // The camera goes by the houses of the town, seen or not.
+    if (!this.view.afar.parts) this.view.afar.follow(scene.block);
+    const cue = this.director.frame(this.stage(scene, 0));
     this.last = this.played = scene.t;
     this.behind = 0;
     // What was on screen is long gone.
@@ -153,38 +159,42 @@ export class Film {
       this.director.cut(scene.t);
     }
     const { camera } = cue.next ?? cue.moving ?? this.still!;
+    if (this.at) this.pace = { x: camera.x - this.at.x, z: camera.z - this.at.z };
+    this.at = camera;
+    this.space!.tend(camera.x + TENDS * this.pace.x, camera.z + TENDS * this.pace.z);
     scene.watch?.(camera, camera);
     return { shot: cue.next ? 'still' : cue.shot, ...(cue.next ?? cue.moving ?? this.still!) };
   }
 
   // The plate for this, to be shown at `time`. `fresh` is whether it is another shot.
-  private order({ camera, hide, about, cast, overlay }: Framing, time: number, fresh?: boolean) {
+  private order({ camera, hide, about, ready, cast, overlay }: Framing, time: number, fresh?: boolean) {
     const { view, crew } = this;
     if (!crew) return;
     // Nobody was told. The hands make all of it before the first plate, and are late.
-    if (fresh && !this.near(camera.x, camera.z)) crew.excuse();
+    if (this.at && Math.hypot(this.at.x - camera.x, this.at.z - camera.z) > FAR_OFF) crew.excuse();
+    // A larger picture comes while the camera is on the move: there is never a cut to hide it in.
+    if (this.at) this.pace = { x: camera.x - this.at.x, z: camera.z - this.at.z };
+    const moves = !!this.at && Math.hypot(this.at.x - camera.x, this.at.height - camera.height, this.at.z - camera.z) > MOVES;
     this.at = camera;
-    crew.order(view.order(camera, time), view.wanted, time, { hide: hide?.key, about, cast, overlay }, fresh);
+    crew.order(view.order(camera, time), view.wanted, time, { hide: hide?.key, about, ready, cast, overlay }, fresh || moves);
   }
 
-  // Get a little further with a place that will be cut to.
-  private approach(camera: Camera, open: boolean) {
-    const { view, crew } = this, here = view.prepare(camera), there = !open || !crew || crew.soon(view.soon(camera));
-    if (here && there) this.there = camera;
-  }
-
-  // Whether a picture from there can be had at once: on the square, near the camera that is
-  // on, or where everybody has got ready for.
-  private near(x: number, z: number) {
-    return x > EDGE || [this.at, this.there].some((one) => one && Math.hypot(one.x - x, one.z - z) < NEAR);
+  // It is known where the camera will be when this move is over. Whatever there is to build of
+  // the town there is begun now, a little in every frame that has nothing else to do: by those
+  // who paint and, once they are ready, by the view.
+  private approach(place: Camera) {
+    const { view, crew } = this;
+    if (place === this.there) return;
+    if ((!crew || crew.soon(view.soon(place))) && view.prepare(place)) this.there = place;
   }
 
   private stage({ block, forecast, ...scene }: Scene, ahead: number): Stage {
     // Night only changes the colours of the block, so one of these will do.
     this.space ??= new Clearance(block, this.view.afar);
-    return { ...scene, ahead, space: this.space, weather: forecast?.kind, near: (x, z) => this.near(x, z) };
+    return { ...scene, ahead, space: this.space, weather: forecast?.kind };
   }
 }
 
-// Everybody but the one whose eyes the camera has, and what they carry.
-const without = (actors: Actor[], key?: string) => (key ? actors.filter((a) => a.key !== key && a.parentKey !== key) : actors);
+// Everybody but the one whose eyes the camera has, and what they carry. Lights that blink are
+// somebody of their own, `aboard` the car.
+export const without = (actors: Actor[], key?: string) => (key ? actors.filter((a) => a.key !== key && a.parentKey !== key && (a.aboard as Actor | undefined)?.key !== key) : actors);

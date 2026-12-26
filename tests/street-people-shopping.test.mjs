@@ -11,7 +11,8 @@ import { armHalf, arms, nearest, ZEBRA } from '../lib/street/town.ts';
 import { POSE } from '../lib/street/who.ts';
 import { live } from './helpers/road.mjs';
 
-const LEGS = ['to the stop', 'waiting', 'riding', 'walking there', 'inside', 'walking back', 'waiting there', 'riding home', 'walking home'];
+// The bus may stand there already when they come to the stop, and then nobody waits.
+const LEGS = ['to the stop', 'riding', 'walking there', 'inside', 'walking back', 'riding home', 'walking home'], waits = new Set(['waiting', 'waiting there']);
 const lit = Object.entries(arms).flatMap(([crossing, list]) => list.map((arm) => ({ crossing, arm, half: armHalf(arm, ZEBRA) })));
 const FROM = 60, LONGEST = 1500;
 
@@ -50,8 +51,10 @@ test('somebody goes to the Lidl with the 164 and comes home with a bag, a step a
       if (!p.town && !p.outing) {
         // One of those on the square, and no affair of this.
       } else if (here && was) {
-        // Not further than a stride from one frame to the next.
-        if (Math.hypot(x - was.x, z - was.z) > 0.2) say(p, 'jumps', t);
+        // Not further than a stride from one frame to the next. Out of the picture they only have
+        // a turn now and then, and whatever is in their way moves them aside all at once.
+        const seen = street.physics.road.find((a) => a.key === p.body.key)?.watched !== false;
+        if (Math.hypot(x - was.x, z - was.z) > (seen ? 0.2 : 0.6)) say(p, 'jumps', t);
         // Over a road with lights nobody sets foot while its cars have green.
         for (const { crossing, arm, half } of lit) {
           if (Math.abs(x - was.x) + Math.abs(z - was.z) < 1e-6) break;
@@ -69,11 +72,10 @@ test('somebody goes to the Lidl with the 164 and comes home with a bag, a step a
       if (here) last.set(p, { x, z });
       else last.delete(p);
     }
-    for (const [o, seen] of trips) if (!people.outings.includes(o) && o.from === 'square' && seen.legs.join() === LEGS.join()) done ??= seen;
+    for (const [o, seen] of trips) if (!people.outings.includes(o) && o.from === 'square' && seen.legs.filter((leg) => !waits.has(leg)).join() === LEGS.join()) done ??= seen;
     return !!done;
   }, FROM);
   assert.ok(done, 'nobody has got home: ' + [...trips.values()].map((s) => s.legs.at(-1)));
-  assert.deepEqual(done.legs, LEGS);
   assert.deepEqual(done.buses.map((key) => key.split(':').slice(0, 3).join(':')), ['bus:164:west', 'bus:164:east']);
   assert.ok(done.bag, 'they carry a bag');
   assert.ok(crossed > 2, 'they walk over the zebras with lights');

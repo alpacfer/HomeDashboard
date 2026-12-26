@@ -43,29 +43,30 @@ const CLOSE = 3;
 export type Box = { x: number; y: number; tail: { x: number; y: number }; from: 'above' | 'below' | 'own' };
 const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
 
-export function placed(width: number, height: number, head: Spot | undefined, think: boolean, tele = 1): Box | undefined {
+// Whoever has begun to say something is read to the end of it: wherever they have got to by then,
+// all of their bubble is in the picture, and points to where they are.
+export function placed(width: number, height: number, at: Spot | undefined, think: boolean): Box {
   const sideways = (x: number) => clamp(x, EDGE, W - EDGE - width);
-  if (!head) {
+  if (!at) {
     const y = BOTTOM - height - TAIL;
     return { x: (W - width) / 2, y, tail: { x: W / 2, y: BOTTOM }, from: 'own' };
   }
-  if (head.far > FARTHEST * tele) return;
   // Beside or behind the camera: it comes in from the side they are on.
-  if (head.far < 0.4) {
-    const right = head.x > W / 2;
+  if (at.far < 0.4) {
+    const right = at.x > W / 2;
     return { x: right ? W - EDGE - width : EDGE, y: 60, tail: { x: right ? W : 0, y: 60 + height + TAIL }, from: 'above' };
   }
-  if (head.x < -30 || head.x > W + 30 || head.y > H - 20) return;
+  const head = { ...at, x: clamp(at.x, EDGE, W - EDGE), y: clamp(at.y, TOP - 16, BOTTOM - 4) };
   // Half the width of a head.
   const half = 0.17 * head.size, top = (x: number) => (x + width > CLOCK.x ? CLOCK.y : TOP);
-  if (!think && head.far < CLOSE) {
+  // Close by, or with no room over them.
+  if (!think && (head.far < CLOSE || head.y - 2 - TAIL - height < top(sideways(head.x - width / 2)) - 26)) {
     // Under the chin, so that the face is still there.
-    const x = sideways(head.x - width / 2), chin = head.y + 0.46 * head.size;
+    const x = sideways(head.x - width / 2), chin = Math.max(TOP, head.y + 0.46 * head.size);
     return { x, y: clamp(chin + TAIL, TOP, BOTTOM - height), tail: { x: head.x, y: chin }, from: 'below' };
   }
   if (!think) {
     const x = sideways(head.x - width / 2), y = head.y - 2 - TAIL - height;
-    if (y < top(x) - 26) return;
     return { x, y: clamp(y, top(x), BOTTOM - height), tail: { x: head.x, y: head.y }, from: 'above' };
   }
   // A cloud is a little to one side, where there is more room, with the puffs beside the head.

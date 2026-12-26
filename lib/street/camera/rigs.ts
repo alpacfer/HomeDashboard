@@ -14,6 +14,8 @@
 //   rigs/glide.ts    glide, chain, course: long ways through the air, planned by ./flights
 //   rigs/perch.ts    perch: from the places that somebody comes past, found by ./posts
 //   rigs/rail.ts     cab, arrival, portal, cutting, boarding: the S-train
+//   rigs/aboard.ts   aboard: a ride in it, in at the door and out of the window
+//   rigs/roam.ts     hover, travel: with nobody to follow
 export { chase, lead, portrait, stroll } from './rigs/behind';
 export { bars, dash, eyes, seat } from './rigs/inside';
 export { between, helicopter, overhead, soar, swoop } from './rigs/above';
@@ -26,3 +28,4 @@ export { arrival, boarding, cab, cutting, frontCar, portal, shotsOf } from './ri
 export { voyage, type Opening, type Plan } from './rigs/voyage';
 export { chain, course, glide } from './rigs/glide';
 export { perch, type Post } from './rigs/perch';
+export { aboard } from './rigs/aboard';

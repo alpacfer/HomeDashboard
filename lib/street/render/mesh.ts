@@ -35,10 +35,12 @@ export type Skin = { out: 1 | -1; floor: number };
 // each in colours of their own. `worn` says which colour that is.
 // `beyond` is the rest of the world that this is the middle of, and `close` what is only
 // there for a camera that is near it, both here and beyond.
+// `indoors` is what the camera is inside of: it has lamps of its own, and no sun, shade or
+// street lamp makes a difference to it.
 // `distant` is the same thing in a simpler form, drawn from `until` metres on, and may have
 // one that is simpler still: see `levels` in lib/street/model/shapes.ts.
 export type Mesh = Face[] & {
-  lights?: Point[]; distant?: Mesh; until?: number; beams?: number; land?: Land; dyes?: readonly number[]; beyond?: Beyond; close?: readonly Layer[];
+  lights?: Point[]; distant?: Mesh; until?: number; beams?: number; land?: Land; dyes?: readonly number[]; beyond?: Beyond; close?: readonly Layer[]; indoors?: boolean;
 };
 // Something in square parts of `side` metres that are built when a camera comes near and
 // forgotten when it has gone: see ./parts. Part (i, j) starts at i * side, j * side. What

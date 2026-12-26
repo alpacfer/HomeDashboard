@@ -126,9 +126,9 @@ export function streetCamera(seconds: number, actors: Actor[], seed = 0): Framin
       case 'market':
         return { camera: aim(-3.2, -17.4 - elapsed * 0.29, 2.1, -13, -21, 1.87) };
       case 'junctionCam':
-        return { camera: aim(-10, -22.4, 10.6, 3, 1, 0.1), overlay: 'cam2' };
+        return { camera: aim(-10, -22.4, 10.6, 3, 1, 0.1) };
       case 'carparkCam':
-        return { camera: aim(-41.4, -63.4, 9, -24, -80, 0), overlay: 'cam1' };
+        return { camera: aim(-41.4, -63.4, 9, -24, -80, 0) };
       // Whoever comes to a yard decides that for themselves, and so these look at the place.
       case 'reverse':
         return track({ x: -39.6 + elapsed * 0.2, z: -63.5 }, { x: parkingBay(4), z: bayZ - 4 }, 9.5 + Math.max(0, 7 - elapsed) * 0.4, { x: -28, z: -77 });

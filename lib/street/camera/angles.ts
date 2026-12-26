@@ -54,17 +54,17 @@ const same = (...four: Four): Span => [four, four];
 export const angles = {
   // Behind them, and a little round to one side.
   behind: {
-    family: 'behind', round: [0.1, 0.62], far: [[2.8, 4.4, 8, 13], [2.4, 3.6, 6.6, 11.5]], up: [[1.95, 2.1, 2.9, 4.9], [1.75, 1.6, 1.85, 3.3]],
+    family: 'behind', round: [0.18, 0.42], far: [[2.8, 4.4, 8, 13], [2.4, 3.6, 6.6, 11.5]], up: [[1.95, 2.1, 2.9, 4.9], [1.75, 1.6, 1.85, 3.3]],
     ahead: [3, 2.5, 3.2, 3.5], over: [1, 0.75, 0.5, 1.3], rate: 2.3, holds: [5, 5], who: all, gaits: moving, worth: 6,
   },
   // At their side, as if one went along there.
   beside: {
-    family: 'behind', round: [1.2, 1.85], far: [[2.9, 3.8, 6.4, 10], [2.5, 3.5, 5.8, 9.4]], up: [[1.35, 1.15, 1.2, 2.2], [1.6, 1.5, 1.7, 2.8]],
+    family: 'behind', round: [1.35, 1.65], far: [[2.9, 3.8, 6.4, 10], [2.5, 3.5, 5.8, 9.4]], up: [[1.35, 1.15, 1.2, 2.2], [1.6, 1.5, 1.7, 2.8]],
     ahead: [0.2, 0.2, 0.4, 0.5], over: [1.15, 0.85, 0.65, 1.4], rate: 2, holds: [5, 4], who: all, gaits: any, worth: 9,
   },
   // In front of them, going backwards.
   face: {
-    family: 'behind', round: [2.6, 3.05], far: [[3.1, 4.2, 7.4, 12.5], [2.4, 3.5, 6.6, 11.6]], up: [[1.45, 1.3, 1.15, 2.2], [1.6, 1.65, 1.6, 2.9]],
+    family: 'behind', round: [2.65, 2.9], far: [[3.1, 4.2, 7.4, 12.5], [2.4, 3.5, 6.6, 11.6]], up: [[1.45, 1.3, 1.15, 2.2], [1.6, 1.65, 1.6, 2.9]],
     ahead: [0, 0, 0, 0], over: [1.25, 1, 0.55, 1.4], rate: 1.9, holds: [5, 4], who: all, gaits: any, worth: 8,
   },
   // Close to the driver's window.
@@ -99,12 +99,12 @@ export const angles = {
   },
   // Over their heads and behind them, among the lamps.
   over: {
-    family: 'above', round: [0.75, -0.35], far: [[6.5, 8, 12, 17], [5, 6.8, 10.5, 15]], up: [[5, 5.8, 8.5, 11], [4, 4.8, 7, 9.5]],
+    family: 'above', round: [0.55, 0.2], far: [[6.5, 8, 12, 17], [5, 6.8, 10.5, 15]], up: [[5, 5.8, 8.5, 11], [4, 4.8, 7, 9.5]],
     ahead: [1, 1.5, 2.5, 3], over: [0.3, 0.2, -0.4, -0.4], rate: 1.5, holds: [6, 5], who: all, gaits: any, worth: 7,
   },
   // The same from ahead, as they come.
   ahead: {
-    family: 'above', round: [2.35, 3.2], far: [[7.5, 9, 13, 18], [6, 7.5, 11, 16]], up: [[5.4, 6, 7.4, 10], [4, 4.6, 6, 8.4]],
+    family: 'above', round: [2.5, 2.85], far: [[7.5, 9, 13, 18], [6, 7.5, 11, 16]], up: [[5.4, 6, 7.4, 10], [4, 4.6, 6, 8.4]],
     ahead: [0, 0, 0.5, 1], over: [0.7, 0.5, 0, 0.4], rate: 1.3, holds: [5, 5], who: all, gaits: any, worth: 7,
   },
   // Strictly from above, as on a plan, with where they are going at the top.
@@ -114,17 +114,17 @@ export const angles = {
   },
   // High up behind them, with the road and all the gardens round it.
   drone: {
-    family: 'above', round: [0.5, -0.3], far: [[12, 16, 30, 36], [9, 12, 22, 26]], up: [[10, 13, 25, 30], [6.5, 8.5, 14, 16]],
+    family: 'above', round: [0.4, 0.1], far: [[12, 16, 30, 36], [9, 12, 22, 26]], up: [[10, 13, 25, 30], [6.5, 8.5, 14, 16]],
     ahead: [2, 3.5, 7, 8], over: [0, 0, 0, 0], tele: [0.95, 0.95], rate: 0.9, holds: [7, 6], who: all, gaits: moving, worth: 8,
   },
   // Out over the gardens beside them, with the houses going by in between.
   gardens: {
-    family: 'flight', round: [1.05, 1.95], far: [[10.5, 13, 23, 25], [8, 10, 18, 20]], up: [[6.8, 7.8, 13, 14], [5.2, 6, 9.5, 11]],
+    family: 'flight', round: [1.3, 1.65], far: [[10.5, 13, 23, 25], [8, 10, 18, 20]], up: [[6.8, 7.8, 13, 14], [5.2, 6, 9.5, 11]],
     ahead: [1.5, 2, 4, 5], over: [0.6, 0.6, 0.6, 0.8], rate: 1.2, holds: [7, 6], who: all, gaits: going, worth: 9,
   },
-  // All the way round them, up over the roofs.
+  // Some of the way round them, up over the roofs.
   round: {
-    family: 'flight', round: [0.4, 2.7], far: [[7.5, 9.5, 16, 20], [6.5, 8.5, 14, 18]], up: [[7, 8.5, 14, 17], [5.5, 6.8, 11, 14]],
+    family: 'flight', round: [0.9, 2], far: [[7.5, 9.5, 16, 20], [6.5, 8.5, 14, 18]], up: [[7, 8.5, 14, 17], [5.5, 6.8, 11, 14]],
     ahead: [0, 0.5, 1, 1], over: [0.5, 0.4, 0, 0], rate: 0.8, holds: [8, 3], who: all, gaits: any, worth: 8,
   },
   // What they see themselves.
@@ -184,7 +184,9 @@ export const into = (a: Wish, over: Wish, u: number) => outOf(over, a, 1 - u);
 // their eyes and out again only from behind them, where that is what they see too.
 export function goes(from: Angle, a: Wish, to: Angle, b: Wish) {
   const swing = Math.abs(turn(b.round - a.round));
-  if (from.own || to.own) return Math.abs(from.own ? b.round : a.round) < 1.35;
+  // Nor straight up out of them or down, or there is nothing of them to see for too long.
+  const other = from.own ? b : a;
+  if (from.own || to.own) return Math.abs(other.round) < 1.35 && other.far > other.up / 3;
   if (from.flank === undefined && to.flank === undefined) return true;
   // Nor under it, on the way from the one flank to the other.
   return swing < 2 && a.off * b.off >= 0;
@@ -193,7 +195,7 @@ export function goes(from: Angle, a: Wish, to: Angle, b: Wish) {
 // built: a turn costs more than a way straight on. See docs/ARCHITECTURE.md.
 export function timeFor(a: Wish, b: Wish) {
   const swing = Math.abs(turn(b.round - a.round)), r = Math.max(Math.abs(a.far), Math.abs(b.far));
-  return clamp(Math.max(swing / 0.55, (swing * r) / 8, Math.abs(b.up - a.up) / 4.5, Math.abs(b.far - a.far) / 4), 2.4, 7.5);
+  return clamp(Math.max(swing / 0.3, (swing * r) / 5, Math.abs(b.up - a.up) / 3, Math.abs(b.far - a.far) / 3), 3, 9);
 }
 
 // Down between the hedges there is room for so many metres to either side of somebody on the

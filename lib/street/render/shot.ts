@@ -7,7 +7,7 @@
 //   weathered  lit, with wet asphalt, puddles and snow
 //
 // All of it at once is several frames' worth of work. So the view has two of
-// these: one on screen, and one that is made a part at a time for the next cut.
+// these: one on screen, and one that is made a part at a time for the next still view.
 import type { Light } from '@/lib/shared/light';
 import { flat } from '@/lib/street/land';
 import {
@@ -21,7 +21,7 @@ import type { Mesh, Point } from './mesh';
 import { blockEnd, hazeEnd, hazeStart } from './needs';
 import { drawPart } from './paint';
 import type { Part } from './parts';
-import { Raster, type Shades } from './raster';
+import { PLAIN, Raster, type Shades } from './raster';
 import { sunlight, type HeightMap } from './shadows';
 import type { Sky } from './sky';
 
@@ -52,14 +52,15 @@ export const settled = ({ wet, cover }: Climate) => wet > 0 || cover > 0;
 
 const nowhere = new Float32Array(0);
 
-// A raster as the weather wants it. In a dry street nothing asks for shelter.
-export function weatherBuffer(raster: Raster, { mesh, air, climate, shelter, afar }: Scene): WeatherBuffer {
+// A raster as the weather wants it. In a dry street nothing asks for shelter. `inside` says
+// that the camera is in one of the actors.
+export function weatherBuffer(raster: Raster, { mesh, air, climate, shelter, afar }: Scene, inside = false): WeatherBuffer {
   const { lens, pixels, depth, materials, hazeStart } = raster;
   const { width, height, focal, sideRay, zoom, camera, cp, sp } = lens;
   return {
     pixels, depth, material: materials, width, height, focal, sideRay, zoom, camera, cp, sp, climate, land: mesh.land,
     sky: { ...air, start: hazeStart }, shelter: settled(climate) || climate.rain || climate.snow ? shelter.whole : nowhere,
-    afar: afar.parts && afar.shelter,
+    afar: afar.parts && afar.shelter, indoors: inside ? PLAIN : undefined,
   };
 }
 

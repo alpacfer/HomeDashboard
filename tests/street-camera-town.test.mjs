@@ -39,7 +39,8 @@ test('a roof of the town is as high as it is built, and a road as the land', () 
 test('what is around a camera is looked up a little at a time, and the memory of it is bounded', () => {
   const town = new TownClearance(mesh);
   const work = () => town.walls.made + town.tops.made;
-  for (let i = 0; i < 40; i++) {
+  // A street of houses is built for that as well, a little in each frame.
+  for (let i = 0; i < 900; i++) {
     const before = work();
     town.tend(-500, -300);
     assert.ok(work() - before <= 1);
@@ -50,43 +51,41 @@ test('what is around a camera is looked up a little at a time, and the memory of
     town.roof(x, z, 2);
   }
   assert.deepEqual([town.walls.made, town.tops.made], [made, tops], 'it was not ready');
+  assert.equal(town.trial(() => town.free(-500, -300, land(-500, -300) + 60, 0.7)), true);
   for (let x = -900; x < -170; x += 20) for (let z = -800; z < 0; z += 15) {
     town.stands(x, z, 3);
     town.roof(x, z, 0);
   }
   assert.ok(town.walls.made > 400 && town.bytes < 1.7e6, town.bytes + ' bytes');
   // On the square there is nothing to do.
+  // Whoever only wonders what a place is like gets no answer from one that nobody has been to.
+  const fresh = new TownClearance(mesh), none = fresh.walls.made;
+  assert.equal(fresh.trial(() => fresh.free(-500, -300, 3, 0.7)), undefined);
+  assert.equal(fresh.walls.made, none);
   const before = work();
   town.tend(0, 0);
   assert.equal(work(), before);
 });
 
-test('whoever is far out in the town is got ready for, followed, and filmed once that is done', () => {
-  const director = new StreetDirector(), bus = { key: 'bus:164', kind: 'bus', mesh: [], x: -500, z: -300, angle: 0, y: 0 };
-  // The only thing there is to see. The scout itself does not look that far yet.
-  const at = () => ({ camera: { x: bus.x + 9, z: bus.z, height: 60, angle: 0, c: 1, s: 0, pitch: 0.4 } });
+test('nobody is gone to who is far off, and where the camera goes is told while it is on its way', () => {
+  const director = new StreetDirector(), bus = { key: 'bus:164', kind: 'bus', mesh: [], x: -500, z: -300, angle: 0, y: 0, length: 12, width: 2.6 };
+  const at = () => ({ camera: { x: bus.x + 9, z: bus.z, height: land(bus.x, bus.z) + 9, angle: 0, c: 1, s: 0, pitch: 0.4 } });
   director.scout.urgent = () => [];
-  director.scout.offers = () => [{ rig: 'follow', family: 'beside', about: bus.key, heat: 50, make: () => ({ name: 'follow', family: 'beside', length: 8, subject: { actor: bus, speed: 9 }, at }) }];
-  let ready = false, t = 1;
-  const frame = (more) => {
-    const cue = director.frame({ t: (t += 1 / 30), ahead: 0, actors: [bus], space, trips: [], now: 0, light: 'day', near: (x) => x > EDGE || ready, ...more }, true);
-    if (cue.next) director.cut(t);
-    return cue;
-  };
-  const soon = [];
-  for (let i = 0; i < 30 * 90 && soon.length < 200; i++) {
+  director.scout.offers = () => [{ rig: 'follow', family: 'behind', about: bus.key, heat: 50, make: () => ({ name: 'follow', family: 'behind', length: 8, at }) }];
+  let t = 1;
+  const frame = () => director.frame({ t: (t += 1 / 30), ahead: 0, actors: [bus], space, trips: [], now: 0, light: 'day' }, true);
+  for (let i = 0; i < 30 * 20; i++) assert.ok(frame().shot !== 'follow', 'across the whole map');
+  // Now it drives by right there.
+  let soon, after = 0, last;
+  for (let i = 0; i < 30 * 60 && after < 2; i++) {
+    const { camera } = frame().moving, near = director.place.includes('>') ? 0 : 1;
+    [bus.x, bus.z] = near && !soon && director.shot !== 'follow' ? [camera.x + 14, camera.z + 9] : [bus.x, bus.z];
     const cue = frame();
-    assert.equal(cue.moving, undefined, 'cut to a place that is not ready');
-    if (cue.soon) soon.push(cue.soon);
-    bus.x += 0.3;
-    if (cue.soon) assert.ok(Math.hypot(cue.soon.x - bus.x, cue.soon.z - bus.z) < 28, 'left behind');
+    if (cue.shot !== 'follow') continue;
+    last = cue.moving.camera;
+    if (cue.soon) soon = cue.soon;
+    else after++;
   }
-  assert.ok(soon.length === 200 && new Set(soon).size > 1);
-  ready = true;
-  let shown;
-  for (let i = 0; i < 30 * 90 && !shown; i++) shown = frame().moving;
-  assert.ok(shown, 'never filmed');
-  // Whoever has gone is not waited for.
-  ready = false;
-  for (let i = 0; i < 30; i++) assert.equal(frame({ actors: [] }).soon, undefined);
+  assert.ok(soon && last, 'never filmed');
+  assert.ok(Math.hypot(soon.x - last.x, soon.z - last.z, soon.height - last.height) < 3, 'it said it would be elsewhere');
 });

@@ -25,7 +25,7 @@ export type Flight = { name: string; way: Airway; to?: Focus; aim?: Place; near?
 // Along a way. It looks where it goes, and in the end at `aim`, or whom it goes `to`: once it
 // is `near` them it has arrived.
 export function glide({ name, way, to, aim, near = 30, seconds = 40 }: Flight): Rig & { arrived(): boolean; here(): Place } {
-  const over = new Over(), head = new Head(0.9);
+  const over = new Over(), head = new Head(0.6);
   let gone = 0, speed = SLOW, there = false, pitch = 0;
   return {
     name, family: 'flight', length: seconds, patient: true, arrived: () => there, here: () => way.at(gone),
@@ -91,7 +91,7 @@ export function chain(name: string, first: Rig & { arrived(): boolean }, then: R
 // A slow move on a crane or a long arm, past a few places, looking at one after the other.
 export type Move = { name: string; family?: Rig['family']; eyes: readonly Place[]; aims: readonly Place[]; seconds: number; tele?: readonly [number, number]; subject?: Focus };
 export function course({ name, family = 'flight', eyes, aims, seconds, tele = [1, 1], subject }: Move): Rig {
-  const over = new Over(), head = new Head(0.9), begins = soft(0.2);
+  const over = new Over(), head = new Head(0.9);
   const on = (list: readonly Place[], u: number): Place => {
     const f = clamp(u) * (list.length - 1), i = Math.min(list.length - 2, Math.floor(f)), t = f - i;
     if (list.length < 2) return list[0];
@@ -106,8 +106,9 @@ export function course({ name, family = 'flight', eyes, aims, seconds, tele = [1
       return subject?.subject;
     },
     at(stage: Stage, age, dt) {
-      // It is under way already when it comes on, and has not quite stopped when it goes.
-      const u = (soft(mix(0.2, 0.9, clamp(age / seconds))) - begins) / (soft(0.9) - begins), eye = on(eyes, u);
+      // As fast all the way, but for its ends: it is under way already when it comes on, and has
+      // not quite stopped when it goes.
+      const s = clamp(age / seconds), u = s - (0.55 * Math.sin(2 * Math.PI * s)) / (2 * Math.PI), eye = on(eyes, u);
       let aim = on(aims, u);
       if (subject && gone === undefined) {
         if (subject.follow(stage)) {

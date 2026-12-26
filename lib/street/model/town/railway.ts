@@ -39,6 +39,10 @@ export const pieces: readonly Piece[] = (() => {
   all.push({ from: GATE.from, to: LENGTH, bay: 0 });
   return all;
 })();
+// Where the masts are that hold the wires, along the line: one on either side.
+const MASTS = 3;
+const masted = ({ bay }: Piece, n: number) => n % MASTS === 0 && bay < 0;
+export const mastsOf: readonly number[] = pieces.filter(masted).map(({ from }) => from);
 // How much light there is left in a bay by day, from either end towards the middle.
 export const daylight = (bay: number) => (bay < 0 ? 1 : [0.62, 0.4, 0.27, 0.2][Math.min(bay, BAYS - 1 - bay)]);
 
@@ -73,7 +77,6 @@ export const dug = (x: number, z: number, side: number) => holes.filter((_, i) =
 // The wires, over the rails: the one that the trains draw from, and the one that carries it,
 // which sags between two masts. In the tunnel they are lower.
 export const WIRE_HIGH = 5.05, WIRE_LOW = 4.8;
-const MASTS = 3;
 export const wireAt = (d: number) => {
   const near = Math.max(0, Math.min(1, Math.max(TUNNEL.from - d, d - TUNNEL.to) / 30));
   return WIRE_LOW + near * (WIRE_HIGH - WIRE_LOW);
@@ -114,7 +117,7 @@ export function railway(m: Model, here: Here) {
       deep.face([beside(from, a0, up), beside(to, b0, up), beside(to, b1, up), beside(from, a1, up)], colour, stuff, shade);
     flat(-a - BED, a + BED, -b - BED, b + BED, -STONES, BALLAST, stones);
     for (const side of [-1, 1]) flat(side * a - 1.2, side * a + 1.2, side * b - 1.2, side * b + 1.2, -TIES, SLEEPERS, sleepers);
-    const mast = n % MASTS === 0 && bay < 0, high = [wireAt(from), wireAt(to)], sag = [n % MASTS ? 0.5 : 1.15, (n + 1) % MASTS ? 0.5 : 1.15];
+    const mast = masted(pieces[n], n), high = [wireAt(from), wireAt(to)], sag = [n % MASTS ? 0.5 : 1.15, (n + 1) % MASTS ? 0.5 : 1.15];
     for (const side of [-1, 1] as const) {
       if (bay < 0) slope(deep, beside(from, side * (a + BED), -STONES), beside(to, side * (b + BED), -STONES), rim(from, side), rim(to, side), side > 0 ? 0.9 : 0.8);
       deep.wire(beside(from, side * a, high[0]), beside(to, side * b, high[1]), WIRE);

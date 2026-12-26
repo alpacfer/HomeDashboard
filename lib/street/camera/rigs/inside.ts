@@ -56,10 +56,10 @@ export function eyes(subject: Subject, salt: number): Rig {
       over = subject.leaves || (subject.speed < 0.5 && stage.space.reach(eye.x, eye.z, y, wall.x, wall.z, y) < 1) ? over + dt : 0;
       tails = behind(stage.actors, subject) ? tails + dt : 0;
       if (over > 0.3 || tails > 0.9 || (!dt && behind(stage.actors, subject)) || (subject.actor.shock ?? 0) > 0.3) return;
-      const heading = trail(subject, dt), glance = Math.sin(age * 0.8 + 0.4) ** 3;
+      const heading = trail(subject, dt), glance = Math.sin(age * 0.5 + 0.4) ** 3;
       const seen = passing(stage.actors, subject);
       const want = seen ?? first * 0.75 * glance;
-      gaze += clamp((want - gaze) * toward(seen === undefined ? 2 : 3, dt), -1.7 * dt, 1.7 * dt);
+      gaze += clamp((want - gaze) * toward(1.6, dt), -0.8 * dt, 0.8 * dt);
       dip += ((Math.abs(gaze) > 0.4 ? 0.03 : 0.09) - dip) * toward(2, dt);
       return frame(inside(subject, 0.12, 0.022 * Math.sin(walked * 2.2), 1.62 * subject.tall + 0.026 * Math.abs(Math.sin(walked * 2.2)),
         along(heading, gaze), dip), { hide: subject.actor });

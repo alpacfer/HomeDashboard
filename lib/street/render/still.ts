@@ -90,7 +90,8 @@ export class StillLayer {
       now.meshes[i] = meshes[i];
       const from = known ? before.poses : cast.poses, at = (known ? j : i) * POSE;
       for (let k = 0; k < POSE; k++) now.poses[i * POSE + k] = from[at + k];
-      now.since[i] = known ? before.since[j] : seconds;
+      // Those that are kept are all lit by the street, which these are not.
+      now.since[i] = known && !meshes[i].indoors ? before.since[j] : seconds;
       now.member[i] = known ? before.member[j] : 0;
       if (!known) continue;
       // One goes with one, so that twins in the same place are both found.

@@ -8,6 +8,8 @@
 //   npm run street:film -- --shot cab --seconds 300  one way of filming, whenever there is one
 //
 //   --seconds 600        how long
+//   --after 0            nothing is drawn or told before this second, which goes much faster
+//   --until <shot>       nor before that shot is on for the first time
 //   --seed 0             which session: every one has other people and other shots
 //   --time 15:30         when it begins, in Copenhagen
 //   --light day          day, night, dawn or dusk
@@ -35,7 +37,7 @@ import { printHelp } from './lib/browser.mjs';
 import { png } from './lib/png.mjs';
 
 const { values } = parseArgs({ options: {
-  seconds: { type: 'string', default: '600' }, seed: { type: 'string', default: '0' }, time: { type: 'string', default: '15:30' },
+  seconds: { type: 'string', default: '600' }, after: { type: 'string', default: '0' }, until: { type: 'string' }, seed: { type: 'string', default: '0' }, time: { type: 'string', default: '15:30' },
   light: { type: 'string', default: 'day' }, weather: { type: 'string', default: 'clear' }, shot: { type: 'string' },
   every: { type: 'string', default: '10' }, town: { type: 'boolean' }, talk: { type: 'boolean' }, often: { type: 'boolean' }, columns: { type: 'string', default: '4' },
   out: { type: 'string', default: 'screenshots/street-film.png' }, help: { type: 'boolean', short: 'h' },
@@ -50,15 +52,24 @@ const weather = forecastView(demoWeatherHours(new Date(START), values.weather), 
 street.talks.voices.often = !!values.often;
 const pictures = [], takes = [], clock = (t) => `${String(Math.floor(t / 60)).padStart(3)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 let transit, heard, shown, told = '', taken = -Infinity, late = 0, longest = 0;
-for (let i = 0; i < Number(values.seconds) * FPS; i++) {
+// An hour is long enough to wait for anything.
+let begins = Number(values.after) * FPS, waits = !!values.until;
+for (let i = 0; i < Math.min(3600 * FPS, begins + Number(values.seconds) * FPS); i++) {
   const t = i / FPS, now = START + t * 1000;
   if (!transit || now - transit.generatedAt > 110_000) transit = streetDemo(demoTransitData(now));
-  const { world } = street.paint({ seconds: t, now, time: now, weather, transit, light: values.light }, false);
+  const moment = { seconds: t, now, time: now, weather, transit, light: values.light };
+  if (i < begins || waits) {
+    street.advance(moment);
+    if (i >= begins && waits && director.shot === values.until) [begins, waits] = [i + 1, false];
+    else if (waits) begins = Math.max(begins, i + 1);
+    continue;
+  }
+  const { world } = street.paint(moment, false);
   longest = Math.max(longest, (late = world ? 0 : late + 1));
   const { outings } = populationOf(street.physics), { trains } = railwayOf(street.physics);
   const news = [...outings.map((o) => `${o.key} by ${o.by} ${o.leg}`), ...trains.map((train) => `${train.key} ${train.doing}`)].join(', ');
   if (news !== told) console.log(`${clock(t)}      ${(told = news) || 'nobody is out in the town'}`);
-  const camera = film.seen, out = camera && camera.x < EDGE, key = director.shot + ' ' + director.count;
+  const camera = film.seen, out = camera && camera.x < EDGE, key = director.shot + ' ' + director.takes;
   if (camera && key !== shown) console.log(`${clock(t)}  ${director.shot}${out ? ', in the town' : ''}`);
   if (camera) {
     if (key !== shown) takes.push({ name: director.shot, frames: 0, out: 0, there: 0 });

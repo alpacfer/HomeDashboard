@@ -8,6 +8,7 @@ import { onDevice, verdict } from '../scripts/lib/device.mjs';
 import { busyNote } from '../scripts/lib/quiet.mjs';
 import { brief, callers, extents, makersOf, Probe, rememberMakers, traces } from '../scripts/lib/street-pick.mjs';
 import { FPS, openStreet } from '../scripts/lib/street-play.mjs';
+import { nearestOn, pierces } from '../scripts/lib/street-walls.mjs';
 import { StreetCadence } from '../lib/street/pace.ts';
 import { Projector, Reel } from '../lib/street/reel.ts';
 import * as actors from '../lib/street/render/actors.ts';
@@ -143,4 +144,13 @@ test('a slower device shows what it has the time for, and one slow picture does 
   assert.equal(Math.round(fast.usual), 10);
   assert.ok(slow.rate > 29 && slow.full < 0.1, JSON.stringify(slow));
   assert.ok(hopeless.rate < 20, JSON.stringify(hopeless));
+});
+
+test('a camera that goes through a wall is found, and one that passes beside it is not', () => {
+  const wall = [[0, 0, 0], [4, 0, 0], [0, 4, 0]];
+  assert.ok(pierces([1, 1, -1], [1, 1, 1], ...wall));
+  assert.ok(!pierces([1, 1, -1], [1, 1, -0.1], ...wall) && !pierces([3, 3, -1], [3, 3, 1], ...wall) && !pierces([1, 1, 1], [2, 1, 1], ...wall));
+  assert.deepEqual(nearestOn([1, 1, 5], ...wall), [1, 1, 0]);
+  assert.deepEqual(nearestOn([-3, -3, 0], ...wall), [0, 0, 0]);
+  assert.deepEqual(nearestOn([2, -6, 1], ...wall), [2, 0, 0]);
 });

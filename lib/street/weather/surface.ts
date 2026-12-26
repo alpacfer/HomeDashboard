@@ -30,6 +30,9 @@ export type WeatherBuffer = {
   afar?: Pages;
   // How high the ground lies, where it is not level.
   land?: Land;
+  // For a camera that is inside of something: the mark in `material` of what that is made of.
+  // It rains behind its windows, and not in front of its walls.
+  indoors?: number;
 };
 export const SHELTER_SCALE = 3,
   MAP_SIZE = 1024;

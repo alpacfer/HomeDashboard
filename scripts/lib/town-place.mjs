@@ -21,7 +21,7 @@ export function toMap(x, z) {
 }
 
 // How far from the roads the houses are taken along. Behind those there is only haze.
-export const REACH = 135;
+export const REACH = 215;
 const main = Object.values(roads);
 // The road that is nearest, and how far it is to the back of its pavement.
 export function road(x, z) {

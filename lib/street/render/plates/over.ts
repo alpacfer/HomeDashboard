@@ -40,8 +40,11 @@ export class Foreground implements Stage {
     this.farthest = plate.farthest;
     gather(this, actors, cast);
     const town = afar.parts && afar, night = light === 'night', sun = !night && air.sun > 0;
+    let inside = false;
     for (let i = 0; i < cast.count; i++) {
-      const at = cast.order[i], plain = night ? unlit(cast, at, lens, lamps, town?.pools) : !sun || sunny(cast, at, lens, shadows, town?.sun);
+      const at = cast.order[i];
+      if (cast.meshes[at].indoors) inside = true;
+      const plain = cast.meshes[at].indoors || (night ? unlit(cast, at, lens, lamps, town?.pools) : !sun || sunny(cast, at, lens, shadows, town?.sun));
       drawActor(this, raster, cast, at, plain ? PLAIN : ACTOR);
     }
     if (night) {
@@ -52,7 +55,7 @@ export class Foreground implements Stage {
       lampGlows(lens, pixels, depth, glows);
       headlights(lens, pixels, depth, beams, land);
     } else if (sun) sunlight(lens, pixels, depth, shadows.whole, air.sun, raster, 0, lens.height, town?.sun, order.zoom === 1);
-    if (climate.rain || climate.snow) precipitation(weatherBuffer(raster, scene), maps);
+    if (climate.rain || climate.snow) precipitation(weatherBuffer(raster, scene, inside), maps);
   }
 
   hidden() {

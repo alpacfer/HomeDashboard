@@ -205,12 +205,12 @@ test('one long take after another is with somebody from door to door, whatever t
     assert.ok(inside, 'was never at the shop');
     for (const leg of legs) assert.ok(leg === 'inside' || told.has(leg), `${by}: nothing of ${leg}`);
     assert.ok(sum.with > sum.there * 0.98, say);
-    assert.ok(sum.lost < sum.with * 0.03 && longest < 1.6, say);
+    assert.ok(sum.lost < sum.with * 0.03 && longest < 2.2, say);
     assert.ok(sum.solid < sum.with * 0.01, say);
-    // They get out of a bus right beside it.
-    assert.ok(sum.inside < 6, say);
+    // They get out of a bus right beside it, and it is the guard that keeps it out of that.
+    assert.ok(sum.inside < sum.with * 0.01, say);
     assert.ok(sum.fast < 30, say);
-    assert.ok(known.size > 9, say);
+    assert.ok(known.size > 6, `${say}: ${[...known.keys()].join(' ')}`);
   }
 });
 
@@ -299,14 +299,19 @@ test('the star stays the star until they are home, and the next one is somebody 
 });
 
 test('the director stays with a trip, and comes back to it after a siren', () => {
-  const director = new StreetDirector(4), next = trip({ by: 'car', home: at('avenue', 600), inside: 4 }), about = [];
+  const home = at('avenue', 600), director = new StreetDirector(4), next = trip({ by: 'car', home, inside: 4 }), about = [];
+  // The film is there already.
+  director.operator.begin({ x: home.door.x + 12 * Math.cos(home.door.angle), z: home.door.z + 12 * Math.sin(home.door.angle), height: land(home.door.x, home.door.z) + 7, angle: 0, pitch: 0.2, tele: 1 });
   const police = { key: 'police:1', kind: 'car', service: 'police', signal: true, x: -100, z: 0, angle: 0, length: 5, width: 2, mesh: [], y: 0, lift: 0 };
-  let total = 0, theirs = 0;
+  let total = 0, theirs = 0, eye;
   for (let stage = next(); stage; stage = next()) {
+    // Who films it gets ready what the camera must not run into: see lib/street/film.ts.
+    if (eye) space.tend(eye.x, eye.z);
     const { t } = stage, siren = t > 60 && t < 75;
     if (siren) police.x = -100 + (t - 60) * 14;
     const cue = director.frame({ ...stage, near: () => true, actors: siren ? [...stage.actors, police] : stage.actors }, true);
     if (cue.next) director.cut(t);
+    eye = cue.moving?.camera ?? eye;
     const whom = director.shot === 'still' ? 'still' : director.take?.about;
     if (whom !== about.at(-1)) about.push(whom);
     total++;

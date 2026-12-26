@@ -5,11 +5,13 @@
 import type { Face, Mesh } from '@/lib/street/render';
 import { levels } from '../shapes';
 
-// By day in the mouth of the tunnel and further in, by night beside the platform and on it.
-export type Light = 'plain' | 'dusk' | 'dark' | 'glow' | 'lit';
+// By day in the mouth of the tunnel and further in, by night beside the platform and on it. In a
+// car the lamps are always on, and for a camera that is in there nothing else counts.
+export type Light = 'plain' | 'dusk' | 'dark' | 'glow' | 'lit' | 'cabin' | 'indoors';
 const SHINE = 0x1000000;
 const lights: Record<Exclude<Light, 'plain'>, { shade: number; shine: number }> = {
   dusk: { shade: 0.6, shine: 0 }, dark: { shade: 0.34, shine: 0 }, glow: { shade: 0.3, shine: SHINE }, lit: { shade: 0.6, shine: SHINE },
+  cabin: { shade: 0.95, shine: SHINE }, indoors: { shade: 0.95, shine: SHINE },
 };
 type Copies<T> = Partial<Record<Light, T>>;
 const meshes = new WeakMap<Mesh, Copies<Mesh>>(), faces = new WeakMap<Face, Copies<Face>>(), dyes = new WeakMap<readonly number[], readonly number[]>();
@@ -29,6 +31,7 @@ export function under(mesh: Mesh, light: Light): Mesh {
       if (face.colour > 0xffffff) return face;
       return { ...face, shade: face.shade * shade, colour: face.colour < own ? face.colour : face.colour | shine };
     }));
+    if (light === 'indoors') copy.indoors = true;
     if (mesh.dyes) copy.dyes = shine ? brighter(mesh.dyes, shine) : mesh.dyes;
     if (mesh.distant) levels(copy, mesh.until, under(mesh.distant, light));
     return copy;

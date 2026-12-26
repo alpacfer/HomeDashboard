@@ -5,16 +5,18 @@ import { places } from '../lib/street/people/places.ts';
 import { Voices } from '../lib/street/talk/voices.ts';
 
 const STEP = 0.1;
-const person = (index, more) => ({ goal: 0, leg: 0, count: 0, index, who: 0, circle: 1, x: index, z: 0, state: DO.walk, leader: -1, follower: -1, friend: -1, since: 0, until: 0, body: { key: 'person:' + index }, ...more });
+// Where they are going, and that is a long way off.
+const goal = places.findIndex(({ x, z }) => Math.hypot(x, z) > 60);
+const person = (index, more) => ({ goal, leg: 0, count: 0, index, who: 0, circle: 1, x: index, z: 0, state: DO.walk, leader: -1, follower: -1, friend: -1, since: 0, until: 0, body: { key: 'person:' + index }, ...more });
 const actor = ({ body, x, z }) => ({ key: body.key, kind: 'walker', look: 0, step: 0, x, z });
 
 // Plays so many seconds, and says what was heard: when, by whom, and what.
-function hear(voices, seconds, people, { from = 0, about = () => 'person:0', far, floor, each } = {}) {
+function hear(voices, seconds, people, { from = 0, about = () => 'person:0', far, ready, floor, each } = {}) {
   const heard = [];
   for (let i = 0; i <= seconds / STEP; i++) {
     const t = from + i * STEP;
     each?.(t);
-    voices.step({ t, about: about(t), far: far?.(t), actors: people.map(actor), people, night: false, weather: 'clear', floor });
+    voices.step({ t, about: about(t), far: far?.(t), ready: ready?.(t), actors: people.map(actor), people, night: false, weather: 'clear', floor });
     const { speech } = voices;
     if (speech && speech.line !== heard.at(-1)?.line) heard.push({ t, ...speech });
   }
@@ -61,12 +63,18 @@ test('two who have stopped are held until all has been said, and then wave', () 
   assert.equal(voices.listens, false);
 });
 
-test('a dialog ends when one of them is knocked over or goes away', () => {
-  for (const gone of [{ state: DO.hurt }, { x: 40 }]) {
+test('a dialog ends when one of them is knocked over, or goes away: then what has been begun is read to the end', () => {
+  for (const [gone, more] of [[{ state: DO.hurt }, 0.7], [{ x: 40 }, 9]]) {
     const people = [person(0, { follower: 1 }), person(1, { leader: 0 })], floor = {}, voices = new Voices(5);
-    let since;
-    hear(voices, 45, people, { floor, each: (t) => { if (voices.speech && !since) since = t; if (since && t > since + 0.5) Object.assign(people[1], gone); } });
-    assert.ok(since);
+    let since, line, until;
+    hear(voices, 60, people, { floor, each: (t) => {
+      const { speech } = voices;
+      if (speech && !since) [since, line] = [t, speech.line];
+      if (since && t > since + 0.5) Object.assign(people[1], gone);
+      if (speech) until = t;
+      if (speech) assert.equal(speech.line, line, 'they went on');
+    } });
+    assert.ok(since && until - since < more + 0.2 && (more < 1 || until - since > 1.5), `${since} to ${until}`);
     assert.equal(floor.talk, undefined);
     assert.equal(voices.speech, undefined);
   }
@@ -82,7 +90,7 @@ test('the camera is asked to look for a chat only when one is due, and to stay f
 
 test('nobody begins to speak on their doorstep, and whoever goes in at the door has finished', () => {
   const near = person(0, { leg: 0, count: 1 });
-  Object.assign(near, { x: places[0].x + 2, z: places[0].z });
+  Object.assign(near, { goal: 0, x: places[0].x + 2, z: places[0].z });
   assert.equal(hear(new Voices(3), 200, [near]).length, 0);
   const voices = new Voices(3), p = person(0, { x: 900 });
   let since;

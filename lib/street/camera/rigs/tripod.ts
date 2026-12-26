@@ -92,7 +92,7 @@ export function sweep(salt: number): Rig {
       pan += clamp(clamp(want, -0.7, 0.7) - pan, -most, most);
       tilt += ((to ? to.tilt + 0.06 : home.pitch) - tilt) * toward(3, dt);
       tele += ((to?.tele ?? 1) - tele) * toward(to ? 4 : 2, dt);
-      return frame({ ...home, angle: home.angle + pan, pitch: tilt, tele }, { overlay: hash(salt) & 1 ? 'cam1' : 'cam2' });
+      return frame({ ...home, angle: home.angle + pan, pitch: tilt, tele });
     },
   };
 }

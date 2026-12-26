@@ -111,23 +111,23 @@ test('parts are built in steps, forgotten when there are too many, and the same 
   // All of the town fits, but not everything that stands in it as it is close by.
   const all = new Parts([day.close[3]], land), keys = all.around(0, -500, -300, 900).filter((key) => all.whole(key).pack.faces), parts = new Parts([day.close[3]], land);
   assert.ok(keys.length > 600);
-  const first = parts.whole(keys[0]).pack.corners.slice();
   for (const key of keys) {
     parts.turn();
     parts.whole(key);
     for (let i = 0; i < 50; i++) parts.turn();
   }
   assert.ok(parts.faces <= 74000 && parts.count < keys.length, `${parts.count} parts of ${parts.faces} faces`);
-  assert.equal(parts.at(keys[0]), undefined);
+  // What is only there from close by goes first, for it is soon built again.
+  const size = new Map(keys.map((key) => [key, all.whole(key).pack.faces])), gone = keys.filter((key) => !parts.at(key)).sort((a, b) => size.get(b) - size.get(a))[0], first = all.whole(gone).pack.corners.slice();
   // A little at a time, and no more than one step past the budget.
   let calls = 0;
   for (let done = false; !done; calls++) {
     const before = parts.work;
-    done = parts.grow(keys[0], before + 50);
+    done = parts.grow(gone, before + 50);
     assert.ok(parts.work - before <= 50 + STEP);
   }
   assert.ok(calls > 2);
-  assert.deepEqual(parts.at(keys[0]).pack.corners, first);
+  assert.deepEqual(parts.at(gone).pack.corners, first);
 });
 
 test('a page is what its place is like, however many have been forgotten', () => {

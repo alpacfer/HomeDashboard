@@ -19,7 +19,7 @@ export function lineOf(text: string): Line {
 
 // One word after the other, at the pace of somebody who is sure of it: a breath at a comma, and
 // a longer one at a full stop, where whatever is odd about it can sink in.
-const WORD = 0.1, LETTER = 0.018, COMMA = 0.16, STOP = 0.42, DOTS = 0.8;
+const WORD = 0.12, LETTER = 0.021, COMMA = 0.18, STOP = 0.45, DOTS = 0.8;
 const timeOf = (word: readonly Part[]) => {
   const text = word.map((part) => part.text).join('');
   return WORD + LETTER * text.length + (text.startsWith('...') ? DOTS : /[.?!:]$/.test(text) ? STOP : text.endsWith(',') ? COMMA : 0);
@@ -31,8 +31,8 @@ export function spoken({ words }: Line, age: number) {
   return count;
 }
 // How long it is on: until all of it is there, and then long enough to be read once more from the
-// sofa. An answer comes sooner, or it is no answer.
+// sofa. An answer comes a little sooner, or it is no answer, but nobody is cut short by one.
 export function lasts(line: Line, answered = false) {
   const said = line.words.reduce((sum, word) => sum + timeOf(word), 0);
-  return said + (answered ? 0.85 + 0.022 * line.length : 1.7 + 0.04 * line.length);
+  return said + (answered ? 1.3 + 0.034 * line.length : 2 + 0.045 * line.length);
 }

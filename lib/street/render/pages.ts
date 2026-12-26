@@ -47,6 +47,12 @@ export class Pages {
     return this.cells[page << 12 | (v & INSIDE) << BITS | (u & INSIDE)];
   }
 
+  // The same if the page is there. If not, nothing is made and nothing is known.
+  peek(u: number, v: number): number | undefined {
+    const page = this.table[((v >> BITS) & WRAP) << 8 | ((u >> BITS) & WRAP)];
+    return page ? this.cells[page << 12 | (v & INSIDE) << BITS | (u & INSIDE)] : undefined;
+  }
+
   // Whether no cell of an area is as high as its last number: from u and v, to u and v, and
   // that, as `Tops` has it. False as well if one of the pages is not there: nothing is made.
   below(area: Float64Array, corner: number) {

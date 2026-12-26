@@ -43,6 +43,8 @@ export class Railway {
   awake = false;
   eyeX = 0;
   eyeZ = 0;
+  // Over the sea. Nobody knows, and nobody is in a train.
+  eyeY = Infinity;
   // Whether it rains.
   wet = false;
 
@@ -82,9 +84,10 @@ export class Railway {
   // it is known: people come for the one and stay until neither can see them. Whether that has
   // filled the station: then who draws this same frame has to place it once more, or everybody
   // would turn up a frame late.
-  look(x: number, z: number, nextX = x, nextZ = z) {
+  look(x: number, z: number, nextX = x, nextZ = z, y = Infinity) {
     this.eyeX = x;
     this.eyeZ = z;
+    this.eyeY = y;
     const away = Math.min(from(x, z), from(nextX, nextZ));
     if (this.awake) {
       if (away > FAR) {

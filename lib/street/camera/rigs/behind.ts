@@ -3,7 +3,7 @@ import { Boom, clamp, ease, either, frame, look, mix, part, toward, turn, type P
 
 // How the camera keeps to the way somebody goes: it comes round a moment later than
 // they do, as if it were pulled along, and never faster than this many radians a second.
-const TURN = 1.5;
+const TURN = 0.95;
 export function trailing(rate: number) {
   let heading: number | undefined;
   return ({ angle }: Subject, dt: number) => {

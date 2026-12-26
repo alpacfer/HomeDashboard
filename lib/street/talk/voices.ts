@@ -27,6 +27,9 @@ export type Heard = {
   about?: string;
   // Whether they are too far off for anybody to read it.
   far?: boolean;
+  // Whether the camera has come to them and will stay. Before that nobody begins, and two who
+  // have stopped to talk wait for it.
+  ready?: boolean;
   night: boolean;
   weather?: ConditionKind;
   people?: readonly Person[];
@@ -37,7 +40,9 @@ type Said = { who: string; line: Line; kind: 'say' | 'think'; began: number; las
 type Dialog = { turns: readonly string[]; next: number; a: Person; b: Person; strange: boolean };
 
 // How long after the camera has come to somebody they begin.
-const FIRST = 0.9;
+const FIRST = 0.5, SOON = 0.3;
+// For how long two people talk at the most before anybody hears them.
+const PATIENT = 45;
 // From the end of one thing to when two may talk again, at least and how much more, and how much
 // later than that somebody may think of something. Then the same for the first one of all.
 const QUIET = [75, 40] as const, THINKS = 25, BEGINS = [15, 20] as const;
@@ -76,15 +81,19 @@ export class Voices {
     this.after = new Deck(linesOf(afterwards), random);
   }
 
-  // What there is to see of it, if the camera is with one of them.
+  // What there is to see of it.
   get speech(): Speech | undefined {
-    const { said, about, last, dialog } = this;
-    if (!said || !about || (said.who !== about && dialog?.a.body.key !== about && dialog?.b.body.key !== about)) return;
+    const { said, last } = this;
+    if (!said) return;
     return { who: said.who, line: said.line, kind: said.kind, age: last - said.began };
   }
   // Whom the camera is with.
   get with() {
     return this.about;
+  }
+  // Whether something is due to be said, so that a camera that has come to somebody had better stay.
+  get eager() {
+    return !this.said && this.last >= this.due;
   }
   // Whether two who talk would be heard now: until then no camera has to look for them.
   get listens() {
@@ -96,7 +105,7 @@ export class Voices {
   }
 
   step(heard: Heard) {
-    const { t, about, actors, floor } = heard;
+    const { t, about, actors, floor, ready = true } = heard;
     if (t < this.last || t - this.last > 1) this.forget(t, floor);
     this.last = t;
     if (this.dialog) {
@@ -106,30 +115,39 @@ export class Voices {
         return;
       }
     }
-    if (about !== this.about) {
-      this.about = about;
-      // Cut short, and still that was it for now.
-      if (this.said) this.rest(t);
-      this.said = undefined;
-      this.wonders = false;
-      this.next = t + FIRST;
-    }
-    if (!about) return;
-    const person = heard.people?.find((p) => p.body.key === about), { said } = this;
+    const { said } = this;
     if (said) {
-      const hit = person?.state === DO.hurt && said.mood !== 'hurt';
-      if (!hit && !(person && gone(person)) && t - said.began < said.lasts) return;
+      // To the end, wherever they and the camera have got to: only whoever is knocked over has
+      // something else on their mind.
+      const hit = said.mood !== 'hurt' && heard.people?.some((p) => p.body.key === said.who && p.state === DO.hurt);
+      if (!hit && t - said.began < said.lasts) return;
       this.said = undefined;
       this.rest(t);
       return;
     }
-    if (heard.far || t < this.next || (person && !stays(person))) return;
+    if (about !== this.about) {
+      this.about = about;
+      this.wonders = false;
+      this.next = t + FIRST;
+    }
+    if (!about) return;
+    const person = heard.people?.find((p) => p.body.key === about);
+    if (person?.state === DO.chat && !ready && t >= this.due) this.keep(person, heard);
+    if (!ready) this.next = Math.max(this.next, t + SOON);
+    if (!ready || heard.far || t < this.next || (person && !stays(person))) return;
     if (this.wonders) this.due = t - THINKS;
     if (t < this.due) return;
     if (!this.wonders && person && this.meet(person, heard)) return;
     if (t < this.due + (this.often ? 0 : THINKS)) return;
     const actor = actors.find((one) => one.key === about);
     if (actor) this.think(actor, person, heard);
+  }
+
+  // The camera is on its way to two who talk: they do not part before it has come.
+  private keep(p: Person, { t, floor, people }: Heard) {
+    const other = people![p.friend];
+    if (!floor || !other || t - p.since > PATIENT || this.done === chatOf(p)) return;
+    floor.talk = { speaker: p.index, listener: other.index, until: t + 1 + WAVE, last: false };
   }
 
   private think(actor: Actor, person: Person | undefined, heard: Heard) {
@@ -152,7 +170,7 @@ export class Voices {
     if (!other || !stays(other) || p.state === DO.hurt || other.state === DO.hurt || away(p, other) > NEAR) return false;
     // Everything there was to say has been said, or they wave already.
     if (chat && (this.done === key || p.until - t < 0.5)) return false;
-    if (!chat && (p.body.guided || other.body.guided)) return false;
+    if (!chat && (p.body.guided || other.body.guided || !far(p) || !far(other))) return false;
     const small = isChild(p.who) !== isChild(other.who), strange = chat && p.circle !== other.circle;
     const first = small ? isChild(p.who) : this.random() < 0.5;
     const turns = (small ? this.small : strange ? this.unknown : this.known).next();
@@ -164,8 +182,9 @@ export class Voices {
 
   private goOn(dialog: Dialog, { t, floor }: Heard) {
     const { a, b, turns, strange } = dialog, { said } = this;
-    const lost = away(a, b) > LOST || gone(a) || gone(b) || a.state === DO.hurt || b.state === DO.hurt;
-    if (said && !lost && t - said.began < said.lasts + BREATH) return;
+    const hurt = a.state === DO.hurt || b.state === DO.hurt, lost = hurt || away(a, b) > LOST || gone(a) || gone(b);
+    // Whoever is lost, they are read to the end of the line.
+    if (said && !hurt && t - said.began < said.lasts + BREATH) return;
     if (lost || dialog.next === turns.length) {
       this.dialog = this.said = undefined;
       if (floor) floor.talk = undefined;
@@ -196,7 +215,8 @@ export class Voices {
 // In at a door, or on their way through it: what they say would be left hanging in front of it.
 const gone = (p: Person) => !outdoors(p) || p.state === DO.enter;
 // Whether there is time to say something before that.
-const DOOR = 9;
+const DOOR = 15, DOORS = 28;
+const far = (p: Person) => p.state !== DO.walk || remaining(p) > DOORS;
 const stays = (p: Person) => !gone(p) && (p.state !== DO.walk || remaining(p) > DOOR);
 const chatOf = (p: Person) => p.index + ':' + p.since;
 const away = (a: Person, b: Person) => Math.hypot(a.x - b.x, a.z - b.z);

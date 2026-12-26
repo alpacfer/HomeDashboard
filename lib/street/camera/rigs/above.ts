@@ -55,7 +55,7 @@ export function helicopter(subject: Subject, salt: number): Rig {
       const eye = { x: x + r * Math.cos(a), z: z + r * Math.sin(a), y: land(x, z) + high };
       const shake = 0.35 * Math.sin(age * 1.9) + 0.22 * Math.sin(age * 3.1 + 1);
       const at = { x: mix(x, subject.x, 0.7) + shake, z: mix(z, subject.z, 0.7) - 0.7 * shake, y: subject.up(-1.5) };
-      return frame(over.clear(stage, dt, look(eye, at, mix(1.15, 2.1, ease((age - 1.6) / 2.4)))), { overlay: 'sky' });
+      return frame(over.clear(stage, dt, look(eye, at, mix(1.15, 2.1, ease((age - 1.6) / 2.4)))));
     },
   };
 }

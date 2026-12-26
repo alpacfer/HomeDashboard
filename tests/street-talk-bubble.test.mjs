@@ -42,9 +42,16 @@ test('face to face the bubble is under the chin, and what they say themselves is
   assert.ok(own.y + 15 > H / 2 && own.y + 30 <= 128);
 });
 
-test('somebody far away has none, unless the lens brings them near', () => {
-  assert.equal(painted(draw('say', { far: 60 })).length, 0);
+test('somebody far away does not begin, unless the lens brings them near', () => {
   assert.ok(unreadable(somebody(60), camera) && !unreadable(somebody(60), { ...camera, tele: 4 }));
+});
+
+test('whatever has been begun is in the picture as a whole, wherever they have got to', () => {
+  for (const think of [true, false]) for (const [width, height] of [[60, 20], [170, 60]])
+    for (const x of [-400, -20, 0, 90, 160, 250, 330, 900]) for (const y of [-300, -5, 20, 60, 100, 150, 700]) for (const far of [-30, 0.2, 1, 4, 15, 60]) {
+      const box = placed(width, height, { x, y, far, size: 193 / Math.max(0.1, far) }, think);
+      assert.ok(box.x >= 0 && box.x + width <= W && box.y >= 0 && box.y + height <= 132, JSON.stringify([x, y, far, box]));
+    }
 });
 
 test('only colours of the palette, and the same bubble at both sizes', () => {

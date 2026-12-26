@@ -15,11 +15,12 @@
 import type { Frame } from '@/lib/shared/pixel';
 import type { People } from './people';
 import { DO, outdoors } from './people/person';
+import { remaining } from './people/way';
 import type { Chat } from './camera';
 import type { Actor } from './model';
 import type { Camera } from './render';
 import { Bubble } from './talk/bubble';
-import { unreadable } from './talk/place';
+import { headOf, H, unreadable, W } from './talk/place';
 import { Voices, type Heard } from './talk/voices';
 
 export { Bubble, Voices };
@@ -39,11 +40,11 @@ export class Talks {
   }
 
   // Once a frame, when it is known whom the camera is with in it.
-  step(heard: Omit<Heard, 'people' | 'floor' | 'far'>, camera?: Camera, population?: Pick<People, 'list' | 'scene'>) {
+  step(heard: Omit<Heard, 'people' | 'floor' | 'far'> & { own?: boolean }, camera?: Camera, population?: Pick<People, 'list' | 'scene'>) {
     const { about, actors } = heard, actor = about && camera ? actors.find(({ key }) => key === about) : undefined;
     this.t = heard.t;
     // No picture came: it is as far as it was.
-    if (actor) this.far = unreadable(actor, camera!);
+    if (actor) this.far = unreadable(actor, camera!) || (!heard.own && !shown(actor, camera!));
     this.voices.step({ ...heard, far: this.far, people: population?.list, floor: population?.scene });
   }
 
@@ -56,6 +57,9 @@ export class Talks {
   get talking() {
     return this.voices.talking;
   }
+  get eager() {
+    return this.voices.eager;
+  }
 
   // Who stands and talks to whom, for a camera that looks for something to listen to.
   chats(people: People['list'] = []) {
@@ -63,6 +67,12 @@ export class Talks {
     if (this.voices.listens) for (const p of people) if (p.state === DO.chat && p.friend > p.index && people[p.friend].state === DO.chat)
       this.pairs.push({ a: p.body.key, b: people[p.friend].body.key, since: p.since, until: p.until });
     return this.pairs;
+  }
+
+  // How far somebody has to go before they are gone.
+  left(key: string, people: People['list'] = []) {
+    const p = people.find(({ body }) => body.key === key);
+    return !p || p.state === DO.chat ? undefined : !outdoors(p) || p.state === DO.enter ? 0 : p.state === DO.walk ? remaining(p) : undefined;
   }
 
   // Those who are out with somebody, by name: they have something to say on the way.
@@ -74,4 +84,9 @@ export class Talks {
     }
     return this.out;
   }
+}
+// Whether their head is well in the picture, with room for a bubble over it.
+function shown(actor: Actor, camera: Camera) {
+  const { x, y, far } = headOf(actor, camera);
+  return far > 0.4 && x > 0.1 * W && x < 0.9 * W && y > 0.12 * H && y < 0.8 * H;
 }

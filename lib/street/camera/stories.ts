@@ -17,8 +17,12 @@ const families: Record<Ridden, Rig['family']> = {
   overhead: 'above', helicopter: 'above', swoop: 'above', soar: 'above', fender: 'low', roof: 'low', trackside: 'tripod',
 };
 
+// Long takes tell of ordinary people in these ways and in many more (./angles): these are for
+// who comes to help, and for whoever asks for one of them.
+const plain: ReadonlySet<Ridden> = new Set(['chase', 'lead', 'stroll', 'portrait', 'overhead', 'swoop', 'soar']);
+
 // How many seconds after a crash it is still worth going there.
-const FRESH = 4;
+const FRESH = 9;
 
 // Whether something that goes on like this is still on the map after `seconds`.
 const inside = (x: number, z: number, vx: number, vz: number, seconds: number) =>
@@ -93,9 +97,9 @@ export class Scout {
   // How fast somebody goes, if they have been seen before.
   readonly paceOf = (key: string) => this.traces.get(key);
 
-  private follow(offers: Offer[], rig: Ridden, { actor, vx, vz }: Trace, heat: number, hot = false) {
+  private follow(offers: Offer[], rig: Ridden, { actor, vx, vz }: Trace, heat: number, hot = false, rare = false) {
     offers.push({
-      rig, family: families[rig], about: actor.key!, heat, hot,
+      rig, family: families[rig], about: actor.key!, heat, hot, rare,
       make: (salt) => rigs[rig](new Subject(actor, vx, vz), salt),
     });
   }
@@ -139,9 +143,10 @@ export class Scout {
     const speed = Math.hypot(vx, vz), stays = inside(x, z, vx, vz, 8);
     if (!stays || actor.parentKey) return;
     // Near the middle there is more to see than out by the edge.
-    const near = 4 * clamp(1 - Math.hypot(x - 14, z - 4) / 90), give = (rig: Ridden, heat: number) => this.follow(offers, rig, trace, heat + near);
+    const near = 4 * clamp(1 - Math.hypot(x - 14, z - 4) / 90), crew = /^(medic|officer|mechanic|hand):/.test(key);
+    const give = (rig: Ridden, heat: number) => this.follow(offers, rig, trace, heat + near, false, plain.has(rig) && !crew && !actor.service);
     if (kind === 'walker') {
-      const { step = 0, guided } = actor, crew = /^(medic|officer|mechanic|hand):/.test(key);
+      const { step = 0, guided } = actor;
       if (speed > 0.6) {
         // In at a door, or off a bus: they are gone in a moment, or not quite there yet.
         if (guided) return;
@@ -208,10 +213,10 @@ export class Scout {
     const clear = weather !== 'fog' && weather !== 'heavy-rain' && weather !== 'snow' && weather !== 'sleet';
     const best = offers.reduce<Offer | undefined>((a, b) => (!a || b.heat > a.heat ? b : a), undefined);
     const to = best && this.traces.get(best.about);
-    if (clear) offers.push({ rig: 'gull', family: 'flight', about: 'gull', heat: 20, make: (salt) => rigs.gull(space, salt, to && { x: to.x, z: to.z }) });
-    offers.push({ rig: 'lowpass', family: 'flight', about: 'lowpass', heat: 19, make: rigs.lowpass });
-    offers.push({ rig: 'sweep', family: 'tripod', about: 'sweep', heat: 13, make: rigs.sweep });
-    offers.push({ rig: 'drift', family: 'tripod', about: 'drift', heat: 11, make: rigs.drift });
+    if (clear) offers.push({ rig: 'gull', family: 'flight', about: 'gull', heat: 20, rare: true, make: (salt) => rigs.gull(space, salt, to && { x: to.x, z: to.z }) });
+    offers.push({ rig: 'lowpass', family: 'flight', about: 'lowpass', heat: 19, rare: true, make: rigs.lowpass });
+    offers.push({ rig: 'sweep', family: 'tripod', about: 'sweep', heat: 13, rare: true, make: rigs.sweep });
+    offers.push({ rig: 'drift', family: 'tripod', about: 'drift', heat: 11, rare: true, make: rigs.drift });
     if (weather === 'snow' || weather === 'sleet') offers.push({ rig: 'flake', family: 'flight', about: 'flake', heat: 30, make: rigs.flake });
   }
 }

@@ -16,6 +16,9 @@ export function fender(subject: Subject, salt: number): Rig {
       // From behind the rear wheel along the flank, or from ahead looking back at it.
       const eye = subject.from(front ? -subject.length * 0.5 - 0.5 : subject.length * 0.5 + 0.9, out, heading);
       const at = subject.from(front ? subject.length : -subject.length, out * 0.72, heading);
+      // Up to the hedge, and no further.
+      const { speed, angle } = subject, soon = Math.max(1.2, 1.1 * speed);
+      if (!stage.space.free(eye.x + soon * Math.cos(angle), eye.z + soon * Math.sin(angle), subject.up(0.7), 0.4)) return;
       // A wall or a pole that scrapes past for longer than a moment ends it.
       beside = stage.space.stands(eye.x, eye.z, subject.up(0.7)) ? beside + dt : 0;
       if (beside > 0.25) return;

@@ -81,7 +81,7 @@ test('each shot keeps its subject and moves continuously until the next cut', ()
       previous.set(seed, { shot, camera, keys, angles });
     }
   }
-  assert.deepEqual(overlays, new Set(['cam1', 'cam2', 'wheel', 'bars']));
+  assert.deepEqual(overlays, new Set(['wheel', 'bars']));
   assert.ok(followed.size >= 8, [...followed].join());
 });
 test('reduced motion holds the street across scene changes, retaining the small credit after startup', () => {

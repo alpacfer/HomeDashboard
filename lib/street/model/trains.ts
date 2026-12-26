@@ -5,7 +5,8 @@
 //   shape.ts    the measures and the paint of a car
 //   body.ts     its sides, near and far, its doors and what is on its roof
 //   nose.ts     the front and the back of the train
-//   inside.ts   the seats, and who sits there
+//   cabin.ts    the inside, for a camera in there and for whoever looks in, with its own parts
+//   places.ts   the measures of that, and good places for a camera
 //   light.ts    the same in a tunnel, and under the lamps of the platform
 //
 // None of it takes part in the physics, so an actor here has no `kind`. The renderer adds
@@ -27,10 +28,15 @@ import { model } from './shapes';
 import { SCREEN, signalAt } from './town/platform';
 import { wireAt } from './town/railway';
 import { body, leaf, pantograph, warning } from './trains/body';
-import { inside } from './trains/inside';
+import { cabin, screens } from './trains/cabin';
+import { cabinLeaf } from './trains/cabin-doors';
+import { crowd, FILLS, sitters } from './trains/cabin-seats';
 import { under, type Light } from './trains/light';
 import { headsign } from './trains/nose';
+import { JOIN, within, type Place } from './trains/places';
 import { DOORS, FLOOR, type Detail, type End } from './trains/shape';
+
+export { DOOR, EYES, PLACES, ROOM, type Place, type PlaceName } from './trains/places';
 
 // Each made when the first train is seen from so near.
 const made = new Map<string, Mesh>();
@@ -39,15 +45,24 @@ const once = (key: string, draw: (m: Model) => void) => {
   if (!mesh) made.set(key, (mesh = model(draw)));
   return mesh;
 };
-const FILLS = 6;
 const details: readonly Detail[] = ['close', 'near', 'far'];
 // By number, so that no name is put together for a frame.
-const bodies: (Mesh | undefined)[] = [], insides: (Mesh | undefined)[] = [], signs: (Mesh | undefined)[] = [], sides: (Mesh | undefined)[] = [], leaves: (Mesh | undefined)[] = [], reaches: (Mesh | undefined)[] = [];
+const bodies: (Mesh | undefined)[] = [], insides: (Mesh | undefined)[] = [], crowds: (Mesh | undefined)[] = [], nexts: (Mesh | undefined)[] = [], signs: (Mesh | undefined)[] = [], sides: (Mesh | undefined)[] = [], leaves: (Mesh | undefined)[] = [], cabinLeaves: (Mesh | undefined)[] = [], reaches: (Mesh | undefined)[] = [];
 export const bodyOf = (end: End, detail: Detail, night: boolean) => {
   const i = (details.indexOf(detail) * 3 + end + 1) * 2 + (night ? 1 : 0);
   return (bodies[i] ??= model((m) => body(m, end, detail, night)));
 };
-export const insideOf = (end: End, fill: number) => (insides[(end + 1) * FILLS + (fill % FILLS)] ??= model((m) => inside(m, end, fill % FILLS)));
+// The inside of a car, the same by day and by night: its lamps are always on. `full` is for a
+// camera in it, and the other for the rest of that train and for whoever looks in from outside.
+export const cabinOf = (end: End, full: boolean) => (insides[(end + 1) * 2 + (full ? 1 : 0)] ??= model((m) => cabin(m, end, full)));
+export const crowdOf = (end: End, fill: number) => (crowds[(end + 1) * FILLS + (fill % FILLS)] ??= model((m) => crowd(m, end, fill % FILLS)));
+const seated: ReturnType<typeof sitters>[] = [];
+export const sittersOf = (end: End, fill: number) => (seated[(end + 1) * FILLS + (fill % FILLS)] ??= sitters(end, fill % FILLS));
+// The leaf of a door to the platform as one sees it from in there.
+const cabinLeafOf = (half: number, full: boolean) => (cabinLeaves[(half > 0 ? 2 : 0) + (full ? 1 : 0)] ??= model((m) => cabinLeaf(m, -1, half, full)));
+// What the screens in there say, before Vangede and after it.
+const nextOf = (end: End, way: number, doing: Train['doing']) => (nexts[(end + 1) * 4 + (doing === 'coming' ? 0 : doing === 'standing' ? 1 : way > 0 ? 2 : 3)] ??= model((m) =>
+  screens(m, end, doing === 'standing' ? 'LINJE B' : 'NÆSTE STATION', doing !== 'leaving' ? 'VANGEDE' : way > 0 ? 'KILDEBAKKE' : 'DYSSEGÅRD')));
 const wayOf = (way: number) => (way > 0 ? destination[1] : destination[-1]);
 const signOf = (end: End, way: number) => (signs[(end + 1) * 2 + (way > 0 ? 1 : 0)] ??= model((m) => headsign(m, end, letters, 'B ' + wayOf(way))));
 const sideOf = (way: number) => (sides[way > 0 ? 1 : 0] ??= model((m) => {
@@ -69,6 +84,12 @@ const blink = () => once('warning', warning);
 // From so near one sees the inside through the windows, and a little further off if the doors
 // are open. Beyond that they are panes.
 const CLOSE = 17, OPEN = 24;
+// Whoever is in a train sees the cars that are so near with all that is in them, and the
+// others in few faces. Somebody so near to an open door is about to get in, and already sees
+// it as it is in there.
+const FULL = 7.6, STEP = 5.4;
+// From so near, whoever sits there is as they would be on a bench outside.
+const FACES = 5;
 const spot: Spot = { x: 0, y: 0, z: 0, angle: 0 };
 // The light a place by the tracks is in.
 export function lightAt(d: number, night: boolean): Light {
@@ -80,6 +101,10 @@ export function lightAt(d: number, night: boolean): Light {
   if (under) return d > GATE.from ? 'plain' : 'glow';
   return d > PLATFORM.from - 4 && d < TUNNEL.from ? 'lit' : d > PLATFORM.from - 16 && d < TUNNEL.from ? 'glow' : 'plain';
 }
+
+// The railway, and how high over the sea the camera is that looks at it. Until somebody says
+// so it is above every train, and in none.
+export type Seen = Railway & { eyeY?: number };
 
 // A car of a train for one frame. There is one for each, used again for the next train, and
 // `assemble` is asked for its parts by the renderer once it is known to be in view.
@@ -99,7 +124,10 @@ class Carriage {
   private opening = 0;
   private flash = false;
   private night = false;
-  private railway!: Railway;
+  private doing: Train['doing'] = 'coming';
+  private cars = 0;
+  private at = NaN;
+  private railway!: Seen;
   private light: Light = 'plain';
   private wire = 5;
   readonly key: string;
@@ -108,7 +136,7 @@ class Carriage {
     this.key = 'train:' + name + ':' + car;
   }
 
-  place(a: Actor, railway: Railway, train: Train, car: number, night: boolean, seconds: number) {
+  place(a: Actor, railway: Seen, train: Train, car: number, night: boolean, seconds: number) {
     this.railway = railway;
     this.climb = carOn(train, car, spot);
     this.high = spot.y;
@@ -120,6 +148,9 @@ class Carriage {
     this.end = car === 0 ? 1 : car === train.cars - 1 ? -1 : 0;
     this.way = train.way;
     this.car = car;
+    this.cars = train.cars;
+    this.at = seconds;
+    this.doing = train.doing;
     this.fill = train.id + car * 5;
     this.opening = train.opening;
     this.flash = train.closing && train.opening > 0 && Math.floor(seconds * 4) % 2 === 0;
@@ -141,26 +172,65 @@ class Carriage {
     part.pitch = this.climb;
     return part;
   }
+  // One half of the door to the platform, as far open as it is.
+  private slide(mesh: Mesh, hand: number) {
+    const part = this.add(mesh), by = hand * this.opening * (DOORS - 0.06);
+    part.x += Math.cos(this.angle) * by;
+    part.z += Math.sin(this.angle) * by;
+    part.y = sink(part.x, this.high + this.climb * by, part.z);
+  }
+  // Whether the camera is in this car. `within` is where that ends.
+  private holds() {
+    const { eyeX, eyeY = Infinity, eyeZ } = this.railway, c = Math.cos(this.angle), s = Math.sin(this.angle), x = eyeX - this.x, z = eyeZ - this.z;
+    const ahead = c * x + s * z;
+    return Math.abs(ahead) < JOIN && within(ahead, eyeY - this.high - this.climb * ahead, c * z - s * x, this.end);
+  }
+  // Or in another one of this train, of those that are in this frame.
+  private aboard() {
+    const all = carriages[this.way as Train['way']];
+    for (let i = 0; i < this.cars; i++) if (all[i]?.at === this.at && all[i].holds()) return true;
+    return false;
+  }
+  // What is in the car, and who. Up close everybody is somebody.
+  private furnish(full: boolean, light: Light) {
+    const { end, fill } = this;
+    this.add(under(cabinOf(end, full), light));
+    if (!full) {
+      this.add(under(crowdOf(end, fill), light));
+      return;
+    }
+    this.add(under(nextOf(end, this.way, this.doing), light));
+    const { eyeX, eyeZ } = this.railway, c = Math.cos(this.angle), s = Math.sin(this.angle);
+    for (const { x, z, turn, who } of sittersOf(end, fill)) {
+      const near = walker(who, POSE.sit), part = this.add(near);
+      part.x += c * x - s * z;
+      part.z += s * x + c * z;
+      part.angle += turn;
+      part.y = sink(part.x, this.high + FLOOR + this.climb * x, part.z);
+      part.mesh = under((part.x - eyeX) ** 2 + (part.z - eyeZ) ** 2 < FACES * FACES ? near : near.distant!, light === 'indoors' ? light : 'cabin');
+      part.pitch = 0;
+    }
+  }
   readonly assemble = (_: unknown, near: boolean): Instance[] => {
     const { parts, end, night, light, opening, car } = this, { eyeX, eyeZ } = this.railway;
     parts.clear();
+    const away = (eyeX - this.x) ** 2 + (eyeZ - this.z) ** 2;
+    if (this.aboard()) {
+      this.furnish(away < FULL * FULL, 'indoors');
+      for (let half = -1; half < 2; half += 2) this.slide(under(cabinLeafOf(half, away < FULL * FULL), 'indoors'), half);
+      return parts.close();
+    }
     if (!near) {
       this.add(under(this.body, light));
       return parts.close();
     }
     // Asked for only now, since the camera is chosen after everybody has been placed.
-    const close = (eyeX - this.x) ** 2 + (eyeZ - this.z) ** 2 < (opening ? OPEN * OPEN : CLOSE * CLOSE);
+    const close = away < (opening ? OPEN * OPEN : CLOSE * CLOSE);
     this.add(under(bodyOf(end, close ? 'close' : 'near', night), light));
-    if (close) this.add(insideOf(end, this.fill));
+    if (close) this.furnish(opening > 0 && away < STEP * STEP, 'plain');
     if (end) this.add(signOf(end, this.way));
     if (!end && car % 2) this.add(sideOf(this.way));
-    const c = Math.cos(this.angle), s = Math.sin(this.angle);
-    for (let hand = -1; hand < 2; hand += 2) {
-      const part = this.add(under(leafOf(hand, night), light)), by = hand * opening * (DOORS - 0.06);
-      part.x += c * by;
-      part.z += s * by;
-      part.y = sink(part.x, this.high + this.climb * by, part.z);
-    }
+    for (let hand = -1; hand < 2; hand += 2) this.slide(under(leafOf(hand, night), light), hand);
     if (this.flash) this.add(blink());
     if (car === 2) this.add(reachOf(this.wire));
     return parts.close();
@@ -172,11 +242,26 @@ const carriageOf = (way: Train['way'], car: number) => (carriages[way][car] ??= 
 // How high something is for the renderer, which counts from the land: see above.
 const sink = (x: number, y: number, z: number) => y - land(x, z);
 
+// Where in the world a place in a car is: that of the eyes over the sea, and a point a few
+// metres on that they look at. For a camera that rides along: `carOn` is asked anew each time.
+export type Ride = { x: number; y: number; z: number; atX: number; atY: number; atZ: number };
+const seat: Spot = { x: 0, y: 0, z: 0, angle: 0 };
+export function ride(train: Train, car: number, place: Place, out: Ride, turn = place.turn, pitch = place.pitch) {
+  const climb = carOn(train, car, seat), c = Math.cos(seat.angle), s = Math.sin(seat.angle), far = 4, way = seat.angle + turn;
+  out.x = seat.x + c * place.x - s * place.z;
+  out.z = seat.z + s * place.x + c * place.z;
+  out.y = seat.y + place.y + climb * place.x;
+  out.atX = out.x + far * Math.cos(way);
+  out.atZ = out.z + far * Math.sin(way);
+  out.atY = out.y + far * (climb * Math.cos(turn) - Math.tan(pitch));
+  return out;
+}
+
 // Whoever hands out actors: the cast of the frame, or a list that is on its way to be drawn.
 export type Stage = { place(): Actor };
 
 // The railway in a frame: its trains, and the station if anybody looks at it.
-export function trains(stage: Stage, railway: Railway, seconds: number, night: boolean) {
+export function trains(stage: Stage, railway: Seen, seconds: number, night: boolean) {
   for (const train of railway.trains) for (let car = 0; car < train.cars; car++) {
     if (shown(carAt(train, car))) carriageOf(train.way, car).place(stage.place(), railway, train, car, night, seconds);
   }

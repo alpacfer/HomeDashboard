@@ -1,21 +1,35 @@
 // By itself, because it films two streets for seven minutes each.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { StreetDirector } from '../lib/street/camera.ts';
 import { lasts, watch } from './helpers/street-takes.mjs';
 
-test('a session is many kinds of shot, never the same twice in a row, with a rest now and then', () => {
+const roams = new Set(['hover', 'travel']);
+
+test('a session is one take of many kinds of shot, that never cuts and stays in one place for a while', () => {
   for (const seed of [1, 7]) {
-    const takes = watch({ seed, seconds: 420 }), shots = takes.map(({ shot }) => shot);
-    assert.ok(new Set(shots).size >= 10, [...new Set(shots)].join(' '));
-    shots.forEach((shot, i) => assert.ok(!i || shot !== shots[i - 1], shot + ' twice'));
-    const rests = takes.slice(1, -1).filter(({ shot }) => shot === 'still');
-    assert.ok(rests.length >= 3 && rests.length < takes.length * 0.3, rests.length + ' of ' + takes.length);
-    for (const rest of rests) assert.ok(lasts(rest) < 17);
+    const director = new StreetDirector(seed), stays = [];
+    const takes = watch({ seed, seconds: 420 }, director, (stage) => {
+      const place = director.journey.place?.name;
+      if (place && stays.at(-1)?.place !== place) stays.push({ place, began: stage.t, end: stage.t });
+      if (place) stays.at(-1).end = stage.t;
+      return stage;
+    });
+    const { speed, turn } = takes.most, shots = takes.map(({ shot }) => shot), told = shots.filter((shot) => !roams.has(shot));
+    // Faster than that, and it would have been somewhere else all at once.
+    assert.ok(speed < 34 && turn < 3, `${speed.toFixed(1)} m/s ${turn.toFixed(1)} rad/s`);
+    assert.ok(!shots.slice(1).includes('still'));
+    assert.ok(new Set(told).size >= 7, [...new Set(told)].join(' '));
+    // Hardly ever the same thing twice in a row, but for views of a place: each of those is another one.
+    const again = shots.filter((shot, i) => i && shot === shots[i - 1] && shot !== 'vista' && shot !== 'track');
+    assert.ok(again.length <= shots.length / 6, shots.join(' '));
+    // With somebody, and not only in the air.
+    const free = takes.filter(({ shot }) => roams.has(shot)).reduce((sum, take) => sum + lasts(take), 0);
+    assert.ok(free < 420 * 0.55, free.toFixed(0) + ' s with nobody');
     const usual = takes.map(lasts).toSorted((a, b) => a - b)[takes.length >> 1];
-    assert.ok(usual > 10 && usual < 24, 'a shot of ' + usual.toFixed(1) + ' s');
-    // Some of them stay with somebody for long.
-    assert.ok(takes.filter((take) => lasts(take) > 20).length >= 4 && takes.every((take) => lasts(take) < 52));
-    // Somebody may go in at a door as soon as the camera has found them.
-    assert.ok(takes.slice(0, -1).filter((take) => lasts(take) < 2.4).length < takes.length * 0.07, 'cut to pieces');
+    assert.ok(usual > 5 && usual < 30, 'a shot of ' + usual.toFixed(1) + ' s');
+    // Nearly all of the time is spent where it stays: the rest is what it only comes past.
+    const past = stays.slice(0, -1).map(lasts).filter((seconds) => seconds < 25).reduce((sum, seconds) => sum + seconds, 0);
+    assert.ok(stays.length < 14 && past < 420 * 0.2, stays.map((stay) => stay.place + ' ' + lasts(stay).toFixed(0)).join(', '));
   }
 });

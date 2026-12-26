@@ -35,7 +35,9 @@
 // other and never from this file.
 
 export { neighbourhood } from './model/neighbourhood';
-export { interact, populationOf, railwayOf, traffic, watched } from './model/frame';
+export { blinksOf, interact, populationOf, railwayOf, traffic, watched } from './model/frame';
 export { responders } from './model/emergency';
 export { gullOf, type Flight } from './model/gull';
 export type { Actor } from './model/actor';
+export { PLACES, ride, type Place as RidePlace, type Ride } from './model/trains';
+export { mastsOf } from './model/town/railway';

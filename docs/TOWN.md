@@ -2,7 +2,7 @@
 
 The street at `/` is a square, Kildegårds Plads, and from its western edge a town: Ellegårdsvej
 down into the dip and up again to Vangede station, over the railway, and the Lidl at
-Vangedevej 142. That is 1.1 km of road and some 880 houses, all where the map has them, on
+Vangedevej 142. That is 1.1 km of road and some 1,200 houses, out to 215 metres on either side,, all where the map has them, on
 ground as high as it is there. It is far too much to hold at once, so it is made in parts.
 The S-train and its station are in [RAILWAY.md](RAILWAY.md).
 
@@ -11,7 +11,7 @@ The S-train and its station are in [RAILWAY.md](RAILWAY.md).
 | | Where | How large |
 | --- | --- | --- |
 | The square, as before, up to `EDGE` (x = -160) | `lib/street/model/`, one mesh | 20,000 faces, always there; its smallest parts come in close by, see [DETAILS.md](DETAILS.md) |
-| What stands where in the town | `lib/street/town/map.ts`, as text | 33 kB, 13 of them over the wire |
+| What stands where in the town | `lib/street/town/map.ts`, as text | 41 kB, 28 when packed |
 | The town, in tiles of 128 m | `lib/street/model/town.ts` builds them | 40 to 3,800 faces each |
 | The roads, crossings, stops, the Lidl's door | `lib/street/town/`, by hand | read by the model and by whoever moves |
 | The houses that somebody comes out of | `lib/street/town/homes.ts`, by `npm run town:homes` | 21 of them |

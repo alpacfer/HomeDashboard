@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PASSENGER, drawCabin, pour, projected } from '../lib/street/camera/cabin.ts';
 import { cameraDetails } from '../lib/street/camera.ts';
+import { blinksOf } from '../lib/street/model.ts';
 import { createFrame, fillPolygon } from '../lib/shared/pixel.ts';
 import { PALETTE } from '../lib/shared/tv-art.ts';
 import { HEIGHT, Lens, WIDTH } from '../lib/street/render/lens.ts';
@@ -72,4 +73,23 @@ test('it goes over a picture and leaves the windows as they were', () => {
   cameraDetails(frame, 'seatRight', 0, false);
   const inside = drawn(false, false), a = new Uint32Array(frame.data.buffer), b = new Uint32Array(inside.data.buffer);
   assert.ok(a.every((pixel, i) => pixel === (b[i] || 0xff123456)));
+});
+
+test('behind the wheel the arrow on the side that the car turns to lights up, in time with the lamps outside', () => {
+  const lit = (blinks) => {
+    const frame = createFrame(WIDTH, HEIGHT), dark = createFrame(WIDTH, HEIGHT), sides = [0, 0];
+    cameraDetails(frame, 'wheel', 1, false, blinks);
+    cameraDetails(dark, 'wheel', 1, false);
+    for (let i = 0; i < frame.data.length; i += 4) if ([0, 1, 2].some((k) => frame.data[i + k] !== dark.data[i + k])) sides[+((i / 4) % WIDTH > 264)]++;
+    return sides;
+  };
+  const [[left, none], [gone, right], both] = [-1, 1, 0].map(lit);
+  assert.ok(left > 50 && right > 50 && !none && !gone);
+  assert.deepEqual(both, [left, right]);
+  assert.deepEqual(lit(undefined), [0, 0]);
+  const car = { kind: 'car', x: 0, z: 0, angle: 0 }, on = (more) => [0.1, 0.4].map((t) => blinksOf({ ...car, ...more }, t));
+  assert.deepEqual(on({ signal: -1 }), [undefined, -1]);
+  assert.deepEqual(on({ signal: 1, disabled: true }), [undefined, 0]);
+  assert.deepEqual(on({}), [undefined, undefined]);
+  assert.deepEqual(on({ signal: 1, kind: 'bike' }), [undefined, undefined]);
 });
