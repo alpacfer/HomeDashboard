@@ -6,7 +6,7 @@ import { stations } from '@/lib/street/plan';
 import { HALFWAY, ROUND, baldrianvej, crossovers, gate } from '@/lib/street/plan/paving';
 import { bayZ, driveway, lanes, lot, parked, parkingBay, short, shortBay, side as lyngby, sideBay } from '@/lib/street/plan/lot';
 import * as gym from '@/lib/street/plan/gym';
-import { pizzaBay, pizzaLot } from '@/lib/street/pizza';
+import { pizzaBay, pizzaLot, pizzaShed } from '@/lib/street/pizza';
 import { CROSS, cycleLane, roadPose, type Pose } from '@/lib/street/traffic';
 import type { Approach } from '../junctions';
 import { roads, type RoadName } from './network';
@@ -140,7 +140,9 @@ const court = (x: number, z: number) => {
     const [ax, az] = pizzaLot[i], [bx, bz] = pizzaLot[(i + 1) % 4], long = Math.hypot(bx - ax, bz - az);
     if (((bx - ax) * (z - az) - (bz - az) * (x - ax)) / long < 0.1) return false;
   }
-  return true;
+  // The shed stands along one side of it.
+  const c = Math.cos(pizzaShed.angle), s = Math.sin(pizzaShed.angle), dx = x - pizzaShed.x, dz = z - pizzaShed.z;
+  return Math.abs(dx * c + dz * s) > pizzaShed.length / 2 + SHY || Math.abs(dz * c - dx * s) > pizzaShed.depth / 2 + SHY;
 };
 // The street as far as its kerbs, over the track where that is low, the lanes of Lyngbyvej,
 // and the gate.

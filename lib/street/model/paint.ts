@@ -14,17 +14,20 @@ const INNER = 1.84, OUTER = 5.3, BETWEEN = 3.55;
 // Along the bridge at the square, which lies askew: metres to the east of the western road.
 const along = (x: number) => x / Math.cos(CROSS);
 
-export type Way = 'ahead' | 'left' | 'aheadLeft' | 'aheadRight';
+export type Way = 'ahead' | 'left' | 'right' | 'aheadLeft' | 'aheadRight';
 // An arrow for those who drive along +x, five metres long.
 export function laneArrow(p: Model, way: Way) {
   const head = (points: [number, number][]) => p.face(points.map(([x, z]): Point => [x, h, z]), white);
-  const hand = way === 'aheadRight' ? 1 : -1, bent = way === 'left', turns = bent ? 1.1 : -0.3;
+  const hand = way === 'aheadRight' || way === 'right' ? 1 : -1, bent = way === 'left' || way === 'right', turns = bent ? 1.1 : -0.3;
   p.floor(-2.3, h, -0.09, bent ? 3.5 : 3.3, 0.18, white);
   if (!bent) head([[1, -0.36], [2.4, 0], [1, 0.36]]);
   if (way === 'ahead') return;
   p.floor(turns - 0.12, h, hand < 0 ? -0.55 : 0.09, 0.24, 0.46, white);
   head([[turns - 0.6, hand * 0.55], [turns, hand * 1.15], [turns + 0.6, hand * 0.55]]);
 }
+
+// A word that those who drive along +x can read.
+export const laneWord = (p: Model, text: string) => p.face([[1.1, h, -0.95], [1.1, h, 0.95], [-1.1, h, 0.95], [-1.1, h, -0.95]], white, letters(text), 1, true);
 
 // A brush for one of the two roads.
 function brush(m: Model, north: boolean) {
@@ -43,11 +46,7 @@ function brush(m: Model, north: boolean) {
   const stop = (at: number, from: number, to: number) => place(at, (from + to) / 2).floor(-0.15, h, -Math.abs(to - from) / 2, 0.3, Math.abs(to - from), white);
   // `side` is 1 for those who drive east and -1 for those who drive west.
   const arrow = (at: number, side: number, lane: number, way: Way) => laneArrow(place(at, side * lane).at(0, 0, 0, side > 0 ? 0 : PI), way);
-  // A word that those who drive there can read.
-  const word = (text: string, at: number, side: number, lane: number) => {
-    const p = place(at, side * lane).at(0, 0, 0, side > 0 ? 0 : PI);
-    p.face([[1.1, h, -0.95], [1.1, h, 0.95], [-1.1, h, 0.95], [-1.1, h, -0.95]], white, letters(text), 1, true);
-  };
+  const word = (text: string, at: number, side: number, lane: number) => laneWord(place(at, side * lane).at(0, 0, 0, side > 0 ? 0 : PI), text);
   return { place, line, stop, arrow, word };
 }
 

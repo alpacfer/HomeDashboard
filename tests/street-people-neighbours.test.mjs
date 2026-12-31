@@ -15,6 +15,7 @@ import { between } from '../lib/street/physics/cars/parking.ts';
 import { crossable } from '../lib/street/physics/cars/ground.ts';
 import { along, halfAt, nearest, TRACK } from '../lib/street/town.ts';
 import { homes, riseAt } from '../lib/street/town/homes.ts';
+import { stand } from '../lib/street/town/carpark.ts';
 import { live } from './helpers/road.mjs';
 
 const lots = (seed) => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -196,7 +197,7 @@ test('one goes round the end of the row to a bicycle that stands in it', () => {
   assert.ok(goOver(p, { at: 'lidl', rider: { spot: { kind: 'wall', footX: 3, footZ: 4 } } }, way, false, 0, 5));
   assert.ok(way.count === 2 && way.by[0].z < way.by[1].z);
   // Somebody else is there already: they wait, though not for ever.
-  const other = { x: -829, z: -650, state: DO.roam, goal: -1 };
+  const other = { x: stand.x + 2, z: stand.z - 1, state: DO.roam, goal: -1 };
   assert.ok(waits(p, { at: 'lidl' }, [p, other], 20) && !waits(p, { at: 'home' }, [p, other], 20) && !waits(p, { at: 'lidl' }, [p, other], 90));
   assert.ok(!waits(p, { at: 'lidl' }, [p, { ...other, state: DO.walk }], 20));
 });

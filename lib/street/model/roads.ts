@@ -9,10 +9,10 @@ import { BED, KERB, LEVEL, VERGE, decks, lengthwise, sideOf } from '@/lib/street
 import {
   CROSS, CUT, EAST, NORTH, SKEW, STOPS, junctions, roadPose, trackWidth,
 } from '@/lib/street/traffic';
-import { PI, turn, white, metal, paving } from './materials';
+import { PI, turn, white, metal, paving, setts } from './materials';
 import { type Actor, obstacle } from './actor';
 import { markings, cycleTracks } from './markings';
-import { lanePaint } from './paint';
+import { laneArrow, lanePaint, laneWord } from './paint';
 import { crossed, motorwayCut, openings } from './motorway';
 import { busPost, shelter, lampPost } from './furniture';
 import { aside } from './details/aside';
@@ -46,7 +46,8 @@ function serviceRoads(m: Model) {
     // From the kerb of the track, and round behind it where it goes about a bus stop.
     strip(KERB + trackWidth, 7.85, LEVEL.pavement - 0.01, -270, 540, 0xbdb7a5, paving);
     const stop = side === 1 ? STOPS.south : STOPS.north;
-    strip(KERB, KERB + trackWidth, LEVEL.pavement - 0.005, stop.z - 18, 36, 0xbdb7a5, paving);
+    // Small stones where the island runs out, at either end of its slabs.
+    strip(KERB, KERB + trackWidth, LEVEL.pavement - 0.005, stop.z - 18, 36, 0x9b9a98, setts);
     strip(KERB, 9.99, LEVEL.pavement, stop.z - 10, 20, 0xbdb7a5, paving);
     for (let z = -175; z < 187; z += 7) {
       if (Math.abs(z - x * SKEW) < 21 || Math.abs(z - NORTH) < 14) continue;
@@ -112,6 +113,10 @@ export function roads(m: Model, night: boolean, assets?: Actor[]) {
     m.at(0, 0, 0).face([a, b, d, c].map(([x, z]) => [x, LEVEL.side, z]), 0xc1bba8, paving);
   }
   lanePaint(m);
+  // By the pizzeria the lane at the kerb is for the buses, and then for whoever turns into Merianvej.
+  const kerbLane = (z: number) => m.at(-3.45, LEVEL.line - LEVEL.deckLine, z, turn);
+  for (const z of [51, 81]) laneWord(kerbLane(z), 'BUS');
+  for (const z of [89.5, 97.5, 105.5]) laneArrow(kerbLane(z), 'right');
   cycleTracks(m);
   for (const j of junctions) markings(m, j);
   for (const [stop, back, apart] of [[STOPS.south, 2, 3.3], [STOPS.north, 2, 5.5], [STOPS.west, 3.15, 0]] as const) {

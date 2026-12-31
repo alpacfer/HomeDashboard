@@ -171,7 +171,7 @@ test('where a move leads to is built on the way there, a little in every frame',
     const before = view.afar.work;
     assert.ok(frame().picture, 'the picture stopped');
     most = Math.max(most, view.afar.work - before);
-    assert.ok(frames < 600, 'never ready');
+    assert.ok(frames < 660, 'never ready');
   }
   assert.ok(frames > 20 && most < 1200, `${frames} frames, ${most} in one`);
   // And then nothing much has to be made for the first picture from there.

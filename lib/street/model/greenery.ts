@@ -2,11 +2,11 @@
 // between the roads and the houses.
 
 import type { Model } from '@/lib/street/render';
-import { beds, hedges, trees } from '@/lib/street/plan/greenery';
+import { beds, hedges, specimens, trees } from '@/lib/street/plan/greenery';
 import { green, lawn } from './materials';
 import { tree } from './shapes';
 import { type Actor, obstacle } from './actor';
-import { bough } from './town/gardens';
+import { bough, woods } from './town/gardens';
 
 const olive = 0x6f8a3c, moss = 0x5a7634;
 
@@ -38,6 +38,8 @@ export function plantTrees(m: Model, assets?: Actor[]) {
     // The trunk, as wide as tree() makes it.
     if (Math.hypot(x - 18, z) < 140) obstacle(assets, m.at(x, 0, z), crown > 9 ? 0.75 : 0.32, crown > 9 ? 0.75 : 0.32);
   }
+  woods(m, specimens);
+  for (const { kind, x, z } of specimens) if (kind !== 'bush') obstacle(assets, m.at(x, 0, z), 0.3, 0.3);
 }
 
 // Low shrubs behind a kerb of cobbles.

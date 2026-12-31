@@ -4,7 +4,7 @@ import { Model } from '../lib/street/render.ts';
 import { neighbourhood } from '../lib/street/model.ts';
 import { draw } from '../lib/street/model/details.ts';
 import { links, nodes } from '../lib/street/people/paths.ts';
-import { halfAt, lidl, nearest, roads, TRACK } from '../lib/street/town.ts';
+import { gapAt, halfAt, lidl, nearest, roads, TRACK } from '../lib/street/town.ts';
 import { gather } from '../lib/street/town/details.ts';
 
 const whole = (steps) => {
@@ -54,6 +54,8 @@ test('nor on a cycle track or a road of the town', () => {
       if (nearest(road, o.x, o.z).away > 14) return false;
       return under(o).some(([x, z]) => {
         const { d, off } = nearest(road, x, z);
+        // The sign at the end of an island stands on it, and all of it does.
+        if (o.kind === 'keepRight' && Math.abs(off) < gapAt(road, d)) return false;
         return d > road.trim[0] && d < road.length - road.trim[1] && Math.abs(off) < halfAt(road, d) + TRACK - 0.02;
       });
     });

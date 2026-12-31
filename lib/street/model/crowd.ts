@@ -8,6 +8,7 @@ import type { Place } from '@/lib/street/people/places';
 import { junctions } from '@/lib/street/traffic';
 import { DO, outdoors, type Person } from '@/lib/street/people/person';
 import { POSE } from '@/lib/street/who';
+import { EDGE } from '@/lib/street/land';
 import { homeLeaf, sliding } from './building';
 import { gymLeaf } from './gym';
 import { asWalker } from './people';
@@ -88,8 +89,10 @@ export function crowd(cast: Cast, people: People) {
     if (p.state !== DO.visit || p.pose !== POSE.eat) continue;
     const order = cast.place();
     order.mesh = outdoorOrder;
-    order.x = p.x + 0.55 * Math.cos(p.facing);
-    order.z = p.z + 0.55 * Math.sin(p.facing);
-    order.y = 1.174;
+    // The tables by the Lidl are lower than those on the square, with chairs round them.
+    const low = p.x < EDGE, reach = low ? 0.8 : 0.55;
+    order.x = p.x + reach * Math.cos(p.facing);
+    order.z = p.z + reach * Math.sin(p.facing);
+    order.y = low ? 0.8 : 1.174;
   }
 }

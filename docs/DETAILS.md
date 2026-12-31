@@ -50,6 +50,7 @@ where the stream goes under the road.
   long thin pennant. Low lamps on posts beside some paths.
 - One garden in thirty has something large on the lawn in front: a small greenhouse, a
   party tent, a gazebo.
+- Now and then what somebody is fond of: a gnome, a house for birds, a cat on the lawn.
 
 ### Behind the house
 
@@ -61,7 +62,7 @@ From the air, and over and between the hedges.
 - A paved **terrace** behind or beside the house, with a table and chairs in most, a folded or an
   open parasol in half, a grill beside it.
 - Beds of vegetables in rows, a playhouse, a stack of wood along the back fence, a round pool
-  under a blue cover (one), swings (few).
+  under a blue cover (one), swings (few). Washing on a line in one of eight, a hammock in fewer.
 
 ### Along the pavement
 
@@ -84,7 +85,8 @@ front of it, thick bollards with a white band every 4 m along the front, a blue 
 returned bottles, two red boards on the pavement, bays paved with red brick for the disabled,
 steel rails on the ramp, bicycles, a white bin, and along the road a planted strip inside a
 kerb with slim hornbeams and shrubs. In front of the pizzeria tables, chairs, parasols and bowls
-with plants.
+with plants. In front of the kiosk racks of flowers and crates of fruit, by the doors two scooters,
+past the end of the wing the bins for clothes. Along Dalstrøget posts with a red and a white band.
 
 ### At the station
 
@@ -120,7 +122,7 @@ them follow the shares above by chance.
 
 ## The things
 
-Sixty kinds, each drawn in code as everything on the street is. `lib/street/town/details/sizes.ts`
+Some seventy kinds, each drawn in code as everything on the street is. `lib/street/town/details/sizes.ts`
 is the list, with the room each needs; how they look is in `lib/street/model/details/`:
 
 | File | Holds |
@@ -128,8 +130,9 @@ is the list, with the room each needs; how they look is in `lib/street/model/det
 | `planting.ts` | shrub, rhododendron, rose, hydrangea, forsythia, box in balls and cubes, thuja, juniper, pampas grass, lavender, heather, a bed of flowers, a bed of vegetables, a young tree, a red maple, a pot, tufts, fallen leaves, stones, a trellis |
 | `garden.ts` | table and chairs, parasol, bench, grill, trampoline, greenhouse, playhouse, stack of wood, pool, swing, party tent, flagpole, lamp on a post |
 | `drives.ts` | bin, letter box, bank of letter boxes, trailer, caravan, boat, container, bicycle, bicycle rack, basketball board |
-| `pavement.ts` | cable cabinet, manhole, gully, bollard, sign against parking, litter bin, the pair of deep bins, a board for a house for sale, the name of a street |
-| `shops.ts` | trolleys, picnic table, board, bollard with a white band, white bin, bowl with box, poster, guard rail |
+| `pavement.ts` | cable cabinet, manhole, gully, bollard, sign against parking, litter bin, the pair of deep bins, a board for a house for sale, the name of a street, the blue sign on an island, hydrant, advertising pillar, scooter |
+| `shops.ts` | trolleys, picnic table, board, bollard with a white band, white bin, bowl with box, poster, guard rail, rack of flowers, crates of fruit, bin for clothes |
+| `fond.ts` | what somebody is fond of: washing on a line, a house for birds, a gnome, a cat, a hammock |
 | `doors.ts` | on a house: sills, bars in the windows, curtains and plants behind them, gutter and downpipe, mat, pots, lamp, number, rail at the steps, meter, something that climbs, an aerial |
 | `closer.ts`, `leaves.ts` | a second skin of leaves on a hedge and a ragged top, pickets, iron bars, the tips of the paling, boughs and clusters of leaves in a tree |
 | `planted.ts` | the hedges, beds and trees of the square from close by |

@@ -171,9 +171,9 @@ export class People {
       return;
     }
     p.until = time + (p.outing ? p.host?.patience() ?? patience(p) : place.least + random() * (place.most - place.least));
-    // With their hands full they stand beside the bench.
+    // With their hands full they stand beside the bench. A pizza is put on the table and eaten.
     const sits = place.pose === POSE.sit && !p.load;
-    p.pose = sits || !p.load ? place.pose : p.load;
+    p.pose = sits || !p.load || place.pose === POSE.eat ? place.pose : p.load;
     p.state = sits ? DO.settle : DO.visit;
   }
 

@@ -87,6 +87,18 @@ export const ribbed = texture(1.6, (x) => (x % 10 < 2 ? 12 : 16));
 // come and go as it drives by. A few wide seams do not.
 ribbed.coarse = texture(1.6, (x) => (x % 64 < 11 ? 14 : 16)).pixels;
 
+// Small square stones, row by row and none quite like the next, and two rows of slabs with such
+// stones on either side and between them, for one side of a road: across is the whole pavement.
+const chip = random(4711), stone = Array.from({ length: 256 }, () => 12.5 + chip() * 3.5);
+export const setts = texture(1.6, (x, y) => {
+  const row = y >> 3, u = x + (row & 1) * 4;
+  return u % 8 === 0 || y % 8 === 0 ? 9 : stone[((u >> 3) % 16) * 16 + (row % 16)];
+}, PAVEMENT);
+setts.coarse = texture(1.6, (x, y) => ((x >> 5) + (y >> 5) & 1 ? 13 : 14)).pixels;
+const joint = (x: number, y: number) => (y > 8 && y < 62 ? (x % 43 < 1 || y < 10 || y > 60 ? 10 : 15.5 - ((x / 43) | 0) * 0.6) : y > 68 && y < 118 ? ((x + 21) % 43 < 1 || y < 70 || y > 116 ? 10 : 15 + (((x + 21) / 43) | 0) * 0.4) : x % 6 === 0 || y % 5 === 0 ? 8.5 : 11.5 + ((x * 7 + y * 3) % 5) * 0.4);
+export const slabs = texture(2.2, joint, PAVEMENT);
+slabs.coarse = texture(2.2, (_, y) => (y > 8 && y < 62 ? 15 : y > 68 && y < 118 ? 14.8 : 12)).pixels;
+
 // Words on a sign. In seven rows of pixels, in five, and as a bar for each word
 // where there is no room for either.
 const signs = new Map<string, Texture>();

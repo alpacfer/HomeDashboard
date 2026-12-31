@@ -95,5 +95,43 @@ export function named(m: Model, name: string, rich: boolean) {
     else p.wall(-w / 2 + 0.16, 2.14, 0.025, w - 0.32, 0.06, BLACK);
   }
 }
-export const pavement = { streetName, cabinet, manhole, gully, bollard, parkingSign, litterBin, deepBins, saleBoard } as const;
+// On an island, for those who drive up to it: a blue round sign on a post with a yellow foot.
+export const keepRight: Draw = (m) => {
+  rod(m, [0, 0, 0], [0, 1.7, 0], 0.035, STEEL);
+  m.box(-0.09, 0, -0.09, 0.18, 0.75, 0.18, 0xe8b429);
+  disc(m, 0, 1.4, 0.03, 0.3, white);
+  disc(m, 0, 1.4, 0.04, 0.27, 0x2a5fb0);
+  // The arrow points down to the right of whoever comes.
+  m.face([[-0.16, 1.5, 0.05], [-0.1, 1.56, 0.05], [0.09, 1.37, 0.05], [0.03, 1.31, 0.05]], white);
+  m.face([[0.15, 1.44, 0.05], [0.15, 1.25, 0.05], [-0.04, 1.25, 0.05]], white);
+};
+export const hydrant: Draw = (m, _, rich) => {
+  const n = rich ? 8 : 5;
+  lathe(m, 0, 0, [[0, 0.92], [0.09, 0.86], [0.12, 0.74], [0.1, 0.7], [0.1, 0]], n, 0xc0322b);
+  for (const x of [-0.17, 0.09]) m.box(x, 0.5, -0.05, 0.08, 0.11, 0.1, 0xa52a25);
+};
+// Round and dark, with posters all about it.
+export const pillar: Draw = (m, r, rich) => {
+  const n = rich ? 10 : 6, bills = [0xc8443a, 0xe3d9bf, 0x2f6a8a, 0xe0a83c, 0x5f8a4a, 0x8a4a7a];
+  lathe(m, 0, 0, [[0, 3.55], [0.75, 3], [0.72, 2.85]], n, 0x2f4a40);
+  lathe(m, 0, 0, [[0.62, 2.85], [0.62, 0.4], [0.68, 0.38], [0.68, 0]], n, 0x33413b);
+  for (let i = 0; i < 5; i++) {
+    const p = m.at(0, 0, 0, (i * 2 * PI) / 5), colour = r.pick(bills);
+    p.wall(-0.31, 0.75, 0.625, 0.62, 1.8, colour);
+    if (rich) {
+      p.wall(-0.25, 1.9, 0.64, 0.5, 0.3, colour === 0xe3d9bf ? dark : white, letters(r.pick(['KONCERT', 'CIRKUS', 'LOPPER', 'TEATER'])), true);
+      p.wall(-0.22, 0.95, 0.64, 0.44, 0.7, r.pick(bills));
+    }
+  }
+};
+// One that anybody can hire, left on its stand.
+export const scooter: Draw = (m, r, rich) => {
+  const colour = r.pick([0x3fb58a, 0xe8c22f, 0x2a2c33]);
+  for (const x of [-0.45, 0.45]) disc(m, x, 0.11, 0, 0.11, dark, rich ? 8 : 6);
+  for (const x of [-0.45, 0.45]) disc(m.at(x, 0, 0, PI), 0, 0.11, 0.02, 0.11, dark, rich ? 8 : 6);
+  m.box(-0.42, 0.14, -0.08, 0.75, 0.06, 0.16, colour);
+  rod(m, [0.44, 0.16, 0], [0.32, 1.1, 0], 0.03, colour);
+  rod(m, [0.32, 1.1, -0.24], [0.32, 1.1, 0.24], 0.02, dark);
+};
+export const pavement = { keepRight, hydrant, pillar, scooter, streetName, cabinet, manhole, gully, bollard, parkingSign, litterBin, deepBins, saleBoard } as const;
 

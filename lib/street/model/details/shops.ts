@@ -1,5 +1,5 @@
 // What stands in front of the Lidl and the shops.
-import type { Point } from '@/lib/street/render';
+import { solid, type Point } from '@/lib/street/render';
 import { letters, metal, PI, white } from '../materials';
 import { boards } from '../town/homes/shell';
 import { cage, disc, lathe, plate, rod, type Draw } from './kit';
@@ -82,4 +82,42 @@ export const guardRail: Draw = (m, _, rich) => {
   for (const x of [-1.18, 0, 1.18]) rod(m, [x, 0, 0], [x, 1, 0], 0.03, STEEL);
   if (rich) for (let x = -1; x < 1.1; x += 0.2) m.wire([x, 0.15, 0] as Point, [x, 1, 0], STEEL);
 };
-export const shops = { trolleys, picnic, board, whiteBand, whiteBin, bowl, poster, guardRail } as const;
+// Pots with flowers on three steps, as the kiosk puts them out in the morning.
+export const flowerRack: Draw = (m, r, rich) => {
+  const colours = [0xd84a5a, 0xf0b830, 0xb15ab0, 0xf2efe4, 0xe8803c];
+  for (let i = 0; i < 3; i++) {
+    const y = 0.25 + i * 0.35, z = 0.18 - i * 0.24;
+    m.box(-0.92, y, z - 0.12, 1.84, 0.04, 0.26, 0x7a6248);
+    if (!rich) {
+      m.box(-0.88, y + 0.04, z - 0.1, 1.76, 0.27, 0.21, 0x5f8038);
+      m.box(-0.8, y + 0.31, z - 0.08, 0.75, 0.07, 0.17, colours[i]);
+      m.box(0.05, y + 0.31, z - 0.08, 0.75, 0.07, 0.17, colours[i + 2]);
+      continue;
+    }
+    for (let k = 0, n = 4; k < n; k++) {
+      const w = 1.7 / n, x = -0.85 + k * w, colour = r.pick(colours);
+      m.box(x + 0.05, y + 0.04, z - 0.08, w - 0.1, 0.13, 0.17, 0x9a5a3a);
+      m.box(x + 0.02, y + 0.17, z - 0.11, w - 0.04, 0.16, 0.23, 0x5f8038);
+      m.box(x + 0.05, y + 0.31, z - 0.08, w - 0.1, 0.07, 0.17, colour);
+    }
+  }
+  for (const x of [-0.92, 0.88]) m.face([[x, 0, 0.3], [x + 0.04, 0, 0.3], [x + 0.04, 1.05, -0.36], [x, 1.05, -0.36]], 0x5f4c38);
+};
+// Fruit and greens in boxes that lean towards whoever goes by.
+export const crates: Draw = (m, r, rich) => {
+  for (let i = 0; i < 2; i++) for (let k = 0; k < (rich ? 3 : 2); k++) {
+    const w = rich ? 0.5 : 0.76, x = -0.78 + k * (w + 0.03), y = 0.42 + i * 0.26, z = 0.3 - i * 0.4, colour = r.pick([0xd8432f, 0xe8a030, 0x7fa03a, 0xf0cf45, 0x8a3a5a, 0xd96a2c]);
+    m.face([[x, y + 0.2, z - 0.34], [x + w, y + 0.2, z - 0.34], [x + w, y, z], [x, y, z]], colour, solid, 1.05);
+    m.wall(x, y - 0.18, z + 0.01, w, 0.2, 0xa9834f, boards);
+  }
+  m.box(-0.8, 0, -0.36, 1.6, 0.26, 0.66, 0x3f6e4a);
+};
+// White, with a flap: for clothes that somebody else can wear.
+export const clothesBin: Draw = (m, r, rich) => {
+  const band = r.pick([0xc0392b, 0x2f6fae, 0x3d8a4c]);
+  m.box(-0.55, 0.05, -0.5, 1.1, 1.95, 1, 0xe6e2d6);
+  m.wall(-0.45, 1.3, 0.51, 0.9, 0.4, 0x5b6066);
+  m.wall(-0.55, 0.75, 0.515, 1.1, 0.3, band);
+  if (rich) m.wall(-0.4, 0.8, 0.525, 0.8, 0.2, white, letters('TOEJ'), true);
+};
+export const shops = { flowerRack, crates, clothesBin, trolleys, picnic, board, whiteBand, whiteBin, bowl, poster, guardRail } as const;

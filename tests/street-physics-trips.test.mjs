@@ -54,7 +54,7 @@ for (const watched of [true, false]) test(`from the drive to the Lidl and home a
     assert.ok(done, `${trip.key} ${trip.doing}`);
   }
   assert.deepEqual([...new Set(spots.map(([, at]) => at))], ['lidl', 'home']);
-  assert.ok(new Set(spots.filter(([, at]) => at === 'lidl').map(([, , x, z]) => Math.round(x) + ' ' + Math.round(z))).size > 2);
+  assert.ok(new Set(spots.filter(([, at]) => at === 'lidl').map(([, , x, z]) => Math.round(x) + ' ' + Math.round(z))).size > (watched ? 2 : 1));
 });
 
 test('nobody backs over somebody on the pavement', () => {

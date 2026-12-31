@@ -22,12 +22,15 @@ export const sizes = {
   bin: of(1, 0.66, 0.8, 1.15), letterBox: of(2, 0.5, 0.4, 1.35), letterBank: of(2, 1.7, 0.4, 1.6), trailer: of(1, 1.7, 3.6, 1.3),
   caravan: of(1, 2.2, 5.5, 2.6), boat: of(1, 2, 5, 1.9), container: of(1, 2, 3.4, 1.4), bicycle: of(2, 1.8, 0.6, 1.1), bikeRack: of(1, 2.3, 1.9, 2),
   basket: of(1, 1.2, 1, 3.7),
+  // What somebody is fond of.
+  laundry: of(1, 3, 1, 1.9), birdHouse: of(2, 0.4, 0.4, 2), gnome: of(3, 0.3, 0.3, 0.6), cat: of(3, 0.6, 0.3, 0.45), hammock: of(1, 3, 0.9, 1.3),
   // Along the pavement.
   cabinet: of(1, 0.85, 0.4, 1.2), manhole: of(3, 0.7, 0.7, 0.02), gully: of(3, 0.5, 0.4, 0.02), bollard: of(2, 0.4, 0.4, 1.05),
   parkingSign: of(1, 0.6, 0.3, 2.5), litterBin: of(1, 0.5, 0.4, 1.3), deepBins: of(1, 3, 1.4, 1.35), saleBoard: of(1, 0.8, 0.3, 1.6), streetName: of(2, 1.6, 0.2, 2.5),
+  keepRight: of(1, 0.6, 0.3, 1.8), hydrant: of(2, 0.4, 0.4, 1), pillar: of(1, 1.5, 1.5, 3.7), scooter: of(2, 1.2, 0.4, 1.2),
   // In front of the shops.
   trolleys: of(1, 3.4, 0.7, 1.05), picnic: of(1, 2, 1.7, 0.8), board: of(1, 0.9, 0.8, 1.4), whiteBand: of(2, 0.3, 0.3, 1.05),
-  whiteBin: of(1, 0.5, 0.5, 1.2), bowl: of(1, 1.2, 1.2, 1.3), poster: of(1, 1.1, 0.1, 1.6), guardRail: of(1, 2.4, 0.2, 1.05),
+  whiteBin: of(1, 0.5, 0.5, 1.2), bowl: of(1, 1.2, 1.2, 1.3), poster: of(1, 1.1, 0.1, 1.6), guardRail: of(1, 2.4, 0.2, 1.05), flowerRack: of(1, 1.9, 0.8, 1.5), crates: of(1, 1.6, 0.8, 1), clothesBin: of(1, 1.2, 1.1, 2.1),
 } as const;
 export type Kind = keyof typeof sizes;
 export const kinds = Object.keys(sizes) as Kind[];

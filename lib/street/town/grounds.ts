@@ -28,7 +28,7 @@ function behind(name: RoadName, side: 1 | -1, from: number, to: number, back: nu
 // The clipped hedges on the edge of the car park of the Lidl: people walk round them, and
 // whoever drives there keeps off. By the middle of each, and how wide and deep it is.
 export const clipped = [
-  { x: -809.5, z: -643.4, w: 5.8, d: 0.6 }, { x: -805.6, z: -613, w: 0.6, d: 39.4 }, { x: -822, z: -593.15, w: 32, d: 0.75 },
+  { x: -809.5, z: -643.4, w: 5.8, d: 0.6 }, { x: -805.6, z: -613, w: 0.6, d: 39.4 }, { x: -829.4, z: -593.15, w: 17.2, d: 0.75 },
 ] as const;
 const ends = clipped.map(({ x, z, w, d }): [Corner, Corner] => (w > d ? [[x - w / 2, z], [x + w / 2, z]] : [[x, z - d / 2], [x, z + d / 2]]));
 
@@ -40,8 +40,15 @@ export const hedges: readonly Hedge[] = [
   // Along Vangedevej in front of the car park of the station, and between that and the corner
   // where one sits under the trees.
   ...behind('south', -1, 24, 56, 0.55, 'low', 1.15, HORNBEAM), ...line('hedge', 1.3, HORNBEAM, [-780.4, -602.6], [-760.6, -570.6]),
+  // The low rail in front of the woods along the allé.
+  ...behind('allé', 1, 41, 84, 0.45, 'pickets', 0.75, 3),
   // In front of the offices, but for the way to their door.
   ...behind('avenue', -1, 791, 825, 0.5, 'low', 0.95, DARK), ...behind('avenue', -1, 831, 845, 0.5, 'low', 0.95, DARK),
+  // On its wall of blocks along Dalstrøget, and across that the fence of the kindergarten, with
+  // hedges round the few places where its people park.
+  ...line('low', 1.25, HORNBEAM, [-874, -606.8], [-862, -602.9], [-851, -599.6]), ...line('low', 1.3, HORNBEAM, [-849.4, -598.2], [-836, -594.9], [-821.4, -590.6]),
+  ...line('boards', 1.8, 3, [-864.4, -589.4], [-850, -586], [-832, -579.6]), ...line('hedge', 1.7, HORNBEAM, [-865.6, -589.6], [-867.6, -582.4]), ...line('low', 1.1, HORNBEAM, [-879.4, -592], [-880.4, -586.6], [-868.4, -582.6]),
+  ...line('low', 1.2, HORNBEAM, [-829, -578.2], [-824.4, -576.8]), ...line('hedge', 1.9, DARK, [-819.4, -575.2], [-814.8, -574.4], [-812.6, -566]), ...line('hedge', 1.5, HORNBEAM, [-832.4, -566], [-831, -562.6], [-820, -559.4]),
   // On the corner of the station in a bed with a low edge.
   ...line('low', 0.9, 3, [-778.6, -649.2], [-771.6, -645.2]),
 ];
@@ -51,16 +58,20 @@ const rows: readonly Row[] = [
   // Slim hornbeams, along Vangedevej in front of the Lidl and on the lawn at the corner.
   ['slim', 5, [-806.05, -630.5], [-805.75, -622], [-805.6, -613.5], [-805.5, -605], [-805.4, -596.8]],
   ['slim', 6.4, [-808.5, -589.2], [-807, -586.4], [-811.2, -586], [-809.4, -583.4]],
-  ['slim', 5, [-845, -594.6], [-853.5, -597.2]],
-  ['round', 6.4, [-828, -589.6], [-837.4, -590.8]],
+  ['slim', 4.4, [-856.4, -600.2], [-852.6, -599.4], [-866, -604.6]],
   // Large ones past the pizzeria, and young ones on the lawn between the yard and the flats.
-  ['round', 8.6, [-831.5, -694], [-838, -701], [-846.5, -707]],
-  ['birch', 6.5, [-884.5, -612], [-874.5, -636], [-865.4, -654], [-855.5, -671]],
-  ['fruit', 4, [-879.5, -622.5], [-873.5, -645], [-860.4, -662.6], [-850, -681]],
-  ['round', 8.2, [-884, -640], [-873, -661], [-863, -680]],
-  ['bush', 1.6, [-846.8, -596.4], [-858, -599.4], [-871, -650], [-866.6, -664], [-846, -692], [-852, -699]],
+  ['round', 8.6, [-828.5, -693], [-834.6, -699.6], [-826.4, -689.2]],
+  ['birch', 6.5, [-886, -617], [-877.5, -633], [-869.6, -652]],
+  ['fruit', 4, [-881.5, -625.5], [-874.5, -646], [-864.4, -661.4], [-850.4, -686.6], [-845.8, -689.4]],
+  ['round', 7.2, [-884, -640], [-874.6, -661], [-867.4, -681], [-851.4, -672.4], [-848, -679.6]],
+  // Behind the pizzeria, in the gardens of those who grow something there.
+  ['round', 9.4, [-843, -697], [-850.6, -701.4]], ['bush', 2, [-838.6, -694.6], [-846.6, -694.6], [-855.6, -699.4], [-830.4, -690.4]],
+  // On the playground across Dalstrøget, and at the corner where cars stop to throw things away.
+  ['round', 7.6, [-846.4, -571.4], [-859.4, -575.6], [-864, -568]], ['fruit', 4.4, [-849.4, -575.8], [-862.6, -582.6], [-860, -555], [-832.6, -549]], ['birch', 8, [-868.6, -561], [-852.6, -549.6]],
+  ['bush', 1.8, [-846, -583], [-841.6, -581.6], [-836.8, -580.4], [-856.6, -586], [-866.4, -578]],
+  ['bush', 1.6, [-868.6, -603.6], [-863.4, -603], [-871, -650], [-866.6, -664]],
   // Under these one sits at the corner of Sønderengen.
-  ['round', 9.6, [-778.4, -594], [-779.2, -585.6], [-773.4, -580.4], [-768.2, -574.6]],
+  ['round', 12, [-778.4, -594], [-779.2, -585.6], [-773.4, -580.4], [-768.2, -574.6]],
   // A belt of them between the car park of the station and the railway.
   ['round', 8.3, [-740.2, -624.6], [-733, -610.6], [-725.8, -596.6], [-718.4, -582.4], [-709, -567]],
   ['birch', 9.2, [-744.6, -632.2], [-729.6, -603.8], [-714.2, -574.8]],
@@ -90,11 +101,15 @@ export const trees: readonly Tree[] = rows.flatMap(([kind, height, ...at]) =>
   at.map(([x, z], i) => ({ kind, x, z, height: height * (1 + (((i * 5) % 7) - 3) * (kind === 'slim' ? 0.015 : 0.05)) })));
 
 // What one drives behind the shop to bring the goods, and behind the offices.
-const way = (half: number, ...corners: readonly Corner[]): Lane[] => corners.slice(1).map(([bx, bz], i) => {
+const way = (half: number, kind: Lane['kind'], ...corners: readonly Corner[]): Lane[] => corners.slice(1).map(([bx, bz], i) => {
   const [ax, az] = corners[i];
-  return { x: ax, z: az, length: Math.hypot(bx - ax, bz - az), angle: Math.atan2(bz - az, bx - ax), half, kind: 'path' };
+  return { x: ax, z: az, length: Math.hypot(bx - ax, bz - az), angle: Math.atan2(bz - az, bx - ax), half, kind };
 });
 export const lanes: readonly Lane[] = [
-  ...way(2.3, [-882.4, -601.2], [-878, -614.9], [-867.4, -632.8], [-865.4, -643.4], [-843, -679.8]),
-  ...way(1.9, [-661.4, -612.6], [-682.6, -600.8]),
+  // Dalstrøget from Vangedevej to where the map has it again, and round the back of the shop.
+  ...way(4.3, 'street', [-801.4, -576.6], [-812, -580.2], [-830, -585.9], [-850, -592.2], [-870, -596.8], [-889, -600.6]),
+  ...way(2.3, 'path', [-880.4, -600], [-877.4, -613], [-862.4, -637], [-857.2, -651], [-837.5, -688]),
+  // On foot past the end of the wing, and between the gardens to the flats.
+  ...way(1, 'path', [-838, -689.6], [-826.4, -684.8], [-818, -683.4]), ...way(1, 'path', [-837, -689.6], [-859.5, -702.6]),
+  ...way(1.9, 'path', [-661.4, -612.6], [-682.6, -600.8]),
 ];

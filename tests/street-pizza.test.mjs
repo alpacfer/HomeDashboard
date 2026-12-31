@@ -4,8 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { populationOf } from '../lib/street/model.ts';
 import { places } from '../lib/street/people.ts';
+import { overlaps } from '../lib/street/plan.ts';
 import { bays, spots } from '../lib/street/physics.ts';
-import { pizzaBay, pizzaDoor, pizzaFront, pizzaHome, pizzaLot, pizzaTables } from '../lib/street/pizza.ts';
+import { pizzaBay, pizzaDoor, pizzaFront, pizzaHome, pizzaLot, pizzaParked, pizzaRack, pizzaShed, pizzaStand, pizzaTables } from '../lib/street/pizza.ts';
 import { live } from './helpers/road.mjs';
 
 test('the doors are in the front of it, and the tables outside stand before that', () => {
@@ -23,6 +24,22 @@ test('there is somewhere to leave a car and a bicycle near the door', () => {
     return (bx - ax) * (z - az) - (bz - az) * (x - ax) > 0;
   });
   assert.ok(inside(pizzaBay) && bays.filter((bay) => bay.yard.name === 'pizza').every(inside));
+});
+
+test('those who stand there all day leave the bays, the shed and each other alone', () => {
+  const box = ([x, z, angle], long, wide) => [x, z, long, wide, angle, 0, 0], shed = box([pizzaShed.x, pizzaShed.z, pizzaShed.angle], pizzaShed.length, pizzaShed.depth);
+  const cars = pizzaParked.map((car) => box(car, 4.4, 1.85)), free = bays.filter((bay) => bay.yard.name === 'pizza').map(({ x, z, angle }) => box([x, z, angle], 4.4, 1.85));
+  cars.forEach((car, i) => {
+    assert.ok(![shed, ...free, ...cars.slice(i + 1)].some((other) => overlaps(car, other, 0)), `car ${i}`);
+  });
+});
+
+test('there are places under the roof for bicycles, and never one where a post is', () => {
+  const { from, to, posts } = pizzaStand;
+  for (const i of pizzaRack.free) {
+    const u = pizzaRack.at(i);
+    assert.ok(u > from && u < to && posts.every((post) => Math.abs(post - u) > 0.2), String(i));
+  }
 });
 
 test('people come for a pizza because they want one', () => {

@@ -15,8 +15,10 @@ The S-train and its station are in [RAILWAY.md](RAILWAY.md).
 | The town, in tiles of 128 m | `lib/street/model/town.ts` builds them | 40 to 3,950 faces each |
 | The roads, crossings, stops, the Lidl's door | `lib/street/town/`, by hand | read by the model and by whoever moves |
 | The houses that somebody comes out of | `lib/street/town/homes.ts`, by `npm run town:homes` | 21 of them |
-| The car park of the Lidl | `lib/street/town/carpark.ts`, by hand | bays, lamps, the way round it |
+| The car park of the Lidl | `lib/street/town/carpark.ts`, by hand | bays and who stands in them, the red rows, lamps, hedges, the house of the trolleys, the bicycle stand, the way round it |
 | What grows round the Lidl and the station | `lib/street/town/grounds.ts`, by hand | trees, hedges, two lanes |
+| What one knows the way by | `lib/street/town/wayside.ts`, by hand | about a hundred trees and thickets seen in pictures from the street |
+| Round the back of the Lidl | `lib/street/town/dalstroget.ts`, by hand | Dalstrøget with its bumps, the kindergarten, the pitch, cars at the kerb |
 | How one walks up to the station | `lib/street/town/forecourt.ts`, by hand | railing, bicycles, lamps, the ways in |
 
 A tile is built from the text when a camera comes near and forgotten when it has gone. The
@@ -66,6 +68,8 @@ by everybody who moves.
 | The gym: door, steps, terrace, bays and bicycle stand | `gym.ts` | the outline, and pictures from the street |
 | The car park next to the corner block | `lot.ts` | the same |
 | The end of Kongelysvej: flats, yards, turning circle | `kongelysvej.ts` | the same; it goes on west of `EDGE`, and `lib/street/model/deadend.ts` builds both halves |
+| The block of the pizzeria: car park, roof for bicycles, shed, firewood | `lib/street/pizza.ts` | the same; built in `lib/street/model/pizzeria/court.ts` and `lib/street/model/pizzeria/yard.ts` |
+| Trees of a kind one knows: birches, spruces | `greenery.ts` (`specimens`) | pictures from the street |
 | Lines, arrows and words on the road | `lib/street/model/paint.ts` | pictures from the air |
 
 Kongelysvej is a dead end: nobody comes out of it who has not driven into it. To compare any of
@@ -115,7 +119,10 @@ few trees and none of what stands in between, and what the build guessed was wro
 | | Planted or placed in | Built in |
 | --- | --- | --- |
 | Slim hornbeams and a clipped hedge along Vangedevej, the lawn behind the shop | `lib/street/town/grounds.ts` | `lib/street/model/town/gardens.ts` |
-| Pizzeria, kiosk and the red bays along the allé | | `lib/street/model/town/pizzeria.ts` |
+| The shop itself, with the roof over its doors | | `lib/street/model/town/lidl.ts` |
+| The wing along the allé: a kiosk, Lago di Garda and what else is let | | `lib/street/model/town/pizzeria.ts` |
+| The car park, its red rows, and who stands there | `lib/street/town/carpark.ts` | `lib/street/model/town/lidlpark.ts` |
+| Dalstrøget, the kindergarten, the pitch behind the shop | `lib/street/town/dalstroget.ts` | `lib/street/model/town/dalstroget.ts` |
 | The forecourt: slabs, green strips, rows of bicycles, railing, S sign | `lib/street/town/forecourt.ts` | `lib/street/model/town/forecourt.ts`, `lib/street/model/town/bicycles.ts` |
 | The car park behind the station, and the corner under the trees | `lib/street/town/grounds.ts` | `lib/street/model/town/yard.ts` |
 | The black offices across the railway | | `lib/street/model/town/offices.ts` |
@@ -124,8 +131,13 @@ few trees and none of what stands in between, and what the build guessed was wro
 
 A hedge in `grounds.ts` may say its own `height` and `luck` (its colour); one off the map gets
 both by chance. A tree of the kind `slim` is as narrow as the hornbeams there. The two tiles
-with the Lidl and the station are the fullest of all, some 3,900 and 3,800 faces of the 4,000
+with the Lidl and the station are the fullest of all, some 3,950 and 3,850 faces of the 4,000
 that `tests/street-model-town.test.mjs` allows: what comes in there has to push something out.
+
+**People have reasons to be in the wing.** Whoever is about in the town (`lib/street/people/town/folk.ts`)
+may buy something at the kiosk, sit down on the bench beside it, or fetch a pizza and eat it at one
+of the tables outside while it is hot: by day, and while it is dry. The way there under the roof is
+in `lib/street/people/town/net.ts` (`byWing`), and the places are in `lib/street/people/places.ts`.
 
 ## Seeing it
 

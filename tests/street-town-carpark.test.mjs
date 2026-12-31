@@ -16,9 +16,9 @@ const within = (list, x, z) => {
 const paved = (x, z) => asphalt.some((piece) => within(piece, x, z));
 const inBay = (o, x, z, room = 0) => Math.abs(x - o.x) < DEEP / 2 + room && Math.abs(z - o.z) < PITCH / 2 + room;
 
-test('there is room for whoever comes: most bays are free, and all are on the asphalt', () => {
+test('many stand there, and there is room for whoever comes: most bays are free, and all are on the asphalt', () => {
   const taken = lidlBays.filter((o) => o.make !== undefined);
-  assert.ok(taken.length >= 4 && taken.length < lidlBays.length / 4, `${taken.length} of ${lidlBays.length}`);
+  assert.ok(taken.length >= 4 && taken.length < lidlBays.length * 0.45, `${taken.length} of ${lidlBays.length}`);
   for (const o of lidlBays) assert.ok(paved(o.x, o.z), `${o.x},${o.z}`);
 });
 
@@ -51,7 +51,7 @@ test('the stand for bicycles has places left, near the door and not in the way',
   assert.equal(racks.length, stand.count);
   assert.ok(racks.filter((o) => !o.stays).length >= 4);
   for (const o of racks) {
-    assert.ok(Math.hypot(o.x - lidl.door.x, o.z - lidl.door.z) < 15);
+    assert.ok(Math.hypot(o.x - lidl.door.x, o.z - lidl.door.z) < 18);
     assert.ok(!paved(o.x, o.z));
     for (const [x, z] of LIDL) assert.ok(Math.hypot(o.x - x, o.z - z) > 1);
   }

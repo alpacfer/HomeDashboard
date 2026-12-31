@@ -4,7 +4,8 @@
 // too (lib/street/physics/cars/ground.ts). How it all looks is lib/street/model/town/.
 import { makes } from '@/lib/street/chassis';
 import { along, halfAt, lampsOf, LIDL, parked, parkedPose, poleOf, roads, stops, TRACK, zebras, type StopName } from '@/lib/street/town';
-import { clipped, lamps, lidlBays, racks } from '@/lib/street/town/carpark';
+import { clipped, lamps, lidlBays, racks, standing, trolleys } from '@/lib/street/town/carpark';
+import { waiting } from '@/lib/street/town/dalstroget';
 import { EVERY, lights, stands } from '@/lib/street/town/forecourt';
 import { house } from '@/lib/street/town/rail';
 import { townPosts } from '@/lib/street/traffic/lights';
@@ -39,10 +40,12 @@ export const townBlocks: readonly Standing[] = (() => {
     const [u, w] = LIDL[(i + 1) % LIDL.length];
     put({ x: (x + u) / 2, z: (z + w) / 2, angle: Math.atan2(w - z, u - x) }, 0, 0, Math.hypot(u - x, w - z), 0.3);
   }
-  put({ x: -832.5, z: -643.2, angle: Math.atan2(-0.824, 0.567) }, -19.1, 1.9, 9.2, 3);
+  put(trolleys, 0, 0, trolleys.long, trolleys.wide);
   // On its car park: the cars that are always there, the lamps, the clipped hedges, and the
   // bicycles that nobody takes away.
   for (const bay of lidlBays) if (bay.make !== undefined) put(bay, 0, 0, makes[bay.make].length, makes[bay.make].width);
+  for (const car of standing) put(car, 0, 0, makes[car.make!].length, makes[car.make!].width);
+  for (const car of waiting) put(car, 0, 0, makes[car.make].length, makes[car.make].width);
   for (const [x, z] of lamps) put({ x, z, angle: 0 }, 0, 0, 0.36, 0.36);
   for (const { x, z, w, d } of clipped) put({ x, z, angle: 0 }, 0, 0, w, d);
   for (const rack of racks) if (rack.stays) put(rack, 0, 0, 1.8, 0.5);

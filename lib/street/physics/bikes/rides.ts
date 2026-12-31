@@ -120,10 +120,10 @@ function toStand(ride: Ride) {
 }
 // Beside the way in there is room on the ground for some more. Whoever leaves from there turns it
 // round and rides out before the others.
-export const GROUND = { x: ENTER.x - 2.4, z: ENTER.z - 1.86 };
+export const GROUND = { x: ENTER.x + 0.4, z: ENTER.z - 1.86 };
 function fromStand(past: Spot, ground: boolean) {
   const gate = aside(wayOut, BESIDE), ride = new Ride();
-  if (ground) ride.to({ x: GROUND.x - 6, z: GROUND.z }, SLOW).to({ x: GROUND.x + 2.2, z: GROUND.z }, SLOW, 2);
+  if (ground) ride.to({ x: GROUND.x - 4, z: GROUND.z }, SLOW).to({ x: GROUND.x + 2.2, z: GROUND.z }, SLOW, 2);
   else ride.to(beyond(row(last, BACK), row(0, BACK), 2.6), SLOW).to(beyond(row(0, BACK), row(last, BACK), 1.8), SLOW, 1.8);
   return ride.to(LEAVE, SLOW, 3).to(gate, SLOW + 1, 1.6).stop(aside(wayOut, BESIDE, -0.6), past);
 }

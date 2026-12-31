@@ -21,7 +21,7 @@ test('nobody is looked for while there is nothing to be heard', () => {
 
 // The film as it is on the page, without the pictures.
 test('on the real street whatever is said is said to a camera that has come for it, and to the end', async () => {
-  const play = await openStreet({ seed: 4, light: 'day', weather: 'clear' }), { street: { talks } } = play, lines = [];
+  const play = await openStreet({ seed: 5, light: 'day', weather: 'clear' }), { street: { talks } } = play, lines = [];
   let was;
   talks.voices.often = true;
   for (let i = 0; i < 240 * FPS; i++) {

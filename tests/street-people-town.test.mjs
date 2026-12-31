@@ -52,6 +52,21 @@ test('one can walk from the square to every place in the town, on pavements and 
   assert.equal(townPieces.filter((p) => p.way === 'road').length, 3);
 });
 
+test('in the wing one buys something at the kiosk, and eats a pizza outside while it is hot', () => {
+  const from = noon / 1000, did = new Set(), boxed = new Set();
+  for (const { people } of alone(2400, { seed: 5, from })) for (const p of people.folk.list) {
+    const place = p.goal >= 0 ? places[p.goal] : undefined;
+    if (place?.name === 'lago' && p.state === DO.inside) boxed.add(p.index);
+    if (place && p.state === DO.visit && ['terrace', 'wingBench'].includes(place.name)) {
+      did.add(place.name);
+      if (place.name === 'terrace') assert.ok(boxed.has(p.index) && p.pose === POSE.eat, 'with nothing to eat');
+      else assert.ok(p.pose === POSE.sit || p.load, 'beside it for no reason');
+    }
+  }
+  assert.deepEqual([...did].sort(), ['terrace', 'wingBench']);
+  assert.ok(['kiosk', 'lago'].every((name) => town.some((place) => place.name === name && place.kind === 'door')));
+});
+
 test('at a stop there is room for four, none of them on the track or inside of something', () => {
   for (const name of Object.keys(stops)) for (let i = 0; i < 4; i++) {
     const { x, z, angle } = waitingAt(name, i), halt = haltOf(stops[name]);

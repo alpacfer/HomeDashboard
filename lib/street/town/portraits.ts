@@ -132,7 +132,6 @@ const lines = `
 -797.4 -492.4 red red mansard 1.5 dormer:3 cellar
 -805.5 -480.4 gold black long 2
 -785.9 -513 yellow flat flat 1
--824.5 -545.8 ash black long 1 bluetop
 -836 -518 ash black gable 1
 -844.5 -484.1 yellow flat flat 3 balcony
 `;

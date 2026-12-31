@@ -34,7 +34,7 @@ test('somebody at a kerb is between the two, and not in one step up', () => {
 
 test('what stands or drives in the street is as high as the ground under it', () => {
   const physics = new StreetPhysics(), raised = { car: 0, bike: 0 };
-  for (let i = 0; i <= 200; i++) {
+  for (let i = 0; i <= 600; i++) {
     const actors = traffic(i / 10, [], false, 0, 0, physics);
     interact(physics, i / 10, actors, assets);
     for (const { kind, x, y, z, angle } of actors) {

@@ -12,7 +12,7 @@ import { POSE } from '@/lib/street/who';
 import { lidl, stops } from '@/lib/street/town';
 import { edges, names as joints, nearest, nodes, nodeOf, townNodeOf, type Name } from './paths';
 import { stationDoor } from '@/lib/street/town/rail';
-import { aisles, paths, townNodes, waitingAt } from './town/net';
+import { aisles, byWing, paths, townNodes, waitingAt } from './town/net';
 
 export type Kind = 'door' | 'seat' | 'view' | 'rest' | 'table' | 'stop' | 'bike' | 'car' | 'edge';
 // What a visit is good for. Everybody runs short of each of these as time passes.
@@ -192,6 +192,17 @@ export const town = (() => {
   const doorOf = (o: Spot) => ({ x: o.x, z: o.z, angle: o.angle - Math.PI / 2 });
   door('lidl', doorOf(lidl.door), 2.2, { goods: 1.3, food: 0.9 }, [130, 210], { gives: POSE.bag, y: 0.04, ...inTown('lidl') });
   door('station', doorOf(stationDoor), 1.9, { away: 1 }, [30, 60], { y: 0.04, ...inTown('station') });
+  // In the wing of the Lidl: a kiosk, a bench beside it, and a pizzeria with tables outside.
+  door('kiosk', byWing(4.73, 0.08), 1.5, { goods: 0.6, fun: 0.35, food: 0.35 }, [16, 40], { gives: POSE.bag, y: 0.04, ...inTown('kiosk') });
+  door('lago', byWing(15.3, 0.08), 1.5, { food: 1.2, fun: 0.3 }, [24, 60], { gives: POSE.box, y: 0.04, ...inTown('lago') });
+  for (const u of [9.25, 9.95]) {
+    const front = byWing(u, 1.4), seat = byWing(u, 0.78);
+    put('wingBench', 'seat', { ...front, angle: front.angle + Math.PI / 2 }, { rest: 1, fun: 0.25 }, [25, 60], { inX: seat.x, inZ: seat.z, y: 0.04, pose: POSE.sit, open: true, ...inTown('wingBench') });
+  }
+  for (const u of [15, 19, 23]) for (const side of [-1, 1]) {
+    const at = byWing(u + side * 1.25, 3.7);
+    put('terrace', 'seat', { ...at, angle: at.angle + (side < 0 ? 0 : Math.PI) }, {}, [30, 60], { y: 0.04, pose: POSE.eat, open: true, ...inTown(u < 18 ? 'tables' : 'lastTable') });
+  }
   const node: Record<Halt, string> = { kærvangen: 'kærvangen', stationWest: 'stationWest', lidl: 'lidlStop', stationEast: 'stationEast', ellemosevej: 'ellemosevej' };
   for (const halt of Object.keys(stops) as Halt[]) for (let i = 0; i < 4; i++)
     put('halt', 'stop', waitingAt(halt, i), { away: 0.8 }, [120, 220], { halt, pose: i & 1 ? POSE.phone : POSE.stand, ...inTown(node[halt]) });

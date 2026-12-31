@@ -24,8 +24,8 @@ export function put(m: Model, mesh: readonly { points: readonly (readonly number
 export function kerbside(m: Model, here: Here, night: boolean) {
   for (const road of Object.values(roads)) for (const o of lampsOf(road)) if (here(o.x, o.z)) {
     const p = m.at(o.x, 0.1, o.z, o.angle);
-    // Vangedevej has bent ones, over the bridge and on to the south.
-    if (road === roads.bridge || road === roads.south) {
+    // Vangedevej has bent ones, over the bridge and on to the south, and so has the allé.
+    if (road !== roads.avenue && road !== roads.north) {
       curvedLamp(p, night);
       continue;
     }

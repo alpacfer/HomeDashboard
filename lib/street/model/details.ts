@@ -6,6 +6,7 @@
 //   details/kit        what they are put together with, and what a thing is
 //   details/planting   what grows
 //   details/garden     furniture, what one plays on, greenhouses
+//   details/fond       the washing, a house for the birds, a cat
 //   details/drives     bins, letter boxes, trailers, bicycles
 //   details/pavement   cabinets, covers, signs, litter bins
 //   details/shops      in front of the Lidl
@@ -20,8 +21,9 @@ import { chanceOf, type Draw } from './details/kit';
 import { drives } from './details/drives';
 import { garden } from './details/garden';
 import { pavement } from './details/pavement';
+import { fond } from './details/fond';
 import { planting, trellis } from './details/planting';
 import { shops } from './details/shops';
 
-const things: Record<Kind, Draw> = { ...planting, trellis, ...garden, ...drives, ...pavement, ...shops };
+const things: Record<Kind, Draw> = { ...planting, trellis, ...garden, ...fond, ...drives, ...pavement, ...shops };
 export const draw = (m: Model, kind: Kind, seed: number, rich: boolean, night: boolean) => things[kind](m, chanceOf(seed), rich, night);

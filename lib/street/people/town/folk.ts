@@ -22,6 +22,8 @@ export type Gate = 'station' | 'lidl' | 'north' | 'south' | 'allé';
 const gates: readonly (readonly [gate: Gate, share: number])[] = [['station', 0.42], ['lidl', 0.16], ['north', 0.14], ['south', 0.14], ['allé', 0.14]];
 // What a metre is held against a place out here, and how much whim there is.
 const FAR = 0.0014, WHIM = 0.7;
+// How much a pizza wants to be eaten while it is hot.
+const HOT = 1.6;
 // How likely it is that somebody sits in a 164 already who gets off out here.
 const ABOARD = 0.6;
 const RESTED = 0.35;
@@ -178,11 +180,15 @@ export class Townsfolk {
     p.fare = undefined;
     for (let i = 0; i < town.length; i++) {
       const place = town[i], shop = place.gives !== POSE.walk;
-      if (place.index === p.last || place.index === p.before || (place.kind === 'stop' && !isFree(place.index, scene))) continue;
+      if (place.index === p.last || place.index === p.before || ((place.kind === 'stop' || place.kind === 'seat') && !isFree(place.index, scene))) continue;
       if (shop && (p.load || !scene.trading)) continue;
+      // A pizza is eaten at one of the tables outside, by day and while it is dry,
+      // and nobody sits down with their hands full.
+      const table = place.name === 'terrace';
+      if ((place.open && scene.wet) || (place.pose === POSE.sit && p.load) || (table && (p.load !== POSE.box || scene.night))) continue;
       // Nobody waits where no bus comes, nor takes one right after they have got off another.
       if (place.kind === 'stop' && (!scene.service[isHome(place) ? 'east' : 'west'] || p.need[AWAY] < RESTED)) continue;
-      let value = WHIM * random() - FAR * Math.hypot(place.x - p.x, place.z - p.z) + (p.load && !shop ? 0.5 : 0);
+      let value = WHIM * random() - FAR * Math.hypot(place.x - p.x, place.z - p.z) + (p.load && !shop ? 0.5 : 0) + (table ? HOT : 0);
       for (let k = 0; k < wants.length; k++) value += (place.offers[wants[k]] ?? 0) * p.need[k];
       if (value <= best) continue;
       best = value;

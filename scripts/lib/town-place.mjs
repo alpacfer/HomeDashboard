@@ -71,8 +71,9 @@ export function inside(line, x, z) {
 }
 // What has a model of its own, and the ground that goes with it: nothing else is put there.
 export const reserved = [
-  // The Lidl and the shops beside it, with their car park.
-  [[-897, -615], [-884, -604.5], [-853, -595], [-838, -590.3], [-803, -583], [-803, -690], [-812, -694], [-828, -698.5], [-843, -720], [-852.5, -712], [-852.5, -703], [-878, -659.5]],
+  // The Lidl and the shops beside it, with their car park, Dalstrøget along the south of it, and
+  // the kindergarten across that.
+  [[-897, -615], [-886, -611], [-889, -596], [-891, -553], [-852, -540], [-811.5, -542], [-811.5, -563], [-801, -566], [-803, -583], [-803, -690], [-812, -694], [-828, -698.5], [-843, -720], [-852.5, -712], [-852.5, -703], [-878, -659.5]],
   // The station with the car park and the office block beside it.
   [[-706, -560], [-664, -612], [-706, -690], [-726, -684], [-783, -655], [-783, -604], [-785.5, -575.5], [-767.5, -570], [-757, -564], [-752, -552], [-716, -570]],
   // The two crossings.

@@ -4,6 +4,7 @@
 // it gets there is lib/street/physics/bikes/cycles.ts.
 import type { Cycle } from '@/lib/street/physics/bikes/cycles';
 import { ON, type StreetPhysics } from '@/lib/street/physics';
+import { stand } from '@/lib/street/town/carpark';
 import { POSE } from '@/lib/street/who';
 import { lead } from '../doors';
 import { DO, type Person } from '../person';
@@ -15,9 +16,9 @@ const ARM = 0.42, BEHIND = 1.12;
 // How near it has to be to where it is going to stand, and how long they try to get it there.
 const STANDS = 0.03, PATIENT = 9;
 // Round the end of the row, for whoever comes from the door of the shop.
-const CLEAR = { x: -831.4, z: -648.3 };
+const CLEAR = { x: stand.x - 1.5, z: stand.z - 0.9 };
 // And past its front wheels, for whoever has found no room in it and has left theirs beyond it.
-const PAST = [{ x: -825.4, z: -647.2 }, { x: -823.9, z: -651.2 }] as const;
+const PAST = [{ x: stand.x + 4.4, z: stand.z + 2.8 }, { x: stand.x + 5.4, z: stand.z - 0.9 }] as const;
 
 // With a hand on it, wherever it is by now.
 function hold(p: Person, { rider: d }: Cycle, dt: number) {
@@ -53,7 +54,7 @@ export function goOver(p: Person, { at, rider: { spot } }: Cycle, way: Stroll, i
 
 // Whether somebody else is about behind the row: there is room for one at a time. `list` is
 // everybody, and after a while nobody waits any longer.
-const ROW = { x: -829.2, z: -650.2 }, ABOUT = 4.2, WAITS = 45;
+const ROW = { x: stand.x + 2, z: stand.z - 0.9 }, ABOUT = 4.2, WAITS = 45;
 export function waits(p: Person, { at }: Cycle, list: readonly Person[], time: number) {
   if (at !== 'lidl' || time - p.since > WAITS) return false;
   for (let i = 0; i < list.length; i++) {

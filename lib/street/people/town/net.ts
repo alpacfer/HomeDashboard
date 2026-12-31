@@ -11,6 +11,7 @@ import { inFront, ways } from '@/lib/street/town/forecourt';
 import { stationDoor } from '@/lib/street/town/rail';
 import { HALF, paths as creekWays } from '@/lib/street/town/creek';
 import { circle } from '@/lib/street/plan/kongelysvej';
+import { wing } from '@/lib/street/town/details/shopfront';
 import { shelters } from './blocks';
 
 export type TownLights = { crossing: CrossingName; road: RoadName };
@@ -249,6 +250,25 @@ join(aisles[aisles.length / 2 - 1], aisles[aisles.length - 1], 0.3);
 // Round the post in front of the shop.
 join(aisles[aisles.length / 2], node(-827.6, -637.8, 'post'), 0.6);
 join(townNode('post'), townNode('lidl'), 0.6);
+
+// Along the wing under its roof, past the kiosk and the pizzeria: x along it and z out from it.
+export const byWing = (u: number, v: number) => ({
+  x: wing.x + Math.cos(wing.angle) * u - Math.sin(wing.angle) * v, z: wing.z + Math.sin(wing.angle) * u + Math.cos(wing.angle) * v, angle: wing.angle,
+});
+{
+  let last = townNode('lidl');
+  const on = (x: number, z: number, name?: string) => {
+    const next = node(x, z, name);
+    join(last, next, 0.25);
+    last = next;
+  };
+  // Between the corner by the doors and the house of the trolleys.
+  for (const [x, z] of [[-830.9, -644.6], [-836.6, -648.6], [-839.2, -651.2]]) on(x, z);
+  for (const [u, name] of [[4.7, 'kiosk'], [9.6, 'wingBench'], [15.3, 'lago'], [17, 'tables'], [21, 'lastTable']] as const) {
+    const { x, z } = byWing(u, 1.6);
+    on(x, z, name);
+  }
+}
 
 // Where one waits for a bus: in a row back from its front door, on the kerb side of the track.
 export function waitingAt(stop: StopName, i: number) {

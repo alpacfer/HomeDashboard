@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hedges, trees, beds } from '../lib/street/plan/greenery.ts';
+import { hedges, trees, beds, specimens } from '../lib/street/plan/greenery.ts';
 import { plots, roadBounds, overlaps } from '../lib/street/plan.ts';
 import { CUT, EAST } from '../lib/street/traffic.ts';
 
@@ -24,6 +24,13 @@ test('no trunk stands in a road or a house', () => {
     if (wall.some((t) => t[0] === x && t[1] === z)) continue;
     assert.ok(clear(box(x, z, 0.8, 0.8), roadBounds), `the tree at ${x}, ${z} is in a road`);
     assert.ok(clear(box(x, z, 0.8, 0.8), plots), `the tree at ${x}, ${z} is in a house`);
+  }
+});
+
+test('nor does one of a kind that one knows', () => {
+  for (const { kind, x, z, height } of specimens) {
+    assert.ok(height > 1 && height < 12);
+    assert.ok(clear(box(x, z, 0.5, 0.5), roadBounds) && clear(box(x, z, 0.5, 0.5), plots), `the ${kind} at ${x}, ${z}`);
   }
 });
 

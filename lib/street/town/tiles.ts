@@ -3,6 +3,7 @@
 import { one, two, UNIT } from './code';
 import * as grounds from './grounds';
 import { tiles } from './map';
+import { wayside } from './wayside';
 
 export const SIDE = 128;
 
@@ -42,7 +43,7 @@ const byTile = <T extends Spot>(list: readonly T[]) => {
   }
   return (key: string) => found.get(key) ?? [];
 };
-const planted = byTile(grounds.trees), clipped = byTile(grounds.hedges), ways = byTile(grounds.lanes);
+const planted = byTile([...grounds.trees, ...wayside]), clipped = byTile(grounds.hedges), ways = byTile(grounds.lanes);
 export function tileOf(key: string): Tile {
   const [i, j] = key.split(',').map(Number), all = tiles[key] ?? empty;
   const list = <T>(layer: number, signs: number, rest: (text: string, at: number) => T) => {

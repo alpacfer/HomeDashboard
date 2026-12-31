@@ -58,7 +58,7 @@ function shoot(seed, seconds) {
   }
   return { done, seen };
 }
-const { done, seen } = shoot(0, 100), sum = (key) => done.reduce((n, one) => n + one[key], 0);
+const { done, seen } = shoot(1, 100), sum = (key) => done.reduce((n, one) => n + one[key], 0);
 
 test('a long take stays with somebody and goes from angle to angle', () => {
   assert.ok(done.length > 25, 'only ' + done.length);

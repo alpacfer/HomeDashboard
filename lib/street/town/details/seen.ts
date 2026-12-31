@@ -24,6 +24,10 @@ const lines: readonly Line[] = [
   // Bins in a row at the office, and the pots at a white house in the allé.
   ...[782.4, 783.2, 784, 784.8].map((d): Line => ['bin', 'avenue', d, L, 1]), ['pot', 'allé', 207, R, 7], ['pot', 'allé', 209, R, 7],
   ['basket', 'south', 176, L, 2.2],
+  // More bins at the mouth of a drive, a stall with what somebody has grown, the washing.
+  ...[108.4, 109.2, 110, 110.8].map((d): Line => ['bin', 'avenue', d, R, 1]), ...[715.4, 716.2].map((d): Line => ['bin', 'avenue', d, R, 1]), ['crates', 'allé', 132, R, 1.1], ['crates', 'avenue', 484, R, 1.2],
+  ['hydrant', 'avenue', 62, R, 0.6], ['hydrant', 'avenue', 402, L, 0.6], ['hydrant', 'avenue', 655, R, 0.6], ['hydrant', 'allé', 142, R, 0.6], ['scooter', 'avenue', 152, L, 0.8, Q], ['scooter', 'avenue', 786, R, 0.9, Q],
+  ['laundry', 'avenue', 96, L, 9], ['cat', 'avenue', 477, L, 1], ['cat', 'avenue', 345, L, 1.4], ['gnome', 'avenue', 424, L, 2.2], ['gnome', 'avenue', 426.4, L, 2.6], ['birdHouse', 'avenue', 356, L, 2], ['pillar', 'avenue', 764, L, 2.4],
 ];
 export const seen: readonly Item[] = lines.map(([kind, name, d, side, behind, turned = 0], n) => {
   const road = roads[name], p = along(road, d, side * (halfAt(road, d) + TRACK + WALK + behind));

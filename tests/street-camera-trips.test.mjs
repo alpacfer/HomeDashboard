@@ -50,7 +50,7 @@ const at = (name, d) => homes.filter(({ road }) => road === roads[name]).reduce(
 const trips = { car: at('avenue', 750), bike: at('allé', 173), foot: at('south', 88), bus: at('allé', 191) };
 
 // One frame on at each call: who is there, and what is told of it. Nothing once they are home.
-function trip({ by, home = trips[by], bay = 22, inside = 9 }) {
+function trip({ by, home = trips[by], bay = 27, inside = 9 }) {
   const door = lidl.door, kerb = kerbOf(home), mark = markOf(kerb);
   const one = (kind, key, { x, z, angle }) => ({ y: 0, lift: 0, mesh: [], key, kind, x, z, angle, length: SHAPES[kind][0], width: SHAPES[kind][1] });
   const me = one('walker', 'person:1000', home.door), kind = by === 'foot' ? undefined : by, { drive } = home, bus = by === 'bus';

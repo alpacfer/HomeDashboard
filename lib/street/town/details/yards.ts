@@ -91,6 +91,7 @@ export function garden(o: House, room: Room, out: Item[]) {
     for (const [kind, share] of [['juniper', 0.16], ['pampas', 0.1], ['maple', 0.12], ['forsythia', 0.1], ['sapling', 0.3], ['shrub', 0.5], ['shrub', 0.3], ['hydrangea', 0.3], ['greenhouse', 0.03], ['tent', 0.03], ['stones', 0.2]] as const)
       if (chance(share)) s.some(kind, sides, lawn, kind === 'greenhouse' || kind === 'tent' ? 0 : undefined);
     if (chance(0.13)) s.some('bench', [-w / 2 + 1, w / 2 - 1], near, 0);
+    for (const [kind, share] of [['cat', 0.1], ['gnome', 0.09], ['birdHouse', 0.1]] as const) if (chance(share)) s.some(kind, sides, lawn);
     if (chance(0.14)) row(s, 'thuja', pick([3, 4, 5]), pick([-1, 1]) * (w / 2 + 0.6), front + deep - 0.9, 0.85, PI / 2);
     // Along the front, inside the hedge: balls at even steps, lavender, or heather.
     const edge = front + deep - 0.1;
@@ -111,7 +112,7 @@ export function garden(o: House, room: Room, out: Item[]) {
     if (chance(0.26)) s.some('trampoline', [-w / 2 - 1, w / 2 + 1], lawn);
     if (chance(0.17)) s.some('greenhouse', [corner * w * 0.2, corner * w * 0.2 + w * 0.5], lawn, pick([0, PI / 2]));
     if (chance(0.22)) for (let i = 0; i < pick([1, 2, 3]); i++) s.some('vegetables', [-w / 2, w / 2], lawn, 0);
-    for (const [kind, share] of [['playhouse', 0.08], ['swing', 0.06], ['pool', 0.012], ['woodpile', 0.2], ['bench', 0.15], ['shrub', 0.7], ['shrub', 0.5], ['sapling', 0.35], ['rhododendron', 0.25], ['flowers', 0.25]] as const)
+    for (const [kind, share] of [['playhouse', 0.08], ['swing', 0.06], ['pool', 0.012], ['woodpile', 0.2], ['bench', 0.15], ['laundry', 0.13], ['hammock', 0.07], ['birdHouse', 0.09], ['shrub', 0.7], ['shrub', 0.5], ['sapling', 0.35], ['rhododendron', 0.25], ['flowers', 0.25]] as const)
       if (chance(share)) s.some(kind, [-w / 2 - 1.5, w / 2 + 1.5], lawn, kind === 'shrub' ? undefined : pick([0, PI / 2]));
   }
 }

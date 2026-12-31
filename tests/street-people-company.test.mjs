@@ -67,7 +67,8 @@ test('two who are heard stay until all of it is said, and move their hands when 
     }
   }
   assert.ok(stayed > from + 29);
-  assert.notEqual(p.state, DO.chat);
+  // Unless somebody else has stopped them since.
+  assert.ok(p.state !== DO.chat || p.since > from + 30);
 });
 
 test('whoever a car knocks over gets off the road and waits there, for the medic if one comes', () => {

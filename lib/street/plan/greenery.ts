@@ -63,8 +63,6 @@ export const trees: readonly Tree[] = [
   [-42.5, 33, 11, 10],
   [-50, 35.5, 5, 6, 2],
   // On the corner of Baldrianvej and round the car park of the pizzeria.
-  [-29.5, 54, 5.5, 7],
-  [-15.6, 55.5, 5.5, 6.5],
   [-34.5, 65, 6, 7.5],
   // The round ones along the steel wall of the motorway.
   ...[-77, -64, -52, -39, -27, -15, 47, 59, 71, 83, 96, 110, 124].map((z): Tree => [36.1, z, 4.6, 5.6]),
@@ -91,6 +89,14 @@ export const trees: readonly Tree[] = [
   [56.5, -125, 8, 9],
   ...grown,
 ];
+// And those that are of a kind one knows: the white stems round the car park of the pizzeria, the
+// dark ones behind its firewood, and what looks over the black boards at Merianvej.
+export type Specimen = { kind: 'birch' | 'spruce' | 'round' | 'fruit' | 'bush'; x: number; z: number; height: number };
+export const specimens: readonly Specimen[] = ([
+  ['birch', -28.6, 53.9, 7.4], ['birch', -16.4, 54.6, 7], ['birch', -14.9, 57.6, 8], ['birch', -15.4, 62.2, 7.2], ['birch', -16, 66.4, 7.8], ['birch', -35, 63.6, 8], ['bush', -15.4, 55.8, 1.7], ['bush', -15.1, 60.2, 1.4], ['bush', -15.6, 64.6, 1.6],
+  ['spruce', -15.6, 88.7, 6.6], ['spruce', -17.4, 90.2, 5.2], ['round', -23.6, 88.6, 8.6],
+  ['fruit', -14.6, 108.9, 4.2], ['round', -24.3, 104.6, 8], ['fruit', -20.6, 107.9, 6.4], ['birch', -26.9, 107.6, 9], ['bush', -17.3, 108, 2.1], ['bush', -22.6, 108.4, 2.3],
+] as const).map(([kind, x, z, height]) => ({ kind, x, z, height }));
 // The beds in front of Røverkøb: where, how big and which way they lie. All of
 // them are low, with a young tree in two.
 export const beds: readonly (readonly [x: number, z: number, width: number, depth: number, angle: number, tree?: number])[] = [

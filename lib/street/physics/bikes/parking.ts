@@ -4,7 +4,7 @@
 // that has no door or shop window there, and against any lamp beside a track, as
 // everybody does who is only going to be a minute.
 import { rack, rackAt } from '@/lib/street/plan/gym';
-import { pizzaDoor, pizzaFront, pizzaHome } from '@/lib/street/pizza';
+import { pizzaDoor, pizzaFront, pizzaHome, pizzaRack, pizzaStand } from '@/lib/street/pizza';
 import { entrances, fronts, shops } from '@/lib/street/plan';
 import { streetLights, type Pose } from '@/lib/street/traffic';
 import { wrap } from '../body';
@@ -102,10 +102,10 @@ against(pizzeria, 'south', 1.6, 5.6, [[pizzaFront.z - pizzaDoor.z, DOOR], [pizza
 // At the hoops where Gentoftegade used to come out: between two of them.
 for (let i = 0; i < 5; i++) put('rack', 'north', { x: 50.38 + 0.7 * i, z: -38.25 - 0.6 * i, angle: -Math.PI / 2 }, 0, -0.1, 1.25);
 // In the covered stand by the pizzeria (lib/street/model/pizzeria.ts) they stand side by
-// side with the front wheel in. Between the third hoop and the next is a post of the roof.
-export const stand: Pose = { x: -15.9, z: 78, angle: -Math.PI / 2 - 0.12 };
-for (const i of [0, 1, 3, 4]) {
-  const c = Math.cos(stand.angle), s = Math.sin(stand.angle), u = -1.85 + 0.85 * i, v = 0.42;
+// side with the front wheel in, where there is no post of the roof.
+export const stand: Pose = { x: pizzaStand.x, z: pizzaStand.z, angle: pizzaStand.angle };
+for (const i of pizzaRack.free) {
+  const c = Math.cos(stand.angle), s = Math.sin(stand.angle), u = pizzaRack.at(i), v = 0.42;
   put('rack', 'south', { x: stand.x + u * c - v * s, z: stand.z + u * s + v * c, angle: stand.angle - Math.PI / 2 }, 0, 0, 1.3);
 }
 

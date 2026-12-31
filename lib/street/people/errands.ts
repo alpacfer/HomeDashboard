@@ -62,9 +62,10 @@ export function choose(p: Person, scene: Scene, party: number) {
 // What a visit does for somebody.
 export function enjoy(p: Person, place: Place) {
   for (let i = 0; i < wants.length; i++) p.need[i] = Math.max(0, p.need[i] - (place.offers[wants[i]] ?? 0));
-  if (place.kind === 'table') p.need[0] = 0;
+  const eats = place.kind === 'table' || place.name === 'terrace';
+  if (eats) p.need[0] = 0;
   if (place.gives !== POSE.walk) p.load = place.gives;
-  if (place.kind === 'table' || place.index === p.home || place.kind === 'edge') p.load = POSE.walk;
+  if (eats || place.index === p.home || place.kind === 'edge') p.load = POSE.walk;
 }
 export function tire(p: Person, dt: number) {
   const { need, rate } = p;

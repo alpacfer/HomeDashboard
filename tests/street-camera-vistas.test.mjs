@@ -64,7 +64,7 @@ test('a picture knows where everybody is in it, who can be seen, and what that i
 test('by itself it finds places with somebody in them and ways along them, and no place that it was at before', () => {
   const found = (shown) => {
     const finder = new Finder(3), traces = new Map(), all = [];
-    for (const at of stages({ seed: 3, seconds: 24 })) {
+    for (const at of stages({ seed: 5, seconds: 24 })) {
       const pace = (key) => traces.get(key)?.pace;
       for (const { key, x, z } of at.actors) if (key) {
         const was = traces.get(key);

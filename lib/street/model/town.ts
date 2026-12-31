@@ -7,12 +7,13 @@ import { floor } from '@/lib/street/town/crossings';
 import { SIDE, tileOf } from '@/lib/street/town/tiles';
 import { deadEnd } from './deadend';
 import { creek, ditch } from './town/creek';
+import { dalstroget } from './town/dalstroget';
 import { hedges, woods } from './town/gardens';
 import { crossingGround, gardenPaths, grass, mainRoads, sideStreets } from './town/ground';
 import { home } from './town/homes';
 import { footZebras, kerbside } from './town/kerbside';
-import { carPark, cars, corner, parkedIn, shop } from './town/lidl';
-import { bays } from './town/pizzeria';
+import { lidl } from './town/lidl';
+import { carPark, cars, parkedIn } from './town/lidlpark';
 import { railway } from './town/railway';
 import { station } from './town/station';
 import { footTunnel, gate, tunnel } from './town/tunnel';
@@ -76,13 +77,7 @@ export function* buildTile(i: number, j: number, night: boolean): Generator<numb
     cars(m, some);
     yield mesh.length;
   }
-  if (here(corner.x, corner.z)) {
-    carPark(m, night);
-    yield mesh.length;
-    bays(m);
-    yield mesh.length;
-    shop(m, night);
-  }
+  for (const work of [...carPark, ...lidl, ...dalstroget]) yield* bit((piece) => work(m, piece, night));
   return mesh;
 }
 

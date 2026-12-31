@@ -7,7 +7,8 @@ import { bicycle, rack } from '../lib/street/model/town/bicycles.ts';
 import { forecourt } from '../lib/street/model/town/forecourt.ts';
 import { curvedLamp, doubleLamp, REACH } from '../lib/street/model/town/lamps.ts';
 import { offices } from '../lib/street/model/town/offices.ts';
-import { bays, shops, WING } from '../lib/street/model/town/pizzeria.ts';
+import { carPark } from '../lib/street/model/town/lidlpark.ts';
+import { shops, WING } from '../lib/street/model/town/pizzeria.ts';
 import { bushes } from '../lib/street/model/town/scrub.ts';
 import { yard } from '../lib/street/model/town/yard.ts';
 import { Model } from '../lib/street/render.ts';
@@ -64,7 +65,7 @@ test('the wing has its shops under one roof, and its bays beside it', () => {
   const day = on(), night = on(), park = on(land);
   shops(day, false);
   shops(night, true);
-  bays(park);
+  for (const work of carPark) work(park, () => true, false);
   assert.deepEqual(shape(day), shape(night));
   assert.ok(Math.abs(WING.angle) < 0.3);
   assert.ok(park.mesh.length > 100);
