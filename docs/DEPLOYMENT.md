@@ -175,10 +175,19 @@ added dependency rather than the application code.
 | Input | Remote only. No pointer, no hover, no keyboard. | — |
 
 These were read off the television itself with `/?perf=1`
-([DEBUGGING.md](DEBUGGING.md#measuring-the-fire-tv)) when the processor still drew the
-street: 13.6 pictures a second of the 30 it aimed for, 55 ms of work for a usual one and 275 for the
-worst. That is why the graphics chip does it now. **How long the chip takes for a picture
-is not yet recorded here**: the line `chip` of the same panel says it.
+([DEBUGGING.md](DEBUGGING.md#measuring-the-fire-tv)), on a rainy 31 December 2026:
+
+| | The processor draws | The graphics chip draws |
+| --- | --- | --- |
+| Pictures a second | 13.6 of the 30 it aimed for | 30.0, the longest gap 34 ms |
+| Size | 640 x 360 | 1280 x 720, four samples a pixel |
+| Work of the page | 55 ms a picture, 275 the worst | 21 ms a moment, 40 the worst, 15 a second |
+| A picture in the worker | | 1.7 ms |
+
+The chip takes 27.8 ms for a picture of 1280 x 720, 18.5 for 960 x 540 and 12.4 for
+640 x 360, and 1.9 more when it draws the shadows anew. So about 7 ms of each go to corners
+and orders whatever the size, and 20 to the pixels of the full one. For 60 a second it would
+have to be under 16.
 
 The only supported viewport is 1280 x 720 (16:9), which every canvas divides
 exactly: Home TV's 160 x 90 by eight, and the 640 x 360 of what is written over the street by
