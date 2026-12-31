@@ -45,7 +45,8 @@ the later one a step behind. And it draws from small copies of a texture what is
 arrows and kerbs on the ground are thinner than a pixel from thirty metres on, and four looks a pixel make
 dots of them that jump: `lib/street/gpu/paint.ts` finds them, and they are laid over the ground by how much of
 each pixel they cover (`mark` in `lib/street/gpu/shaders/solid.ts`). A new marking is one of them by itself if it
-is flat, on the ground and `white`.
+is flat, on the ground and `white`. The blue of a cycle lane goes the same way, under the paint, and so do the
+letters on the shops, last of all.
 
 When the browser takes the chip away it is opened again, and after four times in
 a row the processor draws for ten minutes.

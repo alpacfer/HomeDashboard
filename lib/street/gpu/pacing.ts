@@ -79,21 +79,26 @@ export class Moments {
 // than thirty.
 type Step = { width: number; height: number; rate: number };
 export const STEPS: readonly Step[] = [
-  { width: 1280, height: 720, rate: 60 }, { width: 1280, height: 720, rate: 30 }, { width: 1120, height: 630, rate: 30 }, { width: 960, height: 540, rate: 30 },
-  { width: 800, height: 450, rate: 30 }, { width: 640, height: 360, rate: 30 },
+  { width: 1280, height: 720, rate: 60 },
+  ...[1280, 1200, 1120, 1040, 960, 880, 800, 720, 640].map((width) => ({ width, height: (width * 9) / 16, rate: 30 })),
 ];
 // Thirty a second at the full size, which is where it begins.
 export const STEADY = 1;
 // So many milliseconds at the start are no judge of anything: the chip gets its programs and the
 // whole street. How many pictures are looked at together, and how many of them may be late.
-const COLD = 6000, WARM = 1500, LOOKED = 90, LATE = 0.07;
+const COLD = 6000, WARM = 1500, LOOKED = 90, LATE = 0.03;
 // What a refresh takes on the screens there are, the slowest first.
 const SCREENS = [1000 / 50, 1000 / 60, 1000 / 120];
 const FIRST_TRY = 30_000, LAST_TRY = 1_200_000, HELD = 120_000;
-// How much of the time for a picture the chip may be busy. With more than that the next crowd or shower
-// makes a picture late, so something gives way before it does. And how much it may be with the step above, by what
-// this one takes, before that is tried. Trying it to see whether it works would show for some seconds.
-const FULL = 0.88, FITS = 0.72, TAKES = 9;
+// How much of the time for a picture the chip may be busy. The browser still has to lay the picture on the screen, with the
+// same chip and in the same time, and when that comes too late nobody here is told: the pictures are on time, and the
+// television shows them unevenly. The next crowd or shower takes some more. So something gives way long before it is full. And how much it may be with the step above, by what
+// this one takes, before that is tried. Trying it to see whether it works would show for some seconds. Of so many
+// pictures that are timed it goes by one of the dearer ones. A chip that is busy for less than `INNOCENT` of the time
+// does not make pictures late: something else does, and a smaller picture would be no help.
+const FULL = 0.72, FITS = 0.62, TAKES = 9, DEAR = 6, INNOCENT = 0.55;
+// So much of a picture is for its corners, however large it is.
+const CORNERS = 0.25;
 
 export class Ladder {
   private readonly waits = STEPS.map(() => FIRST_TRY);
@@ -110,6 +115,8 @@ export class Ladder {
   // How long the chip is busy with a picture, if anybody has said so.
   busy?: number;
   refresh = 1000 / 60;
+  // How many pictures have been late, all in all.
+  lates = 0;
 
   // `least` and `most` hold it between two of the steps.
   constructor(private level = 0, private readonly least = 0, private readonly most = STEPS.length - 1) {
@@ -128,12 +135,19 @@ export class Ladder {
     if (this.stamp < this.since) return;
     this.takes.push(milliseconds);
     if (this.takes.length < TAKES) return;
-    this.busy = this.takes.sort((a, b) => a - b)[TAKES >> 1];
+    this.busy = this.takes.sort((a, b) => a - b)[DEAR];
     this.takes = [];
   }
-  private fits(level: number) {
-    const { width, height, rate } = STEPS[level], now = this.step;
-    return this.busy === undefined || (this.busy * width * height) / (now.width * now.height) < (FITS * 1000) / rate;
+  // How much of its time the chip would be busy at a level, by what it is now.
+  private share(level: number) {
+    const { width, rate } = STEPS[level], area = (width / this.step.width) ** 2;
+    return ((this.busy ?? 0) * (CORNERS + (1 - CORNERS) * area) * rate) / 1000;
+  }
+  // The next one down that leaves enough time, or simply the next one.
+  private below() {
+    let level = this.level + 1;
+    if (this.busy !== undefined && this.share(this.level) > FULL) while (level < this.most && this.share(level) > FULL) level++;
+    return level;
   }
 
   // At a refresh of the screen: whether there is a new picture on this one.
@@ -150,7 +164,9 @@ export class Ladder {
     const away = stamp - this.drawn, due = this.every * this.refresh;
     if (away < due - this.refresh / 2) return false;
     this.drawn = stamp;
-    this.judge(stamp, away > due + this.refresh / 2);
+    const late = away > due + this.refresh / 2;
+    this.lates += Number(late);
+    this.judge(stamp, late);
     return true;
   }
 
@@ -170,14 +186,15 @@ export class Ladder {
     this.seen++;
     this.late += Number(late);
     if (this.seen < LOOKED && this.late < 0.25 * LOOKED) return;
-    const { level, waits, busy } = this, bad = this.late > LATE * this.seen || (busy !== undefined && busy > (FULL * 1000) / this.step.rate);
+    const { level, waits, busy } = this, share = busy === undefined ? undefined : this.share(level);
+    const bad = share === undefined ? this.late > LATE * this.seen : share > FULL || (share > INNOCENT && this.late > LATE * this.seen);
     this.seen = this.late = 0;
     if (bad && level < this.most) {
       if (this.tried) waits[level] = stamp - this.since > HELD ? FIRST_TRY : Math.min(LAST_TRY, waits[level] * 2);
       this.left.add(level);
-      this.change(stamp, level + 1);
+      this.change(stamp, this.below());
       // Where it has never been too much, and the chip has been timed, there is nothing to wait for.
-    } else if (!bad && level > this.least && this.fits(level - 1) && (stamp - this.since > waits[level - 1] || (busy !== undefined && !this.left.has(level - 1)))) this.change(stamp, level - 1);
+    } else if (!bad && level > this.least && this.share(level - 1) < FITS && (stamp - this.since > waits[level - 1] || (busy !== undefined && !this.left.has(level - 1)))) this.change(stamp, level - 1);
   }
 
   private change(stamp: number, level: number) {

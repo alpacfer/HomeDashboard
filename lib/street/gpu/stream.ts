@@ -18,27 +18,32 @@ export class Stream {
   all = 0;
   // Which part of the list of the moment has which row.
   readonly rows = new Int32Array(ROWS);
+  private readonly shapes: Shape[] = [];
   many = 0;
 
   // `shapeOf` gives the mesh of a part, and nothing if there is none or it is no mesh. No more than
-  // `most` of them have a row.
-  build(parts: Float32Array, count: number, shapeOf: (at: number) => Shape | undefined, most = ROWS) {
-    const { rows } = this;
-    let corners = 0, thirds = 0;
+  // `most` of them have a row. Says whether it is another list than the last one: often nobody has come or gone.
+  build(parts: Float32Array, count: number, shapeOf: (at: number) => Shape | undefined, most = ROWS): boolean {
+    const { rows, shapes } = this, were = this.many;
+    let corners = 0, thirds = 0, same = true;
     this.many = 0;
     for (let i = 0, k = 0; i < count && this.many < most; i++, k += PART) {
       const shape = shapeOf(k);
       if (!shape) continue;
+      same &&= shapes[this.many] === shape;
+      shapes[this.many] = shape;
       rows[this.many++] = k;
       corners += shape.corners;
       thirds += shape.indices.length;
     }
+    if (same && were === this.many) return false;
+    shapes.length = this.many;
     if (corners > this.refs.length) this.refs = new Uint32Array(corners * 2);
     if (thirds > this.thirds.length) this.thirds = new Uint32Array(thirds * 2);
     const { refs, thirds: list } = this;
     let at = 0;
     for (let row = 0; row < this.many; row++) {
-      const { at: from, corners: size } = shapeOf(rows[row])!, whose = row << BITS;
+      const { at: from, corners: size } = shapes[row], whose = row << BITS;
       for (let i = 0; i < size; i++) refs[at++] = whose | (from + i);
     }
     this.corners = at;
@@ -46,12 +51,13 @@ export class Stream {
     for (const holes of [false, true]) {
       let first = 0;
       for (let row = 0; row < this.many; row++) {
-        const { corners: size, indices, whole } = shapeOf(rows[row])!;
+        const { corners: size, indices, whole } = shapes[row];
         for (let i = holes ? whole : 0, end = holes ? indices.length : whole; i < end; i++) list[next++] = first + indices[i];
         first += size;
       }
       if (!holes) this.whole = next;
     }
     this.all = next;
+    return true;
   }
 }

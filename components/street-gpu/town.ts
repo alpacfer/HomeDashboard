@@ -1,12 +1,15 @@
 import type { Frame, Lay } from '@/lib/street/gpu/frame';
 import type { Delivery } from '@/lib/street/gpu/supply';
-import { Plots, SEEN, SOLID, TOWN as AWAY } from '@/lib/street/gpu/plots';
+import { Plots, SEEN, SOLID, TOWN as AWAY, type Put } from '@/lib/street/gpu/plots';
+import { RUNS } from '@/lib/street/gpu/vertex';
 import type { GL } from './chip';
 import { Batch, Store, type Kept } from './store';
 
 // Everything that stands still, in squares of the ground. By night it has other colours, so for a
 // while there are two copies of it, and one of them is on.
 
+// The two maps of heights: see ./maps.
+export type Lying = 'sun' | 'over';
 type Plot = { kept: Kept; number: number };
 type Piece = { plots: Plot[]; lamps: readonly (readonly number[])[] };
 // Keys of the square itself are lower than those of the town.
@@ -16,22 +19,24 @@ export class Town {
   readonly store: Store;
   private readonly sets = new Map<number, Map<number, Piece>>();
   private shown = 0;
-  readonly whole: Batch;
-  // The paint on the ground: see lib/street/gpu/paint.
-  readonly marks: Batch;
-  readonly cut: Batch;
-  // For the maps, which are drawn in between.
-  private readonly flat: readonly [Batch, Batch];
+  // What a picture has of each of the runs in lib/street/gpu/vertex.
+  readonly batches: readonly Batch[];
+  private readonly puts: readonly Put[];
+  // For the maps, which are drawn in between. Each keeps its own for some pictures.
+  private readonly flat: Record<Lying, readonly [Batch, Batch]>;
+  // For whoever draws a part of one of the others.
+  readonly spare: Batch;
   private out = '';
   private changed = false;
   private readonly plots = new Plots();
 
   constructor(gl: GL) {
     this.store = new Store(gl);
-    this.whole = new Batch(gl, this.store);
-    this.marks = new Batch(gl, this.store);
-    this.cut = new Batch(gl, this.store);
-    this.flat = [new Batch(gl, this.store), new Batch(gl, this.store)];
+    this.batches = RUNS.map(() => new Batch(gl, this.store));
+    this.puts = this.batches.map(({ put }) => put);
+    const two = () => [new Batch(gl, this.store), new Batch(gl, this.store)] as const;
+    this.spare = new Batch(gl, this.store);
+    this.flat = { sun: two(), over: two() };
   }
 
   // Says whether the maps are out of date.
@@ -43,7 +48,7 @@ export class Town {
       const kind = (solid ? SOLID : 0) | (seen ? SEEN : 0) | (key >= TOWN ? AWAY : 0);
       const plots = chunks.flatMap((chunk) => {
         const kept = this.store.add(chunk);
-        return kept ? [{ kept, number: this.plots.add(chunk.box, kind, set, kept.whole, kept.marks, kept.cut, chunk.counts) }] : [];
+        return kept ? [{ kept, number: this.plots.add(chunk.box, kind, set, kept.lists, chunk.counts) }] : [];
       });
       pieces.set(key, { plots, lamps });
       if (set === this.shown) {
@@ -91,19 +96,16 @@ export class Town {
 
   // What the camera sees.
   look(frame: Frame) {
-    const { whole, marks, cut } = this;
-    whole.clear();
-    marks.clear();
-    cut.clear();
-    this.plots.look(frame, this.shown, [whole.put, marks.put, cut.put]);
+    for (const batch of this.batches) batch.clear();
+    this.plots.look(frame, this.shown, this.puts);
   }
 
   // And what is on a map of the ground, or throws its shadow onto it.
-  readonly on = (lay: Lay, lean: readonly [number, number]) => {
-    const [whole, cut] = this.flat;
+  readonly on = (map: Lying, lay: Lay, lean: readonly [number, number]) => {
+    const [whole, cut] = this.flat[map];
     whole.clear();
     cut.clear();
     this.plots.on(lay, lean, this.shown, [whole.put, cut.put]);
-    return this.flat;
+    return this.flat[map];
   };
 }

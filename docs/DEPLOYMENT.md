@@ -38,9 +38,12 @@ loop, or anything that runs on the server.
    times a second (`Moments` in `lib/street/gpu/pacing.ts`), and a worker with the chip
    fills in the pictures between (`lib/street/gpu/timeline.ts`). It begins at 30 and times
    every eighth picture as it plays (`components/street-gpu/gauge.ts`). A chip that is busy for more
-   than 88 % of the time it has gets a smaller picture before one is late, in steps of an eighth
-   of 1280 x 720 down to 640 x 360, and never fewer than 30 a second. It goes back up only when the
-   larger one would take less than 72 % (`Ladder`, in `lib/street/gpu/pacing.ts`). Four things
+   than 72 % of the time it has gets a smaller picture before one is late, in steps of a sixteenth
+   of 1280 x 720 down to 640 x 360, and never fewer than 30 a second. The rest is for the browser, which lays
+   the picture on the screen with the same chip: when that comes too late the television shows
+   pictures unevenly, and the page never hears of it. It goes back up only when the
+   larger one would take less than 62 % (`Ladder`, in `lib/street/gpu/pacing.ts`). The map of
+   shadows is drawn anew over some six pictures, behind the one in use (`components/street-gpu/maps.ts`). Four things
    cost the stick and not a desktop: every order to draw, some hundredths of a millisecond each, so
    there are at most sixty in a list; every pixel that is painted twice, also by the
    browser, which is why what is written over the street is three narrow canvases and not one over

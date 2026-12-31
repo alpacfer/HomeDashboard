@@ -201,9 +201,6 @@ export function canopy(m: Model, start: number, w: number) {
     0x787981,
     awning,
   );
-  aside(p, 0.045, 0.85, (p) => {
-    for (let x = 0.25; x < w; x += 0.68) p.face([[x, 3.53, 0], [x + 0.045, 3.53, 0], [x + 0.045, 3.11, 0.73], [x, 3.11, 0.73]], dark);
-  });
 }
 
 // Both halves are built facing the street, including the pull bars and

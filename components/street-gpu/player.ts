@@ -11,7 +11,7 @@ import { tryChip, type Trial } from './trial';
 // and has that drawn. This runs in a worker (../street-gpu.worker.ts), so nothing that the page
 // does can hold it up, and the moments it plays are made some way ahead.
 
-export type Stats = { pictures: number; gap: number; work: number; width: number; height: number; rate: number; refresh: number; draws: number; corners: number; triangles: number; smooth: number; busy?: number; trial?: Trial };
+export type Stats = { pictures: number; late: number; gap: number; work: number; width: number; height: number; rate: number; refresh: number; draws: number; corners: number; triangles: number; smooth: number; busy?: number; trial?: Trial };
 export type News =
   // The clock of the timeline, at this moment on the clock of all threads.
   | { t: number; stamp: number; stats?: Stats }
@@ -39,9 +39,10 @@ export class Player {
   private looked = -Infinity;
   private told = -Infinity;
   private last = 0;
+  private lates = 0;
   private began?: number;
   private trial?: Trial;
-  private readonly stats = { pictures: 0, gap: 0, work: 0 };
+  private readonly stats = { pictures: 0, late: 0, gap: 0, work: 0 };
 
   constructor(private readonly world: Surface, private readonly glass: readonly Surface[], private readonly builder: MessagePort, private readonly tell: (news: News) => void, private readonly options: Options) {
     const gl = contextOf(world, { failIfMajorPerformanceCaveat: !options.steady });
@@ -117,6 +118,8 @@ export class Player {
       if (told.legend) this.write(told.legend);
     }
     stats.pictures++;
+    stats.late += ladder.lates - this.lates;
+    this.lates = ladder.lates;
     if (this.last) stats.gap = Math.max(stats.gap, stamp - this.last);
     this.last = stamp;
     stats.work += performance.now() - began;
@@ -125,7 +128,7 @@ export class Player {
     // Stamps count from when this thread began, and in some browsers from when the page did.
     this.since ??= performance.timeOrigin + (Math.abs(performance.now() - stamp) < 500 ? 0 : performance.now() - stamp);
     this.tell({ t: timeline.t, stamp: this.since + stamp, stats: { ...stats, width, height, rate, refresh: ladder.refresh, draws: painter.orders, corners: painter.corners, triangles: painter.triangles, smooth: painter.samples, busy: ladder.busy, trial: this.trial } });
-    stats.pictures = stats.gap = stats.work = 0;
+    stats.pictures = stats.late = stats.gap = stats.work = 0;
   };
 
   private write({ buffer, width }: NonNullable<Told['legend']>) {

@@ -34,7 +34,9 @@ export const asphalt = texture(9, () => 14 + noise() * 3, ROAD);
 // Keep road paint and weather as separate layers over a quiet base.
 asphalt.coarse = solid.pixels;
 export const roofFelt = { ...asphalt, surface: ROOF };
-export const awning = { ...solid, surface: ROOF };
+// With a rib every 68 centimetres. As strips of their own they were thinner than a pixel, and crawled.
+export const awning = texture(2.72, (x) => (x % 32 === 12 || x % 32 === 13 ? 5 : 16), ROOF);
+awning.coarse = solid.pixels;
 // Laid over the bridge deck: rain and snow settle on it, wheels ride the deck.
 export const crossing = { ...asphalt, overlay: true };
 export const lawn = texture(6, (x, y) => 12 + noise() * 6 + Math.sin(x * 0.2) * Math.cos(y * 0.25) * 2, GRASS);

@@ -74,12 +74,14 @@ export class Cast {
       this.on = moment;
       this.lights = [];
       for (let i = 0, k = 0; i < count; i++, k += PART) if (parts[k + 3] & BEAM) this.lights.push(k);
-      stream.build(parts, count, (k) => (parts[k + 3] & BEAM ? undefined : shapes[parts[k + 1]]), TALL - this.lights.length);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.refs);
-      gl.bufferData(gl.ARRAY_BUFFER, stream.refs, gl.STREAM_DRAW, 0, stream.corners);
-      gl.bindVertexArray(this.shape);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, stream.thirds, gl.STREAM_DRAW, 0, stream.all);
-      gl.bindVertexArray(null);
+      const other = stream.build(parts, count, (k) => (parts[k + 3] & BEAM ? undefined : shapes[parts[k + 1]]), TALL - this.lights.length);
+      if (other) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.refs);
+        gl.bufferData(gl.ARRAY_BUFFER, stream.refs, gl.STREAM_DRAW, 0, stream.corners);
+        gl.bindVertexArray(this.shape);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, stream.thirds, gl.STREAM_DRAW, 0, stream.all);
+        gl.bindVertexArray(null);
+      }
       this.beams = { first: stream.many, many: this.lights.length };
     }
     const all = stream.many + this.lights.length;

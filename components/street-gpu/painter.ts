@@ -7,6 +7,7 @@ import { GROUND, LANES, STACK, type Delivery } from '@/lib/street/gpu/supply';
 import type { Told } from '@/lib/street/gpu/teller';
 import type { Eye } from '@/lib/street/gpu/timeline';
 import { STACK as CLOTHS, type Clothes } from '@/lib/street/gpu/wardrobe';
+import { CUT, LANE, MARK, WHOLE, WORD } from '@/lib/street/gpu/vertex';
 import { atmosphere } from '@/lib/street/weather';
 import { Air } from './air';
 import { Cast } from './cast';
@@ -62,7 +63,7 @@ export class Painter {
     for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.samplerParameteri(this.lengthwise, name, value);
     const several = gl.getExtension('EXT_texture_filter_anisotropic');
     if (several) gl.samplerParameterf(this.lengthwise, several.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(several.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number));
-    this.maps = new Maps(gl);
+    this.maps = new Maps(gl, this.town.spare);
     this.air = new Air(gl);
     this.speech = new Speech(gl);
     texture(gl, UNIT.ground, gl.TEXTURE_2D, { small: gl.LINEAR_MIPMAP_LINEAR, wrap: gl.REPEAT });
@@ -102,10 +103,10 @@ export class Painter {
 
   // How many orders the last picture took, and how many corners there are on the chip.
   get orders() {
-    return this.town.whole.draws + this.town.marks.draws + this.town.cut.draws + Number(this.cast.many(false) > 0) + Number(this.cast.many(true) > 0);
+    return this.town.batches.reduce((sum, { draws }) => sum + draws, 0) + Number(this.cast.many(false) > 0) + Number(this.cast.many(true) > 0);
   }
   get triangles() {
-    return this.town.whole.triangles + this.town.marks.triangles + this.town.cut.triangles + (this.cast.many(false) + this.cast.many(true)) / 3;
+    return this.town.batches.reduce((sum, { triangles }) => sum + triangles, 0) + (this.cast.many(false) + this.cast.many(true)) / 3;
   }
   get corners() {
     return this.town.store.corners + this.cast.corners;
@@ -150,15 +151,16 @@ export class Painter {
     return program;
   }
 
-  // What is painted on the ground, over that and before anything that has holes in it.
-  private paint(day: Traits) {
-    const { gl } = this;
+  // What is laid over something else, by how much of each pixel it covers: see lib/street/gpu/paint.
+  private lay(day: Traits, ...runs: number[]) {
+    const { gl } = this, batches = runs.map((run) => this.town.batches[run]);
+    if (this.without === 'street' || !batches.some(({ draws }) => draws)) return;
     this.solid({ ...day, mark: true }).use({ u_skins: UNIT.town, ...unitsOf(day, false) });
     gl.bindSampler(UNIT.town, this.lengthwise);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    this.town.marks.draw();
+    for (const batch of batches) batch.draw();
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.bindSampler(UNIT.town, null);
@@ -194,10 +196,10 @@ export class Painter {
     const day = { sun, night, wet, white };
     // First whatever hides something, and then what has holes or is not all there.
     for (const cut of [false, true]) {
-      if (cut && town.marks.draws && this.without !== 'street') this.paint(day);
+      if (cut) this.lay(day, LANE, MARK);
       if (cut && this.smooth) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       for (const moving of [true, false]) {
-        const batch = cut ? town.cut : town.whole;
+        const batch = town.batches[cut ? CUT : WHOLE];
         if (!(moving ? cast.many(cut) : batch.draws) || this.without === (moving ? 'people' : cut ? 'holes' : 'street')) continue;
         const program = this.solid({ ...day, cut, parts: moving });
         program.use({ u_skins: moving ? UNIT.cast : UNIT.town, ...unitsOf(day, moving), ...(moving ? { u_parts: UNIT.parts, u_dyes: UNIT.dyes, u_corners: UNIT.corners } : {}) });
@@ -211,6 +213,7 @@ export class Painter {
     gl.bindVertexArray(this.nothing);
     if (this.without !== 'sky') gl.drawArrays(gl.TRIANGLE_STRIP, 0, STRIPS * 2 + 2);
     gl.bindVertexArray(null);
+    this.lay(day, WORD);
     if (this.without !== 'air') this.air.draw({ frame, maps, beams: cast.beams, end: frame.end, night, wet: climate.wet, rain: climate.rain, snow: climate.snow, inside: told.inside });
     const { said } = told;
     if (said?.art && this.line !== said.line * 1000 + told.at) {

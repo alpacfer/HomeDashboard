@@ -4,7 +4,7 @@
 import { bandOf, COUNTS, type Counts } from './far';
 import type { Frame, Lay } from './frame';
 import { BETWEEN, CLOSE, IDLE, NEVER, runs, WANTED, type Span } from './runs';
-import type { Box } from './vertex';
+import { CUT, RUNS as LISTS, WHOLE, type Box } from './vertex';
 
 // What a plot is: something that throws a shadow, something to be seen and not only its shadow, and a part of
 // the town, which nobody sees any more where there is nothing but haze.
@@ -12,11 +12,10 @@ export const SOLID = 1, SEEN = 2, TOWN = 4;
 export type Put = (page: number, from: number, many: number) => void;
 // Room for so many at first, and the most there may be: the number of a plot has so many bits.
 const ROOM = 2048, BITS = 13, FROM = 2 ** 20;
-// The lists: what is whole, the paint on the ground, and what has holes. More orders than this for each of them
-// are not worth the triangles that they save.
-const LISTS = [0, 1, 2] as const, [WHOLE, , CUT] = LISTS, MOST = [60, 10, 60];
-type Three<T> = [T, T, T];
-const three = <T>(make: () => T): Three<T> => [make(), make(), make()];
+// There is a list for each of the runs in ./vertex. More orders than this for each of them are not worth the
+// triangles that they save.
+const MOST = [60, 4, 10, 10, 60];
+const each = <T>(make: () => T): T[] => LISTS.map(make);
 // On a map of the ground a cell is ten centimetres and more. What cannot be seen from so far is less.
 const COARSE = bandOf(80);
 
@@ -27,27 +26,27 @@ export class Plots {
   private sets = new Int32Array(ROOM);
   private states = new Uint8Array(ROOM);
   // Where each is in the lists of the chip: page, from and many. One row for each of the lists.
-  private spans = three(() => new Int32Array(ROOM * 3));
+  private spans = each(() => new Int32Array(ROOM * 3));
   // How much of that there is to draw from which distance (./far), and how much of it this time.
-  private counts = three(() => new Int32Array(ROOM * COUNTS));
-  private shown = three(() => new Int32Array(ROOM));
+  private counts = each(() => new Int32Array(ROOM * COUNTS));
+  private shown = each(() => new Int32Array(ROOM));
   // What may lie between two pieces of one order, for each of the lists, and the orders.
-  private readonly between = three(() => CLOSE);
+  private readonly between = each(() => CLOSE);
   private found = new Int32Array(3 * 256);
   // The plots as they lie there, one behind the other.
-  private orders = three(() => new Uint16Array(0));
+  private orders = each(() => new Uint16Array(0));
   private sorted = true;
   private readonly spare: number[] = [];
 
   // Gives the number of it.
-  add(box: Box, kind: number, set: number, whole: Span, marks: Span, cut: Span, counts?: Counts): number {
+  add(box: Box, kind: number, set: number, lists: readonly Span[], counts?: Counts): number {
     const i = this.spare.pop() ?? this.many++;
     if (i >= 1 << BITS) throw new Error('[street] too many plots');
     if (i >= this.kinds.length) this.grow();
     this.boxes.set(box, i * 6);
     this.kinds[i] = kind;
     this.sets[i] = set;
-    for (const [k, { page, from, many }] of [whole, marks, cut].entries()) {
+    for (const [k, { page, from, many }] of lists.entries()) {
       this.spans[k].set([page, from, many], i * 3);
       const list = k === WHOLE ? counts?.whole : k === CUT ? counts?.cut : undefined;
       for (let n = 0; n < COUNTS; n++) this.counts[k][i * COUNTS + n] = list ? list[n] : many;
@@ -68,9 +67,9 @@ export class Plots {
     this.kinds = grown(this.kinds);
     this.sets = grown(this.sets);
     this.states = grown(this.states);
-    this.spans = this.spans.map((row) => grown(row)) as Three<Int32Array<ArrayBuffer>>;
-    this.counts = this.counts.map((row) => grown(row)) as Three<Int32Array<ArrayBuffer>>;
-    this.shown = this.shown.map((row) => grown(row)) as Three<Int32Array<ArrayBuffer>>;
+    this.spans = this.spans.map((row) => grown(row));
+    this.counts = this.counts.map((row) => grown(row));
+    this.shown = this.shown.map((row) => grown(row));
   }
 
   private sort() {
@@ -81,16 +80,16 @@ export class Plots {
       let n = 0;
       for (let i = 0; i < this.many; i++) if (spans[i * 3 + 2]) keys[n++] = (spans[i * 3] * FROM + spans[i * 3 + 1]) * (1 << BITS) + i;
       return Uint16Array.from(keys.subarray(0, n).sort(), (key) => key % (1 << BITS));
-    }) as Three<Uint16Array<ArrayBuffer>>;
+    });
   }
   private put(whole: Put, cut: Put) {
     this.sort();
-    // There is no paint on a map: it is as high as what it lies on.
+    // Nothing that is laid over something else is on a map: it is as high as what it lies on.
     for (const [k, put] of [[WHOLE, whole], [CUT, cut]] as const) runs(this.spans[k], this.shown[k], this.orders[k], this.states, put, BETWEEN);
   }
   // The same for a picture. How close together is one order goes by how many there were the last time, and
   // is found anew when there are too many of them.
-  private putFew(puts: Readonly<Three<Put>>) {
+  private putFew(puts: readonly Put[]) {
     this.sort();
     for (const k of LISTS) {
       let many: number;
@@ -115,7 +114,7 @@ export class Plots {
 
   // What the camera sees of this set. The square itself is always all there: what is too far off to
   // see still stands in front of the sky.
-  look(frame: Frame, set: number, puts: Readonly<Three<Put>>) {
+  look(frame: Frame, set: number, puts: readonly Put[]) {
     const { boxes, kinds, sets, states } = this;
     for (let i = 0; i < this.many; i++) {
       const kind = kinds[i];

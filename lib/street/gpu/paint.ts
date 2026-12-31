@@ -4,12 +4,19 @@
 // four places of a pixel whether the line is there gets another answer with every step of the camera, and
 // the line falls into pieces that jump about. So paint is drawn by itself, over the ground when that is there,
 // and for every pixel it is worked out how much of it is covered: see `MARK` in ./shaders/solid.
+//
+// The blue of a cycle lane is the same, and has the white dashes on it, so it is drawn before them. And so are the
+// letters on a shop, whose strokes are thinner than a pixel from across the road. They may have anything behind
+// them, or the sky, so they are drawn when all of that is there.
 import type { Face } from '@/lib/street/render';
 
 // The white of a road, and the blue of a bay for the disabled: as in lib/street/model/materials.
 export const PAINTS: ReadonlySet<number> = new Set([0xefe7ce, 0x3f6fb0]);
 // No higher over the land than this. What is white and flat farther up is a sill or a lamp.
 const LOW = 0.3, FLAT = 0.97;
+// The blue where cycles cross a road, which has the grain of the road, and how far from a parallelogram it may be.
+export const LANES: ReadonlySet<number> = new Set([0x519cbd, 0x4f86b8]);
+const SKEWED = 0.05;
 
 // One corner of a mark: where it is, and on which side of the middle along either of the two ways of it.
 export type Mark = {
@@ -21,9 +28,19 @@ export type Mark = {
 };
 type Spot = readonly number[];
 
-// Whether a face is paint, if the land under a place is so high.
-export function painted({ points, colour, fade, texture }: Face, plain: boolean, holed: boolean, land: (x: number, z: number) => number) {
-  if (fade || !(PAINTS.has(colour) || (plain && texture.overlay)) || points.length < 3 || points.length > 4 || !(plain || (holed && points.length === 4) || texture.words)) return false;
+// What a face is of all this, if the land under a place is so high.
+export type Laid = 'lane' | 'mark' | 'word';
+export function laid(face: Face, plain: boolean, holed: boolean, land: (x: number, z: number) => number): Laid | undefined {
+  const { points, colour, fade, texture } = face;
+  if (fade || points.length < 3 || points.length > 4) return undefined;
+  const four = points.length === 4, low = () => onGround(points, land);
+  if (four && LANES.has(colour) && !plain && !holed && !texture.words) return low() && even(points) ? 'lane' : undefined;
+  if ((PAINTS.has(colour) || (plain && texture.overlay)) && (plain || (four && (holed || texture.words))) && low()) return 'mark';
+  return four && texture.words ? 'word' : undefined;
+}
+// Whether the third corner of four is where the other three say.
+const even = ([a, b, c, d]: readonly Spot[]) => Math.hypot(...[0, 1, 2].map((k) => a[k] - b[k] + c[k] - d[k])) < SKEWED;
+function onGround(points: readonly Spot[], land: (x: number, z: number) => number) {
   let x = 0, y = 0, z = 0;
   for (let i = 0; i < points.length; i++) {
     const p = points[i], q = points[(i + 1) % points.length];

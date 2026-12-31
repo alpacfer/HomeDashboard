@@ -79,7 +79,9 @@ flat ${way} mediump float v_surface;
 
 // Towards the sun, one metre long.
 const [EAST, SOUTH] = LEAN, LONG = Math.hypot(EAST, 1, SOUTH);
+// Texels of asphalt to a metre: it is nine metres wide.
 const PLACES = `
+const float GRAIN = 128.0 / 9.0;
 const vec3 SUNWARD = vec3(${[-EAST / LONG, 1 / LONG, -SOUTH / LONG].map((n) => n.toFixed(5)).join(', ')});
 void main() {${FETCHED}
   int what = int(a_what.z + 0.5);
@@ -161,7 +163,9 @@ void main() {${FETCHED}
   v_uv = (what & 8) != 0 ? vec2(64.0) : a_uv;
 #ifdef MARK
   v_skin = vec3(a_what.x, 0.5, 0.65);
-  if (a_fade.w != 0.0) v_uv = vec2(64.0);
+  // A lane has the grain of the road that it is on.
+  if (a_fade.w != 0.0) v_uv = a_what.x > 0.5 ? at.xz * GRAIN : vec2(64.0);
+  if (a_fade.w != 0.0 && a_what.x > 0.5) v_skin = vec3(a_what.x, -32000.0, 0.55);
 #endif
   v_haze = (gl_Position.w - u_haze.x) * u_haze.y;
 #ifdef SUN
@@ -176,7 +180,7 @@ void main() {${FETCHED}
   // one asks a little in front of it, and it gets the less light the more it turns away. A wire has no
   // side.
 #ifdef MARK
-  vec3 face = vec3(0.0, 1.0, 0.0);
+  vec3 face = a_fade.w != 0.0 ? vec3(0.0, 1.0, 0.0) : a_looks.xyz / 127.0;
 #else
   vec3 face = a_looks.xyz / 127.0;
 #endif

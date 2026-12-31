@@ -293,9 +293,9 @@ twenty seconds in: that is when the chip is timed.
 | Line | Says |
 | --- | --- |
 | `frames a second` | What came on the screen, and what it aims for by now: 30, or 60 where the chip has time for it |
-| `street 1280 x 720` | How large it is drawn by now. 1120, 960, 800 or 640 means that the full size left the chip too little time |
-| `chip busy 20 of 33 ms` | **How much room there is.** What a picture takes the chip as it plays, with whatever the browser does on it, and what it may take. Over 29 of 33 it is drawn smaller |
-| `longest gap`, `a picture takes the worker` | The worst wait between two pictures in five seconds, and the processor's share of a picture |
+| `street 1280 x 720` | How large it is drawn by now. Anything from 1200 down to 640 means that the full size left the chip too little time |
+| `chip busy 20 of 33 ms` | **How much room there is.** What a picture takes the chip as it plays, with whatever the browser does on it, and what it may take. Over 24 of 33 it is drawn smaller |
+| `3 of 150 pictures late`, `longest gap`, `a picture takes the worker` | How many came a refresh or more after their time, the worst wait between two pictures in five seconds, and the processor's share of a picture |
 | `moments` | How often the street is worked out, and what that costs the page. Up to 400 ms for one of them is seen by nobody |
 | `chip 1280: ...` | How long the chip takes for a picture at each size, whatever the screen shows, and how much longer when it draws the shadows anew. Under 16 ms there are 60 a second to be had, under 33 there are 30 |
 | `of it street: ...` | What the picture of 1280 takes longer for the houses and the ground, for whatever has holes (leaves, fences), for people and cars, the sky, and light and rain in the air. Each is left out in turn and what is behind it is drawn instead, so they do not add up. **Begin with the largest** |

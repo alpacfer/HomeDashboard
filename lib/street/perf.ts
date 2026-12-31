@@ -79,7 +79,7 @@ const deviceText = (device: Device) => [
 
 // The same where the graphics chip draws. The page only works out moments, and the worker that has
 // the chip says every now and then how many pictures it has shown since the last time.
-type Shown = { stamp: number; pictures: number; gap: number; work: number };
+type Shown = { stamp: number; pictures: number; late?: number; gap: number; work: number };
 export class ChipMeter {
   private readonly moments: { stamp: number; took: number }[] = [];
   private readonly seen: Shown[] = [];
@@ -88,9 +88,9 @@ export class ChipMeter {
     forget(this.moments, stamp);
     this.moments.push({ stamp, took });
   }
-  on(stamp: number, { pictures, gap, work }: Omit<Shown, 'stamp'>) {
+  on(stamp: number, { pictures, late, gap, work }: Omit<Shown, 'stamp'>) {
     forget(this.seen, stamp);
-    this.seen.push({ stamp, pictures, gap, work });
+    this.seen.push({ stamp, pictures, late, gap, work });
   }
 
   read() {
@@ -98,6 +98,7 @@ export class ChipMeter {
     const pictures = later.reduce((sum, one) => sum + one.pictures, 0);
     return {
       fps: span ? (pictures * 1000) / span : 0,
+      late: later.reduce((sum, { late = 0 }) => sum + late, 0), pictures,
       gap: Math.max(0, ...later.map(({ gap }) => gap)),
       picture: pictures ? later.reduce((sum, { work }) => sum + work, 0) / pictures : 0,
       usual: middle(moments.map(({ took }) => took)),
@@ -112,7 +113,7 @@ export function chipText(
   return [
     ms(reading.fps) + ' frames a second, aiming for ' + chip.rate + ' on a ' + Math.round(1000 / chip.refresh) + ' Hz screen',
     'street ' + chip.width + ' x ' + chip.height + ' by the graphics chip, ' + chip.smooth + ' samples a pixel',
-    'longest gap ' + Math.round(reading.gap) + ' ms, a picture takes the worker ' + ms(reading.picture),
+    reading.late + ' of ' + reading.pictures + ' pictures late, longest gap ' + Math.round(reading.gap) + ' ms, a picture takes the worker ' + ms(reading.picture),
     'moments ' + moments + ' a second, ' + ms(reading.usual) + ' ms usual, ' + ms(reading.worst) + ' worst',
     // How much of the time for a picture it takes as it plays, with whatever the browser does on it.
     'chip busy ' + (chip.busy === undefined ? '...' : ms(chip.busy)) + ' of ' + Math.round(1000 / chip.rate) + ' ms',

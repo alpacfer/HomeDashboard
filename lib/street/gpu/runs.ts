@@ -33,3 +33,12 @@ export function runs(spans: Int32Array, shown: Int32Array, order: Uint16Array, s
   }
   if (end > start) put(page, start, end - start);
 }
+
+// A part of some orders that are drawn one after the other: `many` corners of triangles from the one numbered `from` on. What
+// is too much for one picture is drawn in several. The offsets are in bytes, four to a corner.
+export function portion(pages: Int32Array, counts: Int32Array, offsets: Int32Array, draws: number, from: number, many: number, put: (page: number, from: number, many: number) => void) {
+  for (let i = 0, first = 0; i < draws && first < from + many; first += counts[i++]) {
+    const start = Math.max(0, from - first), end = Math.min(counts[i], from + many - first);
+    if (end > start) put(pages[i], offsets[i] / 4 + start, end - start);
+  }
+}

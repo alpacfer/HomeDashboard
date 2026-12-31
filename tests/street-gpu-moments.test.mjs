@@ -127,8 +127,8 @@ test('a chip that is late gives up pictures before size, never under thirty, and
   };
   assert.deepEqual(play(12, 60), ['1280 at 60']);
   assert.equal(play(24, 25).at(-1), '1280 at 30');
-  assert.equal(play(50, 25).at(-1), '960 at 30');
-  assert.equal(play(100, 40).at(-1), '640 at 30');
+  assert.equal(play(50, 40).at(-1), '1040 at 30');
+  assert.equal(play(100, 60).at(-1), '720 at 30');
   // Something else had the chip for ten seconds. It is not held against it for ever.
   assert.equal(play((stamp) => (stamp > 20_000 && stamp < 30_000 ? 45 : 8), 200).at(-1), '1280 at 60');
   assert.ok(STEPS.every(({ rate }) => rate >= 30));
@@ -153,11 +153,26 @@ test('a chip that is timed keeps some of its time free, and is never tried with 
   assert.deepEqual(play(() => 9, 60).seen, ['1280 at 30', '1280 at 60']);
   // The television. There is no moment at which it stumbles because sixty have been tried.
   assert.deepEqual(play(() => 20, 1800), { seen: ['1280 at 30'], late: 0 });
-  // Nearly too much. A little of the size goes, before anything has been late.
-  assert.deepEqual(play(() => 31, 600), { seen: ['1280 at 30', '1120 at 30'], late: 0 });
+  // Nearly too much. Some of the size goes, at once and only once, before anything has been late.
+  assert.deepEqual(play(() => 25, 600), { seen: ['1280 at 30', '1200 at 30'], late: 0 });
+  assert.deepEqual(play(() => 31, 600), { seen: ['1280 at 30', '1040 at 30'], late: 0 });
   // A shower that goes by.
   const shower = play((stamp) => (stamp > 60_000 && stamp < 120_000 ? 32 : 20), 600);
-  assert.deepEqual(shower, { seen: ['1280 at 30', '1120 at 30', '1280 at 30'], late: 0 });
+  assert.deepEqual(shower, { seen: ['1280 at 30', '1040 at 30', '1120 at 30', '1200 at 30', '1280 at 30'], late: 0 });
+});
+
+test('a picture is not made smaller for what the chip has not done', () => {
+  // The chip has time to spare, and every tenth picture is late because something else had the processor.
+  const ladder = new Ladder(STEADY), refresh = 1000 / 60;
+  let shown = 0;
+  for (let n = 0, stamp = 0; stamp < 300_000; stamp = ++n * refresh) {
+    if (shown % 10 === 9 && n % 7) continue;
+    if (!ladder.turn(stamp)) continue;
+    shown++;
+    ladder.took(17);
+  }
+  assert.ok(ladder.lates > 100, ladder.lates + ' were late');
+  assert.equal(ladder.step.width, 1280);
 });
 
 test('a moment of the real street has everybody in it, their clothes once, and the same number for as long as they are there', () => {

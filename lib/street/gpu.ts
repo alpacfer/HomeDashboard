@@ -43,7 +43,7 @@ export { Plots, SEEN, SOLID, TOWN } from './gpu/plots';
 export { BEAM, INDOORS, matrix, PART, POSE } from './gpu/pose';
 export { BAND, SHARPER } from './gpu/reach';
 export { Room } from './gpu/room';
-export { BETWEEN, CLOSE, IDLE, NEVER, runs, WANTED } from './gpu/runs';
+export { BETWEEN, CLOSE, IDLE, NEVER, portion, runs, WANTED } from './gpu/runs';
 export { AIR, END, Shower } from './gpu/shower';
 export { copies, LEVELS, SIDE, Skins, STARTS, TEXEL } from './gpu/skins';
 export { BITS, Stream } from './gpu/stream';
