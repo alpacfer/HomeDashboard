@@ -52,6 +52,9 @@ export type Layer = {
   // or shelter then, because how near the camera is must not change those. Without a reach
   // it is there as far as the haze lets one see, and does all three.
   readonly reach?: number;
+  // Whether it has the legs and posts of what is there from any distance. A small picture can do
+  // without them, and in a sharp one a table without legs hangs in the air.
+  readonly bears?: boolean;
   // Whether there is such a part.
   holds(i: number, j: number): boolean;
   // Builds it, a little at each step, and says how many faces there are by then: the last
@@ -154,6 +157,11 @@ export class Model {
   // another is given.
   level(base = this.mesh.land?.(this.x, this.z)) {
     return new Model(this.mesh, this.x, this.y, this.z, this.c, this.s, base);
+  }
+
+  // And from here on from the ground again: what stands in front of a house stands in its garden.
+  grounded() {
+    return new Model(this.mesh, this.x, this.y, this.z, this.c, this.s);
   }
 
   // The ground under a place in the world.

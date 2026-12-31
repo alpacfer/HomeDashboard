@@ -22,25 +22,56 @@ const FOLLOWS = 9, JUMPS = 28;
 
 type Kept = { line: Line; kind: Speech['kind']; k: number; art: Frame; plan: Layout; width: number; height: number; count: number; hot: Rgb };
 
+// A bubble for somebody else to draw: which one it is, where, and where it points to, in pixels of
+// 320 x 180. The two colours are red, green and blue up to one.
+export type Said = {
+  line: number; x: number; y: number; width: number; height: number; think: boolean; tail: { x: number; y: number }; from: Box['from']; ink: number[]; white: number[];
+  art?: { pixels: ArrayBufferLike; width: number; height: number };
+};
+// Pixels of its box to one of 320.
+const SHARP = 2;
+
 export class Bubble {
   private kept?: Kept;
   private at?: { x: number; y: number; t: number };
   // Where the bubble that is on belongs: it stays there if whoever it is about is gone.
   private box?: Box;
   private count = 0;
+  private told?: { line: number; words: number };
 
   // `own` is whether the camera has the eyes of whoever speaks. The picture is 640 or 320 wide.
   draw(frame: Frame, camera: Camera, speech: Speech, speaker: Actor | undefined, own: boolean, t: number) {
-    const k = frame.width / W, { line, kind } = speech, think = kind === 'think', kept = this.prepare(line, kind, k);
-    const box = speaker || own || !this.box ? placed(kept.width, kept.height, own || !speaker ? undefined : headOf(speaker, camera), think) : this.box;
-    this.box = box;
-    const { at } = this, near = at && t > at.t && t - at.t < 0.5 && Math.hypot(box.x - at.x, box.y - at.y) < JUMPS, u = near ? 1 - Math.exp(-FOLLOWS * (t - at.t)) : 1;
-    const now = (this.at = { x: near ? at.x + (box.x - at.x) * u : box.x, y: near ? at.y + (box.y - at.y) * u : box.y, t });
-    this.speak(kept, spoken(line, speech.age));
+    const k = frame.width / W, { kept, now, box } = this.follow(camera, speech, speaker, own, t, k), think = speech.kind === 'think';
     const x = Math.round(now.x * k), y = Math.round(now.y * k);
     if (think) puffs(frame, k, kept, now, box);
     lay(frame, kept.art, x, y);
     if (!think) tail(frame, k, kept, x, y, box);
+  }
+
+  // The same for whoever lays it over the picture by themselves. `art` is only there if it is another
+  // one, or has another word in it.
+  tell(camera: Camera, speech: Speech, speaker: Actor | undefined, own: boolean, t: number): Said {
+    const { kept, now, box: { tail, from } } = this.follow(camera, speech, speaker, own, t, SHARP), { art, width, height, count } = kept;
+    const fresh = this.told?.line !== this.count || this.told.words !== count;
+    this.told = { line: this.count, words: count };
+    return {
+      line: this.count, x: now.x, y: now.y, width, height, think: speech.kind === 'think', tail: { x: tail.x, y: tail.y }, from, ink: P.ink.map((n) => n / 255), white: P.white.map((n) => n / 255),
+      art: fresh ? { pixels: art.data.slice().buffer, width: art.width, height: art.height } : undefined,
+    };
+  }
+  // Whoever has it needs all of it again.
+  forget() {
+    this.told = undefined;
+  }
+
+  private follow(camera: Camera, speech: Speech, speaker: Actor | undefined, own: boolean, t: number, k: number) {
+    const { line, kind } = speech, kept = this.prepare(line, kind, k);
+    const box = speaker || own || !this.box ? placed(kept.width, kept.height, own || !speaker ? undefined : headOf(speaker, camera), kind === 'think') : this.box;
+    this.box = box;
+    const { at } = this, near = at && t > at.t && t - at.t < 0.5 && Math.hypot(box.x - at.x, box.y - at.y) < JUMPS, u = near ? 1 - Math.exp(-FOLLOWS * (t - at.t)) : 1;
+    const now = (this.at = { x: near ? at.x + (box.x - at.x) * u : box.x, y: near ? at.y + (box.y - at.y) * u : box.y, t });
+    this.speak(kept, spoken(line, speech.age));
+    return { kept, now, box };
   }
 
   private prepare(line: Line, kind: Speech['kind'], k: number) {

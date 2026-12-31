@@ -1,0 +1,33 @@
+// Which pieces of a long list are drawn, in as few orders as may be. Each order to draw costs the
+// processor beside the chip some hundredths of a millisecond on a stick, and there were five hundred of them
+// in a picture. The chip itself hardly notices some more triangles outside of the picture. So the
+// pieces are looked at in the order in which they lie in the list, and what lies between two that
+// are wanted is drawn along with them if it is not much.
+
+// Where something is: which list, from where on, and how many corners of triangles.
+export type Span = { readonly page: number; readonly from: number; readonly many: number };
+// Not wanted, but it does no harm. Wanted. Or not to be drawn at all.
+export const IDLE = 0, WANTED = 1, NEVER = 2;
+// So much may lie between two that are drawn together: a thousand triangles.
+export const BETWEEN = 3000;
+
+// `spans` has page, from and many of every piece, `order` says how they lie one behind the other, page by
+// page, and `states` whether each is wanted. What nobody has any more must be nothing by then: it may be drawn too.
+export function runs(spans: Int32Array, order: Uint16Array, states: Uint8Array, put: (page: number, from: number, many: number) => void, between = BETWEEN) {
+  let page = -1, start = 0, end = 0;
+  for (let n = 0; n < order.length; n++) {
+    const i = order[n], state = states[i];
+    if (state === IDLE) continue;
+    const at = i * 3, from = spans[at + 1];
+    // As far as here, and no farther.
+    if (end > start && (state === NEVER || spans[at] !== page || from - end > between)) {
+      put(page, start, end - start);
+      start = end = 0;
+    }
+    if (state === NEVER) continue;
+    if (end === start) start = from;
+    page = spans[at];
+    end = from + spans[at + 2];
+  }
+  if (end > start) put(page, start, end - start);
+}

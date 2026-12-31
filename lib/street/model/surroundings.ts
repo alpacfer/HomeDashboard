@@ -37,8 +37,9 @@ function villa(
     front.wall(-0.44, 1.3, 0.12, 0.88, 0.85, night && Math.round(base.x) % 3 === 0 ? lamp : glass, reflection);
     aside(front, 0.19, 0.08, (front) => front.box(0.35, 1.06, 0.12, 0.19, 0.08, 0.08, gold));
     front.box(-0.87, 2.51, 0.01, 1.74, 0.14, 0.44, metal);
-    tree(base.at(-2, 0, d * 0.42), 6 + rng() * 6, rng() > 0.5 ? green : 0x83943c);
-    for (const x of [-1, w / 2 + 1]) base.box(x, 0.04, d + 0.64, w / 2, 1.12, 0.62, 0x637138, lawn);
+    const garden = base.grounded();
+    tree(garden.at(-2, 0, d * 0.42), 6 + rng() * 6, rng() > 0.5 ? green : 0x83943c);
+    for (const x of [-1, w / 2 + 1]) garden.box(x, 0.04, d + 0.64, w / 2, 1.12, 0.62, 0x637138, lawn);
     front.floor(-0.87, 0.14, 0, 1.74, 2.21, 0xc0ad95, paving);
   }
 }
@@ -71,7 +72,7 @@ export function houses(m: Model, night: boolean, rng: () => number, assets?: Act
       const p = plot.at(-w / 2, 0, -d / 2);
       const wall = [0xca9470, 0xc5ac86, 0xd3c2a3, 0xa36c50][Math.abs(Math.floor(z)) % 4];
       distantHouse(p, w, d, n * 3.2, wall, r ? red : metal);
-      if (x % 3 === 0) tree(p.at(w / 2, 0, d + 1), 8 + rng() * 5, green);
+      if (x % 3 === 0) tree(p.grounded().at(w / 2, 0, d + 1), 8 + rng() * 5, green);
     }
   }
 }

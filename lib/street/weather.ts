@@ -21,8 +21,9 @@ export { GroundWeather, type Climate } from './weather/climate';
 export {
   FOLIAGE, GRASS, MAP_SIZE, overhead, PAVEMENT, ROAD, ROOF, SHELTER_SCALE, type WeatherBuffer,
 } from './weather/surface';
-export { mapCell, pools, SurfaceMaps } from './weather/maps';
+export { laneAt, mapCell, pools, SurfaceMaps } from './weather/maps';
 export { Exposed, lampReflections, paintGround, paintRipples, paintSurfaces } from './weather/ground';
 export { paintMoving, RIPPLE, WET_NIGHT } from './weather/moving';
 export { APART, Rounds } from './weather/rounds';
 export { precipitation } from './weather/falling';
+export { swarm } from './weather/volume';

@@ -10,9 +10,11 @@
 // would measure all of that at once, which the display never does.
 //
 // The factor is a stand-in, not the stick: this computer's memory and graphics
-// stay fast. Chrome slows the main thread only, so the workers that paint for a
-// moving camera are slowed here: each holds its answer back, busy, for as long as
-// a slower processor would have taken. Measure a built site
+// stay fast. Chrome slows the main thread only, so the workers are slowed here: each
+// is busy for as long as a slower processor would have been. With --gpu the graphics chip
+// draws, and what is measured is everything around it: whether the street is worked out in
+// time, and what the worker with the screen does for a picture. How long the chip
+// itself takes only the television can say (docs/DEPLOYMENT.md). Measure a built site
 // (`npm run build`, then `npm start -- --port 3111`): `next dev` is slower.
 //
 //   --throttle <n>     Default 20. 1 is this computer's own speed.
@@ -53,17 +55,18 @@ if (options.help) { await printHelp(import.meta.url); process.exit(0); }
 // when a picture came on and how wide it is, and before it made pictures ahead the page
 // painted them itself.
 const WATCH = `
-  window.bench = { frames: [], plates: [], made: [] };
+  window.bench = { frames: [], plates: [], made: [], chip: [] };
   let painted = false;
   window.Worker = class extends Worker {
     postMessage(message, ...rest) {
-      if (message.picture) painted = true;
+      if (message.picture || message.told) painted = true;
       super.postMessage(message, ...rest);
     }
     constructor(...args) {
       super(...args);
       this.addEventListener('message', ({ data }) => {
         if (data.on && data.width) window.bench.frames.push([data.on - performance.timeOrigin, 0, data.width]);
+        if (data.stats) window.bench.chip.push([data.stamp - performance.timeOrigin, data.stats]);
         if (data.took) window.bench.plates.push([performance.now(), data.took, data.buffer.byteLength > 1e6 ? 640 : 320]);
       });
     }
@@ -93,12 +96,32 @@ const WATCH = `
 // Runs in a worker before its own code.
 const slow = times => `{
   self.slowness = ${times};
-  const post = self.postMessage.bind(self);
-  let began = performance.now();
-  self.addEventListener('message', () => { began = performance.now(); });
-  self.postMessage = (message, ...rest) => {
+  const post = self.postMessage.bind(self), hold = began => {
     const until = began + (performance.now() - began) * self.slowness;
     while (performance.now() < until);
+  };
+  let began = performance.now(), drawing = false;
+  self.addEventListener('message', () => { began = performance.now(); });
+  // Whoever has the screen works when the screen asks, and whoever builds for them when they do.
+  const request = self.requestAnimationFrame?.bind(self);
+  if (request) self.requestAnimationFrame = callback => request(stamp => {
+    const began = performance.now();
+    drawing = true;
+    callback(stamp);
+    drawing = false;
+    hold(began);
+  });
+  const own = Object.getOwnPropertyDescriptor(MessagePort.prototype, 'onmessage');
+  Object.defineProperty(MessagePort.prototype, 'onmessage', { ...own, set(callback) {
+    own.set.call(this, event => {
+      const began = performance.now();
+      callback.call(this, event);
+      hold(began);
+    });
+  } });
+  self.postMessage = (message, ...rest) => {
+    if (drawing) return post(message, ...rest);
+    hold(began);
     if (message?.took) message.took *= self.slowness;
     if (message?.warm) message.warm *= ${options.throttle};
     post(message, ...rest);
@@ -110,7 +133,7 @@ const spread = values => [0.5, 0.95, 1].map(share => at(values, share).toFixed(1
 
 const url = pageUrl(options);
 await waitForServer(url);
-const { devtools, close } = await launchChrome(findChrome(options.chrome), 1280, 720);
+const { devtools, close } = await launchChrome(findChrome(options.chrome), 1280, 720, options);
 try {
   const { targetId } = await devtools.send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await devtools.send('Target.attachToTarget', { targetId, flatten: true });
@@ -147,13 +170,23 @@ try {
     }
     await wait(4);
   }
-  await evaluate('window.bench.frames.length = window.bench.plates.length = window.bench.made.length = 0');
+  await evaluate('for (const list of Object.values(window.bench)) list.length = 0');
   await wait(options.seconds);
-  const { frames, plates, made } = await evaluate('window.bench');
+  const { frames, plates, made, chip } = await evaluate('window.bench');
   // The street's clock starts with its first frame.
   const minute = made.filter(([began]) => Math.abs(began - born - 60_000) < 1500);
   console.log(url + '  slowed ' + options.throttle + ' times');
-  if (frames.length < 2) { console.log('  nothing was painted'); process.exitCode = 1; }
+  if (chip.length) {
+    const sum = key => chip.reduce((total, [, stats]) => total + stats[key], 0), sizes = Map.groupBy(chip, ([, { width, rate }]) => width + ' wide at ' + rate);
+    console.log('  frames a second    ' + (sum('pictures') / options.seconds).toFixed(1) + '   by the graphics chip');
+    console.log('  picture            ' + [...sizes].map(([size, some]) => size + ' in ' + Math.round(100 * some.length / chip.length) + '%').join(', '));
+    console.log('  a moment, page     ' + spread(made.map(picture => picture[1])) + ', ' + (made.length / options.seconds).toFixed(0) + ' a second');
+    console.log('  a picture, worker  ' + (sum('work') / sum('pictures') * options.throttle).toFixed(1) + ' ms on average');
+    console.log('  longest gaps       ' + spread(chip.map(([, stats]) => stats.gap)));
+    const fives = Map.groupBy(chip, ([stamp]) => Math.floor((stamp - chip[0][0]) / 5000));
+    console.log('  by five seconds    ' + [...fives.values()].map(some => (some.reduce((total, [, stats]) => total + stats.pictures, 0) / 5).toFixed(0).padStart(3)).join(' ') + '  frames a second');
+    console.log('  slowest moments    ' + made.toSorted((a, b) => b[1] - a[1]).slice(0, 8).sort((a, b) => a[0] - b[0]).map(([began, took]) => (began / 1000).toFixed(1) + ' s ' + took.toFixed(0) + ' ms').join(', '));
+  } else if (frames.length < 2) { console.log('  nothing was painted'); process.exitCode = 1; }
   else {
     console.log('  frames a second    ' + (frames.length / options.seconds).toFixed(1));
     const sizes = Map.groupBy(frames, frame => frame[2]);

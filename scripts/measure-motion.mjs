@@ -17,7 +17,7 @@
 //   --width, --height      Viewport in CSS pixels. Default 1280 x 720.
 //   --reduced-motion       Emulate prefers-reduced-motion: reduce. Then nothing
 //                          may move but the clock, and anything else is a fault.
-//   --wait <ms>            Settle time after load. Default 4000.
+//   --wait <ms>            Settle time after load. Default 4000, and 12000 with --gpu.
 //   --console              Print everything the page logged.
 //   --chrome <path>        Chrome binary. Also read from $CHROME_PATH.
 //
@@ -80,21 +80,34 @@ function watcher(selector, seconds) {
     if (this.canvas === canvas) frames.push({ at: performance.now(), data: context.getImageData(0, 0, canvas.width, canvas.height).data });
     return result;
   };
+  // The graphics chip tells nobody about its pictures, sixty a second. So the page looks at every
+  // refresh, and counts what is another picture than the last. A smaller copy will do for that.
+  const chip = !context && canvas.classList.contains('street-smooth');
   // The worker that has the canvas says when a picture came on. It is here a moment later.
-  const copy = !context && new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true });
-  window.pictureOn = context ? undefined : at => requestAnimationFrame(() => {
+  const copy = !context && new OffscreenCanvas(chip ? 320 : canvas.width, chip ? 180 : canvas.height).getContext('2d', { willReadFrequently: true });
+  let looking = chip;
+  const look = at => {
+    if (!looking) return;
+    copy.drawImage(canvas, 0, 0, 320, 180);
+    const { data } = copy.getImageData(0, 0, 320, 180), last = frames.at(-1)?.data;
+    if (!last || data.some((value, index) => value !== last[index])) frames.push({ at, data });
+    requestAnimationFrame(look);
+  };
+  if (chip) requestAnimationFrame(look);
+  window.pictureOn = context || chip ? undefined : at => requestAnimationFrame(() => {
     copy.drawImage(canvas, 0, 0, copy.canvas.width, copy.canvas.height);
     frames.push({ at, data: copy.getImageData(0, 0, copy.canvas.width, copy.canvas.height).data });
   });
   await new Promise(resolve => setTimeout(resolve, ${seconds} * 1000));
   window.pictureOn = undefined;
+  looking = false;
   proto.putImageData = original;
   const gaps = frames.slice(1).map((frame, index) => frame.at - frames[index].at).sort((a, b) => a - b);
   const quantile = at => gaps.length ? gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * at))] : 0;
   const changes = [];
   // The clock's region, top right, which may change once a minute even under
   // reduced motion: its digits are allowed to.
-  const clock = (x, y) => x >= canvas.width - 32 && y < 18;
+  const across = chip ? 320 : canvas.width, clock = (x, y) => x >= across - 32 && y < 18;
   // Frames that changed anything but the clock.
   let outsideClock = 0;
   for (let index = 1; index < frames.length; index += 1) {
@@ -104,14 +117,14 @@ function watcher(selector, seconds) {
       if (a[pixel] === b[pixel] && a[pixel + 1] === b[pixel + 1] && a[pixel + 2] === b[pixel + 2]) continue;
       changed += 1;
       const at = pixel / 4;
-      if (!clock(at % canvas.width, Math.floor(at / canvas.width))) elsewhere = true;
+      if (!clock(at % across, Math.floor(at / across))) elsewhere = true;
     }
     if (elsewhere) outsideClock += 1;
     changes.push(changed);
   }
   const sorted = [...changes].sort((a, b) => a - b);
   return {
-    width: canvas.width, height: canvas.height,
+    width: across, height: (across * 9) / 16,
     paints: frames.length,
     seconds: frames.length > 1 ? (frames[frames.length - 1].at - frames[0].at) / 1000 : 0,
     gap: { min: quantile(0), median: quantile(0.5), p90: quantile(0.9), max: gaps.length ? gaps[gaps.length - 1] : 0 },
@@ -134,9 +147,9 @@ async function main() {
   const url = pageUrl(options);
 
   await waitForServer(url);
-  const { devtools, close } = await launchChrome(findChrome(options.chrome), width, height);
+  const { devtools, close } = await launchChrome(findChrome(options.chrome), width, height, options);
   try {
-    const { evaluate, logged } = await openPage(devtools, { url, width, height, reducedMotion: options.reducedMotion, wait: options.wait ?? 4000, before: LISTEN });
+    const { evaluate, logged } = await openPage(devtools, { url, width, height, reducedMotion: options.reducedMotion, wait: options.wait ?? (options.gpu ? 12000 : 4000), before: LISTEN });
     const visibility = await evaluate('document.visibilityState');
     const measured = await evaluate(watcher(selector, seconds), (seconds + 20) * 1000);
     if (measured.error) throw new Error(await noMatchMessage(evaluate, '--selector', selector));

@@ -69,5 +69,5 @@ const layer = (cells: Cells, side: number, reach: number, mesh: Mesh): Layer => 
 export function keepAside(mesh: Mesh): readonly Layer[] {
   const cells = { parts: new Map(), close: new Map() };
   kept.set(mesh, cells);
-  return [layer(cells.parts, SIDE, PARTS, mesh), layer(cells.close, NEAR_SIDE, CLOSE, mesh)];
+  return [{ ...layer(cells.parts, SIDE, PARTS, mesh), bears: true }, layer(cells.close, NEAR_SIDE, CLOSE, mesh)];
 }

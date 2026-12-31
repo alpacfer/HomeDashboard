@@ -19,12 +19,13 @@ import { remaining } from './people/way';
 import type { Chat } from './camera';
 import type { Actor } from './model';
 import type { Camera } from './render';
-import { Bubble } from './talk/bubble';
+import { Bubble, type Said } from './talk/bubble';
 import { headOf, H, unreadable, W } from './talk/place';
 import { Voices, type Heard } from './talk/voices';
 
 export { Bubble, Voices };
 export type { Heard, Speech } from './talk/voices';
+export type { Said };
 
 // All of it together, for lib/street/street.ts: one for each street.
 export class Talks {
@@ -52,6 +53,15 @@ export class Talks {
     const { speech } = this.voices;
     if (!speech) return;
     this.bubble.draw(frame, camera, speech, actors.find(({ key }) => key === speech.who), own && speech.who === this.voices.with, this.t);
+  }
+
+  // The same for a picture that somebody else puts together.
+  tell(camera: Camera, actors: readonly Actor[], own: boolean) {
+    const { speech } = this.voices;
+    return speech && this.bubble.tell(camera, speech, actors.find(({ key }) => key === speech.who), own && speech.who === this.voices.with, this.t);
+  }
+  forget() {
+    this.bubble.forget();
   }
 
   get talking() {

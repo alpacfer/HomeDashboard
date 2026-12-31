@@ -201,12 +201,16 @@ export async function sweepStaleProfiles() {
   return swept;
 }
 
-export async function launchChrome(binary, width, height) {
+// The street is drawn by the graphics chip where there is one. A headless Chrome has it on a Mac, and
+// elsewhere a slow imitation of it, so it is only asked for by whoever needs it.
+const GPU = process.platform === 'darwin' ? ['--use-angle=metal', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+
+export async function launchChrome(binary, width, height, { gpu = false } = {}) {
   await sweepStaleProfiles();
   const profile = await mkdtemp(path.join(os.tmpdir(), PROFILE_PREFIX));
   const child = spawn(binary, [
     '--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile,
-    '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars', '--mute-audio',
+    '--no-first-run', '--no-default-browser-check', ...(gpu ? GPU : ['--disable-gpu']), '--hide-scrollbars', '--mute-audio',
     '--force-device-scale-factor=1', '--window-size=' + width + ',' + height, 'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
   await writeFile(path.join(profile, OWNER_FILE), JSON.stringify({ node: process.pid, chrome: child.pid, started: new Date().toISOString() }));
@@ -360,13 +364,14 @@ export function takeUrlFlag(flag, options, value, arg = flag) {
 
 /**
  * Handle one of the flags every browser tool takes for the browser itself,
- * or report that it is not one. These seven arms were written out in five
+ * or report that it is not one. These arms were written out in five
  * scripts; a tool that forgot one silently differed from the others.
  *
  *   --width, --height   viewport in CSS pixels
  *   --wait <ms>         settle time after load
  *   --reduced-motion    emulate prefers-reduced-motion: reduce
  *   --console           print everything the page logged
+ *   --gpu               the street as the graphics chip draws it (?gpu=on)
  *   --chrome <path>     the Chrome binary
  *   --help, -h          print the script's header comment
  *
@@ -379,6 +384,7 @@ export function takeBrowserFlag(flag, options, value) {
     case '--wait': options.wait = Number(value()); return true;
     case '--reduced-motion': options.reducedMotion = true; return true;
     case '--console': options.console = true; return true;
+    case '--gpu': options.gpu = true; return true;
     case '--chrome': options.chrome = value(); return true;
     case '--help': case '-h': options.help = true; return true;
     default: return false;
@@ -422,6 +428,8 @@ export function pageUrl(options) {
   // order.
   if (options.condition && (options.offline || options.demo)) url.searchParams.set('condition', options.condition);
   if (options.sky) url.searchParams.set('sky', options.sky);
+  // Without it a headless Chrome has no graphics chip, and the processor draws the street.
+  if (options.gpu) url.searchParams.set('gpu', 'on');
   return url.toString();
 }
 

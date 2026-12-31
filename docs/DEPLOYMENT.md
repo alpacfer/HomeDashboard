@@ -33,17 +33,19 @@ loop, or anything that runs on the server.
    down in its effect cleanup. A leak that is invisible in a
    five-minute dev session will exhaust the stick's memory overnight.
 4. **Animation budget is small, and it is one slow core.** The street at `/` is
-   drawn by the processor, not the graphics chip: 30 frames a second leaves
-   33 ms for the simulation, the drawing and the hand-over together. A device
-   that needs more first loses the larger picture, 640 x 360 for 320 x 180, and
-   then the rate (`StreetCadence` in `lib/street/pace.ts`). Up to
-   three background workers paint the block behind the actors ahead of time, on the
-   cores the page does not use (`components/street-crew.ts`), each for about half of
-   its time, so that the browser's own drawing gets its turn. A fourth worker only shows
-   the pictures, up to ten of which are made ahead, 0.9 MB each
-   (`components/street-screen.worker.ts`). That is all of them: the stick has four
-   cores. The larger picture is about 1.45 times the work of the smaller for the page,
-   and a larger plate 1.8 to 2.4 times that of a smaller one. Measure
+   drawn by the graphics chip, through WebGL 2 and nothing else: 1280 x 720, four samples a
+   pixel, 60 pictures a second. The page only works out where everybody is, 15 to 30
+   times a second (`Moments` in `lib/street/gpu/pacing.ts`), and a worker with the chip
+   fills in the pictures between (`lib/street/gpu/timeline.ts`). A chip that is late first
+   gives up every second picture, then the size, 960 x 540 and 640 x 360, and never goes under
+   30 a second (`Ladder`, in the same file). Three things cost the stick and not a
+   desktop: every order to draw, some hundredths of a millisecond each, so there are fewer than
+   forty in a picture; every pixel that is painted twice; and whatever is sent to the chip in
+   the middle of a picture. Where there is no WebGL 2, and with reduced motion, the
+   processor draws the street at 640 x 360 with up to four workers
+   (`components/street-crew.ts`, `components/street-screen.worker.ts`): 33 ms for
+   simulation, drawing and hand-over together, or else 320 x 180 and then a lower rate
+   (`StreetCadence` in `lib/street/pace.ts`). Measure
    with `npm run bench -- --against HEAD`, `npm run street:device` for what a slower
    device would make of it, and `npm run bench:page` for the whole
    page in a slowed-down Chrome. Garbage counts as work: what a frame throws
@@ -162,24 +164,25 @@ added dependency rather than the application code.
 
 | Property | Value | How to confirm |
 | --- | --- | --- |
-| Model | AFTSSS, 2020, Fire OS 7 (Android 9) | Fire TV: Settings, My Fire TV, About. |
+| Model | Silk calls it AFTSS, Fire OS 7 (Android 9) | Fire TV: Settings, My Fire TV, About. |
 | Processor | MediaTek MT8695D, four cores at 1.7 GHz | Published specification. |
 | Graphics | PowerVR GE8300, OpenGL ES 3.2 | Published specification. |
 | Memory | 1 GB, **not confirmed** from a source | About, or `navigator.deviceMemory` in Silk. |
 | Output resolution | 1280 x 720 as this project uses it; the stick can put out 1080p | Fire TV display settings. |
-| Browser | Amazon Silk, Chromium-based, lags mainline Chromium | Load the dashboard and read `navigator.userAgent`. |
+| Browser | Amazon Silk 138.16.11 on Chromium 138, December 2026 | `/?perf=1`. |
+| What the page gets | 960 x 481 at a pixel ratio of 2, four cores, WebGL 2, OffscreenCanvas | `/?perf=1`. |
+| Speed | One core is 27 to 35 times slower than an Apple M5 at the street | `/?perf=1` beside `npm run bench`. |
 | Input | Remote only. No pointer, no hover, no keyboard. | — |
 
-**The Silk Chromium version is not yet recorded here.** It sets the real
-baseline for JavaScript and CSS features, and guessing it is worse than leaving
-it blank. Open `/?perf=1` on the device, which shows it with the graphics chip
-and the cost of a frame ([DEBUGGING.md](DEBUGGING.md#measuring-the-fire-tv)),
-write the version into the table above, and only then consider adding a `browserslist` key to
-`package.json` to pin build output to that baseline.
+These were read off the television itself with `/?perf=1`
+([DEBUGGING.md](DEBUGGING.md#measuring-the-fire-tv)) when the processor still drew the
+street: 13.6 pictures a second of the 30 it aimed for, 55 ms of work for a usual one and 275 for the
+worst. That is why the graphics chip does it now. **How long the chip takes for a picture
+is not yet recorded here**: the line `chip` of the same panel says it.
 
 The only supported viewport is 1280 x 720 (16:9), which every canvas divides
-exactly: Home TV's 160 x 90 by eight, the street's 640 x 360 by two, and by four
-the 320 x 180 it falls back to. Legibility at TV viewing distance is a separate
+exactly: Home TV's 160 x 90 by eight, and the 640 x 360 of what is written over the street by
+two. The street itself has every pixel of it. Legibility at TV viewing distance is a separate
 question from correctness: check the real screen, not just a resized desktop
 window.
 

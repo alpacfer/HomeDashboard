@@ -10,7 +10,7 @@ hooks and the pixel layer, and nothing else:
 
 | Page | Shows | Code |
 | --- | --- | --- |
-| `/` | **The street: what the TV shows.** Kildegårds Plads in 3D, drawn in software at 640 x 360, 30 frames a second, and at 320 x 180 while the device cannot keep that up | `lib/street/`, `components/street-dashboard.tsx` |
+| `/` | **The street: what the TV shows.** Kildegårds Plads in 3D, drawn by the graphics chip at 1280 x 720 with smooth edges, up to 60 frames a second and never under 30. Without WebGL 2, and with reduced motion, the processor draws it at 640 x 360 | `lib/street/`, `components/street-dashboard.tsx` |
 | `/level` | A platform game that plays itself | `lib/level/`, `components/level-game.tsx` |
 | `/tv` | Home TV: Ramona, a small EarthBound-style anchor, 160 x 90, eight frames a second | `lib/tv/`, `components/home-tv.tsx` |
 
@@ -75,8 +75,8 @@ and split the rest. Reading is not writing: `Explore` agents need no area.
 | Area | Agent | Files |
 | --- | --- | --- |
 | Street: movement | `street-movement` | `lib/street/physics.ts`, `lib/street/agents.ts`, `lib/street/traffic.ts`, `lib/street/services.ts`, `lib/street/events.ts`, `lib/street/chassis.ts`, `lib/street/plan.ts`, `lib/street/platform.ts`, `lib/street/pizza.ts`, `lib/street/people.ts`, `lib/street/who.ts`, `lib/street/trains.ts` |
-| Street: picture | `street-picture` | `lib/street/render.ts`, `lib/street/weather.ts`, `lib/street/camera.ts` |
-| Street: page, instruments, pacing | `street-page` | `lib/street/street.ts`, `lib/street/talk.ts`, `lib/street/film.ts`, `lib/street/pace.ts`, `lib/street/reel.ts`, `lib/street/perf.ts`, `components/street-dashboard.tsx`, `components/street-crew.ts`, `components/street-plates.worker.ts`, `components/street-screen.ts`, `components/street-screen.worker.ts`, `components/street-show.ts`, `components/street-perf.ts`, `app/page.tsx` |
+| Street: picture | `street-picture` | `lib/street/render.ts`, `lib/street/weather.ts`, `lib/street/camera.ts`, `lib/street/gpu.ts`, `components/street-gpu.ts`, `components/street-gpu.worker.ts`, `components/street-supply.worker.ts` |
+| Street: page, instruments, pacing | `street-page` | `lib/street/street.ts`, `lib/street/talk.ts`, `lib/street/film.ts`, `lib/street/pace.ts`, `lib/street/reel.ts`, `lib/street/perf.ts`, `components/street-dashboard.tsx`, `components/street-crew.ts`, `components/street-plates.worker.ts`, `components/street-screen.ts`, `components/street-screen.worker.ts`, `components/street-show.ts`, `components/street-perf.ts`, `components/street-played.ts`, `components/street-drawn.ts`, `components/street-inputs.ts`, `app/page.tsx` |
 | The level | `level` | `lib/level/`, `components/level-game.tsx`, `app/level/`, `docs/LEVEL.md` |
 | Home TV | `home-tv` | `lib/tv/`, `components/home-tv.tsx`, `app/tv/`, `docs/HOME_TV.md` |
 | Data | `data` | `lib/data/`, `app/api/`, `components/use-departures.ts`, `components/use-forecast.ts`, `components/use-week.ts`, `components/use-provider-chain.ts`, `components/open-meteo-lockout.ts`, `components/refresh-triggers.ts`, `components/device-storage.ts`, `tests/compact-transit.test.mjs`, `docs/TRANSPORT.md`, `docs/DAILY_FACTS.md` |
@@ -239,7 +239,8 @@ Dependencies point inward: `app/` → `components/` → `lib/`. Nothing points b
 `lib/` may not import React, the DOM, `fetch`, or Next.js. This is enforced by
 `eslint.config.mjs`, so lint will tell you before review does. That includes
 the drawing: `lib/tv/scenes.ts` paints into a plain typed array, and only
-`components/home-tv.tsx` touches the canvas.
+`components/home-tv.tsx` touches the canvas. The programs of the graphics chip are
+text in `lib/street/gpu/shaders/`, and only `components/street-gpu/` speaks WebGL.
 
 A page's folder never imports another page's, and `lib/data/` and `lib/shared/`
 never import a page. What two pages need moves down to one of those two.
@@ -288,7 +289,9 @@ an API contract explicitly says otherwise.
 
 **Draw with the palette.** Every colour on screen is in `PALETTE` in
 `lib/shared/tv-art.ts`, and `npm run audit` fails any other. Nothing antialiases:
-shapes, text and sprites land on whole pixels. Layout that is not the canvas
+shapes, text and sprites land on whole pixels. The street is the exception: light, haze
+and smooth edges give it every colour there is, and only what is written over it
+keeps to this. Layout that is not the canvas
 belongs in `app/globals.css`, not in inline styles.
 
 **Keep secrets server-side.** `REJSEPLANEN_ACCESS_ID` and `DEEPL_API_KEY` are

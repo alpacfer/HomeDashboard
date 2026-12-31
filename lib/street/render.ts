@@ -43,7 +43,7 @@
 //
 // Rain, snow and wet ground are lib/street/weather.ts.
 export { WIDTH, HEIGHT, FOCAL, orbit, type Camera } from './render/lens';
-export { Model, solid, texture, type Beyond, type Face, type Ground, type Instance, type Layer, type Mesh, type Point, type Texture, type Vertex } from './render/mesh';
+export { cutAway, Model, solid, texture, type Beyond, type Face, type Ground, type Instance, type Layer, type Mesh, type Point, type Texture, type Vertex } from './render/mesh';
 export { roadSurface } from './render/block';
 export { hull } from './render/shut';
 export { Afar, outskirts } from './render/afar';
@@ -52,5 +52,8 @@ export { Parts } from './render/parts';
 export { ALL, shown, type Fade } from './render/fades';
 export type { Packed } from './render/plates/packed';
 export { StreetView } from './render/view';
+export { lie, settle } from './render/tilt';
+export { ridges, HIGHEST, ROUND } from './render/skyline';
+export { hazeEnd } from './render/needs';
 export { PlateMaker, type Order, type Soon } from './render/plates/plate';
 export { alone, Crew, type Hand } from './render/plates/crew';

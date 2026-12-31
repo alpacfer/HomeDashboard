@@ -10,7 +10,7 @@ const SCARLET = 0xd8232a, SUN = 0xf6d32b, BLUE = 0x1f4fa3, STEEL = 0xa8adb3;
 export const trolleys: Draw = (m, r, rich) => {
   const n = 5 + Math.floor(5 * r.rng());
   if (!rich) {
-    m.box(-1.4, 0.35, -0.27, 0.3 * n, 0.55, 0.54, STEEL, cage);
+    m.box(-1.4, 0.08, -0.27, 0.3 * n, 0.82, 0.54, STEEL, cage);
     m.wall(-1.4, 0.9, 0.28, 0.3 * n, 0.08, SCARLET);
     return;
   }

@@ -281,7 +281,7 @@ async function main() {
   const binary = findChrome(base.chrome);
   // One browser for every group. Starting one per capture was most of the
   // cost of photographing several states of one change.
-  const { devtools, close } = await launchChrome(binary, base.width ?? 1280, base.height ?? 720);
+  const { devtools, close } = await launchChrome(binary, base.width ?? 1280, base.height ?? 720, base);
   try {
     for (let index = 0; index < groups.length; index += 1) await capture(devtools, groups[index], outs[index]);
   } finally {

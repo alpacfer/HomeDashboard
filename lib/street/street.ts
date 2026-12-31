@@ -225,11 +225,28 @@ export class Street {
   private night = false;
   private block?: Mesh;
   private trips: Bus[] = [];
+  // The square by day and by night. To build one takes the stick more than half a second, so each is
+  // kept, and a page that may take its time at the start asks for both of them then.
+  private readonly blocks = new Map<boolean, { block: Mesh; assets: readonly Actor[] }>();
+  private built(night: boolean) {
+    let own = this.blocks.get(night);
+    if (!own) {
+      const assets: Actor[] = [];
+      this.blocks.set(night, (own = { block: neighbourhood(night, assets), assets }));
+    }
+    return own;
+  }
+  warm() {
+    this.built(false);
+    this.built(true);
+  }
   private prepare(state: Omit<StreetState, 'trips'>, reduced: boolean) {
     const night = state.light === 'night';
     if (!this.block || this.night !== night) {
-      this.assets = [];
-      this.block = neighbourhood(night, this.assets);
+      const { block, assets } = this.built(night);
+      // The physics writes on them, and in the morning every lamp post stands again.
+      this.assets = assets.map((asset) => ({ ...asset }));
+      this.block = block;
       this.night = night;
     }
     this.trips = reduced ? [] : streetBuses(state.transit, state.now, this.trips, state.seconds);
@@ -246,6 +263,10 @@ export class Street {
     const framing = this.live?.skip(this.scene(prepared, world.actors, world.seconds));
     if (framing) this.hear(prepared, world.actors, world.seconds, framing.about, framing.camera, framing.ready, !!framing.hide && framing.hide.key === framing.about);
     return { ...world, framing };
+  }
+  // What is written over the street after `advance`, unless it is what is there already.
+  over(state: Omit<StreetState, 'trips'>, { overlay, hide }: Pick<Framing, 'overlay' | 'hide'>, seconds: number, night: boolean) {
+    return this.legend({ ...state, trips: this.trips }, overlay, seconds, night, hide && overlay === 'wheel' ? blinksOf(hide, seconds) : undefined);
   }
   // Draw the world at 640 x 360, or at 320 x 180. The smaller size is on screen
   // about half a second later, the larger one once the camera is on the move.

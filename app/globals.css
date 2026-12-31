@@ -16,6 +16,9 @@ html,body { margin:0; height:100%; background:var(--ground); overflow:hidden; }
    the device cannot keep up, repainted every frame. The clock, the weather and
    the bus board are 640 × 360 on a clear layer over it, repainted only when
    they change (lib/street/street.ts). */
+/* Drawn by the graphics chip it has as many pixels as the screen, or nearly, and edges
+   that are already smooth. */
+.street-smooth { image-rendering:auto; }
 .street-instruments { position:absolute; left:0; top:0; }
 /* ?perf=1, clear of the clock and the board, in letters to read from the sofa. */
 .street-perf { position:absolute; left:24px; top:20px; margin:0; padding:12px 18px; background:#000c; color:#fff; font:bold 24px/1.35 monospace; white-space:pre-wrap; max-width:860px; }

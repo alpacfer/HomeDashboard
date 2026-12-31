@@ -251,7 +251,18 @@ Direct frames take it too, as `--url "/?shot=gull"`. Direct frames sample second
 the signal phase and visiting cars. Use `--then --street-frame` and a new
 `--out` for each additional view.
 
-The street starts at 640 × 360. When frames come late it goes over to
+The browser tools let the processor draw the street, as they always did, because headless
+Chrome only imitates a graphics chip. **Pass `--gpu` to see what the television shows**, at
+1280 × 720. It is needed for every capture that is about how the street looks, and the direct frames cannot
+do it at all:
+
+```sh
+npm run shot -- --url / --gpu --offline --transit-demo --sky day --then --sky night
+npm run motion -- --url / --gpu --offline --transit-demo
+npm run bench:page -- --url http://127.0.0.1:3111/ --gpu --seconds 40 --warm 12
+```
+
+Drawn by the processor the street starts at 640 × 360. When frames come late it goes over to
 320 × 180, in a second or two and without a pause, and tries the larger
 picture again later, while the camera is on the move. The instruments are 640 × 360 either way.
 Use `/?quality=half` to look at the smaller street on purpose, and
@@ -266,7 +277,20 @@ every few seconds and never one a frame. Direct frames hold both in one picture.
 
 ### Measuring the Fire TV
 
-Open `/?perf=1` in Silk on the stick, wait half a minute for the rate to
+Open `/?perf=1` in Silk on the stick and wait half a minute. The street stops once, for about a second,
+twenty seconds in: that is when the chip is timed.
+
+| Line | Says |
+| --- | --- |
+| `frames a second` | What came on the screen, and what it aims for by now: 60, or 30 once the chip was late |
+| `street 1280 x 720` | How large it is drawn by now. 960 or 640 means that the chip was late even at 30 |
+| `longest gap`, `a picture takes the worker` | The worst wait between two pictures in five seconds, and the processor's share of a picture |
+| `moments` | How often the street is worked out, and what that costs the page. Up to 400 ms for one of them is seen by nobody |
+| `chip 1280: ...` | How long the chip takes for a picture at each size, whatever the screen shows, and how much longer when it draws the shadows anew. Under 16 ms there are 60 a second to be had, under 33 there are 30 |
+| `pieces`, `corners` | Orders to draw in a picture, and what the chip has in its memory |
+
+What follows is about the panel of the other way to draw, with `/?gpu=off&perf=1`.
+Open it, wait half a minute for the rate to
 settle, and read the panel. Nothing is judged in the first ten seconds, when the
 page runs cold. Add `&weather=demo&condition=heavy-rain&sky=night`
 for the dearest street. The second line is the size of the street by now:
@@ -345,7 +369,8 @@ can never leave the wall display stuck. They combine:
 | `?transit=stale`, `expired`, `down` | `stale` dates the synthetic answer four minutes back, still inside the five-minute expiry, so its times still show; `expired` dates it seven, so the ticker shows dashes rather than times that may be wrong; `down` makes the route answer 503, so the browser takes its real failure path and the ticker says the bus times are off the air. |
 | `?time=HH:MM` | The clock reads that Copenhagen time; seconds still tick. Everything that reads the clock follows: the greeting, the window's light, the forecast's window, LEAVE NOW's quiet hours. The departures are moved by the same offset, so their countdowns stay true at the pinned time. |
 | `?sky=night`, `dawn`, `day`, `dusk` | Pins the light in the studio window, which otherwise follows the sun's real elevation. |
-| `/?quality=full`, `half` | The street only: holds it at 640 × 360 or at 320 × 180. A device that cannot keep up then loses frames only. Without the flag it starts at the first and falls back to the second by itself. |
+| `/?gpu=off`, `on` | The street only: `off` lets the processor draw it, as where there is no WebGL 2. `on` insists on the graphics chip, also on one that the browser only imitates. That is `--gpu` in the tools. |
+| `/?quality=full`, `half` | The street only: holds it at its full size, or at 640 × 360. Drawn by the processor those are 640 × 360 and 320 × 180. A device that cannot keep up then loses frames only. Without the flag it starts at the first and falls back to the second by itself. |
 | `/?shot=chase` | The street only: holds the camera to one way of filming, for looking at it. Where there is nobody to film like that, a still view is on until there is. |
 | `/?perf=1` | The street only: a panel over the picture, refreshed once a second, to be read off the television itself. It shows the frames a second, the rate the page has settled on and the size of the street; the usual and worst script time of a frame over five seconds, split into simulation, drawing and handing the pixels to the browser; how long the background workers take and how often they are late; and what the device is: Chromium and Silk version, viewport and pixel ratio, cores, WebGL and OffscreenCanvas support, and the graphics chip. The code for it is downloaded only with the flag. See [Measuring the Fire TV](#measuring-the-fire-tv). |
 | `/level?at=NN` | The level only ([LEVEL.md](LEVEL.md)): runs it NN seconds with a fixed seed and holds it there, so one moment of its loop can be photographed and the same URL is the same picture. Parsed by `levelHold` in `lib/level/world.ts`. |

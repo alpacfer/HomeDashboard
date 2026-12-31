@@ -52,6 +52,9 @@
 //   ?quality=full  The street only: holds it at 640 x 360 however slow the device
 //                  is, and `half` holds it at 320 x 180. Without the flag it
 //                  starts at the first and falls back to the second by itself.
+//   ?gpu=off       The street only: the processor draws it, as it does where there is
+//                  no graphics chip for WebGL 2. `on` insists on the chip, also on one
+//                  that the browser only imitates, which is how a screenshot is taken.
 //   ?shot=<name>   The street only: holds the camera to one way of filming, such as
 //                  chase, dash, overhead or gull. The names are in
 //                  lib/street/camera/rigs.ts. Where there is nobody to film like
@@ -83,6 +86,7 @@ export type DebugFlags = {
   scene: Scene | null;
   sky: Light | null;
   quality: Quality | null;
+  gpu: 'on' | 'off' | null;
   shot: string | null;
   perf: boolean;
 };
@@ -99,6 +103,7 @@ export function debugFlags(search: string): DebugFlags {
     scene: oneOf(SCENES, params.get('scene')),
     sky: oneOf(LIGHTS, params.get('sky')),
     quality: oneOf(QUALITIES, params.get('quality')),
+    gpu: oneOf(['on', 'off'], params.get('gpu')),
     shot: /^[a-z]{1,20}$/.exec(params.get('shot') ?? '')?.[0] ?? null,
     perf: params.get('perf') === '1',
   };

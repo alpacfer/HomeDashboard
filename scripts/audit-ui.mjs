@@ -32,7 +32,8 @@
 //                          --scene naming the matrix row it starts from).
 //   --width, --height      Viewport in CSS pixels. Default 1280 x 720, the
 //                          Fire TV's, and the only size the scale is checked at.
-//   --wait <ms>            Settle time after load. Default 2500.
+//   --wait <ms>            Settle time after load. Default 2500, and 9000 with --gpu,
+//                          where the street is built first.
 //   --console              Print everything each page logged.
 //   --chrome <path>        Chrome binary. Also read from $CHROME_PATH.
 //
@@ -128,6 +129,7 @@ const INSPECT = `(() => {
       box: { left: box.left, top: box.top, width: box.width, height: box.height },
       viewport: { width: innerWidth, height: innerHeight },
       rendering: getComputedStyle(canvas).imageRendering,
+      smooth: canvas.classList.contains('street-smooth'),
       label: canvas.getAttribute('aria-label') || '',
       transparent, tinted, colours,
     };
@@ -152,13 +154,16 @@ function judge(facts, colours, options) {
   }
   // The street falls back to half its size on a machine that cannot keep up,
   // unless ?quality= holds it at one of the two.
-  const sizes = options.layer ? [640] : options.street ? ({ full: [640], half: [320] }[options.quality] ?? [640, 320]) : [options.level ? 320 : 160];
+  // The graphics chip draws every pixel of the screen, and less only when it is late. Its edges are
+  // smooth and it has every colour there is, so that much is not looked at.
+  const chip = !options.layer && facts.smooth;
+  const sizes = options.layer ? [640] : chip ? [1280, 960, 640] : options.street ? ({ full: [640], half: [320] }[options.quality] ?? [640, 320]) : [options.level ? 320 : 160];
   if (!sizes.includes(facts.width) || facts.height !== facts.width * 9 / 16) {
     add('error', 'grid', 'the canvas is ' + facts.width + ' x ' + facts.height + ', expected ' + sizes.map(size => size + ' x ' + size * 9 / 16).join(' or '));
   }
   if (options.street) add('note', 'size', 'the street is ' + facts.width + ' x ' + facts.height);
   const sx = facts.box.width / facts.width, sy = facts.box.height / facts.height;
-  if (options.width === 1280 && options.height === 720) {
+  if (options.width === 1280 && options.height === 720 && !chip) {
     if (Math.abs(sx - Math.round(sx)) > 0.01 || Math.abs(sy - Math.round(sy)) > 0.01 || Math.abs(sx - sy) > 0.01) {
       add('error', 'scale', 'drawn at ' + sx.toFixed(3) + ' x ' + sy.toFixed(3) + ': not one whole factor, so pixels come out uneven');
     }
@@ -167,18 +172,18 @@ function judge(facts, colours, options) {
   if (Math.abs(facts.box.width - facts.viewport.width) > 1 || Math.abs(facts.box.height - facts.viewport.height) > 1 || facts.box.left || facts.box.top) {
     add('error', 'fill', 'the canvas is ' + Math.round(facts.box.width) + ' x ' + Math.round(facts.box.height) + ' at ' + Math.round(facts.box.left) + ', ' + Math.round(facts.box.top) + ' in a ' + facts.viewport.width + ' x ' + facts.viewport.height + ' viewport, not the whole screen');
   }
-  if (facts.rendering !== 'pixelated' && facts.rendering !== 'crisp-edges') add('error', 'smoothing', 'image-rendering is ' + facts.rendering + ', so the scale-up blurs every pixel');
+  if (!chip && facts.rendering !== 'pixelated' && facts.rendering !== 'crisp-edges') add('error', 'smoothing', 'image-rendering is ' + facts.rendering + ', so the scale-up blurs every pixel');
   if (options.layer) {
     if (facts.tinted) add('error', 'palette', facts.tinted + ' half-clear pixels are not plain black shading');
   } else if (facts.transparent) add('error', 'unpainted', facts.transparent + ' pixels were never painted; a canvas shows the last scene through them');
   const off = Object.keys(facts.colours).filter(hex =>
-    !colours.includes(hex) && !((options.street || options.layer) && (Number.parseInt(hex,16) & 0x070707) === 0));
+    !chip && !colours.includes(hex) && !((options.street || options.layer) && (Number.parseInt(hex,16) & 0x070707) === 0));
   if (off.length) add('error', 'palette', off.length + ' colours off the palette: ' + off.slice(0, 6).map(hex => '#' + hex + ' (' + facts.colours[hex] + ' px)').join(', '));
   const used = Object.keys(facts.colours).length;
   if (used < (options.layer ? 3 : 6)) add('error', 'blank', 'only ' + used + ' colours on screen; the scene did not draw');
   if (options.layer) return problems;
   if (options.level || options.street ? !facts.label.trim() : !facts.label.startsWith('Home TV')) add('warning', 'label', 'the canvas has no spoken summary for a screen reader');
-  add('note', 'colours', used + ' of ' + (colours.length + (options.street ? 32768 : 0)) + ' palette colours in use');
+  add('note', 'colours', used + (chip ? ' colours, by the graphics chip' : ' of ' + (colours.length + (options.street ? 32768 : 0)) + ' palette colours in use'));
   return problems;
 }
 
@@ -201,11 +206,11 @@ async function main() {
   const started = Date.now();
   const results = [];
   await waitForServer(pageUrl({ url: options.url }));
-  const { devtools, close } = await launchChrome(findChrome(options.chrome), width, height);
+  const { devtools, close } = await launchChrome(findChrome(options.chrome), width, height, options);
   try {
     for (const state of states) {
       const url = pageUrl({ url: options.url, ...state.args });
-      const { send, evaluate, logged } = await openPage(devtools, { url, width, height, reducedMotion: !!state.reducedMotion, wait: options.wait ?? 2500 });
+      const { send, evaluate, logged } = await openPage(devtools, { url, width, height, reducedMotion: !!state.reducedMotion, wait: options.wait ?? (options.gpu ? 9000 : 2500) });
       const route = new URL(url).pathname;
       const problems = judge(await evaluate(INSPECT), colours, { width, height, level: route === '/level', street: route === '/', quality: new URL(url).searchParams.get('quality') });
       for (const entry of logged) {

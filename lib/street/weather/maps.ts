@@ -29,16 +29,29 @@ const spot = new Float64Array(4);
 // Over so many metres they begin at the edge of the town.
 const BEGIN = 15;
 const wheels = (lane: number, drift: number) => clamp((0.33 + drift * 0.13 - Math.abs(lane - 0.76 + drift * 0.29)) * 4.7);
-function tracks() {
-  const x = spot[0], z = spot[1], y = spot[2], drift = spot[3];
-  if (x < EDGE) return wheels(offLane(spot), drift) * Math.min(1, (EDGE - x) / BEGIN);
+function lane() {
+  const x = spot[0], z = spot[1], y = spot[2];
+  if (x < EDGE) return offLane(spot);
   let lane = Math.min(Math.abs(x), Math.abs(x - EAST));
   if (y < -3) lane = Math.abs(Math.min(half, Math.max(-half, off(x))));
   else if (lane < 5.3) lane = Math.min(lane, Math.abs(lane - 3.54));
   const crossing = Math.abs(z - (x < 0 ? westSlope : SKEW) * x) * (x < 0 ? westCos : eastCos);
   if (y >= 0 && crossing < 7.3) lane = Math.min(lane, Math.abs(crossing - 1.75), Math.abs(crossing - 5.3));
   if (y >= 0 && Math.abs(z - NORTH) < 5.3) lane = Math.min(lane, Math.abs(Math.abs(z - NORTH) - 1.72));
-  return wheels(lane, drift);
+  return lane;
+}
+function tracks() {
+  const share = spot[0] < EDGE ? Math.min(1, (EDGE - spot[0]) / BEGIN) : 1;
+  return wheels(lane(), spot[3]) * share;
+}
+// How far a place is from the middle of the nearest lane, for whoever draws the tracks from a map.
+// Past the edges of the bridges the motorway is what lies there.
+export function laneAt(x: number, z: number) {
+  const { west, east } = CUT, bridge = Math.abs(z - (x < 0 ? westSlope : SKEW) * x) * (x < 0 ? westCos : eastCos) < 7.3;
+  spot[0] = x;
+  spot[1] = z;
+  spot[2] = x > west && x < east && !bridge ? CUT.floor : 0;
+  return lane();
 }
 
 // How readily each material whitens, how far a cell is from the average, and

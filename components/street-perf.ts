@@ -1,7 +1,8 @@
-import { StreetMeter, perfText, type Device } from '@/lib/street/perf';
+import { ChipMeter, chipText, StreetMeter, perfText, type Device } from '@/lib/street/perf';
 import type { StreetCadence } from '@/lib/street/pace';
 import type { Frame } from '@/lib/shared/pixel';
 import type { StreetCrew } from './street-crew';
+import type { Stats } from './street-gpu/player';
 
 // The ?perf=1 panel of the street page: what the device is and how it copes,
 // written over the picture to be read from the sofa. The page imports this file
@@ -30,11 +31,31 @@ function describe(): Device {
   };
 }
 
-export function openPerf(beside: HTMLElement, cadence: StreetCadence, crew?: StreetCrew['crew']) {
+function openPanel(beside: HTMLElement) {
   const panel = document.createElement('pre');
   panel.className = 'street-perf';
   beside.after(panel);
-  const device = describe(), meter = new StreetMeter();
+  return panel;
+}
+
+// The same panel where the graphics chip draws the street.
+export function openChipPerf(beside: HTMLElement) {
+  const panel = openPanel(beside), device = describe(), meter = new ChipMeter();
+  let written = -Infinity;
+  return {
+    made(began: number, took: number) { meter.made(began, took); },
+    shown(stamp: number, stats: Stats, moments: number) {
+      meter.on(stamp, stats);
+      if (stamp - written < 1000) return;
+      written = stamp;
+      panel.textContent = chipText(meter.read(), stats, moments, device);
+    },
+    close() { panel.remove(); },
+  };
+}
+
+export function openPerf(beside: HTMLElement, cadence: StreetCadence, crew?: StreetCrew['crew']) {
+  const panel = openPanel(beside), device = describe(), meter = new StreetMeter();
   let simulated = 0, written = -Infinity;
   return {
     simulated() { simulated = performance.now(); },

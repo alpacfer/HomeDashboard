@@ -68,6 +68,59 @@ export function browserName(agent: string) {
   return ['Chromium ' + (chromium ?? 'unknown'), silk && 'Silk ' + silk, model].filter(Boolean).join('  ');
 }
 
+const ms = (value: number) => value.toFixed(1);
+const yes = (value: boolean) => (value ? 'yes' : 'no');
+const deviceText = (device: Device) => [
+  browserName(device.agent),
+  device.width + ' x ' + device.height + ' at ' + Number(device.ratio.toFixed(3)) + 'x, ' + (device.cores || 'unknown') + ' cores',
+  'WebGL ' + yes(device.webgl) + ', WebGL 2 ' + yes(device.webgl2) + ', OffscreenCanvas ' + yes(device.offscreen),
+  device.gpu || 'GPU not named',
+];
+
+// The same where the graphics chip draws. The page only works out moments, and the worker that has
+// the chip says every now and then how many pictures it has shown since the last time.
+type Shown = { stamp: number; pictures: number; gap: number; work: number };
+export class ChipMeter {
+  private readonly moments: { stamp: number; took: number }[] = [];
+  private readonly seen: Shown[] = [];
+
+  made(stamp: number, took: number) {
+    forget(this.moments, stamp);
+    this.moments.push({ stamp, took });
+  }
+  on(stamp: number, { pictures, gap, work }: Omit<Shown, 'stamp'>) {
+    forget(this.seen, stamp);
+    this.seen.push({ stamp, pictures, gap, work });
+  }
+
+  read() {
+    const { moments, seen } = this, later = seen.slice(1), span = later.length ? seen[seen.length - 1].stamp - seen[0].stamp : 0;
+    const pictures = later.reduce((sum, one) => sum + one.pictures, 0);
+    return {
+      fps: span ? (pictures * 1000) / span : 0,
+      gap: Math.max(0, ...later.map(({ gap }) => gap)),
+      picture: pictures ? later.reduce((sum, { work }) => sum + work, 0) / pictures : 0,
+      usual: middle(moments.map(({ took }) => took)),
+      worst: Math.max(0, ...moments.map(({ took }) => took)),
+    };
+  }
+}
+
+export function chipText(
+  reading: ReturnType<ChipMeter['read']>, chip: { width: number; height: number; rate: number; refresh: number; draws: number; corners: number; smooth: number; trial?: readonly { size: string; took: number }[] }, moments: number, device: Device,
+) {
+  return [
+    ms(reading.fps) + ' frames a second, aiming for ' + chip.rate + ' on a ' + Math.round(1000 / chip.refresh) + ' Hz screen',
+    'street ' + chip.width + ' x ' + chip.height + ' by the graphics chip, ' + chip.smooth + ' samples a pixel',
+    'longest gap ' + Math.round(reading.gap) + ' ms, a picture takes the worker ' + ms(reading.picture),
+    'moments ' + moments + ' a second, ' + ms(reading.usual) + ' ms usual, ' + ms(reading.worst) + ' worst',
+    // The chip by itself, whatever the screen shows.
+    chip.trial ? 'chip ' + chip.trial.map(({ size, took }) => size + ': ' + ms(took)).join(', ') + ' ms' : 'chip is timed after twenty seconds',
+    chip.draws + ' pieces in the picture, ' + Math.round(chip.corners / 1000) + ' thousand corners on the chip',
+    ...deviceText(device),
+  ].join('\n');
+}
+
 // Who paints for a camera that moves: how many, how long they take, how often they are
 // late, and whether they paint half the size.
 export type Painters = { hands: number; zoom: 1 | 2; takes: number; late: number };
@@ -76,8 +129,6 @@ export function perfText(
   reading: ReturnType<StreetMeter['read']>, pace: { rate: number; hertz: number }, device: Device,
   picture: { width: number; height: number }, painters?: Painters,
 ) {
-  const ms = (value: number) => value.toFixed(1);
-  const yes = (value: boolean) => (value ? 'yes' : 'no');
   return [
     ms(reading.fps) + ' frames a second, aiming for ' + Math.round(pace.rate) + ' on a ' + Math.round(pace.hertz) + ' Hz screen',
     'street ' + picture.width + ' x ' + picture.height,
@@ -86,9 +137,6 @@ export function perfText(
     painters
       ? 'plates ' + painters.hands + ' workers, ' + ms(painters.takes) + ' ms each at ' + (painters.zoom === 1 ? 'full' : 'half') + ' size, ' + Math.round(painters.late * 100) + '% late'
       : 'plates none: still shots only',
-    browserName(device.agent),
-    device.width + ' x ' + device.height + ' at ' + Number(device.ratio.toFixed(3)) + 'x, ' + (device.cores || 'unknown') + ' cores',
-    'WebGL ' + yes(device.webgl) + ', WebGL 2 ' + yes(device.webgl2) + ', OffscreenCanvas ' + yes(device.offscreen),
-    device.gpu || 'GPU not named',
+    ...deviceText(device),
   ].join('\n');
 }

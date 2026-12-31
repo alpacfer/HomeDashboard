@@ -83,5 +83,8 @@ export function devServer(root = HERE) {
 
 /** The other checkout whose dev server holds `port`, or null. */
 export function foreignOwner(port, root = HERE) {
+  // Only one server can have it. A lock that a killed server left behind names a process that may
+  // be something else entirely by now.
+  if (devServer(root)?.port === port) return null;
   return allCheckouts(root).find(other => other !== real(root) && devServer(other)?.port === port) ?? null;
 }

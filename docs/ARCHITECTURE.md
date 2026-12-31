@@ -19,12 +19,38 @@ It is deployed to a Render free-plan web service and viewed in the Silk browser 
 | `npm run shot`, `npm run audit`, `npm run motion`, `npm run probe`, `npm run probe:transit` | `scripts/` | Debugging tools: a headless-Chrome capture, the canvas audit, the paint-cadence measurement, and a check of every forecast and departure provider through the project's own parsers. See [DEBUGGING.md](DEBUGGING.md). |
 
 The three displays share the data hooks. On the main page,
-`components/street-dashboard.tsx` makes pictures for two canvases. The street is the
-renderer's own buffer, 640 × 360 or 320 × 180, scaled by CSS.
-The clock, weather, bus board and their shading are a clear 640 × 360 layer
-over it, repainted only when `lib/street/street.ts` finds that they say something new.
+`components/street-dashboard.tsx` has two canvases, the street and what is written
+over it: the clock, the weather and the bus board, 640 × 360, repainted only when
+`lib/street/street.ts` finds that they say something new. It lets one of two draw.
+
+**The graphics chip**, wherever there is one for WebGL 2 (`components/street-played.ts`),
+at 1280 × 720. `lib/street/gpu.ts` lists the parts. Three threads share the work:
+
+| Thread | Does | Code |
+| --- | --- | --- |
+| The page | Works out *moments*: where everybody and the camera are, fifteen to thirty times a second and 0.4 seconds ahead | `lib/street/gpu/teller.ts`, `parts.ts`, `wardrobe.ts`, `pacing.ts` |
+| A builder | Turns the square and the town into lists of corners and textures, whatever is nearest to the camera first, and lets go of the small things it has left behind | `components/street-supply.worker.ts`, `lib/street/gpu/supply.ts` |
+| A painter | Has the chip and both canvases. For every refresh of the screen it works out where everybody is between two moments, and draws that | `components/street-gpu.worker.ts`, `components/street-gpu/`, `lib/street/gpu/timeline.ts` |
+
+So a moment that takes long costs nobody a picture, and the camera glides at 60 a
+second over a street that is worked out at 15. For that everybody has a number that stays theirs from one
+moment to the next (`Parts` in `lib/street/gpu/parts.ts`): whoever gets another one jumps
+instead of gliding, and seems to tremble. The models, the light, the weather and the camera are the same as
+for the other way to draw, and nothing in them knows who does.
+
+Two things a chip needs that the processor did not. It draws all faces at once, so two in one
+plane would flicker through each other: `lib/street/gpu/coplanar.ts` finds them and puts
+the later one a step behind. And it draws from small copies of a texture what is far off
+(`lib/street/gpu/skins.ts`), or the distance would crawl with every step of the camera.
+
+When the browser takes the chip away it is opened again, and after four times in
+a row the processor draws for ten minutes.
+
+**The processor**, everywhere else, with reduced motion and with `/?gpu=off`
+(`components/street-drawn.ts`). The street is then the renderer's own buffer, 640 × 360
+or 320 × 180, scaled by CSS. The rest of this section up to the simulation is about that.
 `Street.paint` serves the page and `Street.draw` gives the tools both in one
-picture.
+picture, so `npm run shot -- --street-frame`, `same` and `bench` show this one too.
 
 Making a picture and showing it are two jobs. The page makes them for moments that are
 evenly spaced and up to a third of a second away, as many as ten ahead, and a worker of
@@ -579,6 +605,7 @@ Home TV replaced a dashboard of DOM panels in October 2026: a painted clock with
 | The palette, Ramona, the icons | `lib/shared/tv-art.ts` | `tests/tv-art.test.mjs` |
 | Fonts, shapes, sprites, text wrapping | `lib/shared/pixel.ts` | `tests/pixel.test.mjs` |
 | The frame rate, the scale, the canvas | `components/home-tv.tsx`, `app/globals.css` | `npm run motion`, `npm run audit`, `DEPLOYMENT.md` |
+| How the graphics chip draws the street | `lib/street/gpu.ts`, which says which file in `lib/street/gpu/` does what, and `components/street-gpu/` | `tests/street-gpu-*.test.mjs`, `npm run shot -- --url / --gpu`, `/?perf=1` on the television, `DEPLOYMENT.md` |
 | Forecast providers, payload parsing, or fallback order | `lib/data/forecast-sources.ts` | `tests/forecast-sources.test.mjs`, `DEPLOYMENT.md` |
 | Condition or rain classification, intensity bands | `lib/data/weather.ts` | `tests/weather.test.mjs` |
 | Forecast window or headline wording | `lib/data/forecast-summary.ts` | `tests/forecast-summary.test.mjs` |
