@@ -89,3 +89,10 @@ test('nobody is gone to who is far off, and where the camera goes is told while 
   assert.ok(soon && last, 'never filmed');
   assert.ok(Math.hypot(soon.x - last.x, soon.z - last.z, soon.height - last.height) < 3, 'it said it would be elsewhere');
 });
+
+test('a bridge over the rails is in the way from below, and nothing on it is', () => {
+  // The street in front of the station goes over the cutting here, as low as any other street.
+  const x = -721.9, z = -631.9, deck = land(x, z) + 0.2;
+  assert.ok(!space.free(x, z, deck, 0.3));
+  assert.ok(space.free(x, z, deck + 1.6) && space.free(x, z, deck - 1.8));
+});

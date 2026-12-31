@@ -54,7 +54,7 @@ const HURRY = 26;
 const SLIPS = [0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1] as const;
 // A camera that is fixed to a car sees a hedge or a wall so many seconds before it gets there,
 // and is over the roof of the car by then, as quickly as this.
-const AHEAD = [0.5, 1, 1.5, 2] as const, DODGES = 0.95, BACK = 0.6, CLEAR = 0.45;
+const AHEAD = [0, 0.2, 0.4, 0.7, 1, 1.5, 2] as const, SURE = 1, PASSED = 0.25, DODGES = 0.95, BACK = 0.6, CLEAR = 0.45;
 // From there one sees little of them: if it goes on for so many seconds, another angle is better.
 const DODGED = 0.7;
 // How long it takes to sit down behind their eyes, how long to see somebody off, and how long
@@ -64,7 +64,7 @@ const SINKS = 0.8, PARTS = 3.2, SHUT = 2.2;
 const LAST = 9, STALE = 2;
 // How much longer than the angle is good for at the least it holds it, how far round them the next
 // one may be, and what it costs to go there.
-const HOLDS = 8, ROUND = 1.7, SWINGS = 9;
+const HOLDS = 13, MOST = 0.66, ROUND = 1.7, SWINGS = 9;
 // What their own eyes may be worth at the most for not having been seen for long: 14 is what any
 // other angle gets.
 const OWN = 30;
@@ -77,7 +77,7 @@ export function voyage(focus: Focus, salt: number, { opening, length, unseen = (
   let heading: number | undefined, now: Held | undefined, before: Held | undefined, count = 0;
   let queue: AngleName[] = [], best: Choice | undefined, judged = 0, swing = 0, waited = 0;
   // Where it stays behind, how much of it has, and when they were gone.
-  let last: Eye | undefined, still: Eye | undefined, stays = 0, gone: number | undefined, stands = false, past = 0, vx = 0, vz = 0, fixed = false, arrives = false, dodge = 0, dodged = 0;
+  let last: Eye | undefined, still: Eye | undefined, stays = 0, gone: number | undefined, stands = false, past = 0, vx = 0, vz = 0, fixed = false, arrives = false, dodge = 0, dodged = 0, over = 0;
 
   const suits = (name: AngleName) => {
     const { who, gaits } = angleOf(name);
@@ -105,7 +105,7 @@ export function voyage(focus: Focus, salt: number, { opening, length, unseen = (
   // Where it gets out of the way: in line with them and just over them, still looking at them.
   const above = (wish: Wish): Wish => ({ ...wish, off: 0, far: Math.max(wish.far, focus.length / 2 + 2.2), up: focus.high + 1.4, ahead: 0, over: 0.6 * focus.high, tele: 1 });
   // Whether something is in the way of a camera that is fixed to them.
-  const meets = ({ space, actors }: Stage, { round, far, off, up }: Wish) => AHEAD.some((s) => {
+  const meets = ({ space, actors }: Stage, { round, far, off, up }: Wish) => AHEAD.findLast((s) => {
     const x = focus.x + focus.speed * s * Math.cos(focus.angle), z = focus.z + focus.speed * s * Math.sin(focus.angle), way = heading! + round;
     const ex = x - far * Math.cos(way) - off * Math.sin(heading!), ez = z - far * Math.sin(way) + off * Math.cos(heading!), y = focus.up(up);
     return !space.free(ex, ez, y, CLEAR) || !!postAt(actors, ex, ez, y, 2 * CLEAR);
@@ -130,7 +130,7 @@ export function voyage(focus: Focus, salt: number, { opening, length, unseen = (
       const wish = wishFor(name, angle, 0.3, side), swings = from ? Math.abs(turn(wish.round - from.round)) : 0;
       if (now && (swings > ROUND || !goes(now.angle, from!, angle, wish) || ((angle.own || now.angle.own) && !slips(stage, from!, wish, !!angle.own)))) continue;
       const soon = Math.min(14, focus.speed * 1.3);
-      const free = angle.own ? 1 : angle.fixed && meets(stage, wish) ? 0 : Math.min(sight(stage, wish, 0), 0.25 + 0.75 * sight(stage, wish, soon));
+      const free = angle.own ? 1 : angle.fixed && meets(stage, wish) !== undefined ? 0 : Math.min(sight(stage, wish, 0), 0.25 + 0.75 * sight(stage, wish, soon));
       const news = Math.min(angle.own ? OWN : 14, unseen(name) / 9), other = !now || angle.family !== now.angle.family ? 5 : 0, lift = from && Math.abs(from.up - wish.up) > 4 ? 3 : 0;
       const value = angle.worth + news + other + lift + 10 * part(salt, count * 2 + (side > 0 ? 1 : 0)) - 40 * (1 - free) - (from ? timeFor(from, wish) + SWINGS * swings : 0) - (start ? away(wish, start) / 2 : 0);
       if (!best || value > best.value) best = { name, side, value };
@@ -140,7 +140,7 @@ export function voyage(focus: Focus, salt: number, { opening, length, unseen = (
     const angle = angleOf(name), from = now;
     before = now;
     const [least, more] = angle.holds;
-    now = { name, angle, side, began: age, hold: least + HOLDS + more * part(salt, 400 + count), takes: 0 };
+    now = { name, angle, side, began: age, hold: Math.min(least + HOLDS + more * part(salt, 400 + count), MOST * length), takes: 0 };
     if (from) {
       const a = wishFor(from.name, from.angle, 1, from.side), b = wishFor(name, angle, 0, side);
       swing = turn(b.round - a.round);
@@ -246,7 +246,9 @@ export function voyage(focus: Focus, salt: number, { opening, length, unseen = (
       if (crane.hidden > (left > LAST || stage.talking ? LOST : HIDDEN) || (waited > WAITS && !stage.talking)) return;
 
       // Something is in the way of where it is fixed.
-      const met = fixed && !own && meets(stage, wish);
+      const meeting = fixed && !own ? meets(stage, wish) : undefined, met = meeting !== undefined || age < over;
+      // It stays up until it is past that, and does not come down on the end of a hedge.
+      if (meeting !== undefined) over = Math.max(over, age + Math.min(meeting, SURE) + PASSED);
       dodge += clamp((met ? 1 : 0) - dodge, -BACK * dt, DODGES * dt);
       dodged = dodge > 0.5 ? dodged + dt : 0;
       let eye = crane.place(stage, dt, focus, heading, dodge > 0 ? between(wish, above(wish), dodge) : wish, close);

@@ -17,6 +17,7 @@
 // And whether the camera means it (scripts/lib/street-seen.mjs):
 //   empty     nobody who moves is to be seen in the picture
 //   turning   the picture is seen to turn, and how often a minute it turns back
+//   wavers    how often a minute it pans, tilts or rises one way and back again within seconds
 //   lost      the one that the shot is about is not in it
 //   shots     how many seconds it usually stays with one angle, and how many are under five
 //   said      how many lines of talk and thought there were, and how many could be read from
@@ -119,9 +120,9 @@ else {
     console.log('street'.padEnd(20) + kinds.map((kind) => kind.padStart(12)).join('') + '     speed usual/most, push, twist');
     results.forEach(({ seed, count, faults, usual }, i) => console.log((`${seed}  ${jobs[i].name}`).padEnd(20) +
       kinds.map((kind) => (faults.filter((one) => one.kind === kind).length + ' / ' + count[kind]).padStart(12)).join('') + `     ${usual.speed.toFixed(1)}/${usual.fastest.toFixed(1)}, ${usual.push.toFixed(1)}, ${usual.twist.toFixed(1)}`));
-    console.log('\nwhat there is to see     empty (longest)   turning  back/min   lost     shots, under 5 s     said, whole');
-    results.forEach(({ seed, intent: { empty, spans, turning, backs, lost, shots, speech } }, i) => console.log((`${seed}  ${jobs[i].name}`).padEnd(24) +
-      `${(100 * empty).toFixed(1).padStart(5)} % (${Math.max(0, ...spans.map(({ seconds }) => seconds)).toFixed(0)} s)`.padEnd(19) + `${(100 * turning).toFixed(0).padStart(5)} %${backs.toFixed(1).padStart(9)}${(100 * lost).toFixed(1).padStart(8)} %${shots.usual.toFixed(1).padStart(8)} s${(100 * shots.short).toFixed(0).padStart(6)} %${String(speech.lines).padStart(12)}${String(speech.whole).padStart(6)}`));
+    console.log('\nwhat there is to see     empty (longest)   turning  back/min  wavers   lost     shots, under 5 s     said, whole');
+    results.forEach(({ seed, intent: { empty, spans, turning, backs, wavers, lost, shots, speech } }, i) => console.log((`${seed}  ${jobs[i].name}`).padEnd(24) +
+      `${(100 * empty).toFixed(1).padStart(5)} % (${Math.max(0, ...spans.map(({ seconds }) => seconds)).toFixed(0)} s)`.padEnd(19) + `${(100 * turning).toFixed(0).padStart(5)} %${backs.toFixed(1).padStart(9)}${wavers.toFixed(1).padStart(8)}${(100 * lost).toFixed(1).padStart(8)} %${shots.usual.toFixed(1).padStart(8)} s${(100 * shots.short).toFixed(0).padStart(6)} %${String(speech.lines).padStart(12)}${String(speech.whole).padStart(6)}`));
     const now = results.slice(0, seeds.length), time = new Map();
     for (const { stays } of now) for (const { place, from, to } of stays) time.set(place, [...(time.get(place) ?? []), to - from]);
     const all = [...time.values()].flat().reduce((a, b) => a + b, 0);

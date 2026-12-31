@@ -3,6 +3,7 @@
 // somebody first asks about a place, and forgotten when there are too many of them.
 import { flat, type Land } from '@/lib/street/land';
 import { FINE as STEPS, NOTHING, ORIGIN, outskirts, PAGE, Pages, Parts, type Mesh, type Packed } from '@/lib/street/render';
+import { byRailway, CUTTING, locate, railAt } from '@/lib/street/town/rail';
 import { Slender, slender } from './slender';
 
 // Whoever has the parts already, as the view does.
@@ -26,12 +27,18 @@ export const GROUND = 0.5;
 // How far around a camera to be ready, and how much of the town may be built for that in a frame.
 const AROUND = 46, SPARE = 120;
 
+// A bridge is as low as the street that goes over it, but down on the rails one is under it.
+const CROSSES = 3, ROW = 65536;
+const bridges = (x: number, z: number, y: number) => x > CUTTING.to && x < CUTTING.from && byRailway(x, z) && y > railAt(locate(x, z).d) + CROSSES;
+
 export class TownClearance {
   // West of here the town has something to say.
   readonly edge: number;
   private readonly walls = new Pages(FINE, WALLS, NOTHING, (u, v, cells) => this.stand(u, v, cells));
   private readonly tops = new Pages(FINE, TOPS, NOTHING, (u, v, cells) => this.cover(u, v, cells));
   private readonly posts = new Slender();
+  // How high the bridges are over the rails, by their cells.
+  private readonly decks = new Map<number, number>();
   private readonly loader: Loader;
   private readonly land: Land;
 
@@ -101,7 +108,14 @@ export class TownClearance {
       if (top !== NOTHING && low < top && high > -this.at(this.walls, u + ORIGIN, 2 * v + 1 + ORIGIN)) return false;
     }
     // Whoever makes a page finds these as well.
-    return this.posts.free(x, z, y, r);
+    return this.posts.free(x, z, y, r) && !this.decked(x, z, y, r);
+  }
+
+  private decked(x: number, z: number, y: number, r: number) {
+    if (!this.decks.size || x < CUTTING.to - r || x > CUTTING.from + r) return false;
+    const cell = (v: number) => Math.floor(v * FINE);
+    for (let v = cell(z - r); v <= cell(z + r); v++) for (let u = cell(x - r); u <= cell(x + r); u++) if (Math.abs((this.decks.get(v * ROW + u) ?? Infinity) - y) < r) return true;
+    return false;
   }
 
   roof(x: number, z: number, r: number) {
@@ -158,8 +172,10 @@ export class TownClearance {
       }
       let above = false;
       for (let i = from; i < to && !above; i += 5) above = c[i + 1] > land(c[i], c[i + 2]) + GROUND;
-      if (!above) return;
+      if (!above && !bridges((x0 + x1) / 2, (z0 + z1) / 2, y0)) return;
       const mark = (across: number, down: number, h: number) => {
+        // A deck is not one with the roof of what stands on it: one goes between the two.
+        if (!above) return void this.decks.set((down / 2 + v / 2) * ROW + across + u, h / STEPS);
         const at = down * PAGE + across;
         if (h > cells[at]) cells[at] = h;
         if (-h > cells[at + PAGE]) cells[at + PAGE] = -h;

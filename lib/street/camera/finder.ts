@@ -34,7 +34,7 @@ const ROOM = 0.8, MOVES = [1.6, 4.5] as const, moves: readonly Move[] = ['in', '
 const LEAST = 1.5, LATER = 7;
 
 // How long a way is, in metres, how fast one goes along it, and how much one may turn.
-const WAY = [13, 46] as const, PACE = [1.25, 2.7] as const, TURNS = 0.95, STEPS = 14;
+const WAY = [13, 46] as const, PACE = [1, 2.1] as const, TURNS = 0.95, STEPS = 14;
 // How many of them are kept, and what they gain for being one.
 const WAYS = 4, MOVING = 0.9;
 
@@ -94,7 +94,7 @@ export class Finder {
     // The same way to look all along, more or less.
     const [a, b, c] = eyes.map((eye, i) => look(eye, aims[i], tele)), swing = Math.abs(turn(b.angle - a.angle)) + Math.abs(turn(c.angle - b.angle));
     if (swing > TURNS || c.pitch > 0.6 || !open(space, eyes) || !space.sure) return;
-    const long = Math.hypot(far, high2 - high), seconds = clamp(long / mix(...PACE, part(salt, 27)), 15, 30);
+    const long = Math.hypot(far, high2 - high), seconds = clamp(long / mix(...PACE, part(salt, 27)), 20, 36);
     // Down where they drive it is in nobody's way, neither at the beginning nor at the end.
     if (stands(stage.actors, end.x, end.z, high2) || stands(stage.actors, eyes[1].x, eyes[1].z, mix(high, high2, 0.5))) return;
     const there = [a, b, c].map((eye, i) => worth(stage, eye, eye.height - land(eye.x, eye.z), paceOf, (seconds / 2) * i));

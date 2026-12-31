@@ -169,7 +169,7 @@ export function moved([x, z, h, tx, tz, ty]: View, move: Move, by: number): View
 const real = ([x, z, h, tx, tz, ty]: View): [eye: Place, aim: Place] => [{ x, z, y: land(x, z) + h }, { x: tx, z: tz, y: land(tx, tz) + ty }];
 const between = (a: Place, b: Place, u: number): Place => ({ x: mix(a.x, b.x, u), z: mix(a.z, b.z, u), y: mix(a.y, b.y, u) });
 // How long one looks, in seconds, at least and how much longer.
-const LASTS = [17, 8] as const;
+const LASTS = [24, 10] as const;
 
 export function vista({ name, from, to, tele }: Pick<Vista, 'name' | 'from' | 'to'> & { tele?: number }, salt: number): Rig {
   const turned = part(salt, 9) < 0.35, length = LASTS[0] + LASTS[1] * part(salt, 10), [first, last] = turned ? [real(to), real(from)] : [real(from), real(to)];

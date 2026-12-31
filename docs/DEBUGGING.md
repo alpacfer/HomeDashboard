@@ -144,10 +144,12 @@ npm run street:take -- --against HEAD            # and how it was at a commit
 `cuts`, `jerks`, `through`, `close`, `inside` and `buried` are about how it moves, measured on the
 faces that are drawn (`scripts/lib/street-walls.mjs`) and not on the coarse map that the camera
 itself goes by. The rest is about what one sees (`scripts/lib/street-seen.mjs`): how much of the
-time the picture is `empty`, how much of it it turns and how fast, how long an angle stays, and
-how many lines could be read from the first word to the last. In December 2026 that was, in all
-140 minutes: no cuts, nothing gone through, about three jerks in twenty minutes, empty for 6 to
-14 % of the time, and every line readable. The camera before that cut 442
+time the picture is `empty`, how much of it it turns, how often it `wavers`, how long an angle
+stays, and how many lines could be read from the first word to the last. To waver is to pan, tilt
+or rise one way and back again within five seconds: that is what looks undecided. On 31 December
+2026 it was, in all 140 minutes: no cuts, nothing gone through, about two jerks in twenty minutes,
+1.6 wavers a minute (3.2 before a passage was one gesture), empty for 1 to 20 % of the time, and
+every line readable. The camera before that cut 442
 times and went through something 106 times. A single street differs from run to run of the code far more than all seven
 do, so go by all of them.
 

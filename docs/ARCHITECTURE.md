@@ -309,9 +309,15 @@ operator (`lib/street/camera/operator.ts`). It has a place, a speed and a weight
 put it anywhere: it is told where to be and gets there, pushed and turned no harder than somebody
 could who carries it. A shot is only what it is told for a while. From one to the next it goes by
 a passage (`passage.ts`): it leaves with the speed that it has, looks at what comes next while it
-is on its way, goes over whatever stands in between, and arrives with the speed of the next shot.
-If there is no way that is clear, the shot is not made. So nobody sees where one shot ends and
-another begins.
+is on its way, goes round or over whatever stands in between, and arrives with the speed of the
+next shot. If there is no way that is clear, the shot is not made. So nobody sees where one shot
+ends and another begins.
+
+A camera looks undecided when it goes one way and then the other. So a passage is one gesture: one
+turn, which takes up the turn that the head is in already, and one tilt, neither of them more than a
+little past where it ends. It knows who will be driving there, so that the guard need not lift it
+on the way. And it is kept to: if the camera falls behind, the way waits for it, and so does the
+shot. If it is stuck, it looks for another way to the same shot, and only then for another shot.
 
 The journey (`journey.ts`) says where. The map is ten places, each next door to a few others.
 The camera stays in one for a minute or two, longer if there is much going on, and then only goes
@@ -347,8 +353,9 @@ height and lens for them.
 
 Three things keep the camera out of what stands there. `clearance.ts` and `town.ts` know the
 walls, roofs and trees; a rig and a passage are only made where those leave room. The guard
-(`guard.ts`) looks two seconds ahead and lifts the camera over whoever drives by. The operator
-brakes in front of anything that is left. In a car, or in somebody's head, whoever it is in is not
+(`guard.ts`) looks two seconds ahead, along the passage if it is on one, and lifts the camera over
+whoever drives by. The operator brakes in front of anything that is left, but not for the road
+that it is low over: that only keeps it from sinking. In a car, or in somebody's head, whoever it is in is not
 drawn. `npm run street:take` plays hours of this and says whether it held: cuts, knocks, walls
 gone through, empty pictures, and lines that could not be read to the end.
 

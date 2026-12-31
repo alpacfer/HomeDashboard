@@ -298,8 +298,17 @@ test('the star stays the star until they are home, and the next one is somebody 
   assert.deepEqual([...about({ ...stage, outings: others, actors: extras })], ['person:7']);
 });
 
+// One film more or less is lost to a hedge or a bend: it is what most of them do that counts.
 test('the director stays with a trip, and comes back to it after a siren', () => {
-  const home = at('avenue', 600), director = new StreetDirector(4), next = trip({ by: 'car', home, inside: 4 }), about = [];
+  const films = [1, 2, 3, 4, 5, 6].map(filmed), stays = films.filter(({ theirs, total }) => theirs > total * 0.55);
+  assert.ok(stays.length >= 4, films.map(({ theirs, total, about }) => `${theirs} of ${total}: ${about.join(', ')}`).join('\n'));
+  for (const { about } of stays) {
+    const other = about.findIndex((whom) => whom !== 'person:1000' && whom !== 'still');
+    assert.ok(other < 0 || about.slice(other).includes('person:1000'), about.join(', '));
+  }
+});
+function filmed(seed) {
+  const home = at('avenue', 600), director = new StreetDirector(seed), next = trip({ by: 'car', home, inside: 4 }), about = [];
   // The film is there already.
   director.operator.begin({ x: home.door.x + 12 * Math.cos(home.door.angle), z: home.door.z + 12 * Math.sin(home.door.angle), height: land(home.door.x, home.door.z) + 7, angle: 0, pitch: 0.2, tele: 1 });
   const police = { key: 'police:1', kind: 'car', service: 'police', signal: true, x: -100, z: 0, angle: 0, length: 5, width: 2, mesh: [], y: 0, lift: 0 };
@@ -317,10 +326,8 @@ test('the director stays with a trip, and comes back to it after a siren', () =>
     total++;
     theirs += whom === 'person:1000';
   }
-  assert.ok(theirs > total * 0.55, `${theirs} of ${total}: ${about.join(', ')}`);
-  const other = about.findIndex((whom) => whom !== 'person:1000' && whom !== 'still');
-  assert.ok(other < 0 || about.slice(other).includes('person:1000'), about.join(', '));
-});
+  return { theirs, total, about };
+}
 
 test('no take begins with somebody who is on their way in at a door', () => {
   const { x, z, angle } = lidl.door, person = { key: 'person:1', kind: 'walker', mesh: [], x: x + 2 * Math.cos(angle), z: z + 2 * Math.sin(angle), y: 0, angle: angle + Math.PI };

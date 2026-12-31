@@ -14,11 +14,11 @@ const DOWN = 3.8, UP = 7;
 // How far ahead it looks for a roof, in seconds of its way.
 const SOON = [0, 0.7, 1.4] as const;
 // How fast it turns at the most, in radians a second, and how fast it gets to that.
-const TURNS = 0.8, STARTS = 3, TILTS = 0.8;
+const TURNS = 0.65, STARTS = 1.6, TILTS = 0.5;
 // How fast the arm is drawn in and let out again, in metres a second.
 const DRAWN = 10;
 // How far it goes up to look over what is in the way, and how fast, in metres a second.
-const HIGHER = 9, CLIMBS = 5, SINKS = 1.2;
+const HIGHER = 9, CLIMBS = 3, SINKS = 0.7;
 
 export class Crane {
   private boom = new Boom();
@@ -107,16 +107,17 @@ export class Head {
   private aim = 0;
   private spin = 0;
   private pitch = 0;
+  // One that stands on a post turns quicker than one that is carried, and gets there quicker too.
   constructor(private readonly most = TURNS) {}
   follow(eye: Eye, dt: number): Eye {
     if (this.angle === undefined || !dt) {
       this.angle = eye.angle;
       this.pitch = eye.pitch;
     } else {
-      const quick = STARTS * dt, wants = clamp(turn(eye.angle - this.aim) / dt + 5 * turn(eye.angle - this.angle), -this.most, this.most);
+      const agile = this.most / TURNS, quick = STARTS * agile * dt, tilts = TILTS * agile * dt, wants = clamp(turn(eye.angle - this.aim) / dt + 5 * turn(eye.angle - this.angle), -this.most, this.most);
       this.spin += clamp(wants - this.spin, -quick, quick);
       this.angle += this.spin * dt;
-      this.pitch += clamp(eye.pitch - this.pitch, -TILTS * dt, TILTS * dt);
+      this.pitch += clamp(eye.pitch - this.pitch, -tilts, tilts);
     }
     this.aim = eye.angle;
     return { ...eye, angle: this.angle, pitch: this.pitch };

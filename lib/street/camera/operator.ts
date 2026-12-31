@@ -10,7 +10,7 @@ import { clamp, turn, type Eye } from './stage';
 // What it may do at the most: how hard it goes along with what it is told, how hard it is
 // pushed to catch up, and how fast it is while it does. In metres and radians a second.
 type Limits = { along: number; push: number; pace: number };
-const MOVES: Limits = { along: 9, push: 8, pace: 14 }, TURNS: Limits = { along: 2.2, push: 1.8, pace: 0.7 }, ZOOMS: Limits = { along: 4, push: 2.5, pace: 1.2 };
+const MOVES: Limits = { along: 9, push: 8, pace: 14 }, TURNS: Limits = { along: 1.3, push: 1.1, pace: 0.6 }, ZOOMS: Limits = { along: 4, push: 2.5, pace: 1.2 };
 // And how much of all that may begin or end in a second: this is what takes the knocks out.
 const EASES = 7;
 // Fixed to a car, or in somebody's head, it goes where they go.
@@ -165,7 +165,11 @@ export class Operator {
     const soon = pace / (2 * STOPS) + 0.1;
     // Often enough to find a post.
     const looks = Math.ceil((Math.hypot(pace, vy) * soon) / LOOKS);
-    for (let i = 1; i <= looks; i++) if (!fits(x + (vx * soon * i) / looks, z + (vz * soon * i) / looks, y + (vy * soon * i) / looks, room)) return true;
+    for (let i = 1; i <= looks; i++) {
+      const s = (soon * i) / looks, px = x + vx * s, pz = z + vz * s;
+      // What it only sinks into, the road above all, is no reason to stop: it stays as high as it is.
+      if (!fits(px, pz, y + vy * s, room) && (vy >= 0 || !fits(px, pz, y, room))) return true;
+    }
     return false;
   }
 
@@ -181,7 +185,7 @@ export class Operator {
   // There is something right in front of it. It slides along that, or stays.
   private stop([x, y, z]: number[], fits: (x: number, z: number, y: number) => boolean) {
     const { body } = this, [tx, ty, tz] = body.at, [vx, vy, vz] = body.speed;
-    for (const [px, py, pz, a, b, c] of [[x, ty, z, 0, 1, 0], [tx, ty, z, 1, 1, 0], [x, ty, tz, 0, 1, 1], [tx, y, z, 1, 0, 0], [x, y, tz, 0, 0, 1]]) if (fits(px, pz, py)) {
+    for (const [px, py, pz, a, b, c] of [[tx, y, tz, 1, 0, 1], [x, ty, z, 0, 1, 0], [tx, ty, z, 1, 1, 0], [x, ty, tz, 0, 1, 1], [tx, y, z, 1, 0, 0], [x, y, tz, 0, 0, 1]]) if (fits(px, pz, py)) {
       body.at = [px, py, pz];
       body.speed = [vx * a, vy * b, vz * c];
       return;

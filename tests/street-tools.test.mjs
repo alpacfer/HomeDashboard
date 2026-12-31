@@ -154,3 +154,16 @@ test('a camera that goes through a wall is found, and one that passes beside it 
   assert.deepEqual(nearestOn([-3, -3, 0], ...wall), [0, 0, 0]);
   assert.deepEqual(nearestOn([2, -6, 1], ...wall), [2, 0, 0]);
 });
+
+test('a camera wavers if it goes one way and back at once, not if it ends a move', async () => {
+  const { Wavers } = await import('../scripts/lib/street-seen.mjs');
+  const counted = (value) => {
+    const wavers = new Wavers(0.12);
+    for (let i = 0; i < 30 * 30; i++) wavers.step(i / 30, value(i / 30));
+    return wavers.count;
+  };
+  assert.equal(counted((t) => t / 10), 0);
+  assert.equal(counted((t) => Math.sin(t / 5)), 0);
+  assert.equal(counted((t) => 0.05 * Math.sin(3 * t)), 0);
+  assert.ok(counted((t) => 0.3 * Math.sin(3 * t)) > 20);
+});

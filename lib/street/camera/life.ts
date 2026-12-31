@@ -22,7 +22,7 @@ type PaceOf = (key: string) => Pace | undefined;
 
 const families: Record<Opening, Rig['family']> = { along: 'behind', aloft: 'above', close: 'low' };
 // How long a take of them is, at least and at most.
-const LASTS = [30, 46] as const;
+const LASTS = [42, 64] as const;
 // And of whoever goes where the film wants to go: all the way, if they do.
 const RIDES = 85;
 // What it is worth that they are out with somebody, and talk. Then how much there is to see in

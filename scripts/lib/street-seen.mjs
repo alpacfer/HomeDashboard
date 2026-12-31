@@ -12,9 +12,33 @@ export const FAST = 0.8;
 const SMALL = 5, EDGE = { x: 24, top: 6, bottom: 172 };
 const LIVES = new Set(['walker', 'bike', 'car', 'bus', 'gull']);
 
+// Whether something changes its mind: it goes one way, by more than `least`, and back again before
+// `within` seconds are over. Once is a move that ends. Twice so soon is a camera that wavers.
+export class Wavers {
+  count = 0;
+  way = 0;
+  since = -Infinity;
+  constructor(least, within = 5) {
+    Object.assign(this, { least, within });
+  }
+  step(t, value) {
+    this.far ??= value;
+    if (!this.way) {
+      if (Math.abs(value - this.far) > this.least) [this.way, this.far, this.at] = [Math.sign(value - this.far), value, t];
+    } else if ((value - this.far) * this.way >= 0) [this.far, this.at] = [value, t];
+    else if ((this.far - value) * this.way > this.least) {
+      if (t - this.at < this.within && this.at - this.since < this.within) this.count++;
+      [this.since, this.way, this.far, this.at] = [this.at, -this.way, value, t];
+    }
+  }
+}
+
 export async function watcher({ root, fps }) {
   const { project, headOf } = await engine('street/talk/place.ts', root), { land } = await engine('street/land.ts', root);
   const sum = { fast: 0, frames: 0, empty: 0, turning: 0, lost: 0, about: 0 }, spans = [], shots = [], lines = [], by = new Map(), rates = [];
+  // By how much it has to pan or tilt, in radians, and to rise, in metres, for anybody to see it.
+  const wavers = { pan: new Wavers(0.12), tilt: new Wavers(0.08), height: new Wavers(1.2) };
+  let pan = 0;
   let last, gone = 0, way = 0, turned = 0, backs = 0, line, before = new Map();
 
   // Whether somebody is in the picture, large enough, with nothing in between.
@@ -45,6 +69,10 @@ export async function watcher({ root, fps }) {
           way = side;
         }
       }
+      if (last) pan += turn(camera.angle - last.angle) * Math.max(0.25, Math.cos(camera.pitch));
+      wavers.pan.step(t, pan);
+      wavers.tilt.step(t, camera.pitch);
+      wavers.height.step(t, camera.height);
       last = { ...camera };
       // Who moves, now and then, is what there is to see. A parked car is not.
       if (sum.frames % 5 === 0) {
@@ -94,7 +122,7 @@ export async function watcher({ root, fps }) {
       const minutes = sum.frames / fps / 60, long = shots.map(({ from, to }) => to - from).sort((a, b) => a - b), at = (list, u) => list.sort((a, b) => a - b)[Math.floor(list.length * u)] ?? 0;
       const told = lines.filter((one) => one.ended !== undefined), whole = told.filter((one) => one.ended > one.seconds - 0.2), faced = told.filter((one) => one.seen > 0.9 * one.frames);
       return {
-        empty: sum.empty / sum.frames, spans, turning: sum.turning / sum.frames, fast: sum.fast / sum.frames, backs: backs / minutes, lost: sum.lost / (sum.about || 1), rate: [at(rates, 0.5), at(rates, 0.9), at(rates, 0.99)],
+        empty: sum.empty / sum.frames, spans, turning: sum.turning / sum.frames, fast: sum.fast / sum.frames, backs: backs / minutes, wavers: (wavers.pan.count + wavers.tilt.count + wavers.height.count) / minutes, lost: sum.lost / (sum.about || 1), rate: [at(rates, 0.5), at(rates, 0.9), at(rates, 0.99)],
         shots: { perMinute: shots.length / minutes, usual: at(long, 0.5), short: long.filter((s) => s < 5).length / long.length },
         speech: { lines: told.length, whole: whole.length, faced: faced.length, missed: told.filter((one) => !whole.includes(one) || !faced.includes(one)).map(({ t, seconds, ended, seen, frames, late, dialog, shot, said, why }) => ({ why, t, seconds, ended, seen: seen / frames, late: late / frames, dialog, shot, who: said.who })) },
         by: [...by].map(([shot, one]) => ({ shot, seconds: one.frames / fps, empty: one.empty / one.frames, turning: one.turning / one.frames })).sort((a, b) => b.seconds - a.seconds), list: shots,
