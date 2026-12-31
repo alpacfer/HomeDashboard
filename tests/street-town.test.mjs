@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EDGE, land } from '../lib/street/land.ts';
 import { decks } from '../lib/street/plan/paving.ts';
-import { JOIN, roadPose } from '../lib/street/traffic.ts';
+import { JOIN, roadHalf, roadPose } from '../lib/street/traffic.ts';
 import {
   along, arms, BED, floor, gapAt, halfAt, haltOf, keys, lidl, LIDL, nearest, onArm, parked, parkedPose, poleOf, rail, roads, SIDE, stops, tileOf, TRACK, WALK, zebras,
 } from '../lib/street/town.ts';
@@ -20,7 +20,7 @@ test('Ellegårdsvej goes on where the square leaves off, without a bend or a ste
   assert.ok(Math.hypot(here.x - there.x, here.z - there.z) < 0.05);
   // The square counts the other way.
   assert.ok(Math.cos(here.angle - there.angle - Math.PI) > 0.995);
-  assert.ok(Math.abs(halfAt(roads.avenue, 0) - 6.62) < 0.05);
+  assert.ok(Math.abs(halfAt(roads.avenue, 0) - roadHalf(JOIN)) < 0.05);
 });
 
 test('no road bends more sharply than a bus can turn', () => {

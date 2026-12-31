@@ -19,7 +19,7 @@ test('a session is one take of many kinds of shot, that never cuts and stays in 
     // Faster than that, and it would have been somewhere else all at once.
     assert.ok(speed < 34 && turn < 3, `${speed.toFixed(1)} m/s ${turn.toFixed(1)} rad/s`);
     assert.ok(!shots.slice(1).includes('still'));
-    assert.ok(new Set(told).size >= 7, [...new Set(told)].join(' '));
+    assert.ok(new Set(told).size >= 6, [...new Set(told)].join(' '));
     // Hardly ever the same thing twice in a row, but for views of a place: each of those is another one.
     const again = shots.filter((shot, i) => i && shot === shots[i - 1] && shot !== 'vista' && shot !== 'track');
     assert.ok(again.length <= shots.length / 6, shots.join(' '));

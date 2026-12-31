@@ -53,7 +53,7 @@ type Guest = {
 };
 // By which road one comes to the free bay that is nearest to a door, or nothing if there is none:
 // `anyhow` they come all the same, and look for themselves.
-function roadTo({ x, z }: Place, { visits, crowd }: StreetPhysics['fleet'], anyhow: boolean) {
+export function roadTo({ x, z }: Place, { visits, crowd }: StreetPhysics['fleet'], anyhow: boolean) {
   let best = bays[0], least = Infinity;
   for (const bay of bays) {
     const far = Math.hypot(bay.footX - x, bay.footZ - z) + (visits.isFree(bay, crowd) ? 0 : 500);
@@ -61,7 +61,8 @@ function roadTo({ x, z }: Place, { visits, crowd }: StreetPhysics['fleet'], anyh
     least = far;
     best = bay;
   }
-  return least < NEARBY || anyhow ? best.yard.links[best.yard.links.length - 1].road : undefined;
+  // Nobody comes out of Kongelysvej who has not driven into it: its other end is closed.
+  return least < NEARBY || anyhow ? best.yard.links.findLast(({ road }) => road !== 'farEast')!.road : undefined;
 }
 // What goes from one who is somebody to the next.
 function be(p: Person, o: Person) {

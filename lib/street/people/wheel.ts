@@ -14,7 +14,7 @@ import { become, doors, goOnTo, somewhere, stayAt, wonder, worth, type Reach } f
 
 // How many of them can be on foot at once, and how many cars stand about when the street
 // is first seen.
-const MOST = 10, LEFT = 5;
+const MOST = 12, LEFT = 7;
 const REACH: Reach = { far: 75, metre: 0.007 };
 // How good it has to be to stop for, and how empty the tank before anybody looks at a
 // pump. Then what filling up takes, in seconds.

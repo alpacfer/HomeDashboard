@@ -1,17 +1,25 @@
-// The hedges and the trees round the square. The hedges are off the map
+// The hedges and the trees round the square: those of the gardens from ./gardens, and these.
+// The hedges here are off the map
 // (© OpenStreetMap contributors, ODbL). The trees are not on it, so each was
 // placed by eye from an aerial picture, to about two metres.
 
+import { crowns, lines } from './gardens';
+import { streets } from './houses';
+
 type Corner = readonly [x: number, z: number];
 export type Hedge = { height: number; width: number; line: readonly Corner[] };
+// Behind a pavement one looks over them, and between two gardens one does not.
+const behind = (x: number, z: number) => streets.some(([a, b, u, v]) => {
+  const dx = u - a, dz = v - b, t = Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - a - t * dx, z - b - t * dz) < 8;
+});
+const measured = lines.map(([x, z, u, v], i): Hedge => ({
+  height: (behind((x + u) / 2, (z + v) / 2) ? 1.2 : 1.65) + 0.09 * ((i * 5) % 6), width: 0.75 + 0.08 * ((i * 3) % 5), line: [[x, z], [u, v]],
+}));
 export const hedges: readonly Hedge[] = [
-  // Round the car park. The one to the west is clipped into a tall green wall.
-  { height: 3.4, width: 1.7, line: [[-46.3, -67.3], [-45.2, -86.6]] },
-  { height: 1.1, width: 0.9, line: [[-44.6, -87.3], [-34.2, -87.3]] },
-  { height: 1.1, width: 0.9, line: [[-28.4, -87.3], [-18, -86.9], [-14, -83.9], [-10.9, -81.8], [-10.5, -72.8]] },
-  { height: 1.2, width: 0.8, line: [[-12.2, -66.9], [-18, -66.9]] },
-  { height: 1.2, width: 0.8, line: [[-20.4, -66.9], [-33.5, -66.9]] },
-  { height: 1.2, width: 0.8, line: [[-35.9, -66.9], [-46, -66.9]] },
+  ...measured,
+  // West of the car park, clipped level. There is none on its other sides, only grass.
+  { height: 1.7, width: 1.9, line: [[-45.4, -87.2], [-45.2, -67]] },
   // Round the gardens to the west.
   { height: 1.9, width: 1, line: [[-49, -47.3], [-47.4, -56]] },
   { height: 1.5, width: 1, line: [[-58.7, -35.6], [-69.9, -39], [-71.5, -39.5], [-99.3, -48.3]] },
@@ -28,19 +36,24 @@ export const hedges: readonly Hedge[] = [
 // How wide the crown is, how high the tree, and for one that hangs over a pavement, from
 // how far up it has leaves.
 export type Tree = readonly [x: number, z: number, crown: number, height: number, clear?: number];
+// The higher the wider, and a fir higher than that.
+const grown = crowns.map(([x, z, wide, evergreen], i): Tree => [x, z, evergreen ? 0.8 * wide : wide, 2.2 + (evergreen ? 1.25 : 0.95) * wide + 0.3 * ((i * 5) % 4)]);
 export const trees: readonly Tree[] = [
   // The two old ones by Kongelysvej, whose crowns have grown into one, the third
   // across the driveway and the two young ones in the grass by Lyngbyvej.
-  [-24.4, -85, 13, 15.5],
-  [-17.2, -84.6, 13, 14.5],
-  [-41.6, -86, 10, 12.5],
+  [-24.2, -85.6, 12.5, 15.5],
+  [-17, -84.9, 12.5, 14.5],
+  [-43.2, -86, 10, 12.5],
   [-9.6, -76.2, 5.4, 7, 2.25],
   [-9.4, -70.8, 5.2, 6.4, 2.25],
   // The garden beyond the yard, and along the flats in Kongelysvej.
   [-70.5, -52, 8, 9],
   [-72, -43.5, 6.5, 7],
-  [-47.8, -87.4, 5, 7],
-  [-70, -74, 6, 7],
+  [-48.6, -86, 5, 7],
+  // The plane at the way in beside the gym, which leans out over the road.
+  [-12.8, -126.4, 6.5, 11],
+  [-73.5, -75.5, 6, 7],
+  [-81.5, -99.5, 6.5, 12],
   // Behind the flats in Ellegårdsvej.
   [-65, 0.5, 9, 9],
   [-58, 5.5, 6, 7],
@@ -76,6 +89,7 @@ export const trees: readonly Tree[] = [
   [52, 143, 7, 9],
   [60, -108, 7, 8],
   [56.5, -125, 8, 9],
+  ...grown,
 ];
 // The beds in front of Røverkøb: where, how big and which way they lie. All of
 // them are low, with a young tree in two.

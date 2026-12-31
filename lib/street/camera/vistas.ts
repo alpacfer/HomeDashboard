@@ -61,7 +61,7 @@ const views: Record<string, readonly Row[]> = {
     [4.7, -82.2, 9.3, -10.2, -62.4, 0.6, 'right', 4],
   ],
   motorway: [
-    [2.9, -91.8, 1.7, -4.7, -69.4, 1.5, 'in', 3], // over the railing of the north bridge
+    [4.4, -91.8, 1.9, -4.7, -69.4, 1.5, 'in', 1.2], // over the railing of the north bridge
     [2.7, -118.7, 2.4, -10.2, -92.5, 1.6, 'in', 3], // between the lights
     [-2.5, -86.8, 5.3, -9.3, -75, 0.8, 'in', 3],
     [19.8, -98.5, 3.1, -3.7, -79.7, 1.3, 'left', 3], // the crossing at the bridge, into the sun

@@ -3,6 +3,7 @@
 // it. In the stand by the pizzeria and at the hoops of the paved place, against any wall
 // that has no door or shop window there, and against any lamp beside a track, as
 // everybody does who is only going to be a minute.
+import { rack, rackAt } from '@/lib/street/plan/gym';
 import { pizzaDoor, pizzaFront, pizzaHome } from '@/lib/street/pizza';
 import { entrances, fronts, shops } from '@/lib/street/plan';
 import { streetLights, type Pose } from '@/lib/street/traffic';
@@ -107,6 +108,9 @@ for (const i of [0, 1, 3, 4]) {
   const c = Math.cos(stand.angle), s = Math.sin(stand.angle), u = -1.85 + 0.85 * i, v = 0.42;
   put('rack', 'south', { x: stand.x + u * c - v * s, z: stand.z + u * s + v * c, angle: stand.angle - Math.PI / 2 }, 0, 0, 1.3);
 }
+
+// Along the terrace of the gym, with the front wheel to its wall.
+for (let i = 0; i < rack.count; i++) put('rack', 'south', rackAt(i), 0, 0, 1.3);
 
 // Where on a way the back wheel is level with that of a bicycle that stands at a place,
 // or -1 if the way does not go by there.

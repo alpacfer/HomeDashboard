@@ -116,7 +116,7 @@ test('parts are built in steps, forgotten when there are too many, and the same 
     parts.whole(key);
     for (let i = 0; i < 50; i++) parts.turn();
   }
-  assert.ok(parts.faces <= 74000 && parts.count < keys.length, `${parts.count} parts of ${parts.faces} faces`);
+  assert.ok(parts.faces <= 86000 && parts.count < keys.length, `${parts.count} parts of ${parts.faces} faces`);
   // What is only there from close by goes first, for it is soon built again.
   const size = new Map(keys.map((key) => [key, all.whole(key).pack.faces])), gone = keys.filter((key) => !parts.at(key)).sort((a, b) => size.get(b) - size.get(a))[0], first = all.whole(gone).pack.corners.slice();
   // A little at a time, and no more than one step past the budget.

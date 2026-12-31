@@ -2,6 +2,7 @@
 // people on foot. How the 164 gets on is in street-physics-coaches.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { paths } from '../lib/street/town/creek.ts';
 import { chassis, makes } from '../lib/street/chassis.ts';
 import { choices as tracks } from '../lib/street/physics/bikes/tracks.ts';
 import { outward, inward, townStops } from '../lib/street/physics/bikes/town.ts';
@@ -234,11 +235,13 @@ test('cars come in at all three ends, and no more of them than there may be', ()
 // anybody, and that it all keeps moving.
 test('five minutes of traffic in the town', () => {
   const ends = ['north', 'south', 'allé'].map((name) => along(roads[name], roads[name].length, 0));
-  const edge = ({ x, z }) => x > -176 || ends.some((e) => Math.hypot(e.x - x, e.z - z) < 14);
+  // Bicycles go along the creek too, and out of the town at either end of that.
+  ends.push(...[paths.bikeNorth.line[0], paths.bikeSouth.line.at(-1)].map(([x, z]) => ({ x, z })));
+  const edge = ({ x, z }) => x > -176 || (x > -261 && z < -129) || ends.some((e) => Math.hypot(e.x - x, e.z - z) < 14);
   const last = new Map(), names = new Set();
   const say = (what, { key, x, z }, t) => assert.fail(`${key} ${what} at ${x.toFixed(0)}, ${z.toFixed(0)} after ${t.toFixed(1)} s`);
   let most = 0, stood = 0;
-  live(1, 300, (fleet, t, street, i) => {
+  live(2, 300, (fleet, t, street, i) => {
     if (i < 30) return;
     let out = 0;
     for (const o of street.physics.road) {

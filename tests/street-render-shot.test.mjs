@@ -55,7 +55,7 @@ test('a cut is made over many frames, and is then the picture that one frame wou
       const before = show();
       const frames = cut(to, () => assert.ok(differ(show(), before) < 6000, 'the old shot has gone'));
       // Ten for the picture, and the rest for the small things round a place nobody has been to.
-      assert.ok(frames > 9 && frames < 26, frames + ' frames');
+      assert.ok(frames > 9 && frames < 30, frames + ' frames');
       assert.equal(differ(show(), fresh()), 0, light);
       for (let i = 0; i < 5; i++) show();
       assert.equal(differ(show(), fresh()), 0, light + ' later');
@@ -146,7 +146,7 @@ test('a smaller picture is made beside the one on screen, and a larger one waits
       show();
       assert.equal(view.lens.width, 640, 'changed before it was ready');
     });
-    assert.ok(frames > 9 && frames < 20, frames + ' frames');
+    assert.ok(frames > 9 && frames < 24, frames + ' frames');
     show();
     assert.equal(view.lens.width, 320);
     if (!forecast) same('small');

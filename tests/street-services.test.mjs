@@ -92,7 +92,7 @@ test('a wreck is fetched by a truck that comes through the traffic, up on its be
       }
       // A truck that cannot get there hands the job on, and then the next one has it.
       if (!call || (call.phase === 'leave' && call.loaded === undefined)) {
-        const next = [...services.calls.values()].find((c) => c.target === d && c.phase !== 'leave');
+        const next = [...services.calls.values()].find((c) => c.target === d && c.role === 'tow' && c.phase !== 'leave');
         if (!next) return !!call && !d.broken && !d.gone;
         call = next;
         truck = call.unit;
@@ -198,7 +198,7 @@ test('whoever drives as one should not is stopped and spoken to, and is wiser af
 });
 
 test('a medic comes to the driver of a wreck, who waits for them, and goes back to the ambulance', () => {
-  let call, car, seen = 0, away = 0, least = Infinity;
+  let call, car, seen = 0, away = 0, least = Infinity, next = false;
   const watch = watchful();
   live(2, 200, (fleet, t, street, i) => {
     watch(street, t);
@@ -225,11 +225,13 @@ test('a medic comes to the driver of a wreck, who waits for them, and goes back 
       least = Math.min(least, Math.hypot(call.crew.body.x - (hand?.x ?? car.state.x), call.crew.body.z - (hand?.z ?? car.state.z)));
     }
     if (call.phase === 'leave') away ||= t;
+    // On its way home it can be sent to somebody else.
+    next = [...services.calls.values()].some((c) => c !== call && c.unit === call.unit);
     return away && call.unit.speed > 2;
   });
   assert.ok(call, 'one is sent for');
   assert.ok(seen > 5 && least < 2, `seen to for ${seen} s, from ${least} m`);
-  assert.ok(away && !call.unit.duty.urgent, 'and it does not stay for ever');
+  assert.ok(away && (next || !call.unit.duty.urgent), 'and it does not stay for ever');
 });
 
 test('nobody sends for an ambulance when a cyclist touches a post or a medic is bumped into', () => {

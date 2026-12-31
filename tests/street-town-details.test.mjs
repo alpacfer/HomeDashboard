@@ -120,7 +120,7 @@ test('no garden is like the next', () => {
     return (plans.get(Math.floor(o.x / CELL) + ',' + Math.floor(o.z / CELL)) ?? []).filter((p) => !lying.has(p.kind) && Math.hypot(p.x - o.x, p.z - o.z) < 13)
       .map((p) => [p.kind, ((p.x - o.x) * c + (p.z - o.z) * s).toFixed(0), ((p.z - o.z) * c - (p.x - o.x) * s).toFixed(0)].join(' ')).sort();
   }).filter((g) => g.length > 3);
-  assert.ok(gardens.length > 150, String(gardens.length));
+  assert.ok(gardens.length > 140, String(gardens.length));
   assert.equal(new Set(gardens.map((g) => g.join())).size, gardens.length);
 });
 

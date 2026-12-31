@@ -6,7 +6,7 @@ import { kinds, sign, signPosts, signsOn } from '../lib/street/model/signs.ts';
 import { blinkers, turnSignals } from '../lib/street/model/vehicles.ts';
 import { interact, neighbourhood, traffic } from '../lib/street/model.ts';
 import { StreetPhysics } from '../lib/street/physics.ts';
-import { chainage, islands, junctions, roadPose, streetLights, zebra, EAST, SKEW } from '../lib/street/traffic.ts';
+import { roadHalf, chainage, islands, junctions, roadPose, streetLights, zebra, EAST, SKEW } from '../lib/street/traffic.ts';
 import { asCar, doorPanel } from '../lib/street/model/vehicles.ts';
 
 const across = (post, at) => {
@@ -66,7 +66,7 @@ test('nothing that stands still stands in a lane or on the cycle track of Kildeg
   assert.ok(still.length > 50);
   for (const o of still) {
     const { along, off } = chainage(o.x, o.z);
-    if (Math.abs(off) > 8.9 || along < -200 || along > 200) continue;
+    if (Math.abs(off) > roadHalf(along) + 1.84 || along < -200 || along > 200) continue;
     // Only the islands' posts, the railings and the corner posts by the zebras.
     const zebraNear = junctions.some((j) => !j.north && Math.abs(along - chainage(j.walkX, j.mid).along) < 9);
     const post = signPosts.some((p) => Math.hypot(p.x - o.x, p.z - o.z) < 0.5);

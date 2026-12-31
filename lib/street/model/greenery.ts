@@ -6,6 +6,7 @@ import { beds, hedges, trees } from '@/lib/street/plan/greenery';
 import { green, lawn } from './materials';
 import { tree } from './shapes';
 import { type Actor, obstacle } from './actor';
+import { bough } from './town/gardens';
 
 const olive = 0x6f8a3c, moss = 0x5a7634;
 
@@ -19,10 +20,21 @@ export function hedgeRows(m: Model, assets?: Actor[]) {
     }
 }
 
+// So far round the corner block a tree is worth all its parts. There are three hundred beyond that,
+// and the television has little time to spare for corners.
+const ROUND = 110;
+function farTree(m: Model, h: number, colour: number, crown: number, low = h * 0.21) {
+  const trunk = crown > 9 ? 0.75 : 0.32;
+  for (const turn of [0, Math.PI / 2]) m.at(0, 0, 0, turn).wall(-trunk / 2, 0, 0, trunk, h * 0.5, 0x574032);
+  bough(m, 0, crown, low, h * 1.01, colour);
+}
+
 // A trunk stops a car. Those far off nobody drives into.
 export function plantTrees(m: Model, assets?: Actor[]) {
   for (const [i, [x, z, crown, height, clear]] of trees.entries()) {
-    tree(m.at(x, 0.06, z), height, [green, olive, moss][i % 3], crown, clear);
+    const colour = [green, olive, moss][i % 3];
+    if (Math.hypot(x + 20, z + 60) < ROUND) tree(m.at(x, 0.06, z), height, colour, crown, clear);
+    else farTree(m.at(x, 0.06, z, i), height, colour, crown, clear);
     // The trunk, as wide as tree() makes it.
     if (Math.hypot(x - 18, z) < 140) obstacle(assets, m.at(x, 0, z), crown > 9 ? 0.75 : 0.32, crown > 9 ? 0.75 : 0.32);
   }

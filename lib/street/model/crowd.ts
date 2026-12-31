@@ -3,11 +3,13 @@
 import type { Cast } from '@/lib/street/physics';
 import { places, type People } from '@/lib/street/people';
 import { visits } from '@/lib/street/plan';
+import { FLOOR, door as gymDoor, front as gymFront } from '@/lib/street/plan/gym';
 import type { Place } from '@/lib/street/people/places';
 import { junctions } from '@/lib/street/traffic';
 import { DO, outdoors, type Person } from '@/lib/street/people/person';
 import { POSE } from '@/lib/street/who';
 import { homeLeaf, sliding } from './building';
+import { gymLeaf } from './gym';
 import { asWalker } from './people';
 import { flatLeaf, outdoorOrder } from './pizzeria';
 
@@ -47,6 +49,18 @@ function slide(cast: Cast, place: Place, open: number) {
     leaf.angle = d.angle;
   }
 }
+// The two leaves of the gym, which open outwards over the terrace.
+const gym = places.find(({ name }) => name === 'gym')!, posts = [-1, 1].map((side) => gymFront(gymDoor.t + (side * gymDoor.w) / 2, 0));
+function swing(cast: Cast, open: number) {
+  for (const [i, post] of posts.entries()) {
+    const leaf = cast.place();
+    leaf.mesh = gymLeaf[i];
+    leaf.x = post.x;
+    leaf.z = post.z;
+    leaf.y = FLOOR;
+    leaf.angle = post.angle + (i ? 1.4 : -1.4) * open;
+  }
+}
 // How far the leaf of a flat stands off the middle of its door.
 const HINGE = 0.625, PROUD = 0.117, INSIDE = 0.7;
 
@@ -55,6 +69,7 @@ export function crowd(cast: Cast, people: People) {
   for (let i = 0; i < shops.length; i++) {
     slide(cast, shops[i], openings[shops[i].index]);
   }
+  swing(cast, openings[gym.index]);
   for (let i = 0; i < flats.length; i++) {
     const place = flats[i], angle = angles[place.index], c = Math.cos(angle), s = Math.sin(angle);
     const leaf = cast.place();

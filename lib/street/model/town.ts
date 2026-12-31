@@ -5,6 +5,8 @@ import { land, COLUMNS, EDGE, GRID, NORTH, ROWS } from '@/lib/street/land';
 import { Model, type Beyond, type Mesh } from '@/lib/street/render';
 import { floor } from '@/lib/street/town/crossings';
 import { SIDE, tileOf } from '@/lib/street/town/tiles';
+import { deadEnd } from './deadend';
+import { creek, ditch } from './town/creek';
 import { hedges, woods } from './town/gardens';
 import { crossingGround, gardenPaths, grass, mainRoads, sideStreets } from './town/ground';
 import { home } from './town/homes';
@@ -40,14 +42,18 @@ export function* buildTile(i: number, j: number, night: boolean): Generator<numb
       if (mesh.length > before) yield mesh.length;
     }
   }
-  grass(m, i, j);
+  grass(m, i, j, ditch);
   yield mesh.length;
   yield* bit((piece) => mainRoads(m, piece));
   crossingGround(m, here);
   sideStreets(m, tile);
   gardenPaths(m, here);
   yield mesh.length;
-  for (const work of [railway, tunnel, gate, footTunnel]) yield* bit((piece) => work(m, piece, night));
+  for (const work of [creek, railway, tunnel, gate, footTunnel]) yield* bit((piece) => work(m, piece, night));
+  for (const part of deadEnd(m, (x, z) => x < EDGE && here(x, z), night)) {
+    void part;
+    yield mesh.length;
+  }
   for (const some of few(tile.houses, HOUSES)) {
     for (const o of some) home(m, o, night);
     yield mesh.length;

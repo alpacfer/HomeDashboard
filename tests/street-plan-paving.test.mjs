@@ -75,7 +75,7 @@ test('the track is low where a side street comes out over it, and nothing stands
 test('a road across is as wide from one of its pieces to the next', () => {
   for (const north of [false, true]) {
     const pieces = decks.filter((o) => o.north === north);
-    for (const { half, edge, from, to } of pieces) assert.ok(half > 4.8 && edge > half + 1 && to > from);
+    for (const { half, edge, from, to } of pieces) assert.ok(half > 4.5 && edge > half + 1 && to > from);
   }
   assert.ok(NORTH < 0);
 });

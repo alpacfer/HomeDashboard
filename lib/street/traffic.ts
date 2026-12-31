@@ -17,9 +17,12 @@ const FAR_WEST = 0.31;
 export const JOIN = -170;
 export const NORTH = -96.5;
 export const NORTH_BENDS = [-50, 114] as const;
+// Ellegårdsvej has two lanes each way beside the shops and one past the bend, where it is a
+// good three and a half metres narrower: how much of that is gone by there.
+const TAPER = { from: -54, over: 22, by: 1.8 } as const;
 // The motorway: the feet of its two walls, the middle, and the lanes on each
 // side of that. It lies this far below the streets beside it.
-export const CUT = { west: 4.4, east: 33.6, middle: 18.7, floor: -6.2 } as const;
+export const CUT = { west: 3.1, east: 32.2, middle: 18.3, floor: -6.2 } as const;
 export const MOTORWAY_LANES = [2.9, 6.5, 10.1] as const;
 export const CROSS = Math.atan(SKEW);
 export const SIGNAL_OFFSET = 53;
@@ -41,6 +44,24 @@ const southTurns = [
   { at: 0, x: 0, z: 0 },
 ];
 const northTurns = NORTH_BENDS.map((at) => ({ at, x: at, z: NORTH }));
+// Kongelysvej does not go straight on from the northern bridge: west of Lyngbyvej it lies two
+// metres further south, and it is a narrow street. How far to the right of the line above its
+// middle is, and how much of the way over it is there.
+const SHIFT = { from: 2, over: 26, by: 2.1 };
+const eased = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+export const narrowed = (distance: number) => eased((TAPER.from - distance) / TAPER.over);
+// From the middle of it to the kerb. The square itself is wider yet.
+export const WIDER = -8;
+export const roadHalf = (distance: number) => (distance < WIDER ? 6.62 - TAPER.by * narrowed(distance) : 7.3);
+export const northShift = (distance: number) => SHIFT.by * eased((SHIFT.from - distance) / SHIFT.over);
+const veer = (distance: number) => {
+  const u = (SHIFT.from - distance) / SHIFT.over;
+  return u <= 0 || u >= 1 ? 0 : -Math.atan((SHIFT.by * 6 * u * (1 - u)) / SHIFT.over);
+};
+// It is a dead end. The middle of the circle where one turns, so far along it, and its size.
+export const CIRCLE = { at: -212.5, radius: 7.5 } as const;
+// A car keeps so much nearer to the middle there than on the bridge.
+export const STREET_LANE = 1.32;
 // Signed chainage is measured from the west service road, along each deck.
 // Cars, pedestrians, markings and platforms use the same bend locations.
 //
@@ -48,7 +69,8 @@ const northTurns = NORTH_BENDS.map((at) => ({ at, x: at, z: NORTH }));
 // of those who ask on every frame. Everyone else leaves it out and gets a new one.
 export function roadPose(distance: number, lane: number, far = false, out: Pose = { x: 0, z: 0, angle: 0 }): Pose {
   const straights = far ? northDeck : southDeck, bends = far ? northTurns : southTurns;
-  const [west, east] = bends;
+  const [west, east] = bends, turned = far ? veer(distance) : 0;
+  if (far) lane += northShift(distance);
   // Lane offsets jump sideways at a sharp joint. Round the vehicle path
   // with a quadratic curve tangent to both straight sections of the road.
   const radius = far ? 9 : 6;
@@ -69,15 +91,15 @@ export function roadPose(distance: number, lane: number, far = false, out: Pose 
   const along = distance - start.at;
   out.x = start.x + along * c - lane * s;
   out.z = start.z + along * s + lane * c;
-  out.angle = angle;
+  out.angle = angle + turned;
   return out;
 }
 // The other way about: how far along a road a place is.
 export function chainage(x: number, z: number, far = false) {
   const straights = far ? northDeck : southDeck, bends = far ? northTurns : southTurns;
   const at = x < bends[0].x ? 0 : x > bends[1].x ? 2 : 1, start = bends[at ? 1 : 0];
-  const { c, s } = straights[at];
-  return { along: start.at + (x - start.x) * c + (z - start.z) * s, off: (z - start.z) * c - (x - start.x) * s };
+  const { c, s } = straights[at], along = start.at + (x - start.x) * c + (z - start.z) * s;
+  return { along, off: (z - start.z) * c - (x - start.x) * s - (far ? northShift(along) : 0) };
 }
 // The 164 stops before the corner block, past the first door, and on its way back into town
 // over on the other side of the motorway, by the shelter in front of Shell.
@@ -157,8 +179,8 @@ export const junctions = crossings.map(({ north, side, walk, arms }) => {
     z = north ? NORTH : x * SKEW;
   const slope = north ? 0 : x === 0 ? Math.tan(WEST) : SKEW;
   const walkX = x - side * walk;
-  const reach = north ? 5.3 : side === 1 ? 7.1 : 8.55;
-  const mid = z - side * walk * slope;
+  const reach = north ? (side === 1 ? 4.75 : 5.3) : side === 1 ? 7.1 : 8.55;
+  const mid = z - side * walk * slope + (north ? northShift(walkX) : 0);
   // Where those who wait for green stand: in Lyngbyvej, and in the road across.
   const stop = side * arms[side === 1 ? 0 : 1] - 4.6;
   const deckStop = -(walk * Math.hypot(1, slope) + 3.35);
@@ -166,17 +188,15 @@ export const junctions = crossings.map(({ north, side, walk, arms }) => {
 });
 export const junctionAt = (side: number, north = false) => junctions[(north ? 2 : 0) + (side === 1 ? 0 : 1)];
 export type Junction = (typeof junctions)[number];
-// The raised islands between the two directions of the bridges, each along the
-// middle line of its deck: the refuges of the outer zebras, the median, and the
-// one of the northern bridge. The model and the paths of cars use the same ones.
+// The raised islands between the two directions of the road across, each along the
+// middle line of its deck: the refuges of the outer zebras. On the bridges themselves there
+// is only paint (./model/paint). The model and the paths of cars use the same ones.
 // `at` is the chainage of the middle, on the northern bridge if `far`.
 export const islands = [
   ...junctions.filter((j) => !j.north).map((j) => {
     const x = j.walkX - j.side * 1.25;
     return { at: x / Math.cos(Math.atan(j.slope)), far: false, length: 5.7, width: 1.2 };
   }),
-  { at: EAST / Math.cos(CROSS) / 2, far: false, length: 26, width: 1 },
-  { at: EAST / 2, far: true, length: 21, width: 1.32 },
 ].map((o) => ({ ...o, ...roadPose(o.at, 0, o.far) }));
 // How far from the middle line a car drives at this chainage if it would otherwise
 // keep `lane` metres from it. Beside an island, and between those of the southern
@@ -186,7 +206,7 @@ const reserved = [false, true].map((far) => {
   const own = islands.filter((o) => o.far === far);
   return {
     from: Math.min(...own.map((o) => o.at - o.length / 2)), to: Math.max(...own.map((o) => o.at + o.length / 2)),
-    least: Math.max(...own.map((o) => o.width / 2)) + 1.13,
+    least: Math.max(0, ...own.map((o) => o.width / 2)) + 1.13,
   };
 });
 export function keepRight(distance: number, lane: number, far = false) {
@@ -196,15 +216,16 @@ export function keepRight(distance: number, lane: number, far = false) {
 }
 export const streetLights = [1, -1].flatMap((side) => {
   const x = side === 1 ? 0 : EAST;
-  const lights: Pose[] = [];
+  // `at` is how far along Lyngbyvej, or along the road across.
+  const lights: (Pose & { side: number; at: number; across: boolean })[] = [];
   // Baldrianvej comes out into Lyngbyvej at 47, so the lamp there stands before it.
   for (const z of [-182, -147, -118, -78, -52, -28, 23, side === 1 ? 39 : 45, 88, 112, 143, 177]) {
     if (Math.abs(z - x * SKEW) < 20 || Math.abs(z - (side === 1 ? STOPS.south.z : STOPS.north.z)) < 18) continue;
-    lights.push({ x: x - side * 7.42, z, angle: side === 1 ? 0 : Math.PI });
+    lights.push({ x: x - side * 7.42, z, angle: side === 1 ? 0 : Math.PI, side, at: z, across: false });
   }
   for (const distance of [-160, -122, -90, -66, -31, 89, 125, 154, 189]) {
-    const p = roadPose(distance, side * (distance < 0 ? 9.13 : 9.66));
-    lights.push({ ...p, angle: p.angle - (side * Math.PI) / 2 });
+    const p = roadPose(distance, side * (distance < 0 ? 9.13 - TAPER.by * narrowed(distance) : 9.66));
+    lights.push({ ...p, angle: p.angle - (side * Math.PI) / 2, side, at: distance, across: true });
   }
   return lights;
 });
@@ -222,7 +243,7 @@ export const signals = junctions.flatMap((j) =>
         j,
         deck: true,
         x: j.walkX - side * 1.72,
-        z: j.mid + sign * (north ? 6.35 : 11.49) - side * 1.72 * slope,
+        z: j.mid + sign * (north ? j.reach + 1.05 : 11.49) - side * 1.72 * slope,
         angle: (side * Math.PI) / 2,
       },
     ];
@@ -248,7 +269,7 @@ export function cycleLane(z: number, side: number) {
 }
 export function bridgeLane(distance: number, side: number, out?: Pose) {
   // A narrower approach west of the market, past the 164 stop.
-  const lane = 8.24 - 0.72 * Math.min(1, Math.max(0, (-distance - 7) / 14));
+  const lane = 8.24 - 0.72 * Math.min(1, Math.max(0, (-distance - 7) / 14)) - TAPER.by * narrowed(distance);
   return roadPose(distance, side * lane, false, out);
 }
 

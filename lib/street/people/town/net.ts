@@ -9,6 +9,8 @@ import {
 import { homes, type Home } from '@/lib/street/town/homes';
 import { inFront, ways } from '@/lib/street/town/forecourt';
 import { stationDoor } from '@/lib/street/town/rail';
+import { HALF, paths as creekWays } from '@/lib/street/town/creek';
+import { circle } from '@/lib/street/plan/kongelysvej';
 import { shelters } from './blocks';
 
 export type TownLights = { crossing: CrossingName; road: RoadName };
@@ -96,10 +98,10 @@ const { avenue, north, south, allé } = roads, END = avenue.length - avenue.trim
 const stripes = zebras.map((at, i) => at + (i === 2 ? -0.75 : 0.75));
 // Ellegårdsvej: on the side of the station all the way from the square, and on the other from
 // the first of the houses that somebody lives in.
-const WEST = Math.min(stripes[0], ...homes.filter(({ road, side }) => road === avenue && side > 0).map(({ at }) => at));
+const WEST = Math.min(stripes[0] - 9, ...homes.filter(({ road, side }) => road === avenue && side > 0).map(({ at }) => at));
 const zebraMarks = (side: string) => stripes.map((at, i) => [at, 'zebra' + i + side] as const);
-pavement(avenue, -1, 14, END, [[14, 'square'], ...gardens(avenue, -1, 14, END), ...zebraMarks('S'), [stops.ellemosevej.at, 'ellemosevej'], [stops.stationEast.at, 'stationEast'], [END, 'avenueS']]);
-pavement(avenue, 1, WEST, END, [...gardens(avenue, 1, WEST, END), ...zebraMarks('N'), [stops.kærvangen.at, 'kærvangen'], [stops.stationWest.at, 'stationWest'], [END, 'avenueN']]);
+pavement(avenue, -1, 14, END, [[14, 'square'], ...gardens(avenue, -1, 14, END), ...zebraMarks('S'), [126.6, 'gravelS'], [142.5, 'bikeS'], [stops.ellemosevej.at, 'ellemosevej'], [stops.stationEast.at, 'stationEast'], [END, 'avenueS']]);
+pavement(avenue, 1, WEST, END, [...gardens(avenue, 1, WEST, END), ...zebraMarks('N'), [127.8, 'gravelN'], [140.6, 'bikeN'], [stops.kærvangen.at, 'kærvangen'], [stops.stationWest.at, 'stationWest'], [END, 'avenueN']]);
 // One waits at the kerb of the track, and drivers give way to whoever does.
 stripes.forEach((at, i) => {
   const [south, north] = [-1, 1].map((side) => {
@@ -179,6 +181,47 @@ for (const [name, { by }] of Object.entries(ways)) {
     last = next;
   }
   join(last, front, 0.5);
+}
+
+// Along the creek: on the asphalt, where the bicycles are too, and on the gravel, with the
+// crossing between them and the way in from the end of Kongelysvej, through its two gates.
+// Each goes from where it begins to the pavement, or off the map.
+type CreekWay = keyof typeof creekWays;
+const creekside = (name: CreekWay, ends: readonly [start?: string, end?: string], marks: Readonly<Record<number, string>> = {}) => {
+  const { kind, line } = creekWays[name], room = HALF[kind] - 0.45;
+  let last = ends[0] ? townNode(ends[0]) : -1;
+  line.forEach(([x, z], i) => {
+    const before = i ? line[i - 1] : line[0], parts = i ? Math.ceil(Math.hypot(x - before[0], z - before[1]) / LONGEST) : 1;
+    for (let k = 1; k <= parts; k++) {
+      const next = node(before[0] + ((x - before[0]) * k) / parts, before[1] + ((z - before[1]) * k) / parts, k === parts ? marks[i] : undefined);
+      if (last >= 0) join(last, next, room);
+      last = next;
+    }
+  });
+  if (ends[1]) join(last, townNode(ends[1]), 0.3);
+};
+creekside('bikeNorth', [undefined, 'bikeN'], { 0: 'creekNorth', 4: 'bricksWest' });
+creekside('gravelNorth', [undefined, 'gravelN'], { 0: 'creekWoods', 4: 'bricksEast' });
+creekside('bikeSouth', ['bikeS'], { 12: 'creekSouth' });
+creekside('gravelSouth', ['gravelS'], { 3: 'culvert' });
+join(townNode('bricksWest'), townNode('bricksEast'), 1.1);
+// Over the culvert, where the gravel ends, to the asphalt.
+join(townNode('culvert'), node(-325.6, 2.4, 'overCulvert'), 0.6);
+{
+  // Through the gates, round the one hoop and then the other.
+  const [[ax, az], [bx, bz], [cx, cz]] = creekWays.head.line, way = (x: number, z: number, u: number, v: number) => {
+    const far = Math.hypot(u - x, v - z), c = (u - x) / far, s = (v - z) / far;
+    return (d: number, off: number, name?: string) => node(x + c * d - s * off, z + s * d + c * off, name);
+  };
+  const inn = way(ax, az, bx, bz), out = way(cx, cz, bx, bz);
+  const chain = [inn(0.4, 0.8, 'deadEnd'), inn(2.45, 0.85), inn(2.5, -0.85), inn(4.6, -0.8), node(bx, bz), out(4.6, -0.8), out(2.5, -0.85), out(2.45, 0.85), out(0.4, 0.8)];
+  for (let i = 1; i < chain.length; i++) join(chain[i - 1], chain[i], i === 4 || i === 5 ? 0.5 : 0.05);
+  join(chain[chain.length - 1], townNode('bricksEast'), 0.3);
+  // And the pavement round the circle.
+  const r = (circle.from + circle.to) / 2, at = (a: number, name?: string) => node(circle.x + r * Math.cos(a), circle.z + r * Math.sin(a), name);
+  const ring = [at(-0.32, 'circleEast'), at(-0.8), at(-1.3), at(-1.72, 'circleGate'), at(-2.3), at(-2.85, 'circleWest')];
+  for (let i = 1; i < ring.length; i++) join(ring[i - 1], ring[i], 0.25);
+  join(townNode('circleGate'), townNode('deadEnd'), 0.3);
 }
 
 // Up to the front doors, beside whatever stands in the drive. There is no pavement on the other

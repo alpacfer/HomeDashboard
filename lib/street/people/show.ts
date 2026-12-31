@@ -1,4 +1,5 @@
 // What there is to see of somebody in this frame, and where the physics is to take them.
+import { climb } from '@/lib/street/plan/gym';
 import { riseAt, type Home } from '@/lib/street/town/homes';
 import { POSE } from '@/lib/street/who';
 import { carryOn } from './doors';
@@ -38,7 +39,7 @@ export function show(p: Person, scene: Scene, low: number, lifted: boolean) {
   // A foot is on the kerb before the rest of them is, and the other one still is when
   // they step off it.
   const at = place && place.kind !== 'bike' && place.kind !== 'car' && (led || p.state === DO.visit) && p.state !== DO.over;
-  const step = p.house ? stoop(p.house, p.x, p.z) : 0, floor = step ? step : at ? place.y + levelOf(place)
+  const step = p.house ? stoop(p.house, p.x, p.z) : led && place?.name === 'gym' ? climb(p.x, p.z) : 0, floor = step ? step : at ? place.y + levelOf(place)
     : Math.max(surface(p.x, p.z), surface(p.x + REACH * Math.cos(p.facing), p.z + REACH * Math.sin(p.facing)));
   p.level = lifted ? p.level + Math.max(-0.9 * dt, Math.min(0.9 * dt, floor - p.level)) : floor;
   body.y = p.level + hop - 0.6 * low;

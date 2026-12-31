@@ -83,6 +83,18 @@ export function reachOf(d: Driver, yard: Yard) {
   }
   return -1;
 }
+// Which of the links of a yard comes next on their way, or -1 if there is none any more.
+function nextLink(d: Driver, { links: list }: Yard) {
+  const at = passing(d.way);
+  let best = -1, least = Infinity;
+  for (let i = 0; i < list.length; i++) {
+    const far = at[2 * list[i].index] - d.at;
+    if (at[2 * list[i].index] < 0 || far < 0 || far >= least) continue;
+    least = far;
+    best = i;
+  }
+  return best;
+}
 // Back at the wheel.
 export function takeCarBack(v: Visit) {
   v.doing = CAR.leave;
@@ -95,10 +107,15 @@ const SLOW = 3.2, BACK = 1.4, FINE = 0.5;
 const put = (draft: Draft, { x, z }: Leg, limit: number) => {
   for (let i = 0; i < x.length; i++) draft.add(x[i], z[i], limit);
 };
-// So much of a way as it is, seen from the lane `off` metres to its right.
-function copy(draft: Draft, way: Way, from: number, to: number, off: number) {
-  for (let i = Math.max(0, Math.round(from / way.step)); i < Math.min(way.count, to / way.step); i++)
+// So much of a way as it is, seen from the lane `beside` metres to its right. Who `merges` is
+// in the lane itself a little further on: beside the next road there may be none.
+const MERGE = { from: 8, over: 30 } as const;
+function copy(draft: Draft, way: Way, from: number, to: number, beside: number, merges = false) {
+  const first = Math.max(0, Math.round(from / way.step));
+  for (let i = first; i < Math.min(way.count, to / way.step); i++) {
+    const u = merges ? Math.max(0, Math.min(1, ((i - first) * way.step - MERGE.from) / MERGE.over)) : 0, off = beside * (1 - u * u * (3 - 2 * u));
     draft.add(way.x[i] - off * way.s[i], way.z[i] + off * way.c[i], way.pace[i], way.left[i] + off, Math.max(0, way.right[i] - off), way.over[i] + off);
+  }
 }
 const lay = (name: string, leg: Leg) => {
   const draft = new Draft();
@@ -129,7 +146,7 @@ function waysOut(d: Driver, { link, legs }: Plan, bay: Bay): Way[] {
   const onward = (west ?? fits.find((one) => (left -= one.share) < 0) ?? choices[link.road][0]).way(), off = passing(onward)[2 * link.index + 1];
   const draft = new Draft();
   put(draft, last, SLOW);
-  copy(draft, onward, locate(onward, x, z, passing(onward)[2 * link.index]).at + 0.6, Infinity, off);
+  copy(draft, onward, locate(onward, x, z, passing(onward)[2 * link.index]).at + 0.6, Infinity, off, onward.onward === 'town');
   const home = pave('from ' + bay.yard.name + bay.index, draft.row, FINE);
   // Whoever leaves the square by Ellegårdsvej goes on into the town like the others.
   home.onward = onward.onward;
@@ -290,8 +307,7 @@ export class Visits {
       // Something has taken them off their way: a blow, or somebody who would not let them in.
       if (v.tries < 0 || d.chased > 0) return this.cancel(v);
       const list = passing(d.way);
-      let far = -1;
-      for (const { index } of bay.yard.links) if (list[2 * index] >= 0) far = list[2 * index] - d.at;
+      const near = nextLink(d, bay.yard), far = near < 0 ? -1 : list[2 * bay.yard.links[near].index] - d.at;
       const gate = d.way.gates[d.gate], lights = !!gate && gate.line < d.at + far;
       if (v.plan && !d.broken) {
         // Across the junction they go like everybody else, and only then their own way, once
@@ -324,7 +340,7 @@ export class Visits {
     const { yard } = v.bay!, into = v.doing === CAR.come;
     v.seen = this.stirs.get(yard) ?? 0;
     // On the way in it is the road they are on. On the way out, whichever they like.
-    this.planner.first = into ? Math.max(0, yard.links.findIndex(({ index }) => passing(v.driver.way)[2 * index] >= 0)) : Math.floor(chance(v.driver) * yard.links.length);
+    this.planner.first = into ? Math.max(0, nextLink(v.driver, yard)) : Math.floor(chance(v.driver) * yard.links.length);
     this.planner.only = into;
     this.planner.begin(v, yard, make, x - make.rear * c, z - make.rear * s, angle, into, crowd, o);
   }

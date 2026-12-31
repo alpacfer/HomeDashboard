@@ -1,10 +1,10 @@
 // Where everything on the square stands: the fronts, doors, windows and balconies
 // of the corner block, the block opposite, the fuel stations and the houses.
-import { houses, streets, type Plot } from './plan/houses';
+import { houses, sheds, streets, wings, type Plot } from './plan/houses';
 import { land } from './land';
-import { CROSS, JOIN, NORTH_BENDS, WEST_BEND, roadPose, type Pose } from './traffic';
+import { CIRCLE, CROSS, JOIN, NORTH_BENDS, WEST_BEND, roadPose, type Pose } from './traffic';
 
-export { streets, type Plot };
+export { sheds, streets, wings, type Plot };
 
 // Local metres. Origin at the Ellegårdsvej crossing, +z down Lyngbyvej. The
 // outlines are those of OpenStreetMap, and what is on the fronts was measured in
@@ -101,7 +101,7 @@ for (const [x, z, u, v] of streets) roadBox(x, z, u, v, 4.8);
 roadBox(19.7, -320, 19.7, 320, 27.4);
 // The straights of the two roads across, and half the width of each.
 export const straights = {
-  north: [[-270, NORTH_BENDS[0], 6.4], [...NORTH_BENDS, 7.4], [NORTH_BENDS[1], 285, 7.4]],
+  north: [[CIRCLE.at, NORTH_BENDS[0], 6.35], [NORTH_BENDS[0], 0, 6.35], [0, NORTH_BENDS[1], 7.4], [NORTH_BENDS[1], 285, 7.4]],
   south: [[JOIN, WEST_BEND, 8.7], [WEST_BEND, 0, 10.7], [0, 280, 10.7]],
 } as const;
 for (const north of [true, false])

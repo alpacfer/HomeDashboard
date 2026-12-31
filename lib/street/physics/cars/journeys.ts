@@ -4,13 +4,15 @@
 import { chassis, lottery } from '@/lib/street/chassis';
 import { JOIN } from '@/lib/street/traffic';
 import { createDriver, type Driver } from './driver';
-import { choices, roads, type Entry } from './network';
+import { alone, choices, roads, type Entry } from './network';
 import { LANE, found, locate, read, here, type Way } from './ways';
 
 const entries = Object.keys(choices) as Entry[];
 // Cars a minute by each way in, when it is neither busy nor quiet. Those who come along
-// Ellegårdsvej have been through the town before that: see ./commuters.
-const flow: Partial<Record<Entry, number>> = { south: 5, north: 5, west: 3.6, farEast: 1.5, farWest: 1.5 };
+// Ellegårdsvej have been through the town before that: see ./commuters. Nobody comes out of
+// Kongelysvej who has not driven into it: it is a dead end.
+// More than this over the northern bridge would be more than its lights let through.
+const flow: Partial<Record<Entry, number>> = { south: 5, north: 5, west: 3.6, farWest: 1.6 };
 const edges = Object.keys(flow) as Entry[];
 export const anyCar = lottery();
 // More than this many at once on the square is more than the television can draw.
@@ -53,7 +55,7 @@ export function onto(d: Driver, way: Way, at: number, lane: number) {
 export function roadAt(x: number, z: number, c: number, s: number, level = 0.75) {
   let best: Entry | undefined, least = 7;
   for (const entry of entries) {
-    const way = choices[entry][0].way();
+    const way = alone(entry);
     // From somewhere near: the ways are nearly straight, so this lands on the spot.
     const p = locate(way, x, z, way.count / 2), i = Math.round(p.at);
     const away = Math.hypot(x - way.x[i], z - way.z[i]);
@@ -66,7 +68,7 @@ export function roadAt(x: number, z: number, c: number, s: number, level = 0.75)
     }
   }
   if (best) {
-    const way = choices[best][0].way();
+    const way = alone(best);
     locate(way, x, z, way.count / 2);
   }
   return best;
@@ -147,7 +149,7 @@ export class Journeys {
     const seed = Math.floor(this.luck.next() * 2 ** 31), way = pick(entry, at, this.luck.next());
     const d = createDriver(key, make, way, seed, speed);
     d.id = id;
-    const straight = choices[entry][0].way(), lane = laneAt(straight, at, off), base = way === straight ? 0 : way.left[Math.round(at)];
+    const straight = alone(entry), lane = laneAt(straight, at, off), base = way === choices[entry][0].way() ? 0 : way.left[Math.round(at)];
     onto(d, way, at, lane - base);
     d.off = d.aim = off - base;
     if (d.gate < way.gates.length && speed > 3 && way.gates[d.gate].line - at - d.nose < 4) d.going = true;

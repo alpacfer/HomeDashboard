@@ -7,8 +7,9 @@ import test from 'node:test';
 import { populationOf } from '../lib/street/model.ts';
 import { DO, outdoors } from '../lib/street/people/person.ts';
 import { homes, places, wants } from '../lib/street/people/places.ts';
-import { GUESTS } from '../lib/street/people/town/guests.ts';
+import { GUESTS, roadTo } from '../lib/street/people/town/guests.ts';
 import { legs } from '../lib/street/people/town/outing.ts';
+import { bays } from '../lib/street/physics.ts';
 import { live } from './helpers/road.mjs';
 
 const GOODS = wants.indexOf('goods'), REST = wants.indexOf('rest');
@@ -102,4 +103,16 @@ for (const by of ['car', 'bike']) test(`somebody who lives on the square goes to
   }
   assert.deepEqual(whole, legs.filter((leg) => !['to the stop', 'waiting', 'waiting there'].includes(leg)), JSON.stringify(all));
   assert.ok(home.need > 1 && !home.p.host, 'they are one of those of the square again');
+});
+
+test('nobody comes home by the end of Kongelysvej, which is closed, whichever bay is free', () => {
+  for (const free of bays) {
+    if (free.pump) continue;
+    const road = roadTo({ x: free.footX, z: free.footZ }, { visits: { isFree: (bay) => bay === free }, crowd: undefined }, false);
+    assert.ok(road && road !== 'farEast', `${free.yard.name} ${free.index} by ${road}`);
+  }
+  // When all of them are taken they stay away, and at last they come and look for themselves.
+  const full = { visits: { isFree: () => false }, crowd: undefined };
+  assert.equal(roadTo({ x: -30, z: -60 }, full, false), undefined);
+  assert.notEqual(roadTo({ x: -30, z: -60 }, full, true), 'farEast');
 });

@@ -36,11 +36,11 @@ type Making = { build: Iterator<number, Mesh>; faces: number; mesh?: Mesh; pack?
 // Faces packed in one step, what that costs next to building them, and what any step does
 // besides.
 const PACKED = 200, PACKING = 0.35, STEP = 3;
-// So many faces are kept: that is some seven megabytes. It is room for all sixty thousand of
+// So many faces are kept: that is some eight megabytes. It is room for all seventy thousand of
 // the town, so that none of it is built twice, and for the small things round two places. What
 // was asked for in the last few turns stays even so.
 // A part takes some memory even if there is nothing in it: as much as so many faces do.
-const ROOM = 74000, STAYS = 45, EACH = 20;
+const ROOM = 86000, STAYS = 45, EACH = 20;
 // What may be below the land in the middle of a part, and above it, before it is known.
 const BELOW = 16, ABOVE = 26;
 const HALF = 512;

@@ -12,13 +12,17 @@
 import { land } from '@/lib/street/land';
 import { Model, type Mesh } from '@/lib/street/render';
 import { fronts, market, stations } from '@/lib/street/plan';
-import { CROSS, EAST, JOIN, roadPose } from '@/lib/street/traffic';
+import { CROSS, EAST } from '@/lib/street/traffic';
 import { random, asphalt, paving } from './materials';
 import { type Actor, obstacle } from './actor';
 import { corner } from './corner';
 import { carPark } from './carpark';
 import { oppositeBlock } from './opposite';
-import { angledParking, courtFlats, gym, houses, schoolGrounds, sportsGround, yellowHouse } from './surroundings';
+import { angledParking, houses, schoolGrounds, sportsGround, yellowHouse } from './surroundings';
+import { gym } from './gym';
+import { EDGE } from '@/lib/street/land';
+import { deadEnd } from './deadend';
+import { courtFlats } from './kongelysvej';
 import { fuelStations } from './fuel';
 import { streetLamps } from './furniture';
 import { hedgeRows, plantTrees, shrubBeds } from './greenery';
@@ -49,10 +53,11 @@ function district(m: Model, night: boolean, assets?: Actor[]) {
   driveways(m, east);
   angledParking(m, assets);
   fuelStations(east, night, assets);
-  schoolGrounds(east);
+  schoolGrounds(m, east);
   sportsGround(m);
   yellowHouse(m, night, assets);
-  courtFlats(m, assets);
+  courtFlats(m, night, assets);
+  for (const part of deadEnd(m, (x) => x >= EDGE, night, assets)) void part;
   gym(m, night, assets);
   oppositeBlock(m, night);
   shrubBeds(m, assets);
@@ -80,9 +85,6 @@ function pavements(m: Model) {
   strip(-9.7, 76, 2.4, 3);
   for (const [from, to] of [[-250, -103], [-91, -26], [-1, 21], [44, 250]]) strip(46.8, from, 2.1, to - from);
   strip(49.1, -26, 2, 25);
-  // Ellegårdsvej is wider than its bed west of the shops.
-  const out = roadPose(JOIN, 8.6), west = m.at(out.x, 0, out.z, out.angle);
-  west.floor(0, 0.153, 0, 118, 2, 0xbdb7a5, paving);
 }
 
 export function neighbourhood(night: boolean, assets?: Actor[]) {

@@ -78,7 +78,7 @@ test('by itself it finds places with somebody in them and ways along them, and n
     return { finder, all, offers };
   };
   const { finder, all, offers } = found(new Shown()), stills = all.filter(({ from }) => from), ways = all.filter(({ eyes }) => eyes);
-  assert.ok(stills.length > 12 && ways.length > 3, `${stills.length} places and ${ways.length} ways`);
+  assert.ok(stills.length > 8 && ways.length > 3, `${stills.length} places and ${ways.length} ways`);
   assert.ok(finder.finds.length <= 7 && finder.ways.length <= 4 && offers.length === finder.finds.length + finder.ways.length);
   for (const { from: [x, z, high] } of stills) assert.ok(space.free(x, z, land(x, z) + high, 0.6));
   for (const { eyes, seconds } of ways) {

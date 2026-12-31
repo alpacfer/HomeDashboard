@@ -23,7 +23,7 @@ const far = (along: number, off: number): Place => {
 // Everywhere two pieces meet. Along Lyngbyvej on the side of the corner block they
 // are called w, on the other side e, from north to south.
 const places = {
-  w0: [-8.5, -196], w1: [-8.5, -125], w2: [-8.6, -108.2], w3: [-9, -103], w4: [-9, -90], w5: [-8.3, -84.4],
+  w0: [-8.5, -196], w1: [-8.5, -125], w2: [-8.6, -108.2], w3: [-9, -103], w4: [-9, -90], w5: [-8.3, -84.4], wt: [-8.2, -81.9],
   w6: [-8.8, -74], w7: [-8.6, -64.2], w8: [-8.1, -55.2], w9: [-8.1, -50.4], w10: [-8.2, -46.2], w11: [-8.4, -36],
   w12: [-8.5, -26.5], w13: [-9.6, -21.8], w14: [-8.2, -18.4], w15: [-7.9, 7.2], w16: [-7.85, 11.6], w17: [-7.85, 20.4],
   w18: [-8.8, 25], w19: [-8.5, 42], w20: [-8.7, 51.4], w21: [-10.7, 58.6], w22: [-10.7, 74.6], w23: [-8.7, 82.5],
@@ -34,14 +34,17 @@ const places = {
   e12: [47.8, 11.8], e13: [47.9, 47.8], e14: [47.8, 62], e15: [47.8, 125], e16: [47.8, 196],
 
   // Kongelysvej, both sides, and the bridge of the north with its four corners.
-  k0: far(-196, -5.9), k1: far(-60, -5.9), kh: [-53, -103.3], k2: [-46, -102.5], kg: [-18.3, -102.05], kp: [-14.6, -104.1], k3: [-12.8, -102.7], k4: [-12.8, -90], kq: [-14.6, -88.5], k5: [-26.6, -90],
-  k6: [-36, -90], k7: far(-54, 5.9), k8: far(-196, 5.9),
-  n0: [3, -108.2], n1: [3.2, -102.9], n2: [36, -102.9], n3: [36, -109.2], n4: [3, -84.4], n5: [3.2, -90.2],
+  k0: far(-204, -5.35), k1: far(-65, -5.35), kh: [-52.4, -101.2], k2: [-44, -100.4], kg: [-18.3, -101], kp: [-14.7, -102], k3: [-12.8, -101.6], k4: [-12.8, -89.6], kq: [-14.6, -88.6], k5: [-28.4, -88.95],
+  kd: [-11.9, -108.9], ke: [-12.1, -119.6],
+  // The yard behind the gym: in over the setts, along its cars, and round to Lyngbyvej.
+  y0: [-55.9, -103.1], y1: [-55.6, -110], y2: [-55.4, -122], y3: [-50.2, -131.6], y4: [-38, -128.8], y5: [-20, -127], y7: [-14.9, -124.95], y6: [-9.6, -121.2],
+  k6: [-33.3, -88.95], kr: [-42, -88.95], ks: far(-48, 5.05), k7: far(-54, 5.2), kt: far(-62, 5.2), k8: far(-198, 5.4),
+  n0: [2.5, -108.2], n1: [2.6, -102.9], n2: [36, -102.9], n3: [36, -109.2], n4: [2.5, -84.4], n5: [2.45, -90.2],
   n6: [36, -90.2], n7: [36, -86.3],
-  g0: [49.5, -103], g1: [49.5, -90.6], gp: [51.4, -104.5], gq: [51.4, -88.9], gr: [55.5, -90.6], g2: [112, -103], g3: [112, -90.7], g4: far(196, -6.7), g5: far(196, 6.7),
+  g0: [49.5, -103], g1: [49.5, -90.6], gp: [51.4, -104.5], gq: [51.4, -88.9], gr: [55.5, -90.6], g2: [106, -103], g3: [97, -90.7], gs: [111.8, -104.2], gt: [118, -108.6], gu: [105.5, -88.6], gv: [116.8, -92.5], gw: [126.5, -98.9], g4: far(196, -6.4), g5: far(196, 6.4),
 
   // The bridge of the square and its corners.
-  c0: [3, -13.2], c1: [3, -9.4], c2: south(36, -9.7), c3: [35.7, 4.8], c4: [3, 16.6], c5: [3, 13],
+  c0: [2.5, -13.2], c1: [2.5, -10], c2: south(36, -9.7), c3: [35.7, 4.8], c4: [2.5, 16.6], c5: [2.5, 13],
   c6: south(48.5, 9.7), c7: [35.7, 41.2],
   // The middle of the bridge, over the motorway.
   m0: south(23, -9.75), m1: south(23, 9.75),
@@ -57,8 +60,8 @@ const places = {
   p0: [-19.2, -64.2], p1: [-34.8, -64.2],
   // Through the gaps in the wall to the car park, along the tails of the cars, and between
   // two of them to the lane.
-  q0: [-19.3, -67.95], q1: [-33.7, -67.98], q2: [-21.2, -68.02], q3: [-31.4, -67.95], q4: [-41.6, -67.78],
-  q5: [-33.7, -74], q6: [-41.2, -78.3], q8: [-18.67, -74], q9: [-16.2, -75.5],
+  q0: [-19.3, -67.95], q1: [-33.7, -67.9], q2: [-21.2, -68.02], q3: [-31.4, -67.95], q4: [-41.6, -67.45],
+  q5: [-32.7, -74], qa: [-32.7, -67.7], q6: [-41.2, -78.3], q8: [-18.67, -74], q9: [-16.2, -75.5],
 
   // The two bus stops in Lyngbyvej, on their islands.
   s0: [-5.9, 58.6], s1: [-5.45, 66.4], s2: [-5.9, 74.6], t0: [46.3, -12],
@@ -98,7 +101,8 @@ function lay(way: Way, room: number, chain: string, lights?: Lights) {
 }
 lay('walk', 0.35, 'w0 w1');
 lay('walk', ROOM, 'w1 w2 w3');
-lay('walk', ROOM, 'w4 w5 w6 w7');
+lay('walk', 0.4, 'w4 w5 wt w6');
+lay('walk', ROOM, 'w6 w7');
 lay('walk', 0.3, 'w7 w8 w9 w10 w11 w12 w13');
 lay('walk', ROOM, 'w13 w14');
 lay('walk', 0.25, 'w15 w16 w17');
@@ -117,19 +121,20 @@ lay('walk', ROOM, 'e10 e11 e12 h0');
 lay('walk', 0.25, 'h0 h4 h5 h1 h2 h3');
 lay('walk', 0.25, 'j3 j2 j6 j7 j1 j5 j4 j0');
 lay('walk', ROOM, 'j0 e13 e14 e15 e16');
-lay('walk', 0.05, 'k0 k1 kh k2');
-// Past the gym, whose corner stands on the pavement.
-lay('walk', 0.2, 'k2 kg');
-lay('walk', 0.08, 'kg kp k3');
+lay('walk', 0.2, 'k0 k1 kh k2 kg kp k3');
 lay('walk', 0.35, 'k3 w3');
+lay('walk', 0.6, 'w2 kd ke y6');
+lay('walk', 0.25, 'kd w3');
+lay('walk', 0.6, 'kh y0 y1 y2 y3 y4 y5');
+lay('walk', 0.4, 'y5 y7 y6 w1');
 lay('walk', ROOM, 'w4 k4 kq k5');
 lay('road', ROOM, 'k5 k6');
-lay('walk', 0.35, 'k6 k7 k8');
+lay('walk', 0.15, 'k6 kr ks k7 kt k8');
 lay('walk', 0.25, 'n0 n1 n2 n3');
-lay('walk', ROOM, 'n4 n5 n6 n7');
-lay('walk', ROOM, 'e3 g0 gp g2 g4');
-lay('walk', 0.12, 'e4 g1 gq gr g3 g5');
-lay('walk', 0.2, 'c0 c1 m0 c2 c3');
+lay('walk', 0.25, 'n4 n5 n6 n7');
+lay('walk', ROOM, 'e3 g0 gp g2 gs gt g4');
+lay('walk', 0.12, 'e4 g1 gq gr g3 gu gv gw g5');
+lay('walk', 0.1, 'c0 c1 m0 c2 c3');
 lay('walk', 0.2, 'c4 c5 m1 c6 c7');
 lay('walk', 0.7, 'w13 a0 ap a1 a2 a3');
 lay('walk', 0.55, 'a3 a4 a5');
@@ -144,7 +149,7 @@ lay('walk', 0.9, 'w7 p0 p1');
 lay('walk', 0.1, 'p0 q0 q2');
 lay('walk', 0.1, 'p1 q1 q3');
 lay('walk', 0.05, 'q1 q4');
-lay('walk', 0.02, 'q1 q5');
+lay('walk', 0.02, 'q1 qa q5');
 lay('walk', 0.4, 'q5 q6');
 lay('walk', 0.3, 'q5 q8 q9');
 lay('track', 0.6, 'w21 s0');
@@ -182,10 +187,13 @@ const onward = (from: number, to: number, way: Way, room: number, lights?: TownL
   links.push({ from, to, length: Math.hypot(b.x - a.x, b.z - a.z), way, room, lights });
 };
 onward(nodeOf('b5'), townNodeOf('square'), 'walk', 0.15);
+// Kongelysvej ends in a circle: round it, and over it from the other side.
+onward(nodeOf('k0'), townNodeOf('circleEast'), 'walk', 0.2);
+onward(nodeOf('k8'), townNodeOf('circleWest'), 'road', 0.5);
 for (const { from, to, way, room, lights } of townPieces) onward(names.length + from, names.length + to, way, room, lights);
 
 // The places one can leave the street by on foot, out of everybody's sight.
-export const edges = (['w0', 'w28', 'e0', 'e16', 'k0', 'k8', 'g4', 'g5', 'h3', 'j3', 'd3'] as Name[]).map(nodeOf);
+export const edges = (['w0', 'w28', 'e0', 'e16', 'g4', 'g5', 'h3', 'j3', 'd3'] as Name[]).map(nodeOf).concat(['creekNorth', 'creekWoods', 'creekSouth'].map(townNodeOf));
 
 // The links at each node, one after the other: from starts[node] to starts[node + 1].
 const starts = new Uint16Array(nodes.length + 1), nearby = new Uint16Array(links.length * 2);

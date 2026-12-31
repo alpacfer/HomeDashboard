@@ -6,7 +6,7 @@ import { fences, leaves, styles } from '../../lib/street/town/tiles.ts';
 import { EDGE } from '../../lib/street/land.ts';
 import { brinkAt, locate, rail, spotAt } from '../../lib/street/town/rail.ts';
 import { roads, TRACK, WALK } from '../../lib/street/town/roads.ts';
-import { byRail, chance, inTown, ofSquare, road, special, taken, toLine } from './town-place.mjs';
+import { byRail, chance, inTown, known, measured, ofSquare, road, special, taken, toLine } from './town-place.mjs';
 
 const area = (line) => Math.abs(line.reduce((sum, [x, z], i) => { const [u, v] = line[(i + 1) % line.length]; return sum + x * v - u * z; }, 0)) / 2;
 const middle = (line) => { const n = line.length - 1; return [line.slice(0, n).reduce((s, p) => s + p[0], 0) / n, line.slice(0, n).reduce((s, p) => s + p[1], 0) / n]; };
@@ -63,7 +63,7 @@ export function buildings(elements) {
     return at;
   };
   for (const { id, tags, line, type } of elements) {
-    if (!tags.building || type !== 'way' || line.length < 4 || special.has(id)) continue;
+    if (!tags.building || type !== 'way' || line.length < 4 || special.has(id) || known(line)) continue;
     const size = area(line), [x, z] = middle(line);
     if (size < 7 || !inTown(x, z) || taken(x, z)) continue;
     const { edge } = road(x, z), rect = box(line), full = size / rect.size;
@@ -155,7 +155,7 @@ export function sideStreets(elements) {
     for (const p of all) {
       const near = road(p[0], p[1]);
       // It comes out of the pavement of the main road, whose asphalt is not cut for it.
-      if (p[0] < EDGE && near.edge > (wide ? -WALK - TRACK - 0.1 : -0.1) && inTown(p[0], p[1], 150) && !taken(p[0], p[1])) run.push(p);
+      if (p[0] < EDGE && near.edge > (wide ? -WALK - TRACK - 0.1 : -0.1) && inTown(p[0], p[1], 150) && !taken(p[0], p[1], 0, wide)) run.push(p);
       else lay();
     }
     lay();
@@ -174,7 +174,7 @@ const clear = (houses, x, z, margin) => houses.every((h) => {
 });
 
 // What divides the gardens from the street and from each other, and where one drives in.
-export function barriers(elements, houses, streets, parking) {
+export function barriers(elements, houses, streets, parking, gardens) {
   const hedges = [], drives = [], homes = houses.filter((h) => styles[h.style] !== 'shed' && styles[h.style] !== 'garage');
   const onStreet = (x, z, margin) => streets.some((o) => {
     const dx = x - o.x, dz = z - o.z, c = Math.cos(o.angle), s = Math.sin(o.angle), u = dx * c + dz * s;
@@ -184,7 +184,8 @@ export function barriers(elements, houses, streets, parking) {
   const north = elements.filter((e) => e.tags.name === 'Kongelysvej').map((e) => e.line), onNorth = (x, z) => north.some((line) => toLine(line, x, z).away < 7.5);
   const free = (x, z) => x < EDGE - 1 && !onNorth(x, z) && ofSquare(x, z).edge > 0.1 && !taken(x, z, 1) && !byRail(x, z) && road(x, z).edge > 0.1 && !onStreet(x, z, 0.1) && clear(houses, x, z, 0.4) &&
     parking.every((p) => clear([p], x, z, 0.3));
-  const row = (points, kind) => {
+  const row = (points, kind, real = false) => {
+    if (!real && points.length && measured(...points[0])) return;
     // As few straight pieces as follow it to a hand's breadth.
     for (let from = 0; from < points.length - 1;) {
       let to = from + 1;
@@ -200,7 +201,7 @@ export function barriers(elements, houses, streets, parking) {
   };
   // Along one side of a street: `edge` gives the places, a metre apart, with the way from
   // the street into the gardens.
-  const front = (edge) => {
+  const front = (edge, seen = false) => {
     let garden, run = [];
     const finish = () => {
       if (run.length > 4) {
@@ -215,7 +216,8 @@ export function barriers(elements, houses, streets, parking) {
           while (deep < 14 && clear(houses, x + u * (deep + 2), z + v * (deep + 2), 0.2) && !byRail(x + u * deep, z + v * deep)) deep += 0.5;
           if (deep > 3) drives.push({ x: x - u * 0.6, z: z - v * 0.6, angle: Math.atan2(v, u), length: deep });
         }
-        row(points, kind);
+        // What runs along the main roads was looked at from the street: ./fronts has it.
+        row(points, kind, seen);
         // And from its far end back between the gardens.
         const [x, z, u, v] = run[run.length - 1], back = [];
         for (let d = 0; d < 24 && free(x + u * (d + 0.6), z + v * (d + 0.6)); d++) back.push([x + u * (d + 0.6), z + v * (d + 0.6)]);
@@ -237,12 +239,28 @@ export function barriers(elements, houses, streets, parking) {
     const f = Math.min(one.count - 1, Math.round((d / one.length) * (one.count - 1))), t = (d / one.length) * (one.count - 1) - f, k = Math.max(0, Math.min(one.count - 1, f + Math.sign(t)));
     const c = one.c[f], s = one.s[f], off = one.half[f] + TRACK + WALK + 0.45, x = one.x[f] + Math.abs(t) * (one.x[k] - one.x[f]), z = one.z[f] + Math.abs(t) * (one.z[k] - one.z[f]);
     return [x - side * off * s, z + side * off * c, -side * s, side * c];
-  }));
+  }), true);
   for (const o of streets) if (!o.kind) for (const side of [-1, 1]) front(Array.from({ length: Math.floor(o.length) + 1 }, (_, d) => {
     const c = Math.cos(o.angle), s = Math.sin(o.angle), off = o.half + 2;
     const p = [o.x + d * c - side * off * s, o.z + d * s + side * off * c, -side * s, side * c];
     return road(p[0], p[1]).edge < 60 ? p : undefined;
   }));
+  // Those that were measured: low behind a pavement, and higher between two gardens.
+  const front0 = [...hedges];
+  for (const [ax, az, bx, bz] of gardens.hedges) {
+    const far = Math.hypot(bx - ax, bz - az), n = Math.ceil(far), middle = [(ax + bx) / 2, (az + bz) / 2];
+    if (!measured(...middle) || !inTown(...middle)) continue;
+    const luck = chance(...middle, 3), open = road(...middle).edge < 2.5 || onStreet(...middle, 1.6);
+    const kind = open ? (luck < 0.45 ? 'low' : 'hedge') : luck < 0.55 ? 'hedge' : luck < 0.9 ? 'tall' : 'boards';
+    let run = [];
+    const lay = () => { if (run.length > 2) row(run, kind, true); run = []; };
+    for (let i = 0; i <= n; i++) {
+      const p = [ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n];
+      if (free(...p) && !front0.some((h) => toLine([[h.x, h.z], [h.x + h.length * Math.cos(h.angle), h.z + h.length * Math.sin(h.angle)]], ...p).away < 1.3) && !drives.some((o) => toLine([[o.x, o.z], [o.x + o.length * Math.cos(o.angle), o.z + o.length * Math.sin(o.angle)]], ...p).away < 1.7)) run.push(p);
+      else lay();
+    }
+    lay();
+  }
   // Those that are on the map.
   for (const e of elements) if (e.type === 'way' && ['hedge', 'fence', 'wall'].includes(e.tags.barrier)) {
     let run = [];
@@ -263,7 +281,7 @@ export function barriers(elements, houses, streets, parking) {
   return { hedges, drives };
 }
 
-export function trees(elements, houses, streets, parking, hedges, drives) {
+export function trees(elements, houses, streets, parking, hedges, drives, gardens) {
   const list = [];
   const lines = hedges.map((h) => [[h.x, h.z], [h.x + h.length * Math.cos(h.angle), h.z + h.length * Math.sin(h.angle)]]);
   const ways = drives.map((d) => [[d.x, d.z], [d.x + d.length * Math.cos(d.angle), d.z + d.length * Math.sin(d.angle)]]);
@@ -274,10 +292,15 @@ export function trees(elements, houses, streets, parking, hedges, drives) {
     list.push({ x, z, kind: leaves.indexOf(kind), height: Math.min(21, height) });
     return true;
   };
+  // The measured ones first: a wide crown is a high tree, and what is green all year a fir.
+  for (const [x, z, wide, evergreen] of gardens.trees) if (measured(x, z) && inTown(x, z)) {
+    const luck = chance(x, z, 41), kind = evergreen ? (luck < 0.6 ? 'spruce' : 'pine') : wide < 2.6 ? 'bush' : wide < 4 ? 'fruit' : luck < 0.25 ? 'birch' : 'round';
+    plant(x, z, kind, { spruce: 2.4 + 1.5 * wide, pine: 2 + 1.4 * wide, bush: 0.8 + 0.45 * wide, fruit: 1.2 + 0.8 * wide, birch: 3 + 1.2 * wide, round: 1.6 + 1.05 * wide }[kind], 0.6);
+  }
   for (const e of elements) if (e.tags.natural === 'tree' && inTown(...e.line[0])) plant(...e.line[0], 'round', 9);
   const pick = (luck) => luck < 0.3 ? ['fruit', 3.5, 2] : luck < 0.52 ? ['round', 6, 5] : luck < 0.66 ? ['birch', 8, 5] : luck < 0.76 ? ['pine', 9, 6] : luck < 0.87 ? ['spruce', 7, 7] : ['bush', 1.6, 1.4];
   for (const h of houses) {
-    if (['shed', 'garage'].includes(styles[h.style])) continue;
+    if (['shed', 'garage'].includes(styles[h.style]) || measured(h.x, h.z)) continue;
     const { edge } = road(h.x, h.z), many = edge < 45 ? 3 : edge < 90 ? 2 : 1;
     for (let i = 0; i < many; i++) for (let go = 0; go < 6; go++) {
       const a = 2 * Math.PI * chance(h.x, h.z, 11 + i * 7 + go * 31), r = Math.max(h.w, h.d) / 2 + 2 + 9 * chance(h.x, h.z, 12 + i * 7 + go * 31);
@@ -294,7 +317,7 @@ export function trees(elements, houses, streets, parking, hedges, drives) {
   for (const [x, z, height] of [[-790, -688, 15], [-784, -694, 16], [-779, -688, 14], [-774, -693, 13], [-797, -700, 12], [-768, -700, 10], [-803, -712, 11], [-790, -702, 9]]) plant(x, z, 'pine', height, 0.6);
   for (let i = 0; i < 1500; i++) {
     const x = EDGE - 2 - 860 * chance(i, 1, 31), z = -960 + 1180 * chance(i, 2, 32), { edge } = road(x, z);
-    if (edge > 40 && edge < 250) plant(x, z, chance(i, 3, 33) < 0.6 ? 'round' : 'birch', 6 + 6 * chance(i, 4, 34), 4);
+    if (edge > 40 && edge < 250 && !measured(x, z)) plant(x, z, chance(i, 3, 33) < 0.6 ? 'round' : 'birch', 6 + 6 * chance(i, 4, 34), 4);
   }
   return list;
 }

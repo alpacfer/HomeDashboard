@@ -3,6 +3,8 @@
 // the whole street is in street-people-shopping.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { edgeOf } from '../lib/street/town/creek.ts';
+import { circle } from '../lib/street/plan/kongelysvej.ts';
 import { People, places } from '../lib/street/people.ts';
 import { board, buses, departed, fareTo } from '../lib/street/people/boarding.ts';
 import { away } from '../lib/street/people/ground.ts';
@@ -25,6 +27,9 @@ const noon = Date.parse('2026-12-19T12:00:00+01:00');
 // With half their size, as ../lib/street/people/ground keeps them.
 const blocks = townBlocks.map((b) => ({ x: b.x, z: b.z, length: b.length / 2, width: b.width / 2, c: Math.cos(b.angle), s: Math.sin(b.angle) }));
 
+// The ways along the creek, and what leads there from the end of Kongelysvej, are no higher than the grass.
+const onEnd = (x, z) => Math.hypot(x - circle.x, z - circle.z) < 11 || Math.hypot(x + 325.6, z - 2.4) < 14;
+
 test('one can walk from the square to every place in the town, on pavements and zebras', () => {
   const router = new Router(), route = new Int16Array(200);
   for (const name of ['lidl', 'station', 'north', 'south', 'allé', 'lidlStop', 'stationEast', 'kærvangen']) {
@@ -38,7 +43,7 @@ test('one can walk from the square to every place in the town, on pavements and 
       const x = a.x + ((b.x - a.x) * d) / length, z = a.z + ((b.z - a.z) * d) / length;
       for (const block of blocks) if (Math.hypot(block.x - x, block.z - z) < 40) assert.ok(away(block, x, z) > 0.24, `${way} at ${x.toFixed(1)}, ${z.toFixed(1)} runs into something`);
       // Off the road, but for the zebras. A garden and the car park are as low as that.
-      if (way === 'walk' && !gardens.has(to) && !gardens.has(from)) assert.ok(floor(x, z) > 0.05 || z < -640, `on the road at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      if (way === 'walk' && !gardens.has(to) && !gardens.has(from)) assert.ok(floor(x, z) > 0.05 || z < -640 || edgeOf(x, z) < 0.2 || onEnd(x, z), `on the road at ${x.toFixed(1)}, ${z.toFixed(1)}`);
     }
   }
   // Over a road with lights one goes when they say so, and over the others when it is free.

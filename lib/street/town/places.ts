@@ -22,7 +22,7 @@ export const stops: Record<StopName, Stop> = {
 };
 // The zebras on Ellegårdsvej that have no lights, by how far along it they are. The first
 // has a gantry with signs over it, the others an island to wait on.
-export const zebras = [140, 290, 385] as const;
+export const zebras = [134.5, 290, 385] as const;
 
 // Where the pole of a stop is: at the back of the kerb, with the road on its side of -z.
 export function poleOf({ road, at, side }: Stop) {

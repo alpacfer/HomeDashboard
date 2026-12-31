@@ -10,7 +10,7 @@
 // it somewhere.
 
 import { Model, solid, type Mesh, type Point } from '@/lib/street/render';
-import { CUT, EAST, islands, roadPose, streetLights } from '@/lib/street/traffic';
+import { CUT, EAST, islands, streetLights } from '@/lib/street/traffic';
 import { PI, turn, white, dark, metal, gold, letters } from './materials';
 import { model } from './shapes';
 import { type Actor, asset } from './actor';
@@ -58,6 +58,22 @@ const faces = {
     disc(p, 0.39, 0.02, blue);
     slab(p, 0.66, 0.54, 0.04, white, 0, 0, cycleStencil);
   },
+  // A path for those on foot and on bicycles together, a bicycle under somebody walking.
+  shared(p: Model) {
+    disc(p, 0.42, 0, white);
+    disc(p, 0.39, 0.02, blue);
+    slab(p, 0.42, 0.34, 0.04, white, 0, -0.14, cycleStencil);
+    slab(p, 0.08, 0.09, 0.04, white, 0, 0.28);
+    slab(p, 0.09, 0.13, 0.04, white, 0, 0.16);
+    slab(p, 0.44, 0.03, 0.04, white, 0, 0.04);
+  },
+  // Where a signed way for bicycles goes.
+  route(p: Model) {
+    slab(p, 1.3, 0.34, 0, white);
+    slab(p, 1.25, 0.29, 0.02, blue);
+    slab(p, 0.34, 0.27, 0.04, white, -0.42, 0, cycleStencil);
+    words(p, 'EMDRUP', 0.8, 0.2, 0.04, white, 0.2);
+  },
   yield(p: Model) {
     polygon(p, 0, red, [[-0.5, 0.4], [0.5, 0.4], [0, -0.46]]);
     polygon(p, 0.02, white, [[-0.29, 0.28], [0.29, 0.28], [0, -0.22]]);
@@ -83,13 +99,37 @@ const faces = {
     slab(p, 2.44, 0.5, 0.02, blue);
     words(p, 'LYNGBYVEJ', 2.2, 0.38, 0.04, white);
   },
+  ownStreet(p: Model) {
+    slab(p, 2.7, 0.56, 0, white);
+    slab(p, 2.62, 0.48, 0.02, blue);
+    words(p, 'KONGELYSVEJ', 2.4, 0.36, 0.04, white);
+  },
+  // No way through: a road that ends at a red bar.
+  deadEnd(p: Model) {
+    slab(p, 0.8, 0.8, 0, white);
+    slab(p, 0.74, 0.74, 0.02, blue);
+    slab(p, 0.14, 0.44, 0.04, white, 0, -0.1);
+    slab(p, 0.46, 0.14, 0.05, red, 0, 0.18);
+  },
+  noEntry(p: Model) {
+    disc(p, 0.42, 0, white);
+    disc(p, 0.4, 0.02, red);
+    slab(p, 0.56, 0.15, 0.04, white);
+  },
+  // To the next part of town, with a red point on the side it lies.
+  vangede(p: Model) {
+    slab(p, 1.7, 0.42, 0, white, -0.12);
+    polygon(p, 0, red, [[0.72, -0.21], [1.05, 0], [0.72, 0.21]]);
+    words(p, 'VANGEDE', 1.4, 0.28, 0.02, red, -0.14);
+  },
 };
 export type Sign = keyof typeof faces;
 export const kinds = Object.keys(faces) as Sign[];
 // How far each reaches from its middle: across, and up or down.
 const sizes: Record<Sign, [number, number]> = {
-  speed: [0.42, 0.42], noStopping: [0.42, 0.42], keepRight: [0.36, 0.36], cycles: [0.42, 0.42], yield: [0.5, 0.46],
-  parking: [0.4, 0.4], crossing: [0.42, 0.42], south: [1.3, 0.86], north: [1.3, 0.86], street: [1.25, 0.28],
+  speed: [0.42, 0.42], noStopping: [0.42, 0.42], keepRight: [0.36, 0.36], cycles: [0.42, 0.42], shared: [0.42, 0.42], route: [0.65, 0.17], yield: [0.5, 0.46],
+  parking: [0.4, 0.4], crossing: [0.42, 0.42], south: [1.3, 0.86], north: [1.3, 0.86], street: [1.25, 0.28], ownStreet: [1.35, 0.28],
+  deadEnd: [0.4, 0.4], noEntry: [0.42, 0.42], vangede: [0.95, 0.21],
 };
 
 // Straight on, to the left and to the right.
@@ -118,7 +158,7 @@ export function sign(m: Model, kind: Sign, y: number, d = 0.1) {
   faces[kind](m.at(0, y, -d - 0.03, PI));
   const back = m.at(0, y, -d + 0.01);
   if (kind === 'yield') polygon(back, 0, steel, [[-0.5, 0.4], [0.5, 0.4], [0, -0.46]]);
-  else if (h === w && kind !== 'parking' && kind !== 'crossing') disc(back, w, 0, steel);
+  else if (h === w && kind !== 'parking' && kind !== 'crossing' && kind !== 'deadEnd') disc(back, w, 0, steel);
   else slab(back, 2 * w, 2 * h, 0, steel);
   m.box(-0.12, y - 0.05, -d, 0.24, 0.1, 2 * d + 0.03, steel);
 }
@@ -159,9 +199,7 @@ const hung: { side: number; z?: number; x?: number; signs: [Sign, number][] }[] 
 ];
 // The signs of each street lamp, in the order of `streetLights`.
 export const signsOn = streetLights.map((light) => {
-  const near = (p: { x: number; z: number }) => Math.hypot(p.x - light.x, p.z - light.z) < 0.5;
-  return hung.find(({ side, z, x }) => near(z !== undefined ? { x: (side > 0 ? 0 : EAST) - side * 7.42, z } :
-    roadPose(x!, side * (x! < 0 ? 9.13 : 9.66))))?.signs ?? [];
+  return hung.find(({ side, z, x }) => light.side === side && light.at === (z ?? x) && light.across === (z === undefined))?.signs ?? [];
 });
 
 // The low yellow post at the end of an island, which tells drivers which way to
@@ -178,6 +216,13 @@ const yieldPost = model((m) => {
   sign(m, 'yield', 2.35, 0.05);
 });
 
+const post = (...signs: [Sign, number][]) => model((m) => {
+  const top = Math.max(...signs.map(([, y]) => y)) + 0.35;
+  m.box(-0.05, 0, -0.05, 0.1, top, 0.1, steel);
+  m.wire([0, 0, 0], [0, top, 0], steel);
+  for (const [kind, y] of signs) sign(m, kind, y, 0.05);
+});
+
 // Every post that carries nothing but signs: where, which way who reads it comes
 // from, and what.
 export type SignPost = { x: number; y: number; z: number; angle: number; mesh: Mesh };
@@ -191,6 +236,11 @@ export const signPosts: SignPost[] = [
   })).filter(({ inward }) => !inward),
   // Where Baldrianvej and Merianvej come out into Lyngbyvej.
   ...[51.6, 123].map((z) => ({ x: -10.6, y: 0.08, z, angle: -turn, mesh: yieldPost })),
+  // The corners of Kongelysvej: its name and that it goes nowhere, to those who turn into it,
+  // the way to Vangede, and Lyngbyvej from the end where nobody may drive in.
+  { x: -10.2, y: 0.15, z: -106.4, angle: turn, mesh: post(['ownStreet', 3.05], ['deadEnd', 2.3]) },
+  { x: -9.4, y: 0.15, z: -88.8, angle: 0, mesh: post(['vangede', 2.5]) },
+  { x: -7.7, y: 0.15, z: -121.3, angle: PI, mesh: post(['noEntry', 2.4]) },
 ];
 
 export function roadSigns(m: Model, assets?: Actor[]) {
@@ -201,11 +251,11 @@ export function roadSigns(m: Model, assets?: Actor[]) {
   gantry(m);
 }
 
-// Over the motorway, for those who drive south to Copenhagen.
+// Over the motorway far to the south, for those who drive to Copenhagen: between the bridges there is none.
 function gantry(m: Model) {
   // From the edge of the side lane to the strip in the middle.
   const left = CUT.west + 0.9, right = CUT.middle, half = (right - left) / 2;
-  const p = m.at((left + right) / 2, CUT.floor, -47);
+  const p = m.at((left + right) / 2, CUT.floor, 190);
   for (const x of [-half, half]) {
     p.box(x - 0.17, 0, -0.17, 0.34, 7.5, 0.34, steel);
     p.box(x - 0.35, 0, -0.35, 0.7, 0.8, 0.7, 0x9a948a);

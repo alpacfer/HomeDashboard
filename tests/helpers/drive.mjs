@@ -98,7 +98,7 @@ export function thereAndBack(light, kind, path, every = 500, stood = 0) {
   assert.ok(late < HAND, `${light}: ${late.toFixed(0)} too late, in all of the drive`);
   assert.ok(main <= MAIN + STEP, `${light}: ${main.toFixed(0)} in a frame`);
   assert.ok(hand <= HAND + ABOUT, `${light}: ${hand.toFixed(0)} in a plate`);
-  assert.ok(faces <= 76000, `${light}: ${faces} faces`);
+  assert.ok(faces <= 88000, `${light}: ${faces} faces`);
   assert.ok(parts <= 900, `${light}: ${parts} parts`);
   assert.ok(bytes < 12e6, `${light}: ${(bytes / 1e6).toFixed(1)} MB`);
 }

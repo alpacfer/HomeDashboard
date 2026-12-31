@@ -3,6 +3,8 @@
 import { EDGE } from '../../lib/street/land.ts';
 import { decks } from '../../lib/street/plan/paving.ts';
 import { halfAt, nearest, roads, TRACK, WALK } from '../../lib/street/town/roads.ts';
+import * as deadEnd from '../../lib/street/plan/kongelysvej.ts';
+import { byCreek } from '../../lib/street/town/creek.ts';
 import { byRailway, underpass } from '../../lib/street/town/rail.ts';
 import { roadPose } from '../../lib/street/traffic.ts';
 
@@ -32,8 +34,11 @@ export function road(x, z) {
   }
   return best;
 }
-// Round the square one can see further to the west.
-export const inTown = (x, z, reach = REACH) => x < EDGE && (road(x, z).edge < reach || (x > -290 && Math.abs(z) < 270));
+// Round the square one can see further to the west. As far as the allotments beyond the creek
+// the hedges and the trees are measured, on a picture from the air (data/street-gardens.json):
+// nothing is made up there.
+export const measured = (x, z) => x > -400 && z > -320 && z < 272;
+export const inTown = (x, z, reach = REACH) => x < EDGE && (road(x, z).edge < reach || measured(x, z));
 
 export function toLine(line, x, z) {
   let least = Infinity, at;
@@ -74,8 +79,11 @@ export const reserved = [
   [[-690, -684], [-684, -724], [-706, -734], [-734, -712], [-724, -682]],
   [[-776, -650], [-778, -684], [-806, -694], [-822, -664], [-812, -632], [-780, -632]],
 ];
+// Whether an outline is that of a house which has a model of its own at the end of Kongelysvej.
+export const known = (line) => line.filter(([x, z]) => deadEnd.onBlock(x, z, 2)).length * 2 > line.length;
 export const special = new Set([225921313, 224752536, 258623030]);
-export const taken = (x, z, margin = 0) => reserved.some((line) => inside(line, x, z) || (margin && toLine([...line, line[0]], x, z).away < margin));
+// A street goes over the creek, which is in a pipe there. Everything else keeps off it.
+export const taken = (x, z, margin = 0, street = false) => (!street && byCreek(x, z, margin)) || deadEnd.taken(x, z, margin) || reserved.some((line) => inside(line, x, z) || (margin && toLine([...line, line[0]], x, z).away < margin));
 
 // A number from 0 to 1 that always is the same for a place and a question.
 export function chance(x, z, salt = 0) {

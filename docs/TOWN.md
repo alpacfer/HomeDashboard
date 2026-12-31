@@ -2,7 +2,7 @@
 
 The street at `/` is a square, Kildegårds Plads, and from its western edge a town: Ellegårdsvej
 down into the dip and up again to Vangede station, over the railway, and the Lidl at
-Vangedevej 142. That is 1.1 km of road and some 1,200 houses, out to 215 metres on either side,, all where the map has them, on
+Vangedevej 142. That is 1.1 km of road and some 1,200 houses, out to 215 metres on either side, all where the map has them, on
 ground as high as it is there. It is far too much to hold at once, so it is made in parts.
 The S-train and its station are in [RAILWAY.md](RAILWAY.md).
 
@@ -10,9 +10,9 @@ The S-train and its station are in [RAILWAY.md](RAILWAY.md).
 
 | | Where | How large |
 | --- | --- | --- |
-| The square, as before, up to `EDGE` (x = -160) | `lib/street/model/`, one mesh | 20,000 faces, always there; its smallest parts come in close by, see [DETAILS.md](DETAILS.md) |
-| What stands where in the town | `lib/street/town/map.ts`, as text | 41 kB, 28 when packed |
-| The town, in tiles of 128 m | `lib/street/model/town.ts` builds them | 40 to 3,800 faces each |
+| The square, as before, up to `EDGE` (x = -160) | `lib/street/model/`, one mesh | 31,000 faces, always there; its smallest parts come in close by, see [DETAILS.md](DETAILS.md) |
+| What stands where in the town | `lib/street/town/map.ts`, as text | 42 kB, 28 when packed |
+| The town, in tiles of 128 m | `lib/street/model/town.ts` builds them | 40 to 3,950 faces each |
 | The roads, crossings, stops, the Lidl's door | `lib/street/town/`, by hand | read by the model and by whoever moves |
 | The houses that somebody comes out of | `lib/street/town/homes.ts`, by `npm run town:homes` | 21 of them |
 | The car park of the Lidl | `lib/street/town/carpark.ts`, by hand | bays, lamps, the way round it |
@@ -38,9 +38,12 @@ there, on a computer that has the time for it:
 - **Hedges, fences and drives** run along the back of the pavement in front of each garden and
   back between two of them, wherever nothing is in the way. The map has fifty of them.
 - **Trees** stand where there is room.
-- **Kongelysvej** belongs to the square, and is 50 m longer here than it is there, for the cars
-  to come from somewhere. What stands on those 50 m on the map, or on the pavement, is moved
-  back behind it.
+- **Near home nothing is left to chance**: within some 300 m of the square the hedges between the
+  gardens and the crowns of the trees are where a picture from the air has them. They are in
+  `data/street-gardens.json`, and `measured` in `scripts/lib/town-place.mjs` says how far that goes.
+  Only the fronts along Ellegårdsvej are dressed from street-level pictures instead
+  (`lib/street/town/fronts.ts`).
+- **Side streets** go over the creek, which is in a pipe there. All else keeps off it.
 - **The ground** is a net of triangles with corners 32 m apart, set so that it lies closest to
   the scan on the roads: 8 cm off on average. A finer net was no better to look at and folds
   every road more often. The railway cutting is left out of it: the model digs it.
@@ -50,6 +53,34 @@ built. `lib/street/model/town/homes.ts` puts each together from some sixteen wal
 roofs, eight trims, eight doors, three kinds of ridge, dormers, rooflights, panels, porches
 and what was built on later. One beside the bus route has all of it, thirty to sixty faces;
 one a street away is ten.
+
+## The square, as it was measured
+
+East of `EDGE` there is no map text: the lists in `lib/street/plan/` are read by the model and
+by everybody who moves.
+
+| | Where | From |
+| --- | --- | --- |
+| Houses, what is built on to them, sheds | `houses.ts` | outlines of City of Copenhagen and GeoDanmark (CC BY 4.0) |
+| Hedges and trees of the gardens | `gardens.ts` | measured on pictures from the air |
+| The gym: door, steps, terrace, bays and bicycle stand | `gym.ts` | the outline, and pictures from the street |
+| The car park next to the corner block | `lot.ts` | the same |
+| The end of Kongelysvej: flats, yards, turning circle | `kongelysvej.ts` | the same; it goes on west of `EDGE`, and `lib/street/model/deadend.ts` builds both halves |
+| Lines, arrows and words on the road | `lib/street/model/paint.ts` | pictures from the air |
+
+Kongelysvej is a dead end: nobody comes out of it who has not driven into it. To compare any of
+this with a picture from the air, `npm run street:above` draws it as a plan, a metre a metre.
+
+## The creek
+
+Gentofte Rende runs behind Kongelysvej in a ditch, from the woods in the north down to
+Ellegårdsvej and on past Merianvej. On the side of the allotments goes a way of asphalt for bicycles
+and people on foot, with lamps; on the other a walk of gravel with benches; behind the last
+house of Kongelysvej a crossing of bricks joins the two, and a short way with a gate leads there
+from the turning circle. `lib/street/town/creek.ts` has all the lines,
+`lib/street/model/town/creek.ts` digs the ditch and draws it. People walk there by the net of
+`lib/street/people/town/net.ts`, and one bicycle in ten from the square takes it, by
+`lib/street/physics/bikes/creek.ts`: both turns are to the right, so nobody has to cross the road.
 
 ## Who lives there
 

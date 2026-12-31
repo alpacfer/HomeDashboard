@@ -132,7 +132,8 @@ test('a car on a slope looks the same to a camera that is tilted along with it',
 test('in the street every vehicle has its axles, and what is fixed to one lies with it', () => {
   const physics = new StreetPhysics();
   let fixed = 0, wheeled = 0;
-  for (let i = 0; i < 60 * 15; i++) {
+  // For as long as it takes until somebody with something fixed to them comes by.
+  for (let i = 0; i < 60 * 15 * 4 && !(i >= 60 * 15 && fixed > 5); i++) {
     const actors = traffic(i / 15, [], false, 0, i * 67, physics);
     interact(physics, i / 15, actors, []);
     for (const a of actors) {

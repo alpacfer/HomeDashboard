@@ -46,7 +46,7 @@ function* along({ gear, x, z }, make, keep = 5) {
 }
 
 test('every bay has room for the longest car that stops there, and for whoever gets out of it', () => {
-  assert.deepEqual(yards.map((y) => y.name).sort(), ['circle', 'parking', 'pizza', 'shell']);
+  assert.deepEqual(yards.map((y) => y.name).sort(), ['circle', 'gym', 'parking', 'pizza', 'shell']);
   assert.ok(bays.length >= 14 && bays.filter((b) => b.pump).length >= 6);
   bays.forEach((bay, i) => {
     assert.equal(bay.index, i);

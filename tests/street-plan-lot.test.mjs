@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { bayZ, driveway, lanes, lot, parked, parkingBay } from '../lib/street/plan/lot.ts';
 import { overlaps, plots } from '../lib/street/plan.ts';
 import { yards } from '../lib/street/physics/cars/yards.ts';
-import { NORTH } from '../lib/street/traffic.ts';
+import { NORTH, roadPose } from '../lib/street/traffic.ts';
 
 const car = ([x, z, angle]) => [x, z, 4.2, 1.8, angle, 0, 0];
 
 test('the bays fit between the hedge and the grass, a car width and a door apart', () => {
-  assert.equal(parkingBay(0), lot.west + lot.bay / 2);
+  assert.ok(Math.abs(parkingBay(0) - lot.bay / 2 - lot.west - 0.4) < 1e-9);
   assert.ok(parkingBay(lot.bays - 1) + lot.bay / 2 < lot.east);
-  assert.ok(lot.bay > 2.4 && lot.bay < 2.8);
+  assert.ok(lot.bay > 2.3 && lot.bay < 2.8);
 });
 
 test('whoever is parked touches neither a house nor another car', () => {
@@ -28,7 +28,8 @@ test('two bays of the long row are free for whoever comes', () => {
 
 test('the only gap in the kerb is the driveway in Kongelysvej', () => {
   assert.ok(driveway.kerb > NORTH && driveway.kerb < lot.north);
-  assert.ok(lanes.in < NORTH && lanes.out > NORTH);
+  const street = roadPose(-30, 0, true).z;
+  assert.ok(lanes.in < street && lanes.out > street && lanes.out < driveway.kerb);
   const middle = (driveway.west + driveway.east) / 2;
   const { open } = yards.find((yard) => yard.name === 'parking');
   assert.ok(open(middle, driveway.kerb + 0.7) && !open(driveway.west - 3, driveway.kerb + 2) && !open(driveway.east + 3, driveway.kerb + 2));

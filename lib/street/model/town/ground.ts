@@ -38,11 +38,11 @@ export function step(m: Model, a: Spot, b: Spot, low: number, high: number, colo
 const quad = (a: Spot, b: Spot, c: Spot, d: Spot, y: number): Point[] => [[a.x, y, a.z], [b.x, y, b.z], [c.x, y, c.z], [d.x, y, d.z]];
 
 // Square by square of the net that the land is: nothing of it has to be folded but once.
-export function grass(m: Model, i: number, j: number) {
+export function grass(m: Model, i: number, j: number, holes: typeof dug = () => []) {
   const x0 = i * SIDE, z0 = j * SIDE;
   for (let x = x0; x < Math.min(EDGE, x0 + SIDE); x += GRID) for (let z = z0; z < z0 + SIDE; z += GRID) {
     let parts: (readonly Corner[])[] = [[[x, 0, z], [x + GRID, 0, z], [x + GRID, 0, z + GRID], [x, 0, z + GRID]]];
-    for (const hole of dug(x, z, GRID)) parts = parts.flatMap((part) => without(part, hole));
+    for (const hole of [...dug(x, z, GRID), ...holes(x, z, GRID)]) parts = parts.flatMap((part) => without(part, hole));
     for (const part of parts) lay(m, part as Point[], GRASS_GREEN, lawn);
   }
 }

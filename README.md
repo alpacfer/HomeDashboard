@@ -5,7 +5,7 @@ Copenhagen time, weather and local departures. The Fire TV Stick (3rd Gen)
 loads the app from a Render free-plan service.
 
 The street plan uses [map data © OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
-under the ODbL. The [square and surrounding blocks](https://www.openstreetmap.org/#map=18/55.7379/12.5391)
+under the ODbL, and building outlines © City of Copenhagen and GeoDanmark (CC BY 4.0). The [square and surrounding blocks](https://www.openstreetmap.org/#map=18/55.7379/12.5391)
 are modelled in local metres: the junctions, the outlines of the buildings and
 the hedges are those of the map. The corner block, its car park and the pizzeria
 were measured in street-level pictures as well, to within about half a metre,

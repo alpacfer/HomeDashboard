@@ -107,6 +107,14 @@ makes or of views behind them: `npm run street:models -- cars taxi front back ni
 is the taxi from both ends. The views are `front`, `back`, `side`, `ahead`, `behind`,
 `above`, `far` and `road`, and the states `brake`, `reverse`, `blink`, `door` and `parked`.
 
+## The street as a plan
+
+`npm run street:above -- "[-90,-125,40,10]"` draws what the model has between two corners from
+straight above and without perspective, `--scale` pixels a metre, so that it can be laid beside
+a picture from the air. `--below 3` takes the roofs off, `--bare` leaves the small things out.
+Use it before moving a house, a hedge or a line on the road: from a camera in the street a thing
+that is four metres off looks right.
+
 ## Seeing what the camera tells
 
 `npm run street:film` plays the page in Node and lists every shot with its time, beside what

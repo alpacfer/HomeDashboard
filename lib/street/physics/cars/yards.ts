@@ -4,7 +4,8 @@
 // into one of them and out again is for the driver to find (./planner).
 import { stations } from '@/lib/street/plan';
 import { HALFWAY, ROUND, baldrianvej, crossovers, gate } from '@/lib/street/plan/paving';
-import { bayZ, driveway, lanes, lot, parked, parkingBay } from '@/lib/street/plan/lot';
+import { bayZ, driveway, lanes, lot, parked, parkingBay, short, shortBay, side as lyngby, sideBay } from '@/lib/street/plan/lot';
+import * as gym from '@/lib/street/plan/gym';
 import { pizzaBay, pizzaLot } from '@/lib/street/pizza';
 import { CROSS, cycleLane, roadPose, type Pose } from '@/lib/street/traffic';
 import type { Approach } from '../junctions';
@@ -26,7 +27,7 @@ export type Link = {
   x: number; z: number; c: number; s: number; at: number;
 };
 export type Yard = {
-  name: 'parking' | 'circle' | 'shell' | 'pizza';
+  name: 'parking' | 'circle' | 'shell' | 'pizza' | 'gym';
   // Whether a wheel can stand there, all of it, from one corner to the other, and
   // where one comes in.
   open: (x: number, z: number) => boolean; box: readonly [number, number, number, number]; mouths: readonly Pose[];
@@ -66,10 +67,13 @@ const east: Pose = { x: -31, z: lanes.out, angle: 0 }, west: Pose = { x: -31, z:
 const ground: Rect[] = [
   // Whoever backs out of the first bay swings a front wheel over the edge.
   [lot.west - 0.5, lot.north + 0.1, lot.east - 0.1, lot.south - 0.1], [driveway.west + SHY, driveway.kerb - 1, driveway.east - SHY, lot.north + 1],
-  [-58, -99.6, -8, -92.6], [driveway.west - 0.9, -93, driveway.east + 0.9, driveway.kerb],
+  [lot.east - 0.5, lyngby.north, lyngby.east - 0.1, lyngby.north + lyngby.bays * lyngby.bay], [driveway.west - 0.9, -93, driveway.east + 0.9, driveway.kerb],
 ];
+// Kongelysvej between its kerbs, which bends there: its middle for every metre along it.
+const FROM = -58, middle = Array.from({ length: 51 }, (_, i) => roadPose(FROM + i, 0, true).z);
+const kongelysvej = (x: number, z: number) => x > FROM && x < FROM + 50 && Math.abs(z - middle[Math.floor(x - FROM)]) < 4.4;
 const parking: Yard = {
-  name: 'parking', open: (x, z) => within(ground, x, z), box: [-58, -101, -8, -66],
+  name: 'parking', open: (x, z) => within(ground, x, z) || kongelysvej(x, z), box: [FROM, -103, FROM + 50, -66],
   mouths: [{ x: (driveway.west + driveway.east) / 2, z: driveway.kerb, angle: Math.PI / 2 }],
   links: [
     link('farWest', 0, 20, 43, -1, -1, [{ p: east, bikes: false }], [{ p: east, bikes: false }, { p: west, bikes: false }]),
@@ -78,10 +82,12 @@ const parking: Yard = {
 };
 // Every bay in which nobody stands for good.
 const taken = (x: number, z: number) => parked.some(([u, v]) => Math.hypot(u - x, v - z) < 1.3);
-for (let i = 0; i < lot.bays; i++) if (!taken(parkingBay(i), bayZ)) bay(parking, { x: parkingBay(i), z: bayZ, angle: Math.PI / 2 }, 1);
+// Beside the last one stands a post of the wall, where the door would open.
+for (let i = 0; i < lot.bays - 1; i++) if (!taken(parkingBay(i), bayZ)) bay(parking, { x: parkingBay(i), z: bayZ, angle: Math.PI / 2 }, 1);
 // Not as far in as those who are always there: whoever comes may have a longer car.
-bay(parking, { x: -37, z: -81.85, angle: -Math.PI / 2 }, -1);
-for (const z of [-79.1, -76.6, -74.1]) if (!taken(-13.45, z)) bay(parking, { x: -13.75, z, angle: 0 }, -1);
+for (const east of [false, true]) for (let i = 0; i < short.bays; i++)
+  if (!taken(shortBay(i, east), short.z)) bay(parking, { x: shortBay(i, east), z: short.z + 0.15, angle: -Math.PI / 2 }, -1);
+for (let i = 0; i < lyngby.bays; i++) if (!taken(lyngby.x, sideBay(i))) bay(parking, { x: lyngby.x - 0.15, z: sideBay(i), angle: 0 }, -1);
 
 // The forecourts, along Kildegårdsvej as it lies: over the track and the pavement where the
 // kerb is low, by one of two ways, and round the pumps. `SLOPE` is
@@ -156,6 +162,47 @@ const pizza: Yard = {
 for (const p of [
   { x: -31.2, z: 65.54, angle: 0.29 }, { x: -20.85, z: 64.28, angle: 0.29 + Math.PI }, { x: -21.3, z: 66.88, angle: 0.29 + Math.PI }, pizzaBay,
 ]) bay(pizza, p, 1);
+
+// Round the back of the gym, over the setts from Kongelysvej: its ground without the walls
+// that stand in it, and the street before it.
+const inside = (x: number, z: number) => {
+  let odd = false;
+  for (let i = 0, j = gym.yard.length - 1; i < gym.yard.length; j = i++) {
+    const [ax, az] = gym.yard[i], [bx, bz] = gym.yard[j];
+    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) odd = !odd;
+  }
+  return odd;
+};
+const START = -78, bend = Array.from({ length: 51 }, (_, i) => {
+  // The middle of the street for every metre of x: it lies aslant here.
+  let at = START + i;
+  for (let n = 0; n < 6; n++) at += START + i - roadPose(at, 0, true).x;
+  return roadPose(at, 0, true);
+});
+const beforeIt = (x: number, z: number) => {
+  if (x < START || x > START + 50) return false;
+  const p = bend[Math.floor(x - START)];
+  return Math.abs((z - p.z) * Math.cos(p.angle) - (x - p.x) * Math.sin(p.angle)) < 4.4;
+};
+const westward: Pose = { ...roads.farWest.pose(58, 0, { x: 0, z: 0, angle: 0 }) }, eastward: Pose = { ...roads.farEast.pose(-58, 0, { x: 0, z: 0, angle: 0 }) };
+const fitness: Yard = {
+  name: 'gym', box: [START, -142, START + 50, -88],
+  open: (x, z) => beforeIt(x, z) || inside(x, z) || (x > gym.entry.from + SHY && x < gym.entry.to - SHY && z > -106 && z < -94),
+  mouths: [{ x: gym.entry.x, z: gym.entry.z, angle: -Math.PI / 2 }],
+  links: [
+    // The street bends right here, and a link is straight: so there is one for coming in and
+    // another for going out, on either side of the setts.
+    link('farWest', 0, 40, 57, 1, 1, [], [{ p: westward, bikes: false }]),
+    link('farEast', 0, -80, -58, -1, -1, [{ p: westward, bikes: false }], [{ p: westward, bikes: false }, { p: eastward, bikes: false }]),
+    link('farWest', 0, 60, 80, 1, 1, [], [{ p: westward, bikes: false }]),
+    link('farEast', 0, -50, -29, -1, -1, [{ p: westward, bikes: false }], [{ p: westward, bikes: false }, { p: eastward, bikes: false }]),
+  ],
+};
+for (let i = 0; i < gym.bays.west; i++) spot(gym.westBay(i));
+for (let i = 0; i < gym.bays.north; i++) spot(gym.northBay(i));
+function spot([x, z, angle]: readonly [number, number, number]) {
+  if (!gym.staying.some(([u, v]) => Math.hypot(u - x, v - z) < 1)) bay(fitness, { x, z, angle }, -1);
+}
 
 export const yards: readonly Yard[] = [parking, ...new Set(bays.map((b) => b.yard))].filter((y, i, all) => all.indexOf(y) === i);
 

@@ -74,9 +74,11 @@ export function goOnTo(p: Person, d: { errand: number }, x: number, z: number, b
 // for as long as they like.
 export const stayAt = (place: Place, random: () => number) =>
   (place.least + random() * (place.most - place.least)) * (place.home ? 1 + 5 * random() : 1 + 1.5 * random());
+const insides = doors.filter((p) => p.kind === 'door' && !p.home);
 // Some door that somebody has gone in at before anybody looked.
 export function somewhere(random: () => number) {
   if (random() < 0.4) return places[homes[Math.floor(random() * homes.length)]];
-  const shops = doors.filter((p) => p.kind === 'door' && !p.home);
-  return shops[Math.floor(random() * shops.length)];
+  // The more there is room for, the more are in there: most of them at the gym.
+  let left = random() * insides.reduce((sum, p) => sum + p.room, 0);
+  return insides.find((p) => (left -= p.room) < 0) ?? insides[0];
 }

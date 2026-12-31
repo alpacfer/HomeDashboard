@@ -179,9 +179,9 @@ is here, `saddle.ts` (bicycles) or `wheel.ts` (cars) looks for a free place near
 They get off, or open the door and get out, fill up if they stand at a pump, and are one of
 the people of `lib/street/people.ts` until they are back at what they came on.
 
-`islands` in `lib/street/traffic.ts` are the raised islands between the two
-directions of the bridges, for the model as well as the paths. `keepRight` widens
-the lane beside them, and a test checks that no journey touches one.
+`islands` in `lib/street/traffic.ts` are the refuges of the zebras at either end
+of the bridge, for the model as well as the paths; on the bridges themselves there is only
+paint. `keepRight` widens the lane beside them, and a test checks that no journey touches one.
 
 The road is the lowest, a cycle track lies a kerb higher, the pavement another, and
 the islands are as high as the pavement. `LEVEL` in `lib/street/plan/paving.ts` has the

@@ -9,8 +9,9 @@ import { levels, model } from './shapes';
 import { aside, closeBy } from './details/aside';
 import { behind } from './details/flats';
 
-export function roof(m: Model, w: number, d: number, h: number, rise: number, colour: number) {
-  if (w < d) return roof(m.at(w, 0, 0, turn), d, w, h, rise, colour);
+// `plain` is without the gutter and the ridge, which are under a pixel from far off.
+export function roof(m: Model, w: number, d: number, h: number, rise: number, colour: number, plain = false) {
+  if (w < d) return roof(m.at(w, 0, 0, turn), d, w, h, rise, colour, plain);
   const a: Point = [-0.25, h, -0.25],
     b: Point = [w + 0.25, h, -0.25],
     c: Point = [w + 0.25, h, d + 0.25],
@@ -21,12 +22,13 @@ export function roof(m: Model, w: number, d: number, h: number, rise: number, co
   m.face([q, p, a, b], colour, tile, 0.73);
   m.face([a, e, p], colour, tile, 0.64);
   m.face([c, b, q], colour, tile, 0.93);
+  if (plain) return;
   m.box(-0.24, h - 0.22, -0.24, w + 0.48, 0.24, d + 0.48, 0xb7af9c);
   m.box(d * 0.42, h + rise - 0.09, d / 2 - 0.13, w - d * 0.84, 0.18, 0.26, colour);
 }
 
 export function house(m: Model, w: number, d: number, h: number, colour: number, top: number) {
-  m.box(-0.5, 0.1, -0.38, w + 1, 0.04, d + 0.9, 0x454334);
+  m.floor(-0.5, 0.14, -0.38, w + 1, d + 0.9, 0x454334);
   m.box(0, 0, 0, w, h, d, colour, windows);
   roof(m, w, d, h, Math.min(3, d * 0.27), top);
   m.box(w * 0.72, h, d * 0.35, 0.7, 3.2, 0.7, 0x88564a);

@@ -10,6 +10,7 @@ import { Draft } from '../cars/network';
 import { curve, type Way } from '../cars/ways';
 import { approaches, type Approach } from '../junctions';
 import { corner as meets, type At } from './corner';
+import { fromCreek, toCreek } from './creek';
 import { inward, outward, townStops } from './town';
 
 // From the back wheel to the middle of the bicycle, to the front of its front wheel, and
@@ -62,15 +63,15 @@ const beyond = (line: Line, x: number) => {
   if (line === 'south' || line === 'north') return Math.abs(Math.abs(x - (line === 'south' ? 0 : EAST)) - 6.22) < 0.05 ? 1.5 : 0;
   return 1.1;
 };
-function along(draft: Draft, line: Line, from: number, to: number) {
+function along(draft: Draft, line: Line, from: number, to: number, creek = false) {
   const { at } = lines[line];
-  if (line === 'east' && from === lines.east.from) inward(draft, STEP, LIMIT, EDGE);
+  if (line === 'east' && from === lines.east.from) (creek ? fromCreek : inward)(draft, STEP, LIMIT, EDGE);
   for (let d = from; ; d = Math.min(to, d + STEP)) {
     const { x, z } = at(d, spot);
     draft.add(x, z, LIMIT, EDGE, EDGE, beyond(line, x));
     if (d >= to) break;
   }
-  if (line === 'west' && to === lines.west.to) outward(draft, STEP, LIMIT, EDGE);
+  if (line === 'west' && to === lines.west.to) (creek ? toCreek : outward)(draft, STEP, LIMIT, EDGE);
 }
 
 const corner = (a: Line, near: number, b: Line, by: number) => meets(lines[a].at, near, lines[b].at, by);
@@ -181,10 +182,10 @@ const choice = (share: number, name: string, make: () => Track): Choice => ({
     return way;
   },
 });
-const straight = (line: Line) => {
+const straight = (line: Line, creek = false) => {
   const draft = new Draft();
-  along(draft, line, lines[line].from, lines[line].to);
-  return lay(line, draft);
+  along(draft, line, lines[line].from, lines[line].to, creek);
+  return lay(creek ? line + '-creek' : line, draft);
 };
 const alongZ = (z: number) => -z;
 export const choices: Record<Line, Choice[]> = {
@@ -199,11 +200,15 @@ export const choices: Record<Line, Choice[]> = {
     choice(0.1, 'north-west', () => left('north-west', 'north', alongZ(29), 'west', -span - 7.7, -span - 4.4)),
   ],
   east: [
-    choice(0.74, 'east', () => straight('east')),
+    choice(0.64, 'east', () => straight('east')),
+    // Up from the south beside the creek.
+    choice(0.1, 'east-creek', () => straight('east', true)),
     choice(0.26, 'east-south', () => right('east-south', 'east', -8, 'south', 12, 3.3)),
   ],
   west: [
-    choice(0.48, 'west', () => straight('west')),
+    choice(0.38, 'west', () => straight('west')),
+    // And north beside it.
+    choice(0.1, 'west-creek', () => straight('west', true)),
     choice(0.52, 'west-north', () => right('west-north', 'west', -span - 8, 'north', alongZ(12), 3.3)),
   ],
 };

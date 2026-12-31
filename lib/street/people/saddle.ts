@@ -13,9 +13,9 @@ import type { Guests } from './town/guests';
 import { become, doors, goOnTo, somewhere, stayAt, wonder, worth, type Reach } from './wishes';
 
 // How many of them can be on foot at once.
-const MOST = 16;
+const MOST = 20;
 // How many bicycles stand about when the street is first seen.
-const LEFT = 11;
+const LEFT = 15;
 const REACH: Reach = { far: 45, metre: 0.018 };
 // How good it has to be to stop for.
 const WORTH = 0.8;

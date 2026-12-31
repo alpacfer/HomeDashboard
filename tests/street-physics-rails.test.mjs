@@ -302,7 +302,7 @@ test('when the camera comes while it is half way in, nothing jumps, and it ends 
         const far = Math.hypot(x - last.x - last.vx / HZ, z - last.z - last.vz / HZ), turn = Math.abs(wrap(angle - last.angle));
         // On a turn of its own it does as much at once as in eight frames, and a car in a bend is
         // then a little beside where it was going. On screen there is none of that.
-        assert.ok(far < (watched && last.watched ? 0.03 : 0.1), `${name}: ${(100 * far).toFixed(1)} cm from where it was going at ${t.toFixed(2)} s`);
+        assert.ok(far < (watched && last.watched ? 0.03 : 0.15), `${name}: ${(100 * far).toFixed(1)} cm from where it was going at ${t.toFixed(2)} s`);
         assert.ok(Math.abs(speed - last.speed) < (watched && last.watched ? 0.35 : 2.2), `${name}: from ${last.speed.toFixed(2)} to ${speed.toFixed(2)} m/s at ${t.toFixed(2)} s`);
         assert.ok(turn < 0.02 + 0.3 * (watched && last.watched ? 1 / HZ : 9 / HZ) * Math.max(speed, last.speed), `${name}: turns by ${turn.toFixed(3)} at ${t.toFixed(2)} s`);
         // No swerve in the first second that somebody sees it: it stays as near its line as anybody

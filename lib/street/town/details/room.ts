@@ -7,6 +7,8 @@ import { crossings, halfAt, nearest, roads, TRACK, WALK } from '../roads';
 import { fenceSize, frontOf } from '../fronts';
 import { homes as lived } from '../homes';
 import { BRINK, rail } from '../rail';
+import { taken } from '@/lib/street/plan/kongelysvej';
+import { byCreek } from '../creek';
 import { plotOf } from '../plots';
 import { SIDE, tileOf, type Drive, type House, type Tile } from '../tiles';
 
@@ -164,6 +166,7 @@ export class Room {
   free(x: number, z: number, r: number, beside = false) {
     for (const o of this.taken) if (Math.hypot(o.x - x, o.z - z) < o.r + r) return false;
     for (const { rect } of this.homes) if (outside(rect, x, z) < r) return false;
+    if (byCreek(x, z, r - 1) || taken(x, z, r)) return false;
     for (const o of this.hedges) if (from(o, x, z) < r) return false;
     for (const o of this.lanes) if (from(o, x, z) < r) return false;
     for (const o of this.drives) if (from(o, x, z) < r + (beside ? 0 : 0.95)) return false;

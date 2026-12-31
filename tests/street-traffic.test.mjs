@@ -146,7 +146,8 @@ test('Kongelysvej traffic stops, traverses the deck in both directions and clear
       const passed = new Set();
       for (let n = 280; n < 410; n++) {
         const p = bridgeCar(n / 10, side, i);
-        if (p.x >= 0 && p.x <= EAST) assert.equal(p.z, NORTH + side * 1.72);
+        // West of there it swings over to the street.
+        if (p.x >= 2 && p.x <= EAST) assert.equal(p.z, NORTH + side * 1.72);
         for (const x of [0, EAST])
           if (Math.abs(p.x - x) < 0.51) {
             assert.equal(northSignal(n / 10, x === EAST, true), 'green');

@@ -15,7 +15,7 @@ export type Service = keyof typeof garage;
 export type Duty = { role: Service; urgent: boolean; pursuit: string | undefined; busy: boolean };
 
 // How far to the right of the last lane somebody may be, on the cycle track or at the kerb.
-const KERB = 8;
+const KERB = 9;
 // Where a place is beside a way: how far along, or -1 for one that is not on its road.
 function beside(way: Way, x: number, z: number, from: number) {
   const at = reach(way, x, z, from), i = Math.round(at / way.step);

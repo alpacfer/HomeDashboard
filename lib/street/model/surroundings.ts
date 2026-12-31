@@ -1,10 +1,10 @@
 // The buildings nobody goes in: the houses on every plot in lib/street/plan.ts,
-// the school, the flats in their court, the gym and the yellow house on the corner
-// of Gentoftegade.
+// the school, and the yellow house on the corner of Gentoftegade. The flats and the gym of
+// Kongelysvej are in ./kongelysvej.
 
 import { Model, type Point } from '@/lib/street/render';
-import { plots, school } from '@/lib/street/plan';
-import { white, metal, glass, red, gold, lamp, green, tile, asphalt, lawn, paving, windows, reflection, letters } from './materials';
+import { plots, school, sheds, wings } from '@/lib/street/plan';
+import { white, metal, glass, red, gold, lamp, green, tile, asphalt, lawn, paving, windows, reflection } from './materials';
 import { tree } from './shapes';
 import { type Actor, obstacle } from './actor';
 import { roof, house, pane } from './building';
@@ -37,9 +37,6 @@ function villa(
     front.wall(-0.44, 1.3, 0.12, 0.88, 0.85, night && Math.round(base.x) % 3 === 0 ? lamp : glass, reflection);
     aside(front, 0.19, 0.08, (front) => front.box(0.35, 1.06, 0.12, 0.19, 0.08, 0.08, gold));
     front.box(-0.87, 2.51, 0.01, 1.74, 0.14, 0.44, metal);
-    const garden = base.grounded();
-    tree(garden.at(-2, 0, d * 0.42), 6 + rng() * 6, rng() > 0.5 ? green : 0x83943c);
-    for (const x of [-1, w / 2 + 1]) garden.box(x, 0.04, d + 0.64, w / 2, 1.12, 0.62, 0x637138, lawn);
     front.floor(-0.87, 0.14, 0, 1.74, 2.21, 0xc0ad95, paving);
   }
 }
@@ -60,6 +57,26 @@ function distantHouse(p: Model, w: number, d: number, h: number, wall: number, c
   p.face([c, b, q], colour, tile, 0.87);
 }
 
+// What is built on: walls and a roof, and no door. A shed has a flat roof, or one that slopes a little.
+function annex(plot: Model, w: number, d: number, h: number, wall: number, colour: number) {
+  const p = plot.at(-w / 2, 0, -d / 2);
+  p.box(0, 0, 0, w, h, d, wall, windows);
+  roof(p, w, d, h, Math.min(2.6, Math.min(w, d) * 0.3), colour, away(plot));
+}
+// Farther from the corner block than this nobody comes near enough to see a door or a gutter.
+const away = ({ x, z }: Model) => Math.hypot(x + 20, z + 60) > 110;
+function outhouse(plot: Model, w: number, d: number, red: number, luck: number) {
+  const p = plot.at(-w / 2, 0, -d / 2), wall = [0x7d6a55, 0x5b5f5a, 0xb8ab94, 0x8a4f3c][luck % 4];
+  p.box(0, 0, 0, w, 2.25, d, wall);
+  const top = red ? 0x9a5240 : [0x55565c, 0x8d8b86, 0x6d6a66][luck % 3];
+  if (away(plot)) {
+    p.floor(-0.15, 2.3, -0.15, w + 0.3, d + 0.3, top);
+    return;
+  }
+  p.box(-0.15, 2.25, -0.15, w + 0.3, 0.16, d + 0.3, top);
+  p.wall(w * 0.2, 0.05, d + 0.02, Math.min(2.3, w * 0.6), 1.95, [0xd8d2c2, 0x4c5a4e, 0x6b5a48][luck % 3]);
+}
+
 export function houses(m: Model, night: boolean, rng: () => number, assets?: Actor[]) {
   // A tree that is in ./town now had this one. Without it every house here changes its colour.
   rng();
@@ -72,14 +89,26 @@ export function houses(m: Model, night: boolean, rng: () => number, assets?: Act
       const p = plot.at(-w / 2, 0, -d / 2);
       const wall = [0xca9470, 0xc5ac86, 0xd3c2a3, 0xa36c50][Math.abs(Math.floor(z)) % 4];
       distantHouse(p, w, d, n * 3.2, wall, r ? red : metal);
-      if (x % 3 === 0) tree(p.grounded().at(w / 2, 0, d + 1), 8 + rng() * 5, green);
     }
+  }
+  for (const [x, z, w, d, a, n, r] of wings) {
+    const plot = m.at(x, 0, z, a).level();
+    if (Math.hypot(x, z) < 148) obstacle(assets, plot, w, d);
+    annex(plot, w, d, n * 3.2 - 0.25, [0xc58f6c, 0xc5ac86, 0xd3c2a3, 0xa36c50][Math.abs(Math.floor(z)) % 4], r ? red : metal);
+  }
+  for (const [i, [x, z, w, d, a, r]] of sheds.entries()) {
+    const plot = m.at(x, 0, z, a).level();
+    if (Math.hypot(x, z) < 148) obstacle(assets, plot, w, d);
+    outhouse(plot, w, d, r, i);
   }
 }
 
-export function schoolGrounds(east: Model) {
+// The yard goes from Lyngbyvej, behind the hedge, round the pitches and the whole school.
+const YARD = [[46, 100], [56, 95], [75, 107], [113, 128], [209, 186], [186, 229], [162, 247], [46, 207]] as const;
+
+export function schoolGrounds(m: Model, east: Model) {
   const p = east.at(school.x, 0, school.z);
-  p.floor(-61, 0.045, -2, 173, 100, 0xbbb2a1, paving);
+  m.face(YARD.map(([x, z]): Point => [x, 0.045, z]).reverse(), 0xbbb2a1, paving);
   p.floor(-39, 0.058, 1, 35, 25, 0x859645, lawn);
   for (const x of [-39, -21.5, -4]) p.floor(x, 0.07, 1, 0.19, 25, white);
   for (const z of [1, 26]) p.floor(-39, 0.07, z, 35, 0.19, white);
@@ -100,46 +129,6 @@ export function schoolGrounds(east: Model) {
     for (let j = 4; j < w - 2; j += 8) p.box(x + j, h + 0.44, z + 4, 2, 0.5, 2, 0x898891);
   }
   for (let i = 0; i < 5; i++) tree(p.at(23 + 13 * i, 0, 28 + (i % 2) * 8), 8, green);
-}
-
-// The brick flats beyond the hedge of the car park, three storeys round a court.
-export function courtFlats(m: Model, assets?: Actor[]) {
-  const court = m.at(-62.8, 0, -73.9, 0.4).level();
-  court.floor(-9, 0.3, -9, 18, 17, 0x7f954d, lawn);
-  for (const [x, z, w, d] of [
-    [-17, -16, 34, 9],
-    [-17, 7, 34, 9],
-    [8, -7, 9, 14],
-    [-17, -7, 8, 14],
-  ]) {
-    court.box(x, -1.2, z, w, 10.2, d, 0xa8644a, windows);
-    roof(court.at(x, 0, z), w, d, 9, 1.5, 0x6b6f7a);
-    obstacle(assets, court.at(x + w / 2, 0, z + d / 2), w, d);
-  }
-}
-
-// The gym across Kongelysvej: white, with few windows, under a dark roof with
-// rooflights in it, and a stair tower on the corner.
-export function gym(m: Model, night: boolean, assets?: Actor[]) {
-  const [w, d] = [34.4, 21];
-  const p = m.at(-35.4 - w / 2, 0, -104.1, 0.04).level();
-  p.box(0, -0.6, -d, w, 6.4, d, 0xe2ded2);
-  p.box(0, -0.6, 0.02, w, 1.2, 0.05, 0x8d8f94);
-  roof(p.at(0, 0, -d), w, d, 5.8, 2.6, 0x454b5a);
-  for (const x of [11, 18, 25]) p.box(x, 7, -5.2, 2.6, 0.5, 2.6, white);
-  for (let i = 0; i < 9; i++) pane(p, 1.6 + i * 3.5, 3.3, 1.5, 1.2, night && i % 2 === 0);
-  for (let i = 0; i < 5; i++) pane(p, 3.4 + i * 5.2, 0.9, 1.5, 1.2, night);
-  // The wing towards Lyngbyvej, and its sign.
-  const wing = m.at(-18.4, 0, -106, 0.04).level();
-  wing.box(0, -0.6, -19, 5.6, 7.4, 19, 0xe8e4da);
-  wing.box(-0.1, 6.8, -19.1, 5.8, 0.24, 19.2, 0x3f4452);
-  const side = wing.at(5.6, 0, 0, -Math.PI / 2);
-  for (let i = 0; i < 5; i++) for (const y of [1, 4]) pane(side, 1.4 + i * 3.6, y, 1.6, 1.5, night && i !== 2);
-  wing.wall(1, 4.9, 0.05, 3.6, 0.9, 0x2a5457);
-  wing.wall(1.15, 5, 0.07, 3.3, 0.7, 0x1d7f0dd, letters('PUREGYM'), true);
-  pane(wing, 1.6, 0.3, 2.4, 2.3, night);
-  obstacle(assets, p.at(w / 2, 0, -d / 2), w, d);
-  obstacle(assets, m.at(-15.6, 0, -115.5, 0.04), 5.6, 19);
 }
 
 // The house of yellow brick between Lyngbyvej and Gentoftegade, with rows of

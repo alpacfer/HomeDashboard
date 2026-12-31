@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { blocks } from '../lib/street/plan/kongelysvej.ts';
 import {
   entrances,
   fronts,
@@ -40,10 +41,13 @@ test('window doors pivot within the railing and leave space to walk to the fixed
 });
 
 test('all mapped and background plots leave the street corridors and each other clear', () => {
-  assert.ok(plots.length >= 200);
-  for (const [i, p] of plots.entries()) {
-    for (const road of roadBounds) assert.ok(!overlaps(p, road, 1), 'road encroachment at ' + p);
-    for (const q of plots.slice(0, i)) assert.ok(!overlaps(p, q, 1), 'plots overlap ' + p + ' and ' + q);
+  // The houses of Kongelysvej have a list of their own.
+  const all = [...plots, ...blocks.filter((o) => !o.part).map(({ x, z, w, d, angle, floors }) => [x, z, w, d, angle, floors, 0])];
+  assert.ok(all.length >= 200);
+  for (const [i, p] of all.entries()) {
+    // Some of the flats in Kongelysvej stand right behind the pavement.
+    for (const road of roadBounds) assert.ok(!overlaps(p, road, 0.2), 'road encroachment at ' + p);
+    for (const q of all.slice(0, i)) assert.ok(!overlaps(p, q, 1), 'plots overlap ' + p + ' and ' + q);
   }
 });
 

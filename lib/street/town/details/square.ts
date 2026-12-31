@@ -1,7 +1,8 @@
 // The small things round the square itself, in the gardens of its villas. They stand on grass
 // where nobody walks: whoever crosses the square goes on as before, and does not know of them.
-import { plots, streets } from '../../plan';
+import { plots, roadBounds, sheds, streets, wings } from '../../plan';
 import { beds, hedges, trees } from '../../plan/greenery';
+import { JOIN, roadPose } from '../../traffic';
 import { chances } from '../plots';
 import { halfAt, nearest, roads, TRACK, WALK } from '../roads';
 import { rounds } from './room';
@@ -9,7 +10,8 @@ import { sizes, type Kind } from './sizes';
 import type { Item } from './yards';
 
 type Villa = { x: number; z: number; w: number; d: number; angle: number; c: number; s: number };
-const homes = plots.map(([x, z, w, d, angle]): Villa => ({ x, z, w, d, angle, c: Math.cos(angle), s: Math.sin(angle) }));
+const boxed = ([x, z, w, d, angle]: readonly number[]): Villa => ({ x, z, w, d, angle, c: Math.cos(angle), s: Math.sin(angle) });
+const homes = plots.map(boxed), built = [...homes, ...wings.map(boxed), ...sheds.map(boxed)];
 // Those that lib/street/model/surroundings.ts gives a door and two hedges in front.
 const villas = homes.filter(({ x, z, w, d }) => Math.hypot(x, z) < 148 && w > 6 && w < 17 && d < 19);
 
@@ -18,15 +20,23 @@ const lines = hedges.flatMap(({ width, line }) => line.slice(1).map(([u, v], i) 
 const paved = [[-122.3, 24.5, 3], [-101.3, -30.5, 3.5], [-91.8, -2.2, 1.5], [-28, 83, 9.5], [-37.6, 73.6, 2], [103.5, 75.2, 2]].map(([x, z, r]) => ({ x, z, r }));
 const spots = [...paved, ...trees.map(([x, z, crown]) => ({ x, z, r: crown > 9 ? 0.6 : 0.4 })), ...beds.map(([x, z, w, d]) => ({ x, z, r: Math.hypot(w, d) / 2 }))];
 // The side streets, out to the far edge of their pavements.
-const ways = streets.map(([x, z, u, v]) => ({ x, z, u, v, half: 4.8 + 0.25 }));
+const avenue = [-14, -45, -80, -120, JOIN].map((at) => roadPose(at, 0));
+const ways = [
+  ...streets.map(([x, z, u, v]) => ({ x, z, u, v, half: 4.8 + 0.25 })),
+  ...avenue.slice(1).map((p, i) => ({ x: avenue[i].x, z: avenue[i].z, u: p.x, v: p.z, half: 10.8 })),
+];
 function free(x: number, z: number, r: number, taken: readonly { x: number; z: number; r: number }[]) {
-  for (const { x: hx, z: hz, w, d, c, s } of homes) {
+  for (const { x: hx, z: hz, w, d, c, s } of built) {
     const u = Math.abs((x - hx) * c + (z - hz) * s) - w / 2, v = Math.abs((z - hz) * c - (x - hx) * s) - d / 2;
     if ((u > 0 && v > 0 ? Math.hypot(u, v) : Math.max(u, v)) < r) return false;
   }
   for (const o of [...lines, ...ways]) {
     const dx = o.u - o.x, dz = o.v - o.z, t = Math.max(0, Math.min(1, ((x - o.x) * dx + (z - o.z) * dz) / (dx * dx + dz * dz)));
     if (Math.hypot(x - o.x - t * dx, z - o.z - t * dz) < o.half + r) return false;
+  }
+  for (const [bx, bz, w, d, angle] of roadBounds) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    if (Math.abs((x - bx) * c + (z - bz) * s) < w / 2 + r && Math.abs((z - bz) * c - (x - bx) * s) < d / 2 + r) return false;
   }
   // Ellegårdsvej goes by behind some of them.
   const { d, off } = nearest(roads.avenue, x, z);

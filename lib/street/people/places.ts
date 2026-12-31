@@ -2,6 +2,7 @@
 // the windows and the view from the bridge, the bus stops, and the far ends of the
 // street. What somebody makes of it is ./errands.ts.
 import { block, entrances, fronts, opposite, shops, visits } from '@/lib/street/plan';
+import { before, climb, front as gymFront, door as gymDoor } from '@/lib/street/plan/gym';
 import { pizzaDoor, pizzaHome, pizzaTables } from '@/lib/street/pizza';
 import { localPose } from '@/lib/street/platform';
 import { bays, spots } from '@/lib/street/physics';
@@ -79,6 +80,10 @@ door('wellness', shopAt(names.indexOf('wellness')), 1.55, { care: 0.9, rest: 0.4
 door('circle', shopAt(stations), 2.1, { food: 0.6, goods: 0.4 }, [10, 16], { gives: POSE.bag, visit: stations, y: 0.17, ...via('f1') });
 door('shell', shopAt(stations + 1), 1.35, { food: 0.5, goods: 0.4 }, [10, 16], { gives: POSE.bag, visit: stations + 1, y: 0.17, ...via('f4') });
 door('pizza', { x: pizzaDoor.x, z: pizzaDoor.z, angle: -Math.PI / 2 }, 1.45, { food: 1.1, fun: 0.2 }, [9, 14], { gives: POSE.box, y: 0.17, ...via('z1') });
+
+// The gym: up the steps and in, and out again an hour older, which is a few minutes here. They
+// come from all over, so there is room for many.
+door('gym', gymFront(gymDoor.t, 0), before, { care: 1.15, fun: 0.55 }, [70, 170], { room: 24, y: climb(gymFront(gymDoor.t, 0.5).x, gymFront(gymDoor.t, 0.5).z), ...via('kd') });
 
 // The doors of the flats, where people live. lib/street/model/crowd.ts draws their leaves.
 const HOME = { rest: 1.1 }, STAY: [number, number] = [24, 60];

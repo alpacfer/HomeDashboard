@@ -48,8 +48,9 @@ const elements = JSON.parse(answer).elements.map((e) => ({
 const ground = await terrain((x, y, z) => kept(z + '-' + x + '-' + y + '.webp', (signal) =>
   fetch('https://tiles.mapterhorn.com/' + z + '/' + x + '/' + y + '.webp', { signal, headers: { 'User-Agent': 'street-map-extract/1.0' } })));
 const houses = buildings(elements), streets = sideStreets(elements), parking = lots(elements);
-const { hedges, drives } = barriers(elements, houses, streets, parking);
-const woods = trees(elements, houses, streets, parking, hedges, drives);
+const gardens = JSON.parse(await readFile('data/street-gardens.json'));
+const { hedges, drives } = barriers(elements, houses, streets, parking, gardens);
+const woods = trees(elements, houses, streets, parking, hedges, drives, gardens);
 
 const text = write({ ground, houses, streets, parking, hedges, drives, trees: woods });
 await writeFile(FILE, text);

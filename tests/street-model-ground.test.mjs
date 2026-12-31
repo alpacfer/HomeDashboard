@@ -14,7 +14,7 @@ test('the ground is read off the block that the things stand on, and is level wi
   assert.equal(groundOf([])(3, 4), 0);
   assert.equal(groundOf(assets)(0, -30), ground(0, -30));
   assert.ok(near(ground(0, 40), LEVEL.road, 0.02), 'the road');
-  assert.ok(near(ground(islands[2].x, islands[2].z), LEVEL.island), 'the island on the bridge');
+  assert.ok(near(ground(islands[0].x, islands[0].z), LEVEL.island), 'the refuge by the square');
 });
 
 test('somebody at a kerb is between the two, and not in one step up', () => {
