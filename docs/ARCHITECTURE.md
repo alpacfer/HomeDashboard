@@ -38,10 +38,14 @@ moment to the next (`Parts` in `lib/street/gpu/parts.ts`): whoever gets another 
 instead of gliding, and seems to tremble. The models, the light, the weather and the camera are the same as
 for the other way to draw, and nothing in them knows who does.
 
-Two things a chip needs that the processor did not. It draws all faces at once, so two in one
+Three things a chip needs that the processor did not. It draws all faces at once, so two in one
 plane would flicker through each other: `lib/street/gpu/coplanar.ts` finds them and puts
 the later one a step behind. And it draws from small copies of a texture what is far off
-(`lib/street/gpu/skins.ts`), or the distance would crawl with every step of the camera.
+(`lib/street/gpu/skins.ts`), or the distance would crawl with every step of the camera. The lines,
+arrows and kerbs on the ground are thinner than a pixel from thirty metres on, and four looks a pixel make
+dots of them that jump: `lib/street/gpu/paint.ts` finds them, and they are laid over the ground by how much of
+each pixel they cover (`mark` in `lib/street/gpu/shaders/solid.ts`). A new marking is one of them by itself if it
+is flat, on the ground and `white`.
 
 When the browser takes the chip away it is opened again, and after four times in
 a row the processor draws for ten minutes.

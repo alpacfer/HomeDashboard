@@ -8,9 +8,17 @@
 //   24  layer, shade, what it is, how high above the land: a byte each
 //   28  where its fade is from here, and which one: four signed bytes
 //   32  which way the face looks, east, up and south, and nothing at all for a wire: four signed bytes
-import { cutAway, type Face, type Fade } from '@/lib/street/render';
+//
+// Paint on the ground (./paint) has other things in some of these places, unless it is a sign or a word:
+//
+//   12  how far it is from its middle to its end, and to its side: two floats
+//   28  the way to its end, and on which side of the middle this corner is: four signed bytes. The last is one
+//       more if another mark goes on from its start, and two more if one does from its end
+//   32  the way to its side, and which side: two instead of one if it runs to a point at its end
+import { cutAway, solid, type Face, type Fade, type Vertex } from '@/lib/street/render';
 import { stepOf } from './coplanar';
 import { nearestLast, type Counts } from './far';
+import { markOf, meetings, painted } from './paint';
 import type { Skins } from './skins';
 
 export const WORN = 32, STRIDE = 36;
@@ -49,9 +57,10 @@ export class Reaches {
   }
 }
 
-// What a list of faces is as numbers. The triangles come in two runs: first those that are all
-// there, and then whatever has holes in it or comes and goes, which takes longer to draw.
-export type Solid = { vertices: ArrayBuffer; indices: Uint32Array; whole: number; corners: number };
+// What a list of faces is as numbers. The triangles come in three runs: first those that are all
+// there, then the paint on the ground, and then whatever has holes in it or comes and goes, which takes
+// longer to draw. `whole` and `marks` are how many corners of triangles the first two have.
+export type Solid = { vertices: ArrayBuffer; indices: Uint32Array; whole: number; marks: number; corners: number };
 
 const holed = ({ texture, fade }: Face) => !!fade || cutAway(texture);
 // A wall ten metres wide has its texture a hundred times. Counted from nought the numbers stay small.
@@ -60,17 +69,22 @@ const wrapped = (values: number[]) => Math.floor(Math.min(...values) / 128) * 12
 // `land` is how high the ground is under a place, for what is built on it.
 export function pack(faces: readonly Face[], skins: Skins, reaches: Reaches, dyes = 0, land: (x: number, z: number) => number = () => 0, stride = STRIDE): Solid {
   let corners = 0, triangles = 0;
-  for (const { points } of faces) {
-    corners += points.length === 2 ? 4 : points.length;
-    triangles += points.length === 2 ? 2 : points.length - 2;
+  const WHOLE = 0, MARK = 1, HOLED = 2, kinds = new Uint8Array(faces.length);
+  for (const [i, face] of faces.entries()) {
+    const { points, texture } = face, holes = holed(face), mark = stride === STRIDE && painted(face, texture.pixels === solid.pixels, holes, land);
+    kinds[i] = mark ? MARK : holes ? HOLED : WHOLE;
+    corners += points.length === 2 || mark ? 4 : points.length;
+    triangles += points.length === 2 || mark ? 2 : points.length - 2;
   }
+  const meets = meetings(faces, (i) => kinds[i] === MARK);
   const vertices = new ArrayBuffer(corners * stride), floats = new Float32Array(vertices), bytes = new Uint8Array(vertices), signed = new Int8Array(vertices);
   const indices = new Uint32Array(triangles * 3);
-  let at = 0, next = 0, whole = 0;
-  for (const cut of [false, true]) {
-    for (const face of faces) {
-      if (holed(face) !== cut) continue;
-      const { points, colour, texture, shade, surface, fade } = face, wire = points.length === 2;
+  let at = 0, next = 0, whole = 0, marks = 0;
+  for (const run of [WHOLE, MARK, HOLED]) {
+    for (const [n, face] of faces.entries()) {
+      if (kinds[n] !== run) continue;
+      const { colour, texture, shade, surface, fade } = face, mark = run === MARK && texture.pixels === solid.pixels ? markOf(face.points) : undefined, joined = mark && meets(face);
+      const points = mark ? mark.corners.map(({ at: p }): Vertex => [...p, 0, 0]) : face.points, wire = points.length === 2;
       const layer = skins.of(texture), first = at;
       const u0 = layer && !wire ? wrapped(points.map((p) => p[3])) : 0, v0 = layer && !wire ? wrapped(points.map((p) => p[4])) : 0;
       const kind = colour > 0xffffff ? LIT : colour < dyes ? DYED : PAINT, what = surface | (wire ? WIRE : 0) | (texture.words ? WORDS : 0) | (stepOf(face) * BEHIND);
@@ -107,6 +121,12 @@ export function pack(faces: readonly Face[], skins: Skins, reaches: Reaches, dye
           signed[b + 31] = reaches.of(fade);
         }
         if (looks) signed.set(looks, b + 32);
+        if (mark && joined) {
+          const { along, across } = mark.corners[i], bytesOf = (way: readonly number[]) => way.map((k) => Math.round(k * 127));
+          floats.set([mark.long, mark.wide], f + 3);
+          signed.set([...bytesOf(mark.end), along * (1 + Number(joined[0]) + 2 * Number(joined[1]))], b + 28);
+          signed.set([...bytesOf(mark.side), across * (mark.pointed ? 2 : 1)], b + 32);
+        }
       }
       if (wire) for (const k of [0, 1, 2, 2, 1, 3]) indices[next++] = first + k;
       else for (let i = 2; i < points.length; i++) {
@@ -115,9 +135,10 @@ export function pack(faces: readonly Face[], skins: Skins, reaches: Reaches, dye
         indices[next++] = first + i;
       }
     }
-    if (!cut) whole = next;
+    if (run === WHOLE) whole = next;
+    if (run === MARK) marks = next - whole;
   }
-  return { vertices, indices, whole, corners };
+  return { vertices, indices, whole, marks, corners };
 }
 
 // Which way a face looks, a hundred and twenty-seven long. Which of its two sides that is depends on the

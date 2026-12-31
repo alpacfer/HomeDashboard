@@ -24,6 +24,10 @@ export function contextOf(surface: Surface, options: WebGLContextAttributes = {}
   return surface.getContext('webgl2', { alpha: false, antialias: true, depth: true, stencil: false, desynchronized: false, powerPreference: 'high-performance', ...options }) as GL | null;
 }
 
+// The maps that a picture needs in such a light and weather. Whoever moves is never wet.
+const unitsOf = ({ sun, night, wet, white }: Traits, moving: boolean) =>
+  ({ ...(sun ? { u_sun: UNIT.sun } : {}), ...(night ? { u_pools: UNIT.pools } : {}), ...((wet || white) && !moving ? { u_ground: UNIT.ground, u_lanes: UNIT.lanes, u_over: UNIT.over } : {}) }) as Record<string, number>;
+
 export type Share = 'street' | 'holes' | 'people' | 'sky' | 'air';
 export class Painter {
   private readonly frame = new Frame();
@@ -32,6 +36,8 @@ export class Painter {
   // How many times each pixel is looked at.
   readonly samples: number;
   private readonly smooth: boolean;
+  // Looks along a texture that lies flat before the camera, for the signs on the road.
+  private readonly lengthwise: WebGLSampler;
   private readonly numbers: WebGLBuffer;
   private readonly nothing: WebGLVertexArrayObject;
   private readonly maps: Maps;
@@ -52,6 +58,10 @@ export class Painter {
     this.cast = new Cast(gl);
     this.stack(UNIT.town, STACK);
     this.stack(UNIT.cast, CLOTHS);
+    this.lengthwise = gl.createSampler()!;
+    for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.samplerParameteri(this.lengthwise, name, value);
+    const several = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (several) gl.samplerParameterf(this.lengthwise, several.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(several.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number));
     this.maps = new Maps(gl);
     this.air = new Air(gl);
     this.speech = new Speech(gl);
@@ -92,10 +102,10 @@ export class Painter {
 
   // How many orders the last picture took, and how many corners there are on the chip.
   get orders() {
-    return this.town.whole.draws + this.town.cut.draws + Number(this.cast.many(false) > 0) + Number(this.cast.many(true) > 0);
+    return this.town.whole.draws + this.town.marks.draws + this.town.cut.draws + Number(this.cast.many(false) > 0) + Number(this.cast.many(true) > 0);
   }
   get triangles() {
-    return this.town.whole.triangles + this.town.cut.triangles + (this.cast.many(false) + this.cast.many(true)) / 3;
+    return this.town.whole.triangles + this.town.marks.triangles + this.town.cut.triangles + (this.cast.many(false) + this.cast.many(true)) / 3;
   }
   get corners() {
     return this.town.store.corners + this.cast.corners;
@@ -128,16 +138,30 @@ export class Painter {
 
   // Every pair of programs there can be, before the first picture. Whoever moves is never wet.
   private begin() {
-    for (const cut of [false, true]) for (const [sun, night] of [[true, false], [false, false], [false, true]]) {
-      this.solid({ sun, night, cut, parts: true });
-      for (const wet of [false, true]) for (const white of [false, true]) this.solid({ sun, night, cut, wet, white });
+    for (const [sun, night] of [[true, false], [false, false], [false, true]]) for (const kind of [{}, { cut: true }, { mark: true }]) {
+      if (!kind.mark) this.solid({ sun, night, ...kind, parts: true });
+      for (const wet of [false, true]) for (const white of [false, true]) this.solid({ sun, night, ...kind, wet, white });
     }
   }
-  private solid({ parts = false, sun = false, night = false, wet = false, white = false, cut = false }: Traits) {
-    const traits = { parts, sun, night, wet: wet && !parts, white: white && !parts, cut, smooth: cut && this.smooth }, key = Object.values(traits).map(Number).join('');
+  private solid({ parts = false, sun = false, night = false, wet = false, white = false, cut = false, mark = false }: Traits) {
+    const traits = { parts, sun, night, wet: wet && !parts, white: white && !parts, cut, smooth: cut && this.smooth, mark }, key = Object.values(traits).map(Number).join('');
     let program = this.solids.get(key);
     if (!program) this.solids.set(key, (program = new Program(this.gl, solidVertex(traits), solidFragment(traits))));
     return program;
+  }
+
+  // What is painted on the ground, over that and before anything that has holes in it.
+  private paint(day: Traits) {
+    const { gl } = this;
+    this.solid({ ...day, mark: true }).use({ u_skins: UNIT.town, ...unitsOf(day, false) });
+    gl.bindSampler(UNIT.town, this.lengthwise);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    this.town.marks.draw();
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.bindSampler(UNIT.town, null);
   }
 
   // Until the chip has really done everything it was told. Nothing in a picture may ask for this.
@@ -170,13 +194,13 @@ export class Painter {
     const day = { sun, night, wet, white };
     // First whatever hides something, and then what has holes or is not all there.
     for (const cut of [false, true]) {
+      if (cut && town.marks.draws && this.without !== 'street') this.paint(day);
       if (cut && this.smooth) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       for (const moving of [true, false]) {
         const batch = cut ? town.cut : town.whole;
         if (!(moving ? cast.many(cut) : batch.draws) || this.without === (moving ? 'people' : cut ? 'holes' : 'street')) continue;
         const program = this.solid({ ...day, cut, parts: moving });
-        program.use({ u_skins: moving ? UNIT.cast : UNIT.town, ...(sun ? { u_sun: UNIT.sun } : {}), ...(night ? { u_pools: UNIT.pools } : {}),
-          ...(moving ? { u_parts: UNIT.parts, u_dyes: UNIT.dyes, u_corners: UNIT.corners } : wet || white ? { u_ground: UNIT.ground, u_lanes: UNIT.lanes, u_over: UNIT.over } : {}) });
+        program.use({ u_skins: moving ? UNIT.cast : UNIT.town, ...unitsOf(day, moving), ...(moving ? { u_parts: UNIT.parts, u_dyes: UNIT.dyes, u_corners: UNIT.corners } : {}) });
         if (cut) gl.uniform2fv(program.at('u_reaches'), this.reaches);
         if (moving) cast.draw(cut);
         else batch.draw();

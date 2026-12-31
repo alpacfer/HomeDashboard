@@ -17,6 +17,8 @@ export class Town {
   private readonly sets = new Map<number, Map<number, Piece>>();
   private shown = 0;
   readonly whole: Batch;
+  // The paint on the ground: see lib/street/gpu/paint.
+  readonly marks: Batch;
   readonly cut: Batch;
   // For the maps, which are drawn in between.
   private readonly flat: readonly [Batch, Batch];
@@ -27,6 +29,7 @@ export class Town {
   constructor(gl: GL) {
     this.store = new Store(gl);
     this.whole = new Batch(gl, this.store);
+    this.marks = new Batch(gl, this.store);
     this.cut = new Batch(gl, this.store);
     this.flat = [new Batch(gl, this.store), new Batch(gl, this.store)];
   }
@@ -40,7 +43,7 @@ export class Town {
       const kind = (solid ? SOLID : 0) | (seen ? SEEN : 0) | (key >= TOWN ? AWAY : 0);
       const plots = chunks.flatMap((chunk) => {
         const kept = this.store.add(chunk);
-        return kept ? [{ kept, number: this.plots.add(chunk.box, kind, set, kept.whole, kept.cut, chunk.counts) }] : [];
+        return kept ? [{ kept, number: this.plots.add(chunk.box, kind, set, kept.whole, kept.marks, kept.cut, chunk.counts) }] : [];
       });
       pieces.set(key, { plots, lamps });
       if (set === this.shown) {
@@ -88,10 +91,11 @@ export class Town {
 
   // What the camera sees.
   look(frame: Frame) {
-    const { whole, cut } = this;
+    const { whole, marks, cut } = this;
     whole.clear();
+    marks.clear();
     cut.clear();
-    this.plots.look(frame, this.shown, [whole.put, cut.put]);
+    this.plots.look(frame, this.shown, [whole.put, marks.put, cut.put]);
   }
 
   // And what is on a map of the ground, or throws its shadow onto it.

@@ -80,10 +80,11 @@ test('from any distance a plot has all that can be seen from there, and nothing 
 test('a picture never takes more orders than there may be', () => {
   // Every second one of a long row is in the picture, and so far apart that each would be an order.
   const plots = new Plots(), nothing = { page: 0, from: 0, many: 0 };
-  for (let i = 0; i < 400; i++) plots.add(i % 2 ? [-1, 1, 0, 3, -20, -18] : [-1, 1, 0, 3, 40, 42], SEEN, 1, { page: 0, from: i * (CLOSE + 30), many: CLOSE + 30 }, nothing);
-  let orders = 0;
-  plots.look(aimed([0, 2, 0, 0, 0, 1]), 1, [() => orders++, () => assert.fail('there are no holes')]);
+  for (let i = 0; i < 400; i++) plots.add(i % 2 ? [-1, 1, 0, 3, -20, -18] : [-1, 1, 0, 3, 40, 42], SEEN, 1, { page: 0, from: i * (CLOSE + 30), many: CLOSE + 30 }, { page: 0, from: 200_000 + i * (CLOSE + 30), many: CLOSE + 30 }, nothing);
+  let orders = 0, paint = 0;
+  plots.look(aimed([0, 2, 0, 0, 0, 1]), 1, [() => orders++, () => paint++, () => assert.fail('there are no holes')]);
   assert.ok(orders > 0 && orders <= 60, orders + ' orders');
+  assert.ok(paint > 0 && paint <= 10, paint + ' orders for the paint');
 });
 
 test('the bands over the street are all of it, and one with nothing in it is known', () => {
@@ -106,12 +107,12 @@ test('the bands over the street are all of it, and one with nothing in it is kno
 
 test('every plot that the camera sees is drawn, and none of another copy of the street', () => {
   const plots = new Plots(), where = [];
-  const add = (x, z, kind, set) => { const n = where.length, box = [x, x + 10, 0, 5, z, z + 10]; where.push({ n, box, kind, set, id: plots.add(box, kind, set, { page: n % 3, from: n * 30, many: 30 }, { page: 0, from: 0, many: 0 }) }); };
+  const add = (x, z, kind, set) => { const n = where.length, box = [x, x + 10, 0, 5, z, z + 10]; where.push({ n, box, kind, set, id: plots.add(box, kind, set, { page: n % 3, from: n * 30, many: 30 }, { page: 0, from: 0, many: 0 }, { page: 0, from: 0, many: 0 }) }); };
   // More than there is room for at first.
   for (let i = 0; i < 2600; i++) add((i % 50) * 10 - 250, Math.floor(i / 50) * 10 - 250, SOLID | SEEN | (i % 2 ? TOWN : 0), i % 7 ? 1 : 2);
   const frame = aimed([0, 2, 0, 0.4, 0, 1]), check = () => {
     const drawn = new Set(), out = (page, from, many) => { for (let k = from; k < from + many; k += 30) if ((k / 30) % 3 === page) drawn.add(k / 30); };
-    plots.look(frame, 1, [out, () => assert.fail('there are no holes')]);
+    plots.look(frame, 1, [out, () => assert.fail('there is no paint'), () => assert.fail('there are no holes')]);
     for (const { n, box, set, gone } of where) {
       if (gone) continue;
       if (set === 1 && frame.sees(box) && frame.away(box) < frame.end) assert.ok(drawn.has(n), 'plot ' + n + ' is missing');
@@ -167,7 +168,7 @@ test('every program for the chip has its version first, its brackets closed, and
   const pairs = [[skyVertex, skyFragment], [speechVertex, speechFragment], [lights.poolVertex, lights.poolFragment], [lights.haloVertex, lights.haloFragment], [lights.streakVertex, lights.streakFragment], [lights.beamVertex, lights.beamFragment]];
   for (const flake of [false, true]) pairs.push([fallVertex(flake), fallFragment(flake)]);
   for (const cut of [false, true]) pairs.push([heightVertex(cut), heightFragment(cut)]);
-  const names = ['parts', 'cut', 'smooth', 'sun', 'night', 'wet', 'white'];
+  const names = ['parts', 'cut', 'smooth', 'sun', 'night', 'wet', 'white', 'mark'];
   for (let i = 0; i < 1 << names.length; i++) {
     const traits = Object.fromEntries(names.map((name, k) => [name, !!(i & (1 << k))]));
     pairs.push([solidVertex(traits), solidFragment(traits)]);
