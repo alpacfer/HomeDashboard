@@ -40,7 +40,7 @@ export class Town {
       const kind = (solid ? SOLID : 0) | (seen ? SEEN : 0) | (key >= TOWN ? AWAY : 0);
       const plots = chunks.flatMap((chunk) => {
         const kept = this.store.add(chunk);
-        return kept ? [{ kept, number: this.plots.add(chunk.box, kind, set, kept.whole, kept.cut) }] : [];
+        return kept ? [{ kept, number: this.plots.add(chunk.box, kind, set, kept.whole, kept.cut, chunk.counts) }] : [];
       });
       pieces.set(key, { plots, lamps });
       if (set === this.shown) {

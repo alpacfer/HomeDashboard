@@ -6,28 +6,29 @@ uniform mediump sampler2D u_ground;
 uniform mediump sampler2D u_lanes;
 uniform sampler2DShadow u_over;
 
-float luck(vec2 cell) { return fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453); }
-
-// Rings where drops have just fallen, some in every square of the water.
-float rings(vec2 at, float rain) {
+// Rings where drops have just fallen, some in every square of the water. The dice for them are the two
+// channels of the ground that are nothing but noise: read once for each, and thrown again by sums, since a
+// chip waits for what lies here and there in a map. It also waits where a loop is not equally long for all.
+float rings(highp vec2 at, float rain) {
   float sum = 0.0;
   for (int i = 0; i < 2; i++) {
-    vec2 here = at * (i == 0 ? 2.3 : 3.7) + float(i) * 7.3, cell = floor(here);
-    float beat = u_screen.w * 1.35 + luck(cell) * 17.0, since = fract(beat), turn = floor(beat);
-    vec2 to = here - cell - 0.3 - 0.4 * vec2(luck(cell + turn), luck(cell - turn));
-    float ring = (length(to) - since * 0.34) * 22.0;
-    sum += exp(-ring * ring) * (1.0 - since) * step(luck(cell + turn * 3.0), rain);
+    highp vec2 here = at * (i == 0 ? 2.3 : 3.7) + float(i) * 7.3, corner = floor(here);
+    vec2 lot = texelFetch(u_ground, ivec2(corner) & 511, 0).ba;
+    highp float beat = u_screen.w * 1.35 + lot.x * 17.0, turn = floor(beat);
+    vec2 dice = fract(vec2(lot * 29.0 + turn * vec2(0.618, 0.755))), to = vec2(here - corner) - 0.3 - 0.4 * dice;
+    float since = fract(beat), ring = (length(to) - since * 0.34) * 22.0;
+    sum += exp2(-1.44 * ring * ring) * (1.0 - since) * step(fract(dice.x * 7.0 + dice.y * 11.0), rain);
   }
   return sum;
 }
 
-mediump vec3 weathered(mediump vec3 colour, float surface, float far) {
-  if (surface < 0.5) return colour;
+vec3 weathered(vec3 colour, highp float far) {
+  float surface = v_surface;
   bool road = surface < 1.5, paved = surface < 2.5, roof = surface > 3.5 && surface < 4.5, leaves = surface > 4.5;
-  float open = leaves ? 1.0 : texture(u_over, onMap(v_at, u_overmap, vec2(0.0), -0.0) - vec3(0.0, 0.0, 0.42 / 100.0));
-  vec2 edge = abs(onMap(v_at, u_overmap, vec2(0.0), 0.0).xy - 0.5);
-  if (max(edge.x, edge.y) > 0.49) open = 1.0;
-  mediump vec4 lie = texture(u_ground, v_at.xz / 64.0);
+  highp vec3 over = onMap(v_at, u_overmap, vec2(0.0), 0.42);
+  vec2 edge = abs(over.xy - 0.5);
+  float open = leaves || max(edge.x, edge.y) > 0.49 ? 1.0 : texture(u_over, over);
+  vec4 lie = texture(u_ground, v_at.xz / 64.0);
   float night = u_haze.w, bright = colour.r;
 #ifdef WET
   if (paved) {

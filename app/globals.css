@@ -20,6 +20,12 @@ html,body { margin:0; height:100%; background:var(--ground); overflow:hidden; }
    that are already smooth. */
 .street-smooth { image-rendering:auto; }
 .street-instruments { position:absolute; left:0; top:0; }
+/* Over the graphics chip it is three bands, because the browser lays every one that is there over every
+   picture: lib/street/gpu/glass.ts has the same rows. */
+.street-glass-top { height:calc(100vh * 40 / 360); }
+.street-glass-middle { top:calc(100vh * 40 / 360); height:calc(100vh * 204 / 360); }
+.street-glass-foot { top:calc(100vh * 244 / 360); height:calc(100vh * 116 / 360); }
+.street-glass-clear { visibility:hidden; }
 /* ?perf=1, clear of the clock and the board, in letters to read from the sofa. */
 .street-perf { position:absolute; left:24px; top:20px; margin:0; padding:12px 18px; background:#000c; color:#fff; font:bold 24px/1.35 monospace; white-space:pre-wrap; max-width:860px; }
 /* The information glyph is drawn at (12,273) on the 640 × 360 street canvas. */

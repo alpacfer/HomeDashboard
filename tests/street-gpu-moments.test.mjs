@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BEAM, Ladder, matrix, Moments, PART, Parts, POSE, shortest, STEPS, Teller, Timeline } from '../lib/street/gpu.ts';
+import { BEAM, Ladder, matrix, Moments, PART, Parts, POSE, shortest, STEADY, STEPS, Teller, Timeline } from '../lib/street/gpu.ts';
 import { Street, streetDemo } from '../lib/street/street.ts';
 import { demoTransitData } from '../lib/data/transit-demo.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
@@ -128,11 +128,36 @@ test('a chip that is late gives up pictures before size, never under thirty, and
   assert.deepEqual(play(12, 60), ['1280 at 60']);
   assert.equal(play(24, 25).at(-1), '1280 at 30');
   assert.equal(play(50, 25).at(-1), '960 at 30');
-  assert.equal(play(100, 25).at(-1), '640 at 30');
+  assert.equal(play(100, 40).at(-1), '640 at 30');
   // Something else had the chip for ten seconds. It is not held against it for ever.
   assert.equal(play((stamp) => (stamp > 20_000 && stamp < 30_000 ? 45 : 8), 200).at(-1), '1280 at 60');
   assert.ok(STEPS.every(({ rate }) => rate >= 30));
   assert.equal(play(200, 30, new Ladder(0, 0, 1)).at(-1), '1280 at 30', 'held at the full size');
+});
+
+test('a chip that is timed keeps some of its time free, and is never tried with what it cannot do', () => {
+  // `cost` is what a picture of 1280 x 720 takes at a moment, of which a part goes to corners.
+  const play = (cost, seconds) => {
+    const ladder = new Ladder(STEADY), refresh = 1000 / 60, seen = [];
+    let free = 0, late = 0, n = 0;
+    for (let stamp = 0; stamp < seconds * 1000; stamp = ++n * refresh) {
+      if (stamp < free - 0.01 || !ladder.turn(stamp)) continue;
+      const { width, rate } = ladder.step, took = cost(stamp) * (0.25 + 0.75 * (width / 1280) ** 2);
+      free = stamp + took;
+      late += Number(took > 1000 / rate);
+      ladder.took(took);
+      if (seen.at(-1) !== width + ' at ' + rate) seen.push(width + ' at ' + rate);
+    }
+    return { seen, late };
+  };
+  assert.deepEqual(play(() => 9, 60).seen, ['1280 at 30', '1280 at 60']);
+  // The television. There is no moment at which it stumbles because sixty have been tried.
+  assert.deepEqual(play(() => 20, 1800), { seen: ['1280 at 30'], late: 0 });
+  // Nearly too much. A little of the size goes, before anything has been late.
+  assert.deepEqual(play(() => 31, 600), { seen: ['1280 at 30', '1120 at 30'], late: 0 });
+  // A shower that goes by.
+  const shower = play((stamp) => (stamp > 60_000 && stamp < 120_000 ? 32 : 20), 600);
+  assert.deepEqual(shower, { seen: ['1280 at 30', '1120 at 30', '1280 at 30'], late: 0 });
 });
 
 test('a moment of the real street has everybody in it, their clothes once, and the same number for as long as they are there', () => {

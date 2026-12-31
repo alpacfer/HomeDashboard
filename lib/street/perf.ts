@@ -107,16 +107,18 @@ export class ChipMeter {
 }
 
 export function chipText(
-  reading: ReturnType<ChipMeter['read']>, chip: { width: number; height: number; rate: number; refresh: number; draws: number; corners: number; smooth: number; trial?: readonly { size: string; took: number }[] }, moments: number, device: Device,
+  reading: ReturnType<ChipMeter['read']>, chip: { width: number; height: number; rate: number; refresh: number; draws: number; corners: number; triangles: number; smooth: number; busy?: number; trial?: readonly { size: string; took: number }[] }, moments: number, device: Device,
 ) {
   return [
     ms(reading.fps) + ' frames a second, aiming for ' + chip.rate + ' on a ' + Math.round(1000 / chip.refresh) + ' Hz screen',
     'street ' + chip.width + ' x ' + chip.height + ' by the graphics chip, ' + chip.smooth + ' samples a pixel',
     'longest gap ' + Math.round(reading.gap) + ' ms, a picture takes the worker ' + ms(reading.picture),
     'moments ' + moments + ' a second, ' + ms(reading.usual) + ' ms usual, ' + ms(reading.worst) + ' worst',
-    // The chip by itself, whatever the screen shows.
-    chip.trial ? 'chip ' + chip.trial.map(({ size, took }) => size + ': ' + ms(took)).join(', ') + ' ms' : 'chip is timed after twenty seconds',
-    chip.draws + ' pieces in the picture, ' + Math.round(chip.corners / 1000) + ' thousand corners on the chip',
+    // How much of the time for a picture it takes as it plays, with whatever the browser does on it.
+    'chip busy ' + (chip.busy === undefined ? '...' : ms(chip.busy)) + ' of ' + Math.round(1000 / chip.rate) + ' ms',
+    // The chip by itself, whatever the screen shows: each size, and then each part of the largest.
+    ...(chip.trial ? [chip.trial.slice(0, 4), chip.trial.slice(4)].map((some, i) => (i ? 'of it ' : 'chip ') + some.map(({ size, took }) => size + ': ' + ms(took)).join(', ') + ' ms') : ['chip is timed after twenty seconds']),
+    chip.draws + ' pieces of ' + Math.round(chip.triangles / 1000) + ' thousand triangles in the picture, ' + Math.round(chip.corners / 1000) + ' thousand corners on the chip',
     ...deviceText(device),
   ].join('\n');
 }

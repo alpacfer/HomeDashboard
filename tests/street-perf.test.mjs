@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { StreetMeter, browserName, perfText } from '../lib/street/perf.ts';
+import { StreetMeter, browserName, chipText, perfText } from '../lib/street/perf.ts';
 
 const SILK = 'Mozilla/5.0 (Linux; Android 9; AFTSSS Build/PS7633) AppleWebKit/537.36 (KHTML, like Gecko) Silk/112.5.1 like Chrome/112.0.5615.213 Safari/537.36';
 
@@ -40,4 +40,13 @@ test('the panel has every figure and stays narrow enough to read from the sofa',
     'Chromium 112', '1280 x 720 at 1x, 4 cores', 'WebGL yes, WebGL 2 no, OffscreenCanvas yes', 'PowerVR Rogue GE8300']) assert.ok(text.includes(part), part);
   // 860 px of 24 px monospace.
   assert.ok(text.split('\n').every((line) => line.length <= 59), text);
+});
+
+test('the panel of the chip says how busy it is, and what each part of a picture takes', () => {
+  const sizes = ['1280', '960', '640', 'shadows', 'street', 'holes'].map((size, i) => ({ size, took: i + 1 }));
+  const chip = { width: 1280, height: 720, rate: 30, refresh: 1000 / 60, draws: 80, corners: 600_400, triangles: 39_600, smooth: 4 }, reading = { fps: 30, gap: 34, picture: 1.7, usual: 21, worst: 40 };
+  const device = { agent: 'Chrome/138.0', width: 960, height: 481, ratio: 2, cores: 4, webgl: true, webgl2: true, offscreen: true, gpu: 'PowerVR' };
+  const early = chipText(reading, chip, 15, device), later = chipText(reading, { ...chip, busy: 21.44, trial: sizes }, 15, device);
+  assert.match(early, /chip busy \.\.\. of 33 ms\nchip is timed/);
+  assert.match(later, /chip busy 21\.4 of 33 ms\nchip 1280: 1\.0, 960: 2\.0, 640: 3\.0, shadows: 4\.0 ms\nof it street: 5\.0, holes: 6\.0 ms\n80 pieces of 40 thousand triangles/);
 });

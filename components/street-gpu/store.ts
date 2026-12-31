@@ -92,35 +92,47 @@ export class Store {
   }
 }
 
-// What of a store is drawn in one pass, order by order.
+// Many orders in one call, where the browser has that. It checks every call and sends it to another
+// process, and both take longer than what the chip's own driver does for an order.
+export type Many = { multiDrawElementsWEBGL(mode: number, counts: Int32Array, from: number, type: number, offsets: Int32Array, at: number, draws: number): void };
+
+// What of a store is drawn in one pass, page by page.
 export class Batch {
-  private list = new Int32Array(3 * 256);
+  private pages = new Int32Array(256);
+  private counts = new Int32Array(256);
+  private offsets = new Int32Array(256);
+  private readonly together: Many | null;
   draws = 0;
   triangles = 0;
 
-  constructor(private readonly gl: GL, private readonly store: Store) {}
+  constructor(private readonly gl: GL, private readonly store: Store) {
+    this.together = gl.getExtension('WEBGL_multi_draw') as Many | null;
+  }
 
   clear() {
     this.draws = this.triangles = 0;
   }
 
   readonly put = (page: number, from: number, many: number) => {
-    const at = this.draws++ * 3;
-    if (at === this.list.length) {
-      const old = this.list;
-      (this.list = new Int32Array(old.length * 2)).set(old);
-    }
-    this.list[at] = page;
-    this.list[at + 1] = from;
-    this.list[at + 2] = many;
+    const at = this.draws++;
+    if (at === this.pages.length) [this.pages, this.counts, this.offsets] = [this.pages, this.counts, this.offsets].map((old) => {
+      const made = new Int32Array(old.length * 2);
+      made.set(old);
+      return made;
+    });
+    this.pages[at] = page;
+    this.counts[at] = many;
+    this.offsets[at] = from * 4;
     this.triangles += many / 3;
   };
 
   draw() {
-    const { gl, list, store } = this;
-    for (let i = 0, page = -1; i < this.draws * 3; i += 3) {
-      if (list[i] !== page) gl.bindVertexArray(store.pages[(page = list[i])]!.shape);
-      gl.drawElements(gl.TRIANGLES, list[i + 2], gl.UNSIGNED_INT, list[i + 1] * 4);
+    const { gl, pages, counts, offsets, store, together, draws } = this;
+    for (let i = 0, next = 0; i < draws; i = next) {
+      while (next < draws && pages[next] === pages[i]) next++;
+      gl.bindVertexArray(store.pages[pages[i]]!.shape);
+      if (together) together.multiDrawElementsWEBGL(gl.TRIANGLES, counts, i, gl.UNSIGNED_INT, offsets, i, next - i);
+      else for (let k = i; k < next; k++) gl.drawElements(gl.TRIANGLES, counts[k], gl.UNSIGNED_INT, offsets[k]);
     }
     gl.bindVertexArray(null);
   }

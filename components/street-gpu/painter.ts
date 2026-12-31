@@ -24,6 +24,7 @@ export function contextOf(surface: Surface, options: WebGLContextAttributes = {}
   return surface.getContext('webgl2', { alpha: false, antialias: true, depth: true, stencil: false, desynchronized: false, powerPreference: 'high-performance', ...options }) as GL | null;
 }
 
+export type Share = 'street' | 'holes' | 'people' | 'sky' | 'air';
 export class Painter {
   private readonly frame = new Frame();
   private readonly solids = new Map<string, Program>();
@@ -40,6 +41,8 @@ export class Painter {
   readonly cast: Cast;
   private readonly reaches = new Float32Array(126 * 2);
   private line?: number;
+  // What is left out, to see how long the chip takes for it: see ./trial.
+  without?: Share;
 
   constructor(private readonly gl: GL) {
     this.samples = gl.getParameter(gl.SAMPLES) as number;
@@ -72,11 +75,12 @@ export class Painter {
   }
 
   // Textures that lie on each other, each with its smaller copies. A road seen from its own height is
-  // far shorter than wide on the screen, which is what the last of these is for.
+  // far shorter than wide on the screen. A chip can look at it several times for that, but that is
+  // eight texels for nearly every pixel of the picture, and only words are any better for it: see `COLOURS`
+  // in lib/street/gpu/shaders/solid.
   private stack(unit: number, many: number) {
-    const { gl } = this, slant = gl.getExtension('EXT_texture_filter_anisotropic');
+    const { gl } = this;
     texture(gl, unit, gl.TEXTURE_2D_ARRAY, { small: gl.LINEAR_MIPMAP_LINEAR, wrap: gl.REPEAT });
-    if (slant) gl.texParameterf(gl.TEXTURE_2D_ARRAY, slant.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, LEVELS, gl.RG8, SIDE, SIDE, many);
   }
   private skins(unit: number, skins: readonly Skin[]) {
@@ -89,6 +93,9 @@ export class Painter {
   // How many orders the last picture took, and how many corners there are on the chip.
   get orders() {
     return this.town.whole.draws + this.town.cut.draws + Number(this.cast.many(false) > 0) + Number(this.cast.many(true) > 0);
+  }
+  get triangles() {
+    return this.town.whole.triangles + this.town.cut.triangles + (this.cast.many(false) + this.cast.many(true)) / 3;
   }
   get corners() {
     return this.town.store.corners + this.cast.corners;
@@ -166,7 +173,7 @@ export class Painter {
       if (cut && this.smooth) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       for (const moving of [true, false]) {
         const batch = cut ? town.cut : town.whole;
-        if (!(moving ? cast.many(cut) : batch.draws)) continue;
+        if (!(moving ? cast.many(cut) : batch.draws) || this.without === (moving ? 'people' : cut ? 'holes' : 'street')) continue;
         const program = this.solid({ ...day, cut, parts: moving });
         program.use({ u_skins: moving ? UNIT.cast : UNIT.town, ...(sun ? { u_sun: UNIT.sun } : {}), ...(night ? { u_pools: UNIT.pools } : {}),
           ...(moving ? { u_parts: UNIT.parts, u_dyes: UNIT.dyes, u_corners: UNIT.corners } : wet || white ? { u_ground: UNIT.ground, u_lanes: UNIT.lanes, u_over: UNIT.over } : {}) });
@@ -178,9 +185,9 @@ export class Painter {
     if (this.smooth) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     this.sky.use({ u_panorama: UNIT.sky, u_woods: UNIT.woods });
     gl.bindVertexArray(this.nothing);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, STRIPS * 2 + 2);
+    if (this.without !== 'sky') gl.drawArrays(gl.TRIANGLE_STRIP, 0, STRIPS * 2 + 2);
     gl.bindVertexArray(null);
-    this.air.draw({ maps, beams: cast.beams, end: frame.end, night, wet: climate.wet, rain: climate.rain, snow: climate.snow, inside: told.inside });
+    if (this.without !== 'air') this.air.draw({ frame, maps, beams: cast.beams, end: frame.end, night, wet: climate.wet, rain: climate.rain, snow: climate.snow, inside: told.inside });
     const { said } = told;
     if (said?.art && this.line !== said.line * 1000 + told.at) {
       this.line = said.line * 1000 + told.at;

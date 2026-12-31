@@ -1,12 +1,13 @@
 // The numbers of one picture that every program on the graphics chip reads (`FRAME` in
 // ./shaders/common), and what of the street is in it.
 import type { Air, Climate } from '@/lib/street/weather';
+import { AIR } from './shower';
 import type { Eye } from './timeline';
 
 export const FOCAL = 386, NEAR = 0.65, FAR = 2400;
 // The sun stands where ../render/sky.ts has it, and the clouds are 2048 columns all round.
 const SUN = 1.61, COLUMNS = 2048;
-const { PI } = Math, AIR = 36;
+const { PI } = Math;
 const mod = (n: number, by: number) => n - by * Math.floor(n / by);
 
 // A map that lies on the ground round the camera: its middle, half of what it measures, and how
@@ -78,6 +79,12 @@ export class Frame {
     const { planes, inner } = this;
     for (let i = 0; i < 20; i += 4) if (planes[i] * boxes[at + inner[i]] + planes[i + 1] * boxes[at + inner[i + 1]] + planes[i + 2] * boxes[at + inner[i + 2]] + planes[i + 3] < 0) return false;
     return true;
+  }
+
+  // As how far away a box looks: a long lens brings it nearer.
+  looks(boxes: ArrayLike<number>, at = 0) {
+    const along = this.away(boxes, at), above = Math.max(0, this.block[17] - boxes[at + 3]);
+    return (Math.sqrt(along * along + above * above) * FOCAL) / this.block[19];
   }
 
   // How far a box is from the camera, along the ground.

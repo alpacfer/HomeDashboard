@@ -134,8 +134,15 @@ const INSPECT = `(() => {
       transparent, tinted, colours,
     };
   };
-  const over = document.querySelector('.street-instruments');
-  return { ...read(canvas), over: over && read(over) };
+  // Over the graphics chip the instruments are three bands, one under the other. Each has to be in its place for
+  // all of them together to be the whole screen, and what is hidden is clear.
+  const bands = [...document.querySelectorAll('.street-instruments')].map(band => read(band));
+  const over = bands.length > 1 ? bands.reduce((all, band) => ({
+    ...band, height: all.height + band.height, box: { ...all.box, height: all.box.height + (Math.abs(all.box.top + all.box.height - band.box.top) < 1 ? band.box.height : NaN) },
+    transparent: all.transparent + band.transparent, tinted: all.tinted + band.tinted,
+    colours: Object.fromEntries([...Object.keys(all.colours), ...Object.keys(band.colours)].map(hex => [hex, (all.colours[hex] || 0) + (band.colours[hex] || 0)])),
+  })) : bands[0];
+  return { ...read(canvas), over };
 })()`;
 
 function judge(facts, colours, options) {
@@ -157,14 +164,14 @@ function judge(facts, colours, options) {
   // The graphics chip draws every pixel of the screen, and less only when it is late. Its edges are
   // smooth and it has every colour there is, so that much is not looked at.
   const chip = !options.layer && facts.smooth;
-  const sizes = options.layer ? [640] : chip ? [1280, 960, 640] : options.street ? ({ full: [640], half: [320] }[options.quality] ?? [640, 320]) : [options.level ? 320 : 160];
+  const sizes = options.layer ? [640] : chip ? [1280, 1120, 960, 800, 640] : options.street ? ({ full: [640], half: [320] }[options.quality] ?? [640, 320]) : [options.level ? 320 : 160];
   if (!sizes.includes(facts.width) || facts.height !== facts.width * 9 / 16) {
     add('error', 'grid', 'the canvas is ' + facts.width + ' x ' + facts.height + ', expected ' + sizes.map(size => size + ' x ' + size * 9 / 16).join(' or '));
   }
   if (options.street) add('note', 'size', 'the street is ' + facts.width + ' x ' + facts.height);
   const sx = facts.box.width / facts.width, sy = facts.box.height / facts.height;
   if (options.width === 1280 && options.height === 720 && !chip) {
-    if (Math.abs(sx - Math.round(sx)) > 0.01 || Math.abs(sy - Math.round(sy)) > 0.01 || Math.abs(sx - sy) > 0.01) {
+    if (!Number.isFinite(sy) || Math.abs(sx - Math.round(sx)) > 0.01 || Math.abs(sy - Math.round(sy)) > 0.01 || Math.abs(sx - sy) > 0.01) {
       add('error', 'scale', 'drawn at ' + sx.toFixed(3) + ' x ' + sy.toFixed(3) + ': not one whole factor, so pixels come out uneven');
     }
   }

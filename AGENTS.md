@@ -10,7 +10,7 @@ hooks and the pixel layer, and nothing else:
 
 | Page | Shows | Code |
 | --- | --- | --- |
-| `/` | **The street: what the TV shows.** Kildegårds Plads in 3D, drawn by the graphics chip at 1280 x 720 with smooth edges, up to 60 frames a second and never under 30. Without WebGL 2, and with reduced motion, the processor draws it at 640 x 360 | `lib/street/`, `components/street-dashboard.tsx` |
+| `/` | **The street: what the TV shows.** Kildegårds Plads in 3D, drawn by the graphics chip at 1280 x 720 with smooth edges, 30 frames a second and never under, 60 where the chip has time for it. Without WebGL 2, and with reduced motion, the processor draws it at 640 x 360 | `lib/street/`, `components/street-dashboard.tsx` |
 | `/level` | A platform game that plays itself | `lib/level/`, `components/level-game.tsx` |
 | `/tv` | Home TV: Ramona, a small EarthBound-style anchor, 160 x 90, eight frames a second | `lib/tv/`, `components/home-tv.tsx` |
 

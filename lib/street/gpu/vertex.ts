@@ -10,6 +10,7 @@
 //   32  which way the face looks, east, up and south, and nothing at all for a wire: four signed bytes
 import { cutAway, type Face, type Fade } from '@/lib/street/render';
 import { stepOf } from './coplanar';
+import { nearestLast, type Counts } from './far';
 import type { Skins } from './skins';
 
 export const WORN = 32, STRIDE = 36;
@@ -137,7 +138,7 @@ export function facing(points: Face['points']): [number, number, number] {
 // The same cut into squares of the ground, so that what is behind the camera need not be sent
 // through the chip: each with the box that is around it.
 export type Box = [west: number, east: number, low: number, high: number, north: number, south: number];
-export type Chunk = Solid & { box: Box };
+export type Chunk = Solid & { box: Box; counts: Counts };
 export function chunks(faces: readonly Face[], side: number, skins: Skins, reaches: Reaches, land?: (x: number, z: number) => number): Chunk[] {
   const cells = new Map<string, Face[]>();
   for (const face of faces) {
@@ -150,7 +151,10 @@ export function chunks(faces: readonly Face[], side: number, skins: Skins, reach
     if (cell) cell.push(face);
     else cells.set(key, [face]);
   }
-  return [...cells.values()].map((cell) => ({ ...pack(cell, skins, reaches, 0, land), box: around(cell) }));
+  return [...cells.values()].map((cell) => {
+    const solid = pack(cell, skins, reaches, 0, land);
+    return { ...solid, box: around(cell), counts: nearestLast(solid, reaches.list, STRIDE) };
+  });
 }
 function around(faces: readonly Face[]): Box {
   const box: Box = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity];

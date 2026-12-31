@@ -210,6 +210,8 @@ function surface() {
     out[i * 4] = puddles[i];
     out[i * 4 + 1] = snow[i];
     out[i * 4 + 2] = Math.imul(i, 0x9e3779b1) >>> 24;
+    // And another, for where drops fall.
+    out[i * 4 + 3] = Math.imul(i ^ (i >>> 9), 0x85ebca6b) >>> 24;
   }
   return out;
 }

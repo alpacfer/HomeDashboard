@@ -75,17 +75,25 @@ export class Moments {
 
 // How large the street is drawn, and on how many refreshes of the screen in a row a picture
 // stays. First it gives up every second picture, because thirty a second between which everybody
-// glides are nearly as smooth, and only then its size. Never less than thirty.
+// glides are nearly as smooth, and only then its size, by so little at a time that nobody sees it. Never less
+// than thirty.
 type Step = { width: number; height: number; rate: number };
 export const STEPS: readonly Step[] = [
-  { width: 1280, height: 720, rate: 60 }, { width: 1280, height: 720, rate: 30 }, { width: 960, height: 540, rate: 30 }, { width: 640, height: 360, rate: 30 },
+  { width: 1280, height: 720, rate: 60 }, { width: 1280, height: 720, rate: 30 }, { width: 1120, height: 630, rate: 30 }, { width: 960, height: 540, rate: 30 },
+  { width: 800, height: 450, rate: 30 }, { width: 640, height: 360, rate: 30 },
 ];
+// Thirty a second at the full size, which is where it begins.
+export const STEADY = 1;
 // So many milliseconds at the start are no judge of anything: the chip gets its programs and the
 // whole street. How many pictures are looked at together, and how many of them may be late.
 const COLD = 6000, WARM = 1500, LOOKED = 90, LATE = 0.07;
 // What a refresh takes on the screens there are, the slowest first.
 const SCREENS = [1000 / 50, 1000 / 60, 1000 / 120];
 const FIRST_TRY = 30_000, LAST_TRY = 1_200_000, HELD = 120_000;
+// How much of the time for a picture the chip may be busy. With more than that the next crowd or shower
+// makes a picture late, so something gives way before it does. And how much it may be with the step above, by what
+// this one takes, before that is tried. Trying it to see whether it works would show for some seconds.
+const FULL = 0.88, FITS = 0.72, TAKES = 9;
 
 export class Ladder {
   private readonly waits = STEPS.map(() => FIRST_TRY);
@@ -97,6 +105,10 @@ export class Ladder {
   private late = 0;
   private tried = false;
   private readonly gaps: number[] = [];
+  private readonly left = new Set<number>();
+  private takes: number[] = [];
+  // How long the chip is busy with a picture, if anybody has said so.
+  busy?: number;
   refresh = 1000 / 60;
 
   // `least` and `most` hold it between two of the steps.
@@ -109,6 +121,19 @@ export class Ladder {
   }
   get every() {
     return Math.max(1, Math.round(1000 / this.step.rate / this.refresh - 0.2));
+  }
+
+  // The chip took so long for a picture. One that had to draw a map anew as well is no measure of the others.
+  took(milliseconds: number) {
+    if (this.stamp < this.since) return;
+    this.takes.push(milliseconds);
+    if (this.takes.length < TAKES) return;
+    this.busy = this.takes.sort((a, b) => a - b)[TAKES >> 1];
+    this.takes = [];
+  }
+  private fits(level: number) {
+    const { width, height, rate } = STEPS[level], now = this.step;
+    return this.busy === undefined || (this.busy * width * height) / (now.width * now.height) < (FITS * 1000) / rate;
   }
 
   // At a refresh of the screen: whether there is a new picture on this one.
@@ -145,12 +170,14 @@ export class Ladder {
     this.seen++;
     this.late += Number(late);
     if (this.seen < LOOKED && this.late < 0.25 * LOOKED) return;
-    const bad = this.late > LATE * this.seen, { level, waits } = this;
+    const { level, waits, busy } = this, bad = this.late > LATE * this.seen || (busy !== undefined && busy > (FULL * 1000) / this.step.rate);
     this.seen = this.late = 0;
     if (bad && level < this.most) {
       if (this.tried) waits[level] = stamp - this.since > HELD ? FIRST_TRY : Math.min(LAST_TRY, waits[level] * 2);
+      this.left.add(level);
       this.change(stamp, level + 1);
-    } else if (!bad && level > this.least && stamp - this.since > waits[level - 1]) this.change(stamp, level - 1);
+      // Where it has never been too much, and the chip has been timed, there is nothing to wait for.
+    } else if (!bad && level > this.least && this.fits(level - 1) && (stamp - this.since > waits[level - 1] || (busy !== undefined && !this.left.has(level - 1)))) this.change(stamp, level - 1);
   }
 
   private change(stamp: number, level: number) {
@@ -162,5 +189,7 @@ export class Ladder {
   private settle(stamp: number, wait: number) {
     this.since = stamp + wait;
     this.seen = this.late = 0;
+    this.takes = [];
+    this.busy = undefined;
   }
 }

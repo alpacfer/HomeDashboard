@@ -1,5 +1,6 @@
 // Rain and snow in the air: thousands of drops in a block of air of 36 metres that goes along with
 // the camera and repeats, as in ../../weather/falling.ts. The chip moves each of them by itself.
+import { AHEAD, AIR, END } from '../shower';
 import { FRAGMENT, SPAN, VERTEX } from './common';
 
 export const fallVertex = (flake: boolean) => VERTEX + (flake ? '#define FLAKE\n' : '') + `
@@ -9,9 +10,9 @@ uniform highp sampler2D u_tops;
 uniform float u_nearest;
 out vec2 v_to;
 out float v_share;
-vec3 wrap(vec3 v) { return v - 36.0 * floor(v / 36.0 + 0.5); }
+vec3 wrap(vec3 v) { return v - ${AIR}.0 * floor(v / ${AIR}.0 + 0.5); }
 void main() {
-  vec3 middle = u_eye.xyz + 9.0 * vec3(-u_turn.y * u_turn.z, -u_turn.w, -u_turn.x * u_turn.z);
+  vec3 middle = u_eye.xyz + ${AHEAD}.0 * vec3(-u_turn.y * u_turn.z, -u_turn.w, -u_turn.x * u_turn.z);
   vec3 at = a_drop.xyz + vec3(u_wind.x, -(u_fall.x + u_fall.y * a_drop.w), u_wind.y);
 #ifdef FLAKE
   at.x += 0.34 * sin(u_fall.w + a_more.y);
@@ -20,12 +21,15 @@ void main() {
   vec3 off = at - u_eye.xyz;
   vec4 on = u_view * vec4(off, 1.0);
   float far = on.w;
-  vec2 over = (at.xz - u_overmap.xy) * u_overmap.z * 0.5 + 0.5;
-  float top = u_overmap.w - ${SPAN}.0 * textureLod(u_tops, over, 0.0).r;
-  vec2 to = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+  // Every drop has four corners in the list.
+  vec2 to = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) * 2.0 - 1.0;
   v_to = to;
-  v_share = clamp((23.0 - far) * 0.19, 0.0, 1.0) * clamp((far - u_nearest) * 0.6, 0.0, 1.0) * a_more.x;
-  if (v_share <= 0.0 || at.y < top) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  v_share = clamp((${END}.0 - far) * 0.19, 0.0, 1.0) * clamp((far - u_nearest) * 0.6, 0.0, 1.0) * a_more.x;
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  // Most of them are not in the picture, and those are done here. A drop has its other end near by.
+  if (v_share <= 0.0 || max(abs(on.x), abs(on.y)) > far * 1.2 + 1.0) return;
+  vec2 over = (at.xz - u_overmap.xy) * u_overmap.z * 0.5 + 0.5;
+  if (at.y < u_overmap.w - ${SPAN}.0 * textureLod(u_tops, over, 0.0).r) return;
 #ifdef FLAKE
   float size = max(1.7 * u_screen.z, 0.045 * u_eye.w * u_screen.z / far);
   gl_Position = vec4(on.xy + to * size / u_screen.xy * far, on.zw);

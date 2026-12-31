@@ -30,9 +30,9 @@ at 1280 × 720. `lib/street/gpu.ts` lists the parts. Three threads share the wor
 | --- | --- | --- |
 | The page | Works out *moments*: where everybody and the camera are, fifteen to thirty times a second and 0.4 seconds ahead | `lib/street/gpu/teller.ts`, `parts.ts`, `wardrobe.ts`, `pacing.ts` |
 | A builder | Turns the square and the town into lists of corners and textures, whatever is nearest to the camera first, and lets go of the small things it has left behind | `components/street-supply.worker.ts`, `lib/street/gpu/supply.ts` |
-| A painter | Has the chip and both canvases. For every refresh of the screen it works out where everybody is between two moments, and draws that | `components/street-gpu.worker.ts`, `components/street-gpu/`, `lib/street/gpu/timeline.ts` |
+| A painter | Has the chip, the canvas of the street and the three that are written on. For every refresh of the screen it works out where everybody is between two moments, and draws that | `components/street-gpu.worker.ts`, `components/street-gpu/`, `lib/street/gpu/timeline.ts` |
 
-So a moment that takes long costs nobody a picture, and the camera glides at 60 a
+So a moment that takes long costs nobody a picture, and the camera glides at 30 or 60 a
 second over a street that is worked out at 15. For that everybody has a number that stays theirs from one
 moment to the next (`Parts` in `lib/street/gpu/parts.ts`): whoever gets another one jumps
 instead of gliding, and seems to tremble. The models, the light, the weather and the camera are the same as

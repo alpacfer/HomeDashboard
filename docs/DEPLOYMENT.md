@@ -34,14 +34,20 @@ loop, or anything that runs on the server.
    five-minute dev session will exhaust the stick's memory overnight.
 4. **Animation budget is small, and it is one slow core.** The street at `/` is
    drawn by the graphics chip, through WebGL 2 and nothing else: 1280 x 720, four samples a
-   pixel, 60 pictures a second. The page only works out where everybody is, 15 to 30
+   pixel, 30 pictures a second, or 60 where the chip has time for them. The page only works out where everybody is, 15 to 30
    times a second (`Moments` in `lib/street/gpu/pacing.ts`), and a worker with the chip
-   fills in the pictures between (`lib/street/gpu/timeline.ts`). A chip that is late first
-   gives up every second picture, then the size, 960 x 540 and 640 x 360, and never goes under
-   30 a second (`Ladder`, in the same file). Three things cost the stick and not a
-   desktop: every order to draw, some hundredths of a millisecond each, so there are fewer than
-   forty in a picture; every pixel that is painted twice; and whatever is sent to the chip in
-   the middle of a picture. Where there is no WebGL 2, and with reduced motion, the
+   fills in the pictures between (`lib/street/gpu/timeline.ts`). It begins at 30 and times
+   every eighth picture as it plays (`components/street-gpu/gauge.ts`). A chip that is busy for more
+   than 88 % of the time it has gets a smaller picture before one is late, in steps of an eighth
+   of 1280 x 720 down to 640 x 360, and never fewer than 30 a second. It goes back up only when the
+   larger one would take less than 72 % (`Ladder`, in `lib/street/gpu/pacing.ts`). Four things
+   cost the stick and not a desktop: every order to draw, some hundredths of a millisecond each, so
+   there are at most sixty in a list; every pixel that is painted twice, also by the
+   browser, which is why what is written over the street is three narrow canvases and not one over
+   all of it (`lib/street/gpu/glass.ts`); corners of what nobody can see
+   (`lib/street/gpu/far.ts`, `lib/street/gpu/shower.ts`); and whatever is sent to the chip in
+   the middle of a picture. In its programs a loop that is not equally long for every pixel once took
+   7 % of a rainy picture. Where there is no WebGL 2, and with reduced motion, the
    processor draws the street at 640 x 360 with up to four workers
    (`components/street-crew.ts`, `components/street-screen.worker.ts`): 33 ms for
    simulation, drawing and hand-over together, or else 320 x 180 and then a lower rate
@@ -188,6 +194,11 @@ The chip takes 27.8 ms for a picture of 1280 x 720, 18.5 for 960 x 540 and 12.4 
 640 x 360, and 1.9 more when it draws the shadows anew. So about 7 ms of each go to corners
 and orders whatever the size, and 20 to the pixels of the full one. For 60 a second it would
 have to be under 16.
+
+That was before the drawing was made lighter the same day. The same frame drawn by the
+processor in Chrome, where time goes by the sums there are to do, takes less than half in rain and
+about 38 % less on a clear day. A desktop's graphics chip gains only some 5 % in rain, since the sums are
+not what it waits for. What the television gains nobody has read off it yet: `/?perf=1` says so.
 
 The only supported viewport is 1280 x 720 (16:9), which every canvas divides
 exactly: Home TV's 160 x 90 by eight, and the 640 x 360 of what is written over the street by

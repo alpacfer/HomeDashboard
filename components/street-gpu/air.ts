@@ -1,8 +1,11 @@
+import type { Frame } from '@/lib/street/gpu/frame';
+import { Shower } from '@/lib/street/gpu/shower';
 import { swarm } from '@/lib/street/weather';
 import { fallFragment, fallVertex } from '@/lib/street/gpu/shaders/falling';
 import { beamFragment, beamVertex, haloFragment, haloVertex, streakFragment, streakVertex } from '@/lib/street/gpu/shaders/lights';
 import { Program, UNIT, type GL } from './chip';
 import type { Maps } from './maps';
+import type { Many } from './store';
 
 // What is laid over a picture when all that is solid is there: the light of lamps and cars, and
 // whatever falls out of the sky. All of it is made at the start: see `Program`.
@@ -13,9 +16,15 @@ export class Air {
   private readonly streak: Program;
   private readonly beam: Program;
   private readonly halo: Program;
-  private readonly falls: Record<'rain' | 'snow', { shape: WebGLVertexArrayObject; many: number; program: Program }>;
+  private readonly falls: Record<'rain' | 'snow', { shape: WebGLVertexArrayObject; shower: Shower; many: number; program: Program }>;
+
+  // The columns of drops that are drawn: how many corners of each, and where in the list they begin.
+  private readonly counts = new Int32Array(96);
+  private readonly offsets = new Int32Array(96);
+  private readonly together: Many | null;
 
   constructor(private readonly gl: GL) {
+    this.together = gl.getExtension('WEBGL_multi_draw') as Many | null;
     this.nothing = gl.createVertexArray()!;
     this.streak = new Program(gl, streakVertex, streakFragment);
     this.beam = new Program(gl, beamVertex, beamFragment);
@@ -23,7 +32,7 @@ export class Air {
     this.falls = { rain: this.swarm(false), snow: this.swarm(true) };
   }
 
-  draw({ maps, beams, end, night, wet, rain, snow, inside }: { maps: Maps; beams: { first: number; many: number }; end: number; night: boolean; wet: number; rain: number; snow: number; inside: boolean }) {
+  draw({ frame, maps, beams, end, night, wet, rain, snow, inside }: { frame: Frame; maps: Maps; beams: { first: number; many: number }; end: number; night: boolean; wet: number; rain: number; snow: number; inside: boolean }) {
     const { gl } = this;
     if (!night && !rain && !snow) return;
     gl.enable(gl.BLEND);
@@ -48,11 +57,22 @@ export class Air {
     }
     for (const [kind, much] of [['rain', rain], ['snow', snow]] as const) {
       if (!much) continue;
-      const { shape, many, program } = this.falls[kind];
+      const { shape, shower, many, program } = this.falls[kind];
       program.use({ u_tops: UNIT.tops });
       gl.uniform1f(program.at('u_nearest'), inside ? 2.4 : 1.6);
       gl.bindVertexArray(shape);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(many * Math.min(1, much)));
+      const { counts, offsets, together } = this;
+      let draws = 0;
+      shower.look(frame, Math.round(many * Math.min(1, much)), (from, more) => {
+        // Columns that lie side by side in the list go together.
+        if (draws && offsets[draws - 1] + counts[draws - 1] * 2 === from * 12) counts[draws - 1] += more * 6;
+        else {
+          offsets[draws] = from * 12;
+          counts[draws++] = more * 6;
+        }
+      });
+      if (together) together.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 0, gl.UNSIGNED_SHORT, offsets, 0, draws);
+      else for (let i = 0; i < draws; i++) gl.drawElements(gl.TRIANGLES, counts[i], gl.UNSIGNED_SHORT, offsets[i]);
     }
     gl.bindVertexArray(null);
     gl.depthMask(true);
@@ -60,9 +80,13 @@ export class Air {
   }
 
   private swarm(flake: boolean) {
-    const { gl } = this, { count, x, y, z, speed, gleam, number } = swarm(flake, flake ? FLAKES : DROPS), rows = new Float32Array(count * 6);
-    // By number, so that a lighter shower has the first of them.
-    for (let i = 0; i < count; i++) rows.set([x[i], y[i], z[i], Math.round((speed[i] / (flake ? 1.15 : 6.8) - 0.78) * 570), gleam[i], number[i]], number[i] * 6);
+    const { gl } = this, drops = swarm(flake, flake ? FLAKES : DROPS), { count, x, y, z, speed, gleam, number } = drops, shower = new Shower(drops);
+    // Each of them four times, for its corners, and the two triangles between those.
+    const rows = new Float32Array(count * 4 * 6), thirds = new Uint16Array(count * 6);
+    shower.order.forEach((i, at) => {
+      for (let k = 0; k < 4; k++) rows.set([x[i], y[i], z[i], Math.round((speed[i] / (flake ? 1.15 : 6.8) - 0.78) * 570), gleam[i], number[i]], (at * 4 + k) * 6);
+      thirds.set([0, 1, 2, 2, 1, 3].map((k) => at * 4 + k), at * 6);
+    });
     const shape = gl.createVertexArray()!;
     gl.bindVertexArray(shape);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -70,9 +94,10 @@ export class Air {
     for (const [at, size, from] of [[0, 4, 0], [1, 2, 16]]) {
       gl.enableVertexAttribArray(at);
       gl.vertexAttribPointer(at, size, gl.FLOAT, false, 24, from);
-      gl.vertexAttribDivisor(at, 1);
     }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, thirds, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-    return { shape, many: count, program: new Program(gl, fallVertex(flake), fallFragment(flake)) };
+    return { shape, shower, many: count, program: new Program(gl, fallVertex(flake), fallFragment(flake)) };
   }
 }

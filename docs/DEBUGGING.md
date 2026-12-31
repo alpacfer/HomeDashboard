@@ -287,17 +287,19 @@ every few seconds and never one a frame. Direct frames hold both in one picture.
 
 ### Measuring the Fire TV
 
-Open `/?perf=1` in Silk on the stick and wait half a minute. The street stops once, for about a second,
+Open `/?perf=1` in Silk on the stick and wait a minute. The street stops once, for a few seconds,
 twenty seconds in: that is when the chip is timed.
 
 | Line | Says |
 | --- | --- |
-| `frames a second` | What came on the screen, and what it aims for by now: 60, or 30 once the chip was late |
-| `street 1280 x 720` | How large it is drawn by now. 960 or 640 means that the chip was late even at 30 |
+| `frames a second` | What came on the screen, and what it aims for by now: 30, or 60 where the chip has time for it |
+| `street 1280 x 720` | How large it is drawn by now. 1120, 960, 800 or 640 means that the full size left the chip too little time |
+| `chip busy 20 of 33 ms` | **How much room there is.** What a picture takes the chip as it plays, with whatever the browser does on it, and what it may take. Over 29 of 33 it is drawn smaller |
 | `longest gap`, `a picture takes the worker` | The worst wait between two pictures in five seconds, and the processor's share of a picture |
 | `moments` | How often the street is worked out, and what that costs the page. Up to 400 ms for one of them is seen by nobody |
 | `chip 1280: ...` | How long the chip takes for a picture at each size, whatever the screen shows, and how much longer when it draws the shadows anew. Under 16 ms there are 60 a second to be had, under 33 there are 30 |
-| `pieces`, `corners` | Orders to draw in a picture, and what the chip has in its memory |
+| `of it street: ...` | What the picture of 1280 takes longer for the houses and the ground, for whatever has holes (leaves, fences), for people and cars, the sky, and light and rain in the air. Each is left out in turn and what is behind it is drawn instead, so they do not add up. **Begin with the largest** |
+| `pieces`, `triangles`, `corners` | Orders to draw in a picture, what they draw, and what the chip has in its memory |
 
 What follows is about the panel of the other way to draw, with `/?gpu=off&perf=1`.
 Open it, wait half a minute for the rate to

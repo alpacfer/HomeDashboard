@@ -46,8 +46,9 @@ const FETCHED = `
 // What the two halves of a program tell each other. As much as can be is worked out for a corner and not
 // for a pixel: there are ten times as many of those.
 const BETWEEN = (way: 'in' | 'out') => `
-flat ${way} mediump vec4 v_paint;
-flat ${way} mediump vec2 v_skin;
+flat ${way} mediump vec3 v_paint;
+// Which texture, from which texel on it may be read, and how little of a pixel two texels share.
+flat ${way} mediump vec3 v_skin;
 ${way} highp vec2 v_uv;
 ${way} mediump float v_haze;
 #ifdef CUT
@@ -119,12 +120,13 @@ void main() {${FETCHED}
   // What shines by itself knows no sun and no night, but a lamp beside it makes it brighter still. What
   // is indoors (two) knows no lamp of the street either.
   float lit = step(0.9, colour.w);
-  v_paint = vec4(colour.rgb * min(1.94, a_what.y / 128.0) * mix(u_tint.rgb, vec3(1.0), lit), max(lit, 2.0 * plain));
-  v_skin = vec2(a_what.x, float((what >> 4) & 1));
+  v_paint = colour.rgb * min(1.94, a_what.y / 128.0) * mix(u_tint.rgb, vec3(1.0), lit);
+  // The last row of a word is not to run over into its first.
+  v_skin = (what & 16) != 0 ? vec3(a_what.x, 0.5, 0.05) : vec3(a_what.x, -32000.0, 0.55);
   v_uv = (what & 8) != 0 ? vec2(64.0) : a_uv;
   v_haze = (gl_Position.w - u_haze.x) * u_haze.y;
 #ifdef SUN
-  float open = u_haze.z * (1.0 - min(1.0, v_paint.a));
+  float open = u_haze.z * (1.0 - min(1.0, max(lit, plain)));
 #ifdef PARTS
   // Nobody who moves throws a shadow of this kind, and what stands loose is thin: a little higher up
   // along the ray it is out of its own.
@@ -144,13 +146,15 @@ void main() {${FETCHED}
   v_at = at;
 #endif
 #ifdef NIGHT
-  v_above = above;
+  // As good as out of reach of every lamp.
+  v_above = plain > 0.5 ? 1000.0 : above;
 #endif
 #if (defined(WET) || defined(WHITE)) && !defined(PARTS)
   v_surface = float(what & 7);
 #endif
 }`;
 
+// Sixteen bits are enough for all but places. This chip does two such sums in the time of one long one.
 const GIVEN = `
 precision mediump float;
 uniform sampler2DArray u_skins;
@@ -166,11 +170,12 @@ const COLOURS = `
 void main() {
   // Close by, a texel is many pixels wide. It keeps its colour nearly all over, and goes over to the
   // next without a step. From far away the smaller copies take care of it by themselves.
-  vec2 wide = clamp(fwidth(v_uv), mix(0.55, 0.05, v_skin.y), 1.0);
-  // The last row of a word is not to run over into its first.
-  highp vec2 p = mix(v_uv, clamp(v_uv, 0.5, 127.5), v_skin.y) - 0.5, corner = floor(p);
-  vec2 part = clamp((vec2(p - corner) - 0.5) / wide + 0.5, 0.0, 1.0);
-  vec2 texel = texture(u_skins, vec3((corner + part + 0.5) / 128.0, v_skin.x)).rg;
+  vec2 wide = clamp(fwidth(v_uv), v_skin.z, 1.0);
+  highp vec2 p = clamp(v_uv, v_skin.y, 128.0 - v_skin.y);
+  vec2 off = fract(p - 0.5), on = clamp((off - 0.5) / wide + 0.5, 0.0, 1.0) - off;
+  // Words are drawn out so far along a shop that the copy for how long they are has no letters left. They
+  // get one that is two sizes larger.
+  vec2 texel = texture(u_skins, vec3((p + on) * ${1 / 128}, v_skin.x), v_skin.z * 4.0 - 2.2).rg;
 #ifdef CUT
 #ifdef SMOOTH
   // Of the four parts of the pixel, so many. With none of them it is as if it were not there.
@@ -182,26 +187,28 @@ void main() {
 #else
   const float there = 1.0;
 #endif
-  vec3 colour = v_paint.rgb * min(1.94, texel.r * 1.992);
+  vec3 colour = v_paint * min(1.94, texel.r * 1.992);
+#if defined(NIGHT) || ((defined(WET) || defined(WHITE)) && !defined(PARTS))
+  highp float far = 1.0 / gl_FragCoord.w;
+#endif
 #ifdef SUN
   vec2 rim = abs(v_sun.xy - 0.5);
-  float dark = (v_shade.x - texture(u_sun, v_sun) * v_shade.y) * clamp((0.5 - max(rim.x, rim.y)) * 14.0, 0.0, 1.0);
-  colour = colour * (1.0 - vec3(0.44, 0.39, 0.22) * dark) + vec3(0.0235, 0.0196, 0.0353) * dark;
+  float dark = (v_shade.x - texture(u_sun, v_sun) * v_shade.y) * clamp(7.0 - 14.0 * max(rim.x, rim.y), 0.0, 1.0);
+  colour -= (colour * vec3(0.44, 0.39, 0.22) - vec3(0.0235, 0.0196, 0.0353)) * dark;
 #endif
 #ifdef NIGHT
-  highp vec2 pool = (v_at.xz - u_poolmap.xy) * u_poolmap.z * 0.5 + 0.5;
-  float light = texture(u_pools, pool).r * step(v_paint.a, 1.5) * clamp(1.0 - v_above / 6.0, 0.0, 1.0) * clamp(v_above * 4.0 + 1.4, 0.0, 1.0) * clamp(2.0 - 1.0 / (gl_FragCoord.w * 85.0), 0.0, 1.0);
+  float light = texture(u_pools, (v_at.xz - u_poolmap.xy) * (u_poolmap.z * 0.5) + 0.5).r * clamp(1.0 - v_above / 6.0, 0.0, 1.0) * clamp(v_above * 4.0 + 1.4, 0.0, 1.0) * clamp(2.0 - far / 85.0, 0.0, 1.0);
   colour += (colour * vec3(1.6, 0.86, 0.0) + vec3(0.114, 0.078, 0.039)) * light;
 #endif
 #if (defined(WET) || defined(WHITE)) && !defined(PARTS)
-  colour = weathered(colour, v_surface, 1.0 / gl_FragCoord.w);
+  if (v_surface > 0.5) colour = weathered(colour, far);
 #endif
   o_colour = vec4(mix(colour, airAt(), clamp(v_haze, 0.0, 1.0)), there);
 }`;
 
 export const solidVertex = (traits: Traits) => head(VERTEX, traits) + CORNER + REACHES + HEIGHTS + BETWEEN('out') + PLACES;
 export const solidFragment = (traits: Traits) =>
-  head(FRAGMENT, traits) + HAZE + HEIGHTS + BETWEEN('in') + ((traits.wet || traits.white) && !traits.parts ? SURFACE : '') + GIVEN + COLOURS;
+  head(FRAGMENT, traits) + HAZE + HEIGHTS + BETWEEN('in') + GIVEN + ((traits.wet || traits.white) && !traits.parts ? SURFACE : '') + COLOURS;
 
 // The same for a map of how high it is, looked at along the sun or from straight above.
 export const heightVertex = (cut: boolean) => head(VERTEX, { cut }) + `

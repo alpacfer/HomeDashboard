@@ -1,7 +1,9 @@
-import { Ladder, STEPS } from '@/lib/street/gpu/pacing';
+import { GLASS } from '@/lib/street/gpu/glass';
+import { Ladder, STEADY, STEPS } from '@/lib/street/gpu/pacing';
 import type { Delivery, Outlook } from '@/lib/street/gpu/supply';
 import type { Told } from '@/lib/street/gpu/teller';
 import { Timeline } from '@/lib/street/gpu/timeline';
+import { Gauge } from './gauge';
 import { contextOf, Painter, type Surface } from './painter';
 import { tryChip, type Trial } from './trial';
 
@@ -9,7 +11,7 @@ import { tryChip, type Trial } from './trial';
 // and has that drawn. This runs in a worker (../street-gpu.worker.ts), so nothing that the page
 // does can hold it up, and the moments it plays are made some way ahead.
 
-export type Stats = { pictures: number; gap: number; work: number; width: number; height: number; rate: number; refresh: number; draws: number; corners: number; smooth: number; trial?: Trial };
+export type Stats = { pictures: number; gap: number; work: number; width: number; height: number; rate: number; refresh: number; draws: number; corners: number; triangles: number; smooth: number; busy?: number; trial?: Trial };
 export type News =
   // The clock of the timeline, at this moment on the clock of all threads.
   | { t: number; stamp: number; stats?: Stats }
@@ -28,6 +30,7 @@ export class Player {
   private readonly painter: Painter;
   private readonly timeline = new Timeline<Told>();
   private readonly ladder: Ladder;
+  private readonly gauge: Gauge;
   private request: number;
   private since?: number;
   private readonly parcels: Delivery[] = [];
@@ -40,11 +43,12 @@ export class Player {
   private trial?: Trial;
   private readonly stats = { pictures: 0, gap: 0, work: 0 };
 
-  constructor(private readonly world: Surface, private readonly glass: Surface, private readonly builder: MessagePort, private readonly tell: (news: News) => void, private readonly options: Options) {
+  constructor(private readonly world: Surface, private readonly glass: readonly Surface[], private readonly builder: MessagePort, private readonly tell: (news: News) => void, private readonly options: Options) {
     const gl = contextOf(world, { failIfMajorPerformanceCaveat: !options.steady });
     if (!gl) throw new Error('[street] no WebGL 2');
     this.painter = new Painter(gl);
-    this.ladder = new Ladder(options.least, options.least, options.most);
+    this.ladder = new Ladder(STEADY, options.least, options.most);
+    this.gauge = new Gauge(gl, (took) => this.ladder.took(took));
     builder.onmessage = ({ data }: MessageEvent<Delivery>) => this.parcels.push(data);
     world.addEventListener('webglcontextlost', this.lost);
     this.request = requestAnimationFrame(this.turn);
@@ -59,6 +63,7 @@ export class Player {
 
   close() {
     cancelAnimationFrame(this.request);
+    this.gauge.close();
     this.world.removeEventListener('webglcontextlost', this.lost);
     this.builder.close();
   }
@@ -106,6 +111,7 @@ export class Player {
       world.height = height;
     }
     painter.draw(told, timeline.eye, timeline.parts, timeline.count, width, height, stamp, timeline.share);
+    this.gauge.picture(began);
     if (told !== this.on) {
       this.on = told;
       if (told.legend) this.write(told.legend);
@@ -118,13 +124,16 @@ export class Player {
     this.told = stamp;
     // Stamps count from when this thread began, and in some browsers from when the page did.
     this.since ??= performance.timeOrigin + (Math.abs(performance.now() - stamp) < 500 ? 0 : performance.now() - stamp);
-    this.tell({ t: timeline.t, stamp: this.since + stamp, stats: { ...stats, width, height, rate, refresh: ladder.refresh, draws: painter.orders, corners: painter.corners, smooth: painter.samples, trial: this.trial } });
+    this.tell({ t: timeline.t, stamp: this.since + stamp, stats: { ...stats, width, height, rate, refresh: ladder.refresh, draws: painter.orders, corners: painter.corners, triangles: painter.triangles, smooth: painter.samples, busy: ladder.busy, trial: this.trial } });
     stats.pictures = stats.gap = stats.work = 0;
   };
 
   private write({ buffer, width }: NonNullable<Told['legend']>) {
-    const context = this.glass.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
-    context?.putImageData(new ImageData(new Uint8ClampedArray(buffer), width, buffer.byteLength / 4 / width), 0, 0);
+    const image = new ImageData(new Uint8ClampedArray(buffer), width, buffer.byteLength / 4 / width);
+    GLASS.forEach(({ from }, i) => {
+      const context = this.glass[i].getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
+      context?.putImageData(image, 0, -from);
+    });
   }
 }
 export const LAST = STEPS.length - 1;

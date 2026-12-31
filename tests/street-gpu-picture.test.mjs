@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BETWEEN, BITS, Frame, IDLE, layFor, NEVER, PART, Plots, Room, runs, SEEN, SOLID, Stream, TOWN, WANTED } from '../lib/street/gpu.ts';
+import { readFileSync } from 'node:fs';
+import { bandOf, BANDS, BETWEEN, BITS, chunks, CLOSE, COUNTS, Frame, GLASS, IDLE, layFor, NEVER, PART, Plots, Room, runs, Reaches, SEEN, SHARPER, Skins, SOLID, Stream, STRIDE, TOWN, WANTED, written } from '../lib/street/gpu.ts';
 import { FRAME, FRAGMENT, HAZE, HEIGHTS, REACHES, VERTEX } from '../lib/street/gpu/shaders/common.ts';
 import { fallFragment, fallVertex } from '../lib/street/gpu/shaders/falling.ts';
 import { SURFACE } from '../lib/street/gpu/shaders/ground.ts';
@@ -8,6 +9,7 @@ import * as lights from '../lib/street/gpu/shaders/lights.ts';
 import { skyFragment, skyVertex } from '../lib/street/gpu/shaders/sky.ts';
 import { heightFragment, heightVertex, solidFragment, solidVertex } from '../lib/street/gpu/shaders/solid.ts';
 import { speechFragment, speechVertex } from '../lib/street/gpu/shaders/speech.ts';
+import { solid } from '../lib/street/render.ts';
 import { atmosphere, GroundWeather } from '../lib/street/weather.ts';
 import { demoWeatherHours } from '../lib/data/weather-demo.ts';
 import { forecastView } from '../lib/data/forecast-view.ts';
@@ -41,12 +43,65 @@ test('a map of the ground lies on whole cells, so nothing in it moves with the c
 
 test('what lies close together is one order, what is not to be drawn never in it', () => {
   const pieces = [[0, 0, 300], [0, 300, 300], [0, 600, 300], [0, 900 + BETWEEN, 300], [0, 1200 + BETWEEN, 300], [1, 0, 300]], spans = Int32Array.from(pieces.flat()), order = Uint16Array.from(pieces.keys());
-  const orders = (...states) => { const out = []; runs(spans, order, Uint8Array.from(states), (...one) => out.push(one)); return out; };
+  const orders = (...states) => { const out = []; runs(spans, shown, order, Uint8Array.from(states), (...one) => out.push(one)); return out; }, shown = Int32Array.from(pieces, ([, , many]) => many);
   assert.deepEqual(orders(WANTED, IDLE, WANTED, IDLE, IDLE, WANTED), [[0, 0, 900], [1, 0, 300]]);
   assert.deepEqual(orders(WANTED, NEVER, WANTED, IDLE, IDLE, IDLE), [[0, 0, 300], [0, 600, 300]]);
   assert.deepEqual(orders(IDLE, IDLE, WANTED, WANTED, IDLE, IDLE), [[0, 600, 600 + BETWEEN]]);
   assert.deepEqual(orders(IDLE, WANTED, IDLE, IDLE, WANTED, IDLE), [[0, 300, 300], [0, 1200 + BETWEEN, 300]]);
   assert.deepEqual(orders(IDLE, NEVER, IDLE, NEVER, IDLE, IDLE), []);
+  // Of one of them only the beginning is there to see, and of another nothing.
+  shown[1] = 60;
+  shown[3] = 0;
+  assert.deepEqual(orders(IDLE, WANTED, IDLE, WANTED, IDLE, IDLE), [[0, 300, 60]]);
+});
+
+test('from any distance a plot has all that can be seen from there, and nothing that cannot', () => {
+  const square = (size, x, fade) => ({ texture: solid, colour: 0x808080, shade: 1, surface: 0, fade, points: [[x, 0, 0, 0, 0], [x + size, 0, 0, 0, 0], [x + size, size, 0, 0, 0], [x, size, 0, 0, 0]] });
+  const wire = { texture: solid, colour: 0x808080, shade: 1, surface: 0, points: [[0, 5, 0, 0, 0], [9, 5, 0, 0, 0]] };
+  const sizes = [0.02, 3, 0.3, 0.05, 1], fades = [[0, 30], [0, 90]].map(([from, to]) => ({ x: 1, y: 0, z: 1, from, to }));
+  const reaches = new Reaches(), [plot, ...others] = chunks([...sizes.map((size, i) => square(size, i)), wire, ...fades.map((fade, i) => square(1, 8 + i, fade))], 100, new Skins(4), reaches);
+  assert.equal(others.length, 0);
+  const { counts, whole, indices, vertices } = plot, at = new Float32Array(vertices), wide = (n) => at[(indices[n + 1] * STRIDE) / 4] - at[(indices[n] * STRIDE) / 4];
+  assert.equal(whole, 36);
+  assert.deepEqual([counts.whole.length, counts.cut.length], [COUNTS, COUNTS]);
+  assert.deepEqual([counts.whole[0], counts.cut[0]], [whole, 12], 'close by everything is there');
+  // The wire comes first, because one sees it from anywhere, and then the largest.
+  const order = Array.from({ length: 10 }, (_, i) => Math.abs(wide(6 + 3 * i)));
+  assert.ok(order.every((size, i) => !i || size <= order[i - 1] + 1e-6 || size < 1e-6), order.join());
+  for (const [band, away] of [0, ...BANDS].entries()) {
+    assert.equal(bandOf(away), band);
+    // Less than about a third of a pixel, half of it for the height of a triangle in a square.
+    const seen = sizes.filter((size) => (size / Math.SQRT2 / away) * 772 > 0.35).length;
+    assert.equal(counts.whole[band], 6 + seen * 6, away + ' m');
+    assert.equal(counts.cut[band], fades.filter(({ to }) => to * SHARPER > away).length * 6);
+  }
+});
+
+test('a picture never takes more orders than there may be', () => {
+  // Every second one of a long row is in the picture, and so far apart that each would be an order.
+  const plots = new Plots(), nothing = { page: 0, from: 0, many: 0 };
+  for (let i = 0; i < 400; i++) plots.add(i % 2 ? [-1, 1, 0, 3, -20, -18] : [-1, 1, 0, 3, 40, 42], SEEN, 1, { page: 0, from: i * (CLOSE + 30), many: CLOSE + 30 }, nothing);
+  let orders = 0;
+  plots.look(aimed([0, 2, 0, 0, 0, 1]), 1, [() => orders++, () => assert.fail('there are no holes')]);
+  assert.ok(orders > 0 && orders <= 60, orders + ' orders');
+});
+
+test('the bands over the street are all of it, and one with nothing in it is known', () => {
+  assert.equal(GLASS[0].from, 0);
+  assert.equal(GLASS.at(-1).to, 360);
+  GLASS.forEach(({ from, to }, i) => assert.ok(to > from && (!i || from === GLASS[i - 1].to)));
+  const pixels = new Uint8ClampedArray(640 * 360 * 4), told = () => GLASS.map((band) => written(pixels.buffer, 640, band));
+  assert.deepEqual(told(), [false, false, false]);
+  pixels[(39 * 640 + 639) * 4 + 3] = 255;
+  assert.deepEqual(told(), [true, false, false]);
+  pixels[244 * 640 * 4 + 3] = 90;
+  assert.deepEqual(told(), [true, false, true]);
+  // The stylesheet has the same rows.
+  const css = readFileSync(new URL('../app/globals.css', import.meta.url), 'utf8');
+  for (const { name, from, to } of GLASS) {
+    const [rule] = css.match(new RegExp('\\.street-glass-' + name + ' \\{[^}]*')) ?? [''];
+    assert.ok(rule.includes('height:calc(100vh * ' + (to - from) + ' / 360)') && (!from || rule.includes('top:calc(100vh * ' + from + ' / 360)')), name);
+  }
 });
 
 test('every plot that the camera sees is drawn, and none of another copy of the street', () => {
