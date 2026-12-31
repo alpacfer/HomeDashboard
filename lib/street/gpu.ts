@@ -15,6 +15,7 @@
 // A worker builds the street and the town, piece by piece round the camera:
 //   supply.ts     which piece is next, and what need not be kept
 //   vertex.ts     faces as corners and triangles, in squares of the ground
+//   paint.ts      what is painted on the ground, which is thinner than a pixel from not very far
 //   coplanar.ts   faces in one plane, which would flicker through each other
 //   far.ts        which of the triangles can still be seen from how far away
 //   skins.ts      textures, each with its smaller copies

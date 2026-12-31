@@ -24,7 +24,7 @@ export function bandOf(away: number) {
 
 // Sorts the triangles of a plot where they are, and counts them. The corners are those of ./vertex, one
 // every `stride` bytes, and `reaches` is from where to where each of the fades is there.
-export function nearestLast({ vertices, indices, whole }: { vertices: ArrayBuffer; indices: Uint32Array; whole: number }, reaches: readonly (readonly [number, number])[], stride: number): Counts {
+export function nearestLast({ vertices, indices, whole, marks }: { vertices: ArrayBuffer; indices: Uint32Array; whole: number; marks: number }, reaches: readonly (readonly [number, number])[], stride: number): Counts {
   const floats = new Float32Array(vertices), bytes = new Uint8Array(vertices), signed = new Int8Array(vertices), wide = stride / 4;
   // How thin a triangle is: its height over its longest side.
   const thin = (at: number) => {
@@ -40,7 +40,7 @@ export function nearestLast({ vertices, indices, whole }: { vertices: ArrayBuffe
     const fade = signed[indices[at] * stride + 31];
     return fade > 0 ? reaches[fade][1] * SHARPER : Infinity;
   };
-  return { whole: sorted(indices.subarray(0, whole), sight), cut: sorted(indices.subarray(whole), (at) => reach(whole + at)) };
+  return { whole: sorted(indices.subarray(0, whole), sight), cut: sorted(indices.subarray(whole + marks), (at) => reach(whole + marks + at)) };
 }
 
 function sorted(list: Uint32Array, farthest: (at: number) => number): number[] {

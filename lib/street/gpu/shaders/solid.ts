@@ -10,6 +10,8 @@ export type Traits = {
   // Something with holes in it, or that comes and goes. `smooth` is whether every pixel is four, so
   // that there can be a part of it.
   cut?: boolean; smooth?: boolean;
+  // Paint on the ground, laid over it by how much of each pixel it covers: see ../paint.
+  mark?: boolean;
   sun?: boolean; night?: boolean; wet?: boolean; white?: boolean;
 };
 const head = (source: string, traits: Traits) =>
@@ -54,6 +56,12 @@ ${way} mediump float v_haze;
 #ifdef CUT
 flat ${way} mediump float v_there;
 #endif
+#ifdef MARK
+// Where it is on the mark, from -1 to 1 along it and across, and whether that runs to a point.
+${way} highp vec3 v_on;
+// How far it goes on beyond its start and its end.
+flat ${way} mediump vec2 v_ends;
+#endif
 #if defined(NIGHT) || ((defined(WET) || defined(WHITE)) && !defined(PARTS))
 ${way} highp vec3 v_at;
 #endif
@@ -97,6 +105,28 @@ void main() {${FETCHED}
     if (v_there <= 0.0) off = middle;
   }
 #endif
+#ifdef MARK
+  v_on = vec3(0.0);
+  v_ends = vec2(1.0);
+  if (a_fade.w != 0.0) {
+    // A pixel larger on every side, so that whoever it touches is asked. How many metres that is along it and
+    // across is what the two ways of it look like on the screen, the other way about.
+    vec3 end = a_fade.xyz / 127.0, side = a_looks.xyz / 127.0;
+    vec4 on = u_view * vec4(off, 1.0), e = u_view * vec4(end, 0.0), s = u_view * vec4(side, 0.0);
+    vec2 to = sign(vec2(a_fade.w, a_looks.w)), more = vec2(0.0);
+    int joined = int(abs(a_fade.w) + 0.5) - 1;
+    v_ends = 1.0 + 1000.0 * vec2(joined & 1, joined >> 1);
+    if (on.w > 1.0) {
+      vec2 ends = (e.xy * on.w - on.xy * e.w) * u_screen.xy, sides = (s.xy * on.w - on.xy * s.w) * u_screen.xy;
+      more = min(vec2(length(sides), length(ends)) * 2.0 * on.w * on.w / max(abs(ends.x * sides.y - ends.y * sides.x), 1e-6), 20.0);
+    }
+    // Where another one goes on from here the two of them meet, and neither is any longer.
+    if ((to.x < 0.0 ? v_ends.x : v_ends.y) > 1.0) more.x = 0.0;
+    off += end * to.x * more.x + side * to.y * more.y;
+    at = off + u_eye.xyz;
+    v_on = vec3(to + to * more / max(a_uv, 1e-3), step(1.5, abs(a_looks.w)));
+  }
+#endif
   gl_Position = u_view * vec4(off, 1.0);
   if ((what & 8) != 0) {
     // A wire: a ribbon as wide as it is, or as wide as can be seen without a gap.
@@ -116,7 +146,12 @@ void main() {${FETCHED}
   // road under its paint, is often only two centimetres off. Far away it can tell less. This has to
   // stay a sum of a number and so much of w: anything else is wrong in the middle of a face that
   // goes on behind the camera, and grass came up through the road.
+#ifdef MARK
+  // Paint is in front of what it lies on, by a little more the farther away that is.
+  gl_Position.z -= 0.0001 * gl_Position.w;
+#else
   gl_Position.z += float(what >> 5) * (0.0002 + 4e-7 * gl_Position.w);
+#endif
   // What shines by itself knows no sun and no night, but a lamp beside it makes it brighter still. What
   // is indoors (two) knows no lamp of the street either.
   float lit = step(0.9, colour.w);
@@ -124,6 +159,10 @@ void main() {${FETCHED}
   // The last row of a word is not to run over into its first.
   v_skin = (what & 16) != 0 ? vec3(a_what.x, 0.5, 0.05) : vec3(a_what.x, -32000.0, 0.55);
   v_uv = (what & 8) != 0 ? vec2(64.0) : a_uv;
+#ifdef MARK
+  v_skin = vec3(a_what.x, 0.5, 0.65);
+  if (a_fade.w != 0.0) v_uv = vec2(64.0);
+#endif
   v_haze = (gl_Position.w - u_haze.x) * u_haze.y;
 #ifdef SUN
   float open = u_haze.z * (1.0 - min(1.0, max(lit, plain)));
@@ -136,7 +175,11 @@ void main() {${FETCHED}
   // Which way it faces. A wall that the sun only grazes would throw its shadow on itself in stripes, so
   // one asks a little in front of it, and it gets the less light the more it turns away. A wire has no
   // side.
+#ifdef MARK
+  vec3 face = vec3(0.0, 1.0, 0.0);
+#else
   vec3 face = a_looks.xyz / 127.0;
+#endif
   face = dot(face, face) > 0.1 ? face * (dot(face, u_eye.xyz - at) < 0.0 ? -1.0 : 1.0) : SUNWARD;
   v_shade = vec2(open, open * smoothstep(0.02, 0.16, dot(face, SUNWARD)));
   v_sun = onMap(at + face * 0.14, u_sunmap, vec2(${LEAN.join(', ')}), 0.05);
@@ -184,6 +227,14 @@ void main() {
   float there = step(0.5, texel.g * v_there);
   if (there < 0.02) discard;
 #endif
+#elif defined(MARK)
+  // How much of the pixel lies on it: what the two of them share along it, and across. A pixel is a little
+  // larger here than it is, or bars that are hardly more than one apart would still beat against them.
+  highp vec2 wideness = max(vec2(length(vec2(dFdx(v_on.x), dFdy(v_on.x))), length(vec2(dFdx(v_on.y), dFdy(v_on.y)))), 1e-4) * 0.65;
+  vec2 most = vec2(1.0, v_on.z > 0.5 ? clamp(0.5 - 0.5 * v_on.x, 0.0, 1.0) : 1.0);
+  highp vec2 low = max(v_on.xy - wideness, -most * vec2(v_ends.x, 1.0)), high = min(v_on.xy + wideness, most * vec2(v_ends.y, 1.0));
+  vec2 share = clamp((high - low) / (2.0 * wideness), 0.0, 1.0);
+  float there = texel.g * share.x * share.y;
 #else
   const float there = 1.0;
 #endif
